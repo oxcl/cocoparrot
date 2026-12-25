@@ -16,14 +16,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.coco.calendar.ui.CalendarOnboarding
 import app.coco.calendar.ui.LocalRefresh
 import app.coco.calendar.ui.LocalRepository
 import app.coco.calendar.ui.OtherAccountsEvents
-import app.coco.core.alarm.AskAlarmPermissions
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.common.CrashReporter
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CrashDialog
 import app.coco.core.update.NewVersionDialog
@@ -46,9 +46,6 @@ class MainActivity : ComponentActivity() {
           if (crash != null) {
             CrashDialog(crash!!, CalendarBrand.appName, onDismiss = { crash = null })
           } else {
-            // Not before there is something to ring for: a new app opens to its calendar.
-            val data by app.repo.state.collectAsStateWithLifecycle()
-            if (data.events.isNotEmpty()) AskAlarmPermissions()
             // Coming back to the app: catch up with the server, and look at the alarms again (permissions, time zone).
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
               lifecycleScope.launch {
@@ -56,8 +53,10 @@ class MainActivity : ComponentActivity() {
                 runCatching { app.sync.sync() }
               }
             }
-            CompositionLocalProvider(LocalRepository provides app.repo, LocalRefresh provides app::refresh) { MainNavigation(app.incoming) }
-            OtherAccountsEvents(app)
+            OnboardingGate(CalendarOnboarding) {
+              CompositionLocalProvider(LocalRepository provides app.repo, LocalRefresh provides app::refresh) { MainNavigation(app.incoming) }
+              OtherAccountsEvents(app)
+            }
           }
         }
       }
