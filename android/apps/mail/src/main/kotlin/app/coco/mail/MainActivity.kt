@@ -4,10 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -15,11 +13,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -28,12 +23,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import app.coco.core.ai.TranslationSettingsSection
-import app.coco.core.auth.CocoAccountScreen
-import app.coco.core.auth.CocoSignInScreen
-import app.coco.core.push.CocoNotifier
+import app.coco.core.onboarding.AccountPage
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
-import app.coco.core.ui.NotificationSetupScreen
 import app.coco.core.ui.PushRequestPrompt
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.UnseenCrashDialog
@@ -102,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     UnseenCrashDialog(MailBrand.appName)
                     NewVersionDialog(MailBrand.appName)
-                    App(vm)
+                    OnboardingGate(MailOnboarding) { App(vm) }
                 }
             }
         }
@@ -119,25 +112,10 @@ fun App(vm: AppViewModel) {
             try { kotlinx.coroutines.awaitCancellation() } finally { vm.stopLive() }
         }
     }
-    // How notifications arrive is chosen at the first start, before signing in (once, after an update, too).
-    var notificationsChosen by remember { mutableStateOf(CocoPush.choice.value != null) }
-    if (!notificationsChosen) {
-        NotificationSetupScreen(NOTIFICATIONS_ABOUT, onDone = { notificationsChosen = true })
-        return
-    }
     if (!vm.signedIn) {
-        // The shared Coco Auth sign-in (core:auth): username + password, then a code if the account has 2FA.
-        CocoSignInScreen(
-            account = vm.account,
-            appName = MailBrand.appName,
-            onSignedIn = { vm.onSignedIn() },
-            intro = vm.error,
-        )
+        NeedsServer(vm, vm.error)
         return
     }
-    val ctx = LocalContext.current
-    val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) { if (!CocoNotifier.canPost(ctx)) askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
 
     NavDisplay(
         backStack = vm.backStack,
@@ -147,7 +125,7 @@ fun App(vm: AppViewModel) {
             entry<Route.Inbox> { PushRequestPrompt(); ListScreen(vm) }
             entry<Route.Detail> { DetailScreen(vm, it.item) }
             entry<Route.Compose> { ComposeScreen(vm, it.draft) }
-            entry<Route.CocoAccount> { CocoAccountScreen(vm.account, onBack = { vm.back() }, onSignOut = { vm.logout() }) }
+            entry<Route.CocoAccount> { AccountPage(MailOnboarding, onBack = { vm.back() }, onSignOut = { vm.logout() }) }
             entry<Route.TranslationSettings> { SettingsScaffold(onBack = { vm.back() }) { TranslationSettingsSection(Mail.translation) } }
             entry<Route.AddAccount> { AddAccountScreen(vm) }
             entry<Route.AddDomain> { AddDomainScreen(vm) }

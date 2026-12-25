@@ -47,6 +47,7 @@ dependencies {
   implementation(project(":core:network"))
   implementation(project(":core:auth"))
   implementation(project(":core:ui"))
+  implementation(project(":core:onboarding"))
   implementation(project(":core:update"))
   implementation(project(":core:ai"))
   implementation(project(":core:push"))

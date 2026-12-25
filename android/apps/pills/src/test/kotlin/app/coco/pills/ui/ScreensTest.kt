@@ -1,6 +1,7 @@
 package app.coco.pills.ui
 
 import android.app.Application
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -21,6 +22,7 @@ import app.coco.core.auth.SecureTokenStore
 import app.coco.core.auth.ServerUrls
 import app.coco.core.auth.TokenCipher
 import app.coco.core.common.MemoryKeyValueStore
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.store.AndroidSqlDb
 import app.coco.core.ui.CocoTheme
 import app.coco.pills.PillsBrand
@@ -140,6 +142,16 @@ class ScreensTest {
     rule.onNodeWithText("Off. Have your pills on your other phones and in the browser.").performScrollTo().performClick()
     assertEquals(1, signIn)
     listOf("Sync now", "Notifications", "Send a test notification").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
+  }
+
+  @Test fun theFirstStartSaysWhatPillsDoesAndThenOpensThem() {
+    signedOut()
+    show(repo()) { OnboardingGate(PillsOnboarding) { Text("The pills") } }
+    PillsOnboarding.slides.forEachIndexed { i, slide ->
+      rule.waitUntil(30_000) { rule.onAllNodesWithText(slide.title).fetchSemanticsNodes().isNotEmpty() }
+      rule.onNodeWithText(if (i < PillsOnboarding.slides.lastIndex) "Next" else "Get started").performClick()
+    }
+    rule.onNodeWithText("The pills").assertExists() // no permission to ask for
   }
 
   @Test fun aSessionTheServerEndedIsSaidAndThePillsStay() {

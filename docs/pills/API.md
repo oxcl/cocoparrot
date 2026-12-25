@@ -109,7 +109,8 @@ The rules for every app are in [`docs/OPEN.md`](../OPEN.md) §1. In Pills:
   same question comes before anything is synced; Cancel signs out again.
 - **Sync in Settings** sets up a server on the person's own Cloudflare account (Coco Auth and this worker are packed into the app,
   `docs/OPEN.md` §2) or signs in to one they have. Signing out only makes the app forget its access; the server stays.
-- How the server reaches the phone is asked after signing in, not before: the reminders don't need it.
+- The first start (`PillsOnboarding`) asks for no permission and for how the server reaches the phone only once somebody is signed in:
+  the reminders need neither.
 
 ## API
 
