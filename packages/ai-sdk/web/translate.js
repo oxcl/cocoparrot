@@ -48,24 +48,26 @@ const MIN_LETTERS = 4;
 export const detect = (text) => scored(text)?.lang ?? null;
 
 /**
- * The language most of the texts are in, weighted by their letters, or null when none holds a clear majority.
- * @param {string[]} texts
+ * The language most of the texts are in, weighted by their letters, or null when none holds a clear majority. Texts in a
+ * language this can't tell count too: as `others`, what the server saw in them, or against every language without it.
+ * @param {string[]} texts @param {string | null} [others]
  * @returns {string | null}
  */
-export function dominant(texts) {
+export function dominant(texts, others = null) {
 	/** @type {Map<string, number>} */
 	const weights = new Map();
 	let total = 0;
 	for (const s of texts.map(scored)) {
 		if (!s) continue;
-		weights.set(s.lang, (weights.get(s.lang) ?? 0) + s.letters);
 		total += s.letters;
+		const lang = s.lang ?? others;
+		if (lang) weights.set(lang, (weights.get(lang) ?? 0) + s.letters);
 	}
 	for (const [lang, weight] of weights) if (weight * 2 > total) return lang;
 	return null;
 }
 
-/** @param {string} text @returns {{ lang: string, letters: number } | null} */
+/** `lang` null: undecided; null: too few letters to be a language. @param {string} text @returns {{ lang: string | null, letters: number } | null} */
 function scored(text) {
 	const clean = text.replace(/https?:\/\/\S+|www\.\S+/g, " ");
 	const letters = clean.match(/\p{L}/gu)?.filter((c) => c.length === 1) ?? [];
@@ -78,14 +80,14 @@ function scored(text) {
 		counts[script] = (counts[script] ?? 0) + 1;
 	}
 	const [script, n] = Object.entries(counts).reduce((a, b) => (b[1] > a[1] ? b : a));
-	if (n * 10 < letters.length * 6) return null;
+	if (n * 10 < letters.length * 6) return { lang: null, letters: letters.length };
 	const lang =
 		script === "Latin" ? latin(clean)
 		: script === "Arabic" ? (/[پچژگکی]/.test(clean) ? "fa" : "ar")
 		: script === "Cyrillic" ? (/[іїєґІЇЄҐ]/.test(clean) ? "uk" : "ru")
 		: script === "Han" ? (counts.Kana ? "ja" : "zh")
 		: (SCRIPT_LANGUAGE[script] ?? null);
-	return lang ? { lang, letters: n } : null;
+	return { lang, letters: n };
 }
 
 /** @param {string} text @returns {string | null} */
@@ -119,12 +121,18 @@ const COMMON_LANGUAGES = ["en", "hy", "fa", "ru", "ar", "de", "fr", "es", "it", 
 
 /** Enough letters to know a language by; long mails are not read to their end for it. */
 const DETECT_CHARS = 20_000;
+/** As much of it goes to the server when the page can't tell. */
+const SAMPLE_CHARS = 1_000;
 
-/** The language of a document: of what its writer wrote if that tells, else with the quoted mails below it. @param {Doc} doc */
-export function documentLanguage(doc) {
-	const subject = doc.subject ?? "";
-	return dominant([subject, readableText(doc, false).slice(0, DETECT_CHARS)]) ?? dominant([subject, readableText(doc, true).slice(0, DETECT_CHARS)]);
+/** What tells the language of a document: what its writer wrote if that says anything, else with the quoted mails below it. @param {Doc} doc */
+function documentWords(doc) {
+	const words = (/** @type {boolean} */ quotes) => [doc.subject ?? "", readableText(doc, quotes).slice(0, DETECT_CHARS)];
+	const own = words(false);
+	return own.some(scored) ? own : words(true);
 }
+
+/** The language of a document as far as this page can tell; `TranslateClient.language` asks the server. @param {Doc} doc */
+export const documentLanguage = (doc) => dominant(documentWords(doc));
 
 /** The text a reader sees. Parsing here runs and loads nothing. @param {Doc} doc @param {boolean} quotes with quoted mails */
 function readableText({ html, text }, quotes) {
@@ -162,6 +170,8 @@ export class TranslateClient {
 	#answers = new WeakMap();
 	/** Questions on their way, likewise. @type {WeakMap<Doc, Map<string, Promise<DocAnswer>>>} */
 	#asking = new WeakMap();
+	/** The languages the server was asked for. @type {WeakMap<Doc, Promise<string | null>>} */
+	#languages = new WeakMap();
 	#post;
 
 	/** @param {(body: object) => Promise<any>} post */
@@ -184,6 +194,26 @@ export class TranslateClient {
 		this.#asking.set(doc, asking);
 		if (!asking.has(target)) asking.set(target, this.#ask(doc, target, fresh).finally(() => asking.delete(target)));
 		return asking.get(target);
+	}
+
+	/**
+	 * The language of a document this page can't tell, in whatever letters it is written: the server says it by
+	 * translating the beginning. @param {Doc} doc @param {string} target @returns {Promise<string | null>}
+	 */
+	language(doc, target) {
+		const asked = this.#languages.get(doc) ?? this.#identify(doc, target);
+		this.#languages.set(doc, asked);
+		asked.catch(() => this.#languages.delete(doc));
+		return asked;
+	}
+
+	/** @param {Doc} doc @param {string} target */
+	async #identify(doc, target) {
+		const words = documentWords(doc);
+		const undecided = words.filter((t) => scored(t)?.lang === null);
+		if (!undecided.length) return dominant(words);
+		const { from } = await this.#post({ target, text: undecided.join("\n\n").slice(0, SAMPLE_CHARS) });
+		return dominant(words, from);
 	}
 
 	/** @param {Doc} doc @param {string} target @param {boolean} fresh @returns {Promise<DocAnswer>} */
@@ -211,7 +241,7 @@ const STORAGE_KEY = "translation";
 
 /**
  * What to do with text in `lang` from `contact`: nothing if it's already the target; else the contact's rule, then the
- * language's rule, then ask (if `offer`). `lang` null is unknown (too short to tell): only the contact's rule decides.
+ * language's rule, then ask (if `offer`). `lang` null is unknown: only the contact's rule decides.
  * @param {Settings} s @param {string | null} lang @param {string | null} contact
  * @returns {"hidden" | "offer" | "auto"}
  */
@@ -340,9 +370,26 @@ export class DocumentTranslation extends Observable {
 		this.#doc = doc;
 		this.language = documentLanguage(doc);
 		if (!/\p{L}/u.test((doc.subject ?? "") + readableText(doc, true))) return; // no words
+		this.#follow();
+		const { contacts, languages, offer } = this.prefs.settings;
+		const matters = !contacts[this.contact ?? ""] && (offer || Object.values(languages).includes("Always"));
+		if (!this.language && matters) void this.#identify();
+	}
+
+	/** Does what the rules say about this language. */
+	#follow() {
 		const decision = decide(this.prefs.settings, this.language, this.contact);
 		if (decision === "auto") this.translate();
 		else if (decision === "offer") this.#show({ phase: "offer" });
+	}
+
+	/** Asks the server for the language. Quietly: nobody asked for it, and if it fails there is just no bar. */
+	async #identify() {
+		const [run, doc] = [this.#run, this.#doc];
+		const language = await this.#client.language(doc, this.prefs.settings.target).catch(() => null);
+		if (!language || run !== this.#run || doc !== this.#doc) return;
+		this.language = language;
+		this.#follow();
 	}
 
 	/** Shows the translation: at once if this page has it already, else when the server answers. */

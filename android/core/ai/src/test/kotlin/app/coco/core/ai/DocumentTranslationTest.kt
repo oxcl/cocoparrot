@@ -26,6 +26,9 @@ import org.junit.Test
 class DocumentTranslationTest {
   private val mail = Document("Շնորհակալություն ձեր պատվերի համար", html = "<p>Բարև, ձեր <b>պատվերը</b> ճանապարհին է։</p>")
   private val requests = mutableListOf<DocumentRequest>()
+
+  /** What the server was asked the language of. */
+  private val samples = mutableListOf<String>()
   private var error: Pair<HttpStatusCode, String>? = null
   private var from = "hy"
   private var truncated = false
@@ -37,6 +40,10 @@ class DocumentTranslationTest {
     CocoHttp.client(
       baseUrl = { "https://example.test/" },
       engine = MockEngine { req ->
+        if (req.url.encodedPath == "/api/translate") {
+          val r = CocoJson.decodeFromString<TranslateRequest>(String(req.body.toByteArray())).also { samples += it.texts }
+          return@MockEngine respond(CocoJson.encodeToString(TranslateResponse(r.target, r.texts.map { Translated("<$it>", from) })), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
         assertEquals("/api/translate/document", req.url.encodedPath)
         val r = CocoJson.decodeFromString<DocumentRequest>(String(req.body.toByteArray())).also { requests += it }
         gate?.await()
@@ -244,6 +251,29 @@ class DocumentTranslationTest {
     error = HttpStatusCode.BadGateway to "{}"
     assertNull(DocumentTranslation.automatic(client, prefs, "mail:a@b.c", mail.copy(subject = "Բարև ձեզ")))
   }
+
+  private val latin = Document("Patvery", text = "Barev dzez, dzer patvery chanaparhin e. " + "Shat shnorhakalutyun ".repeat(100))
+
+  @Test fun aLanguageThePhoneCantTellIsAskedForByItsBeginning() = runTest {
+    val t = make()
+    t.update(latin)
+    awaitPhase(t) { it == TranslationPhase.Offer("hy") }
+    assertEquals(listOf(1000, 7), samples.map { it.length })
+    assertEquals(0, requests.size)
+  }
+
+  @Test fun withoutABarItIsAskedForOnlyWhenALanguageIsAlwaysTranslated() = runTest {
+    assertNull(DocumentTranslation.automatic(client, prefs, "mail:a@b.c", latin))
+    assertEquals(0, samples.size)
+    prefs.setLanguage("hy", Rule.Always)
+    assertEquals("1 ${latin.text}", DocumentTranslation.automatic(client, prefs, "mail:a@b.c", latin)?.text)
+  }
+
+  private suspend fun awaitPhase(t: DocumentTranslation, reached: (TranslationPhase) -> Boolean) = withContext(Dispatchers.Default) {
+    withTimeout(5_000) { while (!reached(t.phase)) delay(5) }
+  }
+
+  private fun Document.language() = LanguageDetector.dominant(words())
 
   @Test fun quotesDontDecideTheLanguage() {
     val english = "On Monday Ana wrote:\n> Hello, are you coming to the party with us tonight? It is for the whole team.\n> See you there, and please bring the cake that you promised to us."

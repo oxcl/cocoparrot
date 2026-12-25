@@ -14,7 +14,7 @@ import kotlin.coroutines.coroutineContext
 
 /**
  * Where the translate bar of one conversation or mail stands. `lang` is the language translated from; null while only
- * the server can tell it (a text too short for the phone, from a contact that is always translated).
+ * the server can tell it (from a contact that is always translated, whose texts aren't asked about first).
  */
 sealed interface TranslationPhase {
   /** No bar. */
@@ -66,6 +66,9 @@ abstract class Translation internal constructor(
 
   private var job: Job? = null
 
+  /** Asking the server which language this is. */
+  private var identifying: Job? = null
+
   /** The language the answers are in: another one chosen in settings makes them useless. */
   private var answeredIn: String? = null
 
@@ -90,6 +93,20 @@ abstract class Translation internal constructor(
 
   /** Drops every answer. */
   protected abstract fun forget()
+
+  /**
+   * [decide], and when the phone can't tell the language ([lang] null) but it matters, again once [identify] has asked
+   * the server. That happens quietly: nobody asked for it, and if it fails there is just no bar.
+   */
+  protected fun decide(lang: String?, identify: suspend (target: String) -> String?) {
+    identifying?.cancel()
+    decide(lang)
+    if (sourceLanguage != null || declined || phase !is TranslationPhase.Idle || !settings.languageMatters(contactKey, bar = true)) return
+    identifying = scope.launch {
+      val found = orNull { identify(settings.target) } ?: return@launch
+      if (phase is TranslationPhase.Idle && !declined) decide(found)
+    }
+  }
 
   /** The texts changed (or the screen came back, perhaps with other settings); [lang] is their language, null if unsure. */
   protected fun decide(lang: String?) {

@@ -1,32 +1,37 @@
 package app.coco.core.ai
 
 /**
- * A small on-device language guess, so the "Translate?" bar can show before any server call (which costs money).
- * Scripts decide most languages; Latin text is told apart by common words and is left undecided ([detect] → null)
- * when they don't clearly point to one language (names, codes, transliteration).
+ * A small on-device language guess, so that most texts need no server call (which costs money) to be offered for
+ * translating. Scripts decide most languages; Latin text is told apart by common words and is left undecided
+ * ([detect] → null) when they don't clearly point to one language (names, codes, Armenian in Latin letters). What is
+ * [undecided] here the server can tell: [TranslateClient.language].
  */
 object LanguageDetector {
   /** The language the letters of [text] are mostly in, or null if unsure. */
   fun detect(text: String): String? = scored(text)?.first
 
+  /** Whether [text] says something in a language this can't tell. */
+  fun undecided(text: String): Boolean = scored(text)?.let { it.first == null } == true
+
   /**
    * The language most of the [texts] are in, weighted by their letters, or null when no language holds a clear
-   * majority. A conversation is one language to the bar even if a message or two aren't.
+   * majority. A conversation is one language to the bar even if a message or two aren't. Texts that are [undecided]
+   * count too: as [others], the language the server saw in them, or against every language while that is null.
    */
-  fun dominant(texts: List<String>): String? {
+  fun dominant(texts: List<String>, others: String? = null): String? {
     val weights = HashMap<String, Int>()
     var total = 0
     for (t in texts) {
       val (lang, letters) = scored(t) ?: continue
-      weights.merge(lang, letters, Int::plus)
+      (lang ?: others)?.let { weights.merge(it, letters, Int::plus) }
       total += letters
     }
     val best = weights.maxByOrNull { it.value } ?: return null
     return best.key.takeIf { best.value * 2 > total }
   }
 
-  /** (language, letters counted) or null. */
-  private fun scored(text: String): Pair<String, Int>? {
+  /** (language or null if undecided, letters counted), or null when there are too few letters to be a language. */
+  private fun scored(text: String): Pair<String?, Int>? {
     val clean = URL.replace(text, " ")
     val letters = IntArray(Script.entries.size)
     var count = 0
@@ -41,7 +46,7 @@ object LanguageDetector {
     }
     if (count < MIN_LETTERS) return null
     val top = Script.entries.maxBy { letters[it.ordinal] }
-    if (letters[top.ordinal] * 10 < count * 6) return null
+    if (letters[top.ordinal] * 10 < count * 6) return null to count
     val n = letters[top.ordinal]
     val lang = when (top) {
       Script.Armenian -> "hy"
@@ -55,8 +60,8 @@ object LanguageDetector {
       Script.Hangul -> "ko"
       Script.Kana -> "ja"
       Script.Han -> if (letters[Script.Kana.ordinal] > 0) "ja" else "zh"
-      Script.Latin -> latin(clean) ?: return null
-      Script.Other -> return null
+      Script.Latin -> latin(clean)
+      Script.Other -> null
     }
     return lang to n
   }

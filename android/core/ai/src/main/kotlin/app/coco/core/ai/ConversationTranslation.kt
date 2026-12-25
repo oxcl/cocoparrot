@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The [Translation] of a conversation's incoming messages: many separate texts, more arriving while it is open. All of
- * them ([update]) say which language it is in, which costs nothing; only those on the screen ([show]) are translated,
+ * them ([update]) say which language it is in (the server is asked only when the phone can't tell); only those on the screen ([show]) are translated,
  * the others when they are scrolled to. Pressing Translate is remembered for the conversation, as an "always" rule for
  * its contact: it opens translated from then on, and its notifications are translated, until Show original. The screen draws [TranslateBar] and shows [translated] texts.
  */
@@ -50,7 +50,8 @@ class ConversationTranslation(
   /** All of the conversation's texts; call whenever they change. */
   fun update(newTexts: List<String>) {
     texts = newTexts.filter { it.isNotBlank() }
-    if (texts.isNotEmpty()) decide(LanguageDetector.dominant(texts))
+    val all = texts
+    if (all.isNotEmpty()) decide(client.knownLanguage(all, settings.target)) { client.language(all, it) }
   }
 
   /**
@@ -60,7 +61,7 @@ class ConversationTranslation(
   fun open(texts: List<String>) {
     if (phase !is TranslationPhase.Idle || visible != null) return
     this.texts = texts.filter { it.isNotBlank() }
-    if (this.texts.isNotEmpty() && !missing()) update(texts)
+    if (this.texts.isNotEmpty() && !missing()) decide(client.knownLanguage(this.texts, settings.target))
   }
 
   /** What is on the screen now, the most wanted first: these are translated, if this conversation is. */
@@ -207,8 +208,7 @@ class ConversationTranslation(
   private suspend fun ask(wanted: List<String>, target: String, fresh: Boolean): String? {
     val result = client.translate(wanted, target, fresh)
     wanted.forEachIndexed { i, t -> answers[t] = result[i].text }
-    // The language most of the letters were in.
-    return wanted.indices.groupBy { result[it].from }.maxByOrNull { (_, at) -> at.sumOf { wanted[it].length } }?.key
+    return TranslateClient.mostly(wanted, result)
   }
 
   private companion object {

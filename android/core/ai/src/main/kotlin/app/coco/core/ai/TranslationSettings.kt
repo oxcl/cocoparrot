@@ -45,8 +45,8 @@ data class TranslationSettings(
 ) {
   /**
    * What to do with text in [lang] from [contact]: nothing if it's already the target; else the contact's rule, then
-   * the language's rule, then ask (if [offer]). [lang] null = the language is unknown (too short to tell): only a
-   * contact rule can decide, and there is nothing to ask.
+   * the language's rule, then ask (if [offer]). [lang] null = the language is unknown: only a
+   * contact rule can decide, and there is nothing to offer.
    */
   fun decide(lang: String?, contact: String?): Decision {
     if (lang == target) return Decision.Hidden
@@ -61,6 +61,13 @@ data class TranslationSettings(
       null -> if (offer && lang != null) Decision.Offer else Decision.Hidden
     }
   }
+
+  /**
+   * Whether knowing the language of a text from [contact] could make a difference, so that it is worth asking the
+   * server for: no rule for the contact decides already, and there is a bar to ask in ([bar]) or a language that is always translated.
+   */
+  fun languageMatters(contact: String?, bar: Boolean): Boolean =
+    contact?.let { contacts[it] } == null && ((bar && offer) || Rule.Always in languages.values)
 
   /** Whether text is translated without asking, where there is no bar to ask in (notifications, Peek). */
   fun autoTranslates(lang: String?, contact: String?): Boolean = decide(lang, contact) == Decision.Auto

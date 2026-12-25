@@ -220,6 +220,38 @@ describe("DocumentTranslation", () => {
 		expect(waiting).toHaveLength(2);
 	});
 
+	it("asks the server for a language this page can't tell, by the beginning", async () => {
+		const { start, prefs, waiting } = setup();
+		const doc = { subject: "Patvery", text: "Barev dzez, dzer patvery chanaparhin e. ".repeat(50) + `\n> ${"Hello, are you coming to the party with us? ".repeat(50)}` };
+		const t = start();
+		t.open(doc);
+		expect([t.phase, waiting[0].body.text.length, waiting[0].body.text.slice(0, 14)]).toEqual(["idle", 1000, "Patvery\n\nBarev"]);
+		await waiting[0].answer();
+		expect([t.phase, t.language]).toEqual(["offer", "hy"]);
+		prefs.setRule("languages", "hy", "Always");
+		const again = start();
+		again.open(doc);
+		await new Promise((r) => setTimeout(r));
+		expect([again.phase, waiting.length]).toEqual(["working", 2]); // the language is known, only the mail is asked for
+	});
+
+	it("shows no bar when the server says it is the target language, fails, or comes too late", async () => {
+		const { start, prefs, waiting } = setup();
+		const [english, failed, closed] = ["See you tomorrow", "Barev Ani jan", "Vaghy kgam"].map((text) => {
+			const t = start();
+			t.open({ text });
+			return t;
+		});
+		closed.dismiss();
+		await waiting[0].answer({ from: "en" });
+		await waiting[1].fail("ai_unavailable");
+		await waiting[2].answer();
+		expect([english.phase, failed.phase, closed.phase]).toEqual(["idle", "idle", "idle"]);
+		prefs.setOffer(false);
+		start().open({ text: "Barev Ani jan" });
+		expect(waiting).toHaveLength(3); // nothing would come of it
+	});
+
 	it("says why it failed, and can try again", async () => {
 		const { t, doc, waiting } = setup();
 		t.open(doc);

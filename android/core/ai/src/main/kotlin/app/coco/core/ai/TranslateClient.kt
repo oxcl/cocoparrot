@@ -83,6 +83,24 @@ class TranslateClient(private val http: HttpClient, private val path: String, pr
     return joined(parts)
   }
 
+  /**
+   * The language most of [texts] are in (their newest last), in whatever letters it is written: what the phone can't tell
+   * ([LanguageDetector]) the server says about a few of them. It does so by translating them, so they are here already
+   * when the translation is wanted. Null when there is nothing to tell a language by.
+   */
+  suspend fun language(texts: List<String>, target: String): String? {
+    LanguageDetector.dominant(texts)?.let { return it }
+    val sample = sample(texts).ifEmpty { return null }
+    return LanguageDetector.dominant(texts, others = mostly(sample, translate(sample, target)))
+  }
+
+  /** [language] as far as this phone knows it, at once; else null. */
+  fun knownLanguage(texts: List<String>, target: String): String? {
+    LanguageDetector.dominant(texts)?.let { return it }
+    val sample = sample(texts).ifEmpty { return null }
+    return LanguageDetector.dominant(texts, others = mostly(sample, sample.map { known(it, target) ?: return null }))
+  }
+
   private fun joined(parts: List<Translated>) = Translated(parts.joinToString("\n") { it.text }, parts.first().from)
 
   /**
@@ -126,6 +144,17 @@ class TranslateClient(private val http: HttpClient, private val path: String, pr
     const val MAX_PIECE = 6_000
     const val MAX_BATCH_TEXTS = 40
     const val MAX_BATCH_CHARS = 30_000
+
+    private const val SAMPLE_TEXTS = 3
+    private const val SAMPLE_CHARS = 1_000
+
+    /** The newest texts the phone can't tell the language of: enough for the server to. */
+    private fun sample(texts: List<String>) =
+      texts.asReversed().asSequence().filter(LanguageDetector::undecided).map { it.take(SAMPLE_CHARS) }.distinct().take(SAMPLE_TEXTS).toList()
+
+    /** The language most letters of [texts] were in, going by their [answers]. */
+    fun mostly(texts: List<String>, answers: List<Translated>): String? =
+      texts.indices.groupBy { answers[it].from }.maxByOrNull { (_, at) -> at.sumOf { i -> texts[i].count(Char::isLetter) } }?.key
 
     /** [text] as pieces of at most [MAX_PIECE] characters, cut at blank lines, then line ends, then anywhere. */
     fun split(text: String, max: Int = MAX_PIECE): List<String> {

@@ -27,6 +27,7 @@ class ConversationTranslationTest {
   private val armenian = listOf("Բարև, ինչպես ես? Վաղը կհանդիպենք։", "Շատ լավ, շնորհակալություն")
   private var calls = 0
   private var failing = false
+  private var from = "hy"
   private val gates = HashMap<String, CompletableDeferred<Unit>>()
   private val asked = mutableListOf<String>()
 
@@ -47,7 +48,7 @@ class ConversationTranslationTest {
       synchronized(asked) { asked += body.texts }
       gates[body.texts.first()]?.await()
       respond(
-        CocoJson.encodeToString(TranslateResponse(body.target, body.texts.map { Translated("<$it>", "hy") })),
+        CocoJson.encodeToString(TranslateResponse(body.target, body.texts.map { Translated("<$it>", from) })),
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType, "application/json"),
       )
@@ -62,6 +63,74 @@ class ConversationTranslationTest {
   }
 
   private fun prefs() = TranslationPrefs(MemoryKeyValueStore(), defaultTarget = "en")
+
+  private val latin = listOf("Duq uneq 2 bac toxnvac zang:\n+37400000000 (2) 15:08 07.12", "Duq uneq 1 bac toxnvac zang:\n+37400000000 (1) 18:11 12.12")
+
+  /** Waits for the quiet question which language it is. */
+  private suspend fun ConversationTranslation.reaches(wanted: TranslationPhase) = withContext(Dispatchers.Default) {
+    withTimeout(5_000) { while (phase != wanted) delay(5) }
+  }
+
+  @Test fun armenianInLatinLettersIsOfferedOnceTheServerSaidWhatItIs() = runTest {
+    val memory = TranslationMemory()
+    val p = prefs()
+    val t = make(p, memory)
+    t.whole(latin)
+    assertEquals(TranslationPhase.Idle, t.phase)
+    t.reaches(TranslationPhase.Offer("hy"))
+    assertEquals(1, calls)
+    t.translate() // what told the language is translated already
+    assertEquals(TranslationPhase.Translated("hy"), t.phase)
+    assertEquals("<${latin[0]}>", t.translated(latin[0]))
+    assertEquals(1, calls)
+
+    p.setContact("sms:1", null)
+    val again = make(p, memory)
+    again.whole(latin)
+    assertEquals(TranslationPhase.Offer("hy"), again.phase) // at once
+    assertEquals(1, calls)
+  }
+
+  @Test fun aRuleForTheLanguageHoldsInLatinLettersToo() = runTest {
+    val t = make(prefs().apply { setLanguage("hy", Rule.Always) })
+    t.whole(latin)
+    t.reaches(TranslationPhase.Translated("hy"))
+  }
+
+  @Test fun oneEnglishMessageDoesntHideTheOthers() = runTest {
+    val t = make(prefs())
+    t.whole(latin + "Hello, are you coming?")
+    t.reaches(TranslationPhase.Offer("hy"))
+    assertEquals(latin.toSet(), asked.toSet())
+  }
+
+  @Test fun onlyTheNewestAreAskedAbout() = runTest {
+    val t = make(prefs())
+    t.whole(List(10) { "Barev Ani jan $it" })
+    t.reaches(TranslationPhase.Offer("hy"))
+    assertEquals(listOf("Barev Ani jan 9", "Barev Ani jan 8", "Barev Ani jan 7"), asked)
+  }
+
+  @Test fun unknownTextInTheTargetLanguageOrAFailureShowsNoBar() = runTest {
+    from = "en"
+    val english = make(prefs())
+    english.whole(listOf("See you tomorrow"))
+    withContext(Dispatchers.Default) { withTimeout(5_000) { while (english.sourceLanguage == null) delay(5) } }
+    assertEquals(TranslationPhase.Idle, english.phase)
+    failing = true
+    val offline = make(prefs())
+    offline.whole(latin)
+    withContext(Dispatchers.Default) { withTimeout(5_000) { while (calls < 2) delay(5) }; delay(50) }
+    assertEquals(TranslationPhase.Idle, offline.phase)
+  }
+
+  @Test fun theServerIsntAskedWhereTheAnswerWouldChangeNothing() = runTest {
+    make(prefs().apply { setContact("sms:1", Rule.Never) }).whole(latin)
+    make(prefs().apply { setOffer(false) }).whole(latin)
+    make(prefs()).whole(listOf("ok", "G-641458", "12:30"))
+    withContext(Dispatchers.Default) { delay(50) }
+    assertEquals(0, calls)
+  }
 
   @Test fun offersThenTranslatesThenShowsTheOriginal() = runTest {
     val t = make(prefs())

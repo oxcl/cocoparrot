@@ -40,6 +40,7 @@
     { "texts": ["Բարև, ինչպես ես? Վաղը կհանդիպենք։", "Շատ լավ, շնորհակալություն", "ok", "Hello, are you coming to the party with us?"], "lang": "hy" },
     { "texts": ["Re: Invoice", "Բարև, ինչպես ես? Վաղը կհանդիպենք։"], "lang": "hy" },
     { "texts": ["Բարև ինչպես ես", "you are the one"], "lang": null },
+    { "texts": ["Duq uneq 1 bac toxnvac zang", "Barev, vaghy kgam", "Hello, are you coming?"], "lang": null },
     { "texts": ["ok", "G-641458"], "lang": null },
     { "texts": [], "lang": null }
   ]

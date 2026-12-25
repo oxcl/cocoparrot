@@ -21,6 +21,7 @@ import org.junit.Test
 class PushTranslationTest {
   private var calls = 0
   private var failing = false
+  private var from = "hy"
   private var answer: (String) -> String = { "<$it>" }
   private val item = CocoItem(app = "sms", id = "1", container = "c", thread = "t", date = 1, title = "Mom", snippet = "Բարև, ինչպես ես? Վաղը կհանդիպենք։")
 
@@ -31,7 +32,7 @@ class PushTranslationTest {
         calls++
         if (failing) return@MockEngine respond("{}", HttpStatusCode.BadGateway, headersOf(HttpHeaders.ContentType, "application/json"))
         val body = CocoJson.decodeFromString<TranslateRequest>(String(req.body.toByteArray()))
-        respond(CocoJson.encodeToString(TranslateResponse(body.target, body.texts.map { Translated(answer(it), "hy") })), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        respond(CocoJson.encodeToString(TranslateResponse(body.target, body.texts.map { Translated(answer(it), from) })), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
       },
       auth = null,
     ),
@@ -56,6 +57,16 @@ class PushTranslationTest {
   @Test fun noRuleMeansNoCallAndNoChange() = runBlocking {
     assertNull(PushTranslation.translate(item, client(), prefs(), "sms:1", title = false))
     assertEquals(0, calls)
+  }
+
+  @Test fun aLanguageThePhoneCantTellIsLeftToTheServer() = runBlocking {
+    val latin = item.copy(snippet = "Duq uneq 1 bac toxnvac zang")
+    assertNull(PushTranslation.translate(latin, client(), prefs(), "sms:1", title = false))
+    assertEquals(0, calls) // no language is always translated: nothing to find out
+    val armenian = prefs { setLanguage("hy", Rule.Always) }
+    assertEquals("<${latin.snippet}>", PushTranslation.translate(latin, client(), armenian, "sms:1", title = false)?.snippet)
+    from = "ru"
+    assertNull(PushTranslation.translate(latin, client(), armenian, "sms:1", title = false))
   }
 
   @Test fun aFailureLeavesTheOriginal() = runBlocking {

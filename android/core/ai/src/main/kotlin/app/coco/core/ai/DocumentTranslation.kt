@@ -16,12 +16,12 @@ data class Document(val subject: String? = null, val html: String? = null, val t
 
   val isBlank get() = listOf(subject, html, text).all { it.isNullOrBlank() }
 
-  /** The language it is written in, detected on the phone. What it quotes of an earlier mail doesn't count. */
-  fun language(): String? {
+  /** What tells the language it is written in. What it quotes of an earlier mail doesn't count. */
+  fun words(): List<String> {
     val body = html?.let { h ->
       TextCleanup.htmlToText(h, quotes = false, max = MAX_DETECT_TEXT).takeIf(::says) ?: TextCleanup.htmlToText(h, max = MAX_DETECT_TEXT)
     } ?: text?.take(MAX_DETECT_TEXT)?.let { t -> withoutQuotes(t).takeIf(::says) ?: t }
-    return LanguageDetector.dominant(listOfNotNull(subject, body))
+    return listOfNotNull(subject, body)
   }
 
   private fun says(text: String) = text.count { it.isLetter() } >= MIN_OWN_LETTERS
@@ -70,9 +70,9 @@ class DocumentTranslation(
   /** The document on the screen; call when it is loaded, when it changes and when the screen comes back. */
   suspend fun update(doc: Document) {
     if (doc.isBlank) return
-    val lang = withContext(Dispatchers.Default) { doc.language() }
+    val (words, lang) = withContext(Dispatchers.Default) { doc.words().let { it to client.knownLanguage(it, settings.target) } }
     document = doc
-    decide(lang)
+    decide(lang) { client.language(words, it) }
   }
 
   /** Translates the document again, skipping every cache (the server's too); the old translation stays until the new one is here. */
@@ -107,7 +107,11 @@ class DocumentTranslation(
     suspend fun automatic(client: TranslateClient, prefs: TranslationPrefs, contactKey: String?, doc: Document): DocumentTranslated? {
       if (doc.isBlank) return null
       val settings = prefs.settings.value
-      val lang = withContext(Dispatchers.Default) { doc.language() }
+      val lang = withContext(Dispatchers.Default) {
+        val words = doc.words()
+        if (settings.languageMatters(contactKey, bar = false)) orNull { client.language(words, settings.target) }
+        else LanguageDetector.dominant(words)
+      }
       return if (settings.autoTranslates(lang, contactKey)) orNull { client.document(doc, settings.target) } else null
     }
   }

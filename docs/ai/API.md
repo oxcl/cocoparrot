@@ -123,7 +123,8 @@ symbolic links to them, which wrangler follows. A page uses:
   in memory per document object. While an answer is on its way, asking again waits for it instead of paying twice.
   Inline `data:` pictures are taken out before sending and put back after.
 - `TranslationPrefs`: the settings and the always / never rules, in `localStorage` (so per browser, not per login).
-- `DocumentTranslation`: one open document. `open(doc)` detects its language on the page (free) and follows the rules;
+- `DocumentTranslation`: one open document. `open(doc)` detects its language on the page (free), or asks the server when
+  the page can't tell, and follows the rules;
   `subscribe` redraws, showing `answer` or, while that is null, the original.
 - `translateBar`, `translatingPill`, `translationSettings`: the DOM. Colours come from the page's CSS variables
   (`--box`, `--on-box`, `--card`, `--text`, `--muted`, `--line`, `--primary`), with fallbacks.
@@ -282,7 +283,14 @@ characters and direction overrides are removed, and tags come only from the orig
   the remembered choice (`replyText`). `SentTranslations` keeps on the phone what was typed, and the chat shows both.
   `TranslationMemory` keeps translations on the phone (Messenger: in a file, until signing out), so a chat that was
   translated opens translated, without the server. `translatedSnippet` shows a list's previews the same way.
-  `TranslateBar` and `TranslatingPill` draw either one. The language is detected on the phone, without quoted replies.
+  `TranslateBar` and `TranslatingPill` draw either one.
+- The language is detected on the phone, without quoted replies (`LanguageDetector`, free). It leaves a text **undecided**
+  when it can't tell: a language it doesn't know, a few words, Armenian or Russian in Latin letters. Then
+  `TranslateClient.language` asks the server, by translating the newest three such texts (at most 1000 characters each):
+  the answer's `from` stands for all of them, and those translations are there already when Translate is pressed. It is asked
+  only where it matters (no rule for the contact; the bar is on, or some language is always translated), quietly: when it
+  fails, there is no bar. Texts with fewer than 4 letters are never asked about.
+  Notifications and previews in a list have no bar, so they ask only when some language is always translated.
 - `PushTranslation` translates a notification when an "always" rule matches. The app posts the original first, then
   **waits** for the translation (at most 8 s) before its push handler returns: afterwards Android may stop the process.
   The original stays in the item, so what is stored or opened is never the translation, and a one-time code is kept.

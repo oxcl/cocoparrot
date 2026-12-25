@@ -32,8 +32,12 @@ object PushTranslation {
     val texts = listOfNotNull(item.title.takeIf { title && it.isNotBlank() }, item.snippet.takeIf { it.isNotBlank() })
     if (texts.isEmpty()) return null
     val settings = prefs.settings.value
-    if (!settings.autoTranslates(LanguageDetector.dominant(texts), contact)) return null
+    val language = LanguageDetector.dominant(texts)
+    // A language the phone can't tell comes with the translation; then it shows whether a rule wanted it.
+    val unknown = language == null && texts.any(LanguageDetector::undecided) && settings.languageMatters(contact, bar = false)
+    if (!unknown && !settings.autoTranslates(language, contact)) return null
     val out = withTimeoutOrNull(TIMEOUT_MS) { orNull { client.translate(texts, settings.target) } } ?: return null
+    if (unknown && !settings.autoTranslates(TranslateClient.mostly(texts, out), contact)) return null
     val byText = texts.zip(out.map { it.text }).toMap()
     val changed = item.copy(
       title = if (title) byText[item.title] ?: item.title else item.title,
