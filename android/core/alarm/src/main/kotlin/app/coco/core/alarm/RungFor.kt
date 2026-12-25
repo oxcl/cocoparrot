@@ -1,0 +1,35 @@
+package app.coco.core.alarm
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import androidx.core.graphics.drawable.toBitmap
+
+/**
+ * Another app that something is rung for, so that its notification looks like that app's (docs/SHARED.md §11). [smallIcon]
+ * is a white shape, for the status bar; [icon] is the app's own, for the phones that show the ringing app's instead.
+ */
+class RungFor(val name: String, val smallIcon: Bitmap?, val icon: Bitmap) {
+  companion object {
+    /** In the app's manifest, on `<application>`: the drawable for the status bar. */
+    const val SMALL_ICON = "app.coco.notification_icon"
+
+    /** Null when [packageName] isn't on this phone. Read each time: an update of that app may bring new icons. */
+    fun of(context: Context, packageName: String): RungFor? {
+      val pm = context.packageManager
+      val app = try {
+        pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+      } catch (_: PackageManager.NameNotFoundException) {
+        return null
+      }
+      val res = context.resources
+      val small = (24 * res.displayMetrics.density).toInt().coerceAtLeast(1)
+      val large = res.getDimensionPixelSize(android.R.dimen.notification_large_icon_width).coerceAtLeast(1)
+      return RungFor(
+        name = pm.getApplicationLabel(app).toString(),
+        smallIcon = app.metaData?.getInt(SMALL_ICON)?.takeIf { it != 0 }?.let { pm.getDrawable(packageName, it, app) }?.toBitmap(small, small),
+        icon = pm.getApplicationIcon(app).toBitmap(large, large),
+      )
+    }
+  }
+}

@@ -7,6 +7,9 @@ import android.content.ComponentName
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageInfo
 import android.content.pm.ApplicationInfo
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import app.coco.core.alarm.AlarmAction
 import app.coco.core.alarm.AlarmFeed
@@ -14,6 +17,7 @@ import app.coco.core.alarm.AlarmRule
 import app.coco.core.alarm.AlarmSource
 import app.coco.core.alarm.AlarmStyle
 import app.coco.core.alarm.DueAlarm
+import app.coco.core.alarm.RungFor
 import app.coco.core.handover.AppAnswer
 import app.coco.core.handover.AppButton
 import app.coco.core.handover.AppReminder
@@ -24,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -118,6 +123,28 @@ class AppRemindersTest {
     a.prepare(now)
     assertTrue(s.all().isEmpty())
     assertNull(a.content(key))
+  }
+
+  @Test fun itLooksLikeTheAppItIsFor() = runBlocking {
+    val pm = shadowOf(context.packageManager)
+    fun install(icon: Int) = pm.installPackage(PackageInfo().apply {
+      packageName = pills
+      applicationInfo = ApplicationInfo().apply { packageName = pills; nonLocalizedLabel = "Coco Pills"; metaData = Bundle().apply { putInt(RungFor.SMALL_ICON, icon) } }
+    })
+    pm.addDrawableResolution(pills, 7, ColorDrawable(Color.WHITE))
+    install(7)
+    val s = store()
+    s.exchange(pills, list(dose()))
+    val a = alarms(s)
+    val key = a.feed(now).due.last().key
+    val look = a.content(key)!!.rungFor!!
+    assertEquals("Coco Pills", look.name)
+    assertNotNull(look.smallIcon)
+    // An app that names no icon: Calendar's in the status bar, but still its own name and picture.
+    install(0)
+    val without = a.content(key)!!.rungFor!!
+    assertEquals("Coco Pills", without.name)
+    assertNull(without.smallIcon)
   }
 
   @Test fun loudOnesAreKnown() {

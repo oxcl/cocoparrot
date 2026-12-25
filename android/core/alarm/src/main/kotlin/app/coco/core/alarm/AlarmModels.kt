@@ -47,10 +47,12 @@ data class AlarmContent(
   val actions: List<AlarmAction>,
   /** The time shown with it; null shows none (an all-day event). */
   val at: Long? = null,
-  /** Shown on the [color]; the app's notification icon when null. */
+  /** Shown on the [color]; the notification icon when null. */
   val emoji: String? = null,
   /** Over it on the full-screen alarm, instead of the app's ([AlarmApp.heading]). */
   val heading: String? = null,
+  /** The app it is rung for, whose name and icons its notification has; null for the ringing app's own. */
+  val rungFor: RungFor? = null,
 )
 
 /** What an app tells the engine. Called on a worker thread, one refresh at a time. */

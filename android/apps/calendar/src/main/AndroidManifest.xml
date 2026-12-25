@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- "Join" and the links of an event open in whatever app handles them. -->
+    <!-- "Join" and the links of an event open in whatever app handles them. Birthdays ring with Coco Birthday's icon. -->
     <queries>
+        <package android:name="com.cocoparrot.birthday" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />

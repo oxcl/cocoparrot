@@ -13,6 +13,7 @@ import app.coco.core.alarm.AlarmPermissions
 import app.coco.core.alarm.AlarmSource
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.alarm.DueAlarm
+import app.coco.core.alarm.RungFor
 import app.coco.core.handover.AppAnswer
 import app.coco.core.handover.AppLink
 import app.coco.core.handover.AppLinkProvider
@@ -170,6 +171,7 @@ class AllAlarms(private val context: Context, private val events: AlarmSource, p
       at = f.time.dueAt,
       emoji = r.emoji,
       heading = r.heading,
+      rungFor = RungFor.of(context, f.packageName),
     )
   }
 

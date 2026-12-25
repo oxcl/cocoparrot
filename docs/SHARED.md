@@ -265,6 +265,9 @@ its reminders, and what other apps hand it (§12). It works without a connection
 - **An app provides** an `AlarmSource`: what is due now (key, time, until when, style, snooze and nag numbers), when the next
   thing comes due, how one is shown (title, text, colour, icon) and its buttons (Dismiss, Done for a reminder, or those of the app it rings for).
   Snooze is the engine's own, and a thing snoozed past its end still rings when the snooze is over.
+- **It looks like the app it is for** (`RungFor`): what Calendar rings for another app, and Coco Birthday's dates when that app is
+  on the phone, has that app's status bar icon, its own icon and its name. An app names its status bar icon (a white shape) in its manifest:
+  `<meta-data android:name="app.coco.notification_icon" android:resource="@drawable/…" />` on `<application>`.
 - **A loud alarm makes its own noise** (`AlarmSound`: the phone's alarm sound at the alarm volume, and vibration, for ten
   minutes at each ring, kept alive by `AlarmRingService`) and opens its own screen. The notification is silent: Xiaomi and
   others mute an app's notifications or keep them small, and then the alarm was only a banner. "Try a loud alarm"
@@ -299,4 +302,5 @@ An app that wants to remind the person of something has no alarms of its own: Co
 - `CalendarBanner` is what the app shows while Calendar is missing, doesn't answer or lacks a permission.
 - Not for what is a calendar event anyway: Coco Birthday's dates reach Calendar through the servers, with their alerts
   (`birthdaysChanged`, docs/birthday/API.md), and `PhoneApps.state` (`core:auth`) tells it whether Calendar is signed in here.
-- An app needs: `CalendarReminders.install` with a `ReminderSource`, `ReminderAppProvider` in its manifest, `publish()` after changes.
+- An app needs: `CalendarReminders.install` with a `ReminderSource`, `ReminderAppProvider` in its manifest, `publish()` after changes,
+  and its notification icon in the manifest (§11).
