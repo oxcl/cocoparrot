@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 
 internal val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-/** Syncs with the server when online: soon after a change, and every hour, so what was changed elsewhere is not missed without push. */
+/** Syncs with the server when online and signed in: soon after a change, and every hour, so what was changed elsewhere is not missed without push. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
     if (!CocoAuth.account.isSignedIn) return Result.success()

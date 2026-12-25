@@ -28,7 +28,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class RemindersProviderTest {
-  private val repo = CalendarRepository(AndroidSqlDb(ApplicationProvider.getApplicationContext(), "test.db", LocalDb.VERSION, LocalDb.SCHEMA), { 1_000L }) { "new" }
+  private val repo = CalendarRepository(AndroidSqlDb(ApplicationProvider.getApplicationContext(), "test.db", LocalDb.VERSION, LocalDb.SCHEMA, LocalDb.UPGRADES), { 1_000L }) { ids.removeFirstOrNull() ?: "new" }
+  private val ids = ArrayDeque<String>()
   private val stove = NewReminder("Turn off the stove", "2026-12-24T17:00", alerts = listOf(ReminderAlert(0, ReminderStyle.ALARM)), timeZone = BERLIN)
 
   private fun calendars() = runBlocking { repo.applySync(repo.dirty(0), Remote(rows(listOf(google, own)), null, 1)) }
@@ -58,9 +59,15 @@ class RemindersProviderTest {
     assertNull(stored)
   }
 
+  @Test fun worksInAnAppThatWasNeverOpened() {
+    ids += "first"
+    assertEquals("new", add(stove).getString(CalendarReminders.ID))
+    assertEquals("first", stored!!.calendarId)
+    assertEquals("Calendar", repo.state.value.defaultCalendar!!.name)
+  }
+
   @Test fun saysWhyNot() {
     fun why(b: android.os.Bundle) = b.getString(CalendarReminders.ERROR)
-    assertNotNull("no calendars yet", why(add(stove)))
     calendars()
     assertNotNull(why(add(stove.copy(at = "tomorrow"))))
     assertNotNull(why(add(stove.copy(rrule = "whenever"))))

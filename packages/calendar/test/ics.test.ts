@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { epochToZoned, isTimeZone, occurrences, zonedToEpoch } from "../src";
 import { buildReply, MAX_ICS_BYTES, parseIcs, writeIcs, type Alert, type IcsEvent } from "../src/ics";
 import { WINDOWS_ZONES } from "../src/windowsZones";
+import fixtures from "../fixtures/ics.json";
 import { apple, google, outlook, thunderbird } from "./samples";
 
 const alert = (before: number): Alert => ({ before, style: "notification", snoozeMin: 10, nagEveryMin: 10, nagMax: 6 });
@@ -33,6 +34,11 @@ const make = (parts: Partial<IcsEvent> = {}): IcsEvent => ({
 	response: null,
 	sequence: 0,
 	...parts,
+});
+
+describe("the contract shared with Android (fixtures/ics.json)", () => {
+	it.each(fixtures.parse)("reads: $name", ({ name: _, text, options, ...want }) => expect(parseIcs(text, options)).toEqual(want));
+	it.each(fixtures.write)("writes: $name", ({ events, options, text }) => expect(writeIcs(events as IcsEvent[], options)).toBe(text));
 });
 
 describe("files as programs write them", () => {

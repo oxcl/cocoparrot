@@ -289,7 +289,7 @@ class CalendarRepositoryTest {
     val sent = run { dirty(10) }
     run { clear() }
     receive(rows(listOf(own)), sent, cursor = 9)
-    assertTrue(repo.state.value.calendars.isEmpty())
+    assertEquals("only its own first one", listOf("new1"), repo.state.value.calendars.map { it.id })
     assertEquals(0L, run { cursor() })
   }
 
@@ -302,7 +302,11 @@ class CalendarRepositoryTest {
   }
 
   @Test fun settingsAreKept() {
-    run { storeSettings(CalendarSettings("Asia/Tehran", WeekStart.SATURDAY)) }
+    run { applySync(dirty(0), Remote(RowSet(), CalendarSettings("Asia/Tehran"), 2)) }
+    run { setWeekStart(WeekStart.SATURDAY) }
+    // The server doesn't know yet: its old one doesn't count.
+    run { applySync(dirty(0), Remote(RowSet(), CalendarSettings("Asia/Tehran"), 3)) }
+    assertEquals(WeekStart.SATURDAY, run { weekStartToSend() })
     val again = CalendarRepository(db)
     runBlocking { again.load() }
     assertEquals(WeekStart.SATURDAY, again.state.value.settings.weekStart)

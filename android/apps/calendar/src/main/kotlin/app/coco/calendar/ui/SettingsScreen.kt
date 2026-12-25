@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -31,6 +34,7 @@ import app.coco.calendar.core.WeekStart
 import app.coco.calendar.core.calendarNameProblem
 import app.coco.core.alarm.AlarmSettingsSection
 import app.coco.core.alarm.CocoAlarms
+import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAccountSection
 import app.coco.core.auth.CocoAuth
 import app.coco.core.push.CocoPush
@@ -39,23 +43,27 @@ import app.coco.core.ui.ChipChoice
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.CocoTextField
 import app.coco.core.ui.FormDialog
+import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.SettingsSection
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 
 private val FIRST_GROUPS = listOf("Mine", "Birthdays", "Pills")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onCalendar: (String) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCalendar: (String) -> Unit) {
   val agenda = rememberAgenda()
   val repo = rememberRepo()
   val context = LocalContext.current
   val app = app(context)
   val scope = rememberCoroutineScope()
   var note by remember { mutableStateOf<String?>(null) }
-  var weekNote by remember { mutableStateOf<String?>(null) }
+  val account by CocoAuth.account.state.collectAsStateWithLifecycle()
+  val signedIn = account is AccountState.SignedIn
+  var leaving by remember { mutableStateOf<CompletableDeferred<Boolean?>?>(null) }
   var adding by rememberSaveable { mutableStateOf(false) }
   val snapshot = agenda?.snapshot
   val state by repo.state.collectAsStateWithLifecycle()
@@ -82,34 +90,31 @@ fun SettingsScreen(onBack: () -> Unit, onCalendar: (String) -> Unit) {
       }
       ChipRow {
         SecondaryButton(onClick = { adding = true }) { Text("Add a calendar") }
-        SecondaryButton(onClick = {
+        if (signedIn) SecondaryButton(onClick = {
           note = "Reading your other calendars…"
           scope.launch { note = app.refresh() ?: "Up to date" }
         }) { Text("Refresh now") }
       }
       note?.let { SettingsNote(it) }
-      SettingsNote("Google and Outlook calendars come from the accounts connected in Coco Mail.")
+      SettingsNote(if (signedIn) "Google and Outlook calendars come from the accounts connected in Coco Mail." else "Google and Outlook calendars need sync.")
     }
     SettingsSection("Week starts on") {
       val starts = listOf(WeekStart.SATURDAY, WeekStart.SUNDAY, WeekStart.MONDAY)
       ChipChoice(null, starts.map { it.name to weekdayName(it.day) }, snapshot?.settings?.weekStart?.name) { chosen ->
-        val settings = snapshot?.settings ?: return@ChipChoice
-        weekNote = null
-        scope.launch {
-          runCatching { repo.storeSettings(app.api.saveSettings(settings.copy(weekStart = WeekStart.valueOf(chosen)))) }
-            .onFailure { weekNote = "Couldn't save: ${it.message ?: "no connection"}" }
-        }
+        scope.launch { repo.setWeekStart(WeekStart.valueOf(chosen)) }
       }
-      weekNote?.let { SettingsNote(it, error = true) }
     }
     AlarmSettingsSection()
-    SettingsSection("Sync") { SyncState() }
-    CocoAccountSection(CocoAuth.account, onSignOut = {
-      // In the app's scope: leaving the screen must not stop a sign-out halfway.
-      app.scope.launch { app.registration.signOut { CocoAuth.account.signOut() } }.join()
+    if (signedIn) SettingsSection("Sync") { SyncState() } else SyncRow((account as? AccountState.SignedOut)?.ended?.reason, onSignIn)
+    if (signedIn) CocoAccountSection(CocoAuth.account, onSignOut = {
+      val answer = CompletableDeferred<Boolean?>().also { leaving = it }
+      val keep = answer.await()
+      leaving = null
+      if (keep != null) app.signOut(keep)
     })
     AboutSection(CalendarBrand.appName, BuildConfig.VERSION_NAME)
   }
+  leaving?.let { SignOutDialog(it::complete) }
   if (adding) NewCalendarDialog(onDismiss = { adding = false }) { name, color ->
     adding = false
     scope.launch { repo.createCalendar(name, color) }
@@ -117,6 +122,20 @@ fun SettingsScreen(onBack: () -> Unit, onCalendar: (String) -> Unit) {
 }
 
 private fun weekdayName(monday0: Int) = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[monday0]
+
+/** In place of the account while there is none; [stopped] says why the server ended the session. */
+@Composable
+private fun SyncRow(stopped: String?, onClick: () -> Unit) {
+  PaddedCard(onClick = onClick) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(Modifier.weight(1f)) {
+        Text("Sync", style = MaterialTheme.typography.bodyLarge)
+        SettingsNote(if (stopped != null) "Stopped. $stopped" else "The same calendar on your other devices and on the web, if you like.")
+      }
+      Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
 
 @Composable
 private fun CalendarRow(calendar: EventCalendar, onOpen: () -> Unit, onVisible: (Boolean) -> Unit) {
@@ -139,7 +158,7 @@ private fun SyncState() {
   val scope = rememberCoroutineScope()
   var note by remember { mutableStateOf<String?>(null) }
   val state by repo.state.collectAsStateWithLifecycle()
-  val waiting by androidx.compose.runtime.produceState<Boolean?>(null, state, note) { value = !repo.dirty(1).isEmpty }
+  val waiting by androidx.compose.runtime.produceState<Boolean?>(null, state, note) { value = repo.hasUnsent() }
   waiting?.let { SettingsNote(if (it) "Some changes are waiting to be sent to the server." else "All changes are on the server.") }
   SettingsNote(CocoPush.statusText("Push") + ". It tells this phone to sync when something changes elsewhere.")
   SecondaryButton(onClick = {

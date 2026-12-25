@@ -13,7 +13,6 @@ import app.coco.calendar.data.Saved
 import app.coco.calendar.data.SyncWorker
 import app.coco.core.alarm.AlarmStyle
 import app.coco.core.alarm.CocoAlarms
-import app.coco.core.auth.CocoAuth
 import app.coco.core.common.CocoApps
 import app.coco.core.reminders.CalendarReminders
 import app.coco.core.reminders.NewReminder
@@ -40,7 +39,6 @@ class RemindersProvider : ContentProvider() {
       // A call can arrive before Application.onCreate is through; it runs on the main thread.
       withContext(Dispatchers.Main) {}
       val app = context.applicationContext as CalendarApp
-      if (!CocoAuth.account.isSignedIn) return@runBlocking refused("Sign in to Coco Calendar first")
       val answer = answerReminders(app.repo, method, arg)
       if (answer.containsKey(CalendarReminders.ID)) {
         // Before the answer: afterwards Android may put this app to sleep, with the alarm not set.
@@ -66,8 +64,9 @@ internal suspend fun answerReminders(repo: CalendarRepository, method: String, a
   val saved = when (method) {
     CalendarReminders.ADD -> {
       val new = ReminderWire.read(arg) ?: return refused("This is not a reminder")
-      repo.load()
-      repo.createEvent(eventOf(new, repo.state.value.defaultCalendar?.id ?: return refused("Open Coco Calendar once while online, so that it has your calendars")))
+      // Perhaps the app has never been opened.
+      repo.begin()
+      repo.createEvent(eventOf(new, repo.state.value.defaultCalendar?.id ?: return refused("Coco Calendar has no calendar of yours yet")))
     }
     CalendarReminders.DONE, CalendarReminders.NOT_DONE -> repo.setDone(arg.orEmpty(), null, method == CalendarReminders.DONE)
     CalendarReminders.DELETE -> {

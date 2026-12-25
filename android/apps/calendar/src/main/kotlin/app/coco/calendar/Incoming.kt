@@ -19,7 +19,7 @@ sealed interface Incoming {
   /** [day] is a day number. */
   data class OpenDate(val day: Long) : Incoming
 
-  /** An .ics file's text, for the import preview (`CalendarApi.parseIcs`). Untrusted: nothing is stored without a tap. */
+  /** An .ics file's text, for the import preview (`IcsParse`). Untrusted: nothing is stored without a tap. */
   data class ImportIcs(val ics: String) : Incoming
 
   /** It could not be read; [message] is for the person. */

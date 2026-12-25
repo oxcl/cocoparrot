@@ -1,6 +1,7 @@
 package app.coco.calendar
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,10 +21,13 @@ import app.coco.calendar.ui.EditorScreen
 import app.coco.calendar.ui.EventScreen
 import app.coco.calendar.ui.HomeScreen
 import app.coco.calendar.ui.ImportScreen
+import app.coco.calendar.ui.LocalSignIn
 import app.coco.calendar.ui.SearchScreen
 import app.coco.calendar.ui.SettingsScreen
 import app.coco.calendar.ui.dayOf
 import app.coco.calendar.ui.say
+import app.coco.core.auth.CocoAuth
+import app.coco.core.auth.CocoSignInScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import java.time.ZoneId
@@ -37,6 +41,7 @@ import java.time.ZoneId
 @Serializable data class CalendarKey(val id: String) : NavKey
 @Serializable data object ImportKey : NavKey
 @Serializable data object SettingsKey : NavKey
+@Serializable data object SignInKey : NavKey
 
 /** [incoming] is what a link, notification or file asks to show; whoever shows it sets it to null. */
 @Composable
@@ -77,12 +82,12 @@ fun MainNavigation(incoming: MutableStateFlow<Incoming?>) {
     onBack = ::back,
     entryProvider = entryProvider {
       entry<Home> {
-        HomeScreen(
+        CompositionLocalProvider(LocalSignIn provides { backStack.add(SignInKey) }) { HomeScreen(
           tab, { tab = it }, focus, { focus = it }, ::open,
           onNew = { day, minute -> backStack.add(EditorKey(day = day, minute = minute)) },
           onSearch = { backStack.add(SearchKey) },
           onSettings = { backStack.add(SettingsKey) },
-        )
+        ) }
       }
       entry<EventKey> { key ->
         EventScreen(
@@ -99,7 +104,8 @@ fun MainNavigation(incoming: MutableStateFlow<Incoming?>) {
         }
       }
       entry<SearchKey> { SearchScreen(::back, ::open) }
-      entry<SettingsKey> { SettingsScreen(::back) { backStack.add(CalendarKey(it)) } }
+      entry<SettingsKey> { SettingsScreen(::back, onSignIn = { backStack.add(SignInKey) }) { backStack.add(CalendarKey(it)) } }
+      entry<SignInKey> { CocoSignInScreen(CocoAuth.account, CalendarBrand.appName, onSignedIn = { back() }, onBack = ::back) }
       entry<CalendarKey> { CalendarScreen(it.id, ::back) }
       entry<ImportKey> {
         // Kept while the screen animates away, after [incoming] is cleared.

@@ -50,3 +50,7 @@ dependencies {
 
 android.testOptions.unitTests.isIncludeAndroidResources = true
 
+// The .ics files and what is in them, shared with the server's side (docs/SHARED.md §7).
+tasks.withType<Test>().configureEach {
+  systemProperty("coco.fixtures", rootProject.file("../packages/calendar/fixtures").absolutePath)
+}

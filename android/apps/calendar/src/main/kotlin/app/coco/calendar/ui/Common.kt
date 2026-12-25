@@ -5,6 +5,7 @@ import android.text.TextDirectionHeuristics
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -60,6 +61,8 @@ import app.coco.calendar.core.Scope
 import app.coco.calendar.data.CalendarRepository
 import app.coco.calendar.data.Saved
 import app.coco.core.alarm.AlarmBanner
+import app.coco.core.auth.AccountState
+import app.coco.core.auth.CocoAuth
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.CalDate
 import app.coco.core.calendar.Calendar
@@ -247,6 +250,21 @@ fun RingBanner() {
     onPauseOrDispose {}
   }
   AlarmBanner(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), loud)
+  if (app != null) SyncStopped()
+}
+
+/** Opens the sign-in screen. */
+val LocalSignIn = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** One quiet line while the server has ended the session: everything still works, but on this phone only. */
+@Composable
+private fun SyncStopped() {
+  val account by CocoAuth.account.state.collectAsStateWithLifecycle()
+  if ((account as? AccountState.SignedOut)?.ended == null) return
+  Text(
+    "Sync has stopped. Sign in again", Modifier.fillMaxWidth().clickable(onClick = LocalSignIn.current).padding(horizontal = 14.dp, vertical = 12.dp),
+    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+  )
 }
 
 /** What a day's block says when the day is free. */

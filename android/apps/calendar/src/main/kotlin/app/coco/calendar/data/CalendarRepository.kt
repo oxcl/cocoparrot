@@ -16,7 +16,13 @@ import app.coco.calendar.core.Snapshot
 import app.coco.calendar.core.alertsKey
 import app.coco.calendar.core.alertsProblem
 import app.coco.calendar.core.calendarNameProblem
+import app.coco.calendar.core.WeekStart
 import app.coco.calendar.core.markKey
+import app.coco.calendar.ics.IcsImport
+import app.coco.calendar.ics.IcsPlan
+import app.coco.calendar.ics.IcsWrite
+import app.coco.calendar.ics.ParsedIcs
+import app.coco.core.alarm.AlarmStyle
 import app.coco.core.calendar.Zones
 import app.coco.core.network.CocoJson
 import app.coco.core.store.SqlDb
@@ -44,8 +50,8 @@ sealed interface Saved {
 }
 
 /**
- * The phone's calendars, events and alerts. Written to the local database first (so nothing depends on the network), read
- * from memory ([state]; [agenda] for what is when), and synced with the server by [SyncEngine]. The rules
+ * The phone's calendars, events and alerts. Written to the local database first (so nothing depends on the network or an
+ * account), read from memory ([state]; [agenda] for what is when), and with an account synced by [SyncEngine]. The rules
  * (docs/calendar/API.md) are the server's too. Thread-safe; everything that touches the database leaves the caller's thread.
  */
 class CalendarRepository(
@@ -61,6 +67,11 @@ class CalendarRepository(
 
   /** Changes the server refused (its version is back on this phone), to tell the person; kept until [clearRejected]. */
   val rejected: StateFlow<List<Rejected>> = _rejected.asStateFlow()
+
+  private val _owner = MutableStateFlow<String?>(null)
+
+  /** The account the data belongs to ([claim]); null while it is nobody's, and until it has been read. */
+  val owner: StateFlow<String?> = _owner.asStateFlow()
 
   /** Counts up when the phone is emptied, so an answer to the account before is not stored. */
   private var session = 0
@@ -87,8 +98,14 @@ class CalendarRepository(
     val alerts = all(Rows.Alerts)
     val marks = all(Rows.Marks)
     val settings = getKv(KEY_SETTINGS)?.let { CocoJson.decodeFromString(CalendarSettings.serializer(), it) }
+    _owner.value = getKv(KEY_OWNER)
     _rejected.value = getKv(KEY_REJECTED)?.let { CocoJson.decodeFromString(ListSerializer(Rejected.serializer()), it) }.orEmpty()
     _state.value = Snapshot(true, sorted(calendars), events.associateBy { it.id }, alerts.associateBy { it.key }, marks.associateBy { it.key }, settings ?: CalendarSettings(), since)
+  }
+
+  /** The calendar that a phone without any starts with, so that it works without an account. */
+  suspend fun begin() = work {
+    if (_state.value.calendars.none { it.isOwn } && _owner.value == null && getKv(KEY_CURSOR) == null) edit { makeFirst() }
   }
 
   private fun sorted(calendars: Collection<EventCalendar>) = calendars.sortedWith(compareBy({ it.kind }, { it.position }, { it.name.lowercase() }, { it.id }))
@@ -123,6 +140,11 @@ class CalendarRepository(
     val marks = HashMap(old.marks)
     val since = HashMap(old.alertsSince)
     var settings = old.settings
+
+    fun makeFirst() {
+      setKv(KEY_LOCAL, "1")
+      put(FIRST.copy(id = newId(), updatedAt = stamp(null)), true)
+    }
 
     /** Later than the row before it, also when another device's clock is ahead: this change is the newest. */
     fun stamp(before: Long?) = maxOf(clock(), (before ?: 0) + 1)
@@ -196,6 +218,11 @@ class CalendarRepository(
       alerts.keys.filter { it.startsWith("$id:") }.forEach { remove(Rows.Alerts.table, it) }
     }
 
+    fun store(settings: CalendarSettings) {
+      this.settings = settings
+      setKv(KEY_SETTINGS, CocoJson.encodeToString(CalendarSettings.serializer(), settings))
+    }
+
     fun store(changes: EventChanges): Event? {
       for (id in changes.delete) bury(Rows.Events.table, id, stamp(old.event(id)?.updatedAt))
       var stored: Event? = null
@@ -227,6 +254,28 @@ class CalendarRepository(
       if (mark != null) put(mark.copy(key = id, updatedAt = stamp(null)), true)
       store(EventChanges(listOf(new), emptyList(), new))
     })
+  }
+
+  /**
+   * Puts an .ics file's events into the own calendars ([IcsImport]), new ones into [calendarId] (the default one when it is
+   * null or gone). Null when there is no own calendar.
+   */
+  suspend fun importIcs(file: ParsedIcs, calendarId: String?): IcsPlan? = work {
+    val snap = _state.value
+    val own = snap.calendars.filter { it.isOwn }
+    val target = own.firstOrNull { it.id == calendarId } ?: snap.defaultCalendar ?: return@work null
+    val ids = own.mapTo(HashSet()) { it.id }
+    val plan = IcsImport(file, snap.events.values.filter { it.calendarId in ids }, target, snap.calendars.mapNotNull { it.accountEmail }, clock(), newId).plan()
+    if (plan.put.isNotEmpty() || plan.remove.isNotEmpty()) edit { store(EventChanges(plan.put, plan.remove.map { it.id })) }
+    plan
+  }
+
+  /** An event as an .ics file: the whole series, with its replaced occurrences, when it is part of one. */
+  fun icsOf(id: String): String? {
+    val events = _state.value.events
+    val event = events[id] ?: return null
+    val series = event.seriesId?.let(events::get) ?: event
+    return IcsWrite.write(listOf(series) + events.values.filter { it.seriesId == series.id && it.originalStart != null }.sortedBy { it.originalStart }, clock())
   }
 
   /**
@@ -401,15 +450,105 @@ class CalendarRepository(
     Saved.Done()
   }
 
-  /** The settings as the server has them (`CalendarApi.saveSettings`). */
-  suspend fun storeSettings(settings: CalendarSettings) = work {
+  suspend fun setWeekStart(day: WeekStart) = work {
     edit {
-      this.settings = settings
-      setKv(KEY_SETTINGS, CocoJson.encodeToString(CalendarSettings.serializer(), settings))
+      store(settings.copy(weekStart = day))
+      setKv(KEY_SETTINGS_DIRTY, "1")
     }
   }
 
+  // ---------- Accounts ----------
+
+  /** Whether the data is [account]'s, or nobody's yet and so its from now on. False: another's, and nothing may be synced. */
+  suspend fun claim(account: String): Boolean = work {
+    if (_owner.value == null) {
+      setKv(KEY_OWNER, account)
+      _owner.value = account
+    }
+    _owner.value == account
+  }
+
+  /** There is data that was made without an account: before any of it is sent, the server's has to be here ([join]). */
+  suspend fun mustJoin(): Boolean = work { getKv(KEY_LOCAL) != null }
+
+  /**
+   * Everything the server has is here, next to what was made without an account. The calendar for new events is the
+   * server's, and the phone's becomes one with it when they are the same to the person: equal names, or nothing in one of
+   * them. Then all of ours can be sent.
+   */
+  suspend fun join() = work {
+    edit {
+      val theirs = theirCalendars()
+      val own = calendars.values.filter { it.isOwn }
+      val home = own.firstOrNull { it.isDefault && it.id in theirs }
+      val ours = own.firstOrNull { it.isDefault && it.id !in theirs }
+      val fresh = events.values.none { it.calendarId in theirs && calendars[it.calendarId]?.isOwn == true }
+      if (home != null && ours != null) {
+        val inOurs = events.values.filter { it.calendarId == ours.id }
+        if (fresh || inOurs.isEmpty() || home.name.equals(ours.name, ignoreCase = true)) {
+          val kept = if (!fresh) home else home.copy(name = ours.name, color = ours.color, visible = ours.visible, alerts = ours.alerts, allDayAlerts = ours.allDayAlerts)
+          if (kept != home) put(kept.copy(updatedAt = stamp(home.updatedAt)), true)
+          for (e in inOurs) {
+            // They ring as before, also when the server's calendar has other alerts.
+            val before = if (e.allDay) ours.allDayAlerts else ours.alerts
+            val after = if (e.allDay) kept.allDayAlerts else kept.alerts
+            put(e.copy(calendarId = home.id, alerts = e.alerts ?: before.takeIf { it != after }, updatedAt = stamp(e.updatedAt)), true)
+          }
+          remove(Rows.Calendars.table, ours.id)
+        } else {
+          put(ours.copy(isDefault = false, updatedAt = stamp(ours.updatedAt)), true)
+        }
+      }
+      // The settings of an account in use count.
+      if (!fresh) db.exec("DELETE FROM kv WHERE key = ?", KEY_SETTINGS_DIRTY)
+      db.exec("DELETE FROM kv WHERE key IN ('$KEY_LOCAL', '$KEY_THEIRS')")
+    }
+  }
+
+  private fun theirCalendars(): Set<String> = getKv(KEY_THEIRS)?.split(',')?.toSet().orEmpty()
+
+  /**
+   * The person signed out and keeps the data: from now on it is nobody's, and goes to the next account as new. What the
+   * server reads elsewhere (Google, Outlook, birthdays, pills) can't be kept up to date here and goes.
+   */
+  suspend fun release() = work {
+    session++
+    edit {
+      for (c in calendars.values.filter { !it.isOwn }) {
+        db.exec("DELETE FROM events WHERE calendar_id = ?", c.id)
+        events.values.removeAll { (it.calendarId == c.id).also { gone -> if (gone) since.remove(it.id) } }
+        remove(Rows.Calendars.table, c.id)
+      }
+      for (rows in listOf(Rows.Calendars, Rows.Events, Rows.Alerts, Rows.Marks)) db.exec("UPDATE ${rows.table} SET dirty = 1")
+      db.exec("DELETE FROM kv WHERE key IN ('$KEY_OWNER', '$KEY_CURSOR', '$KEY_THEIRS', '$KEY_REJECTED')")
+      setKv(KEY_LOCAL, "1")
+      if (calendars.values.none { it.isOwn }) makeFirst()
+    }
+    _owner.value = null
+    _rejected.value = emptyList()
+  }
+
+  /** The person wants nothing of the account on this phone: it starts anew. */
+  suspend fun clear() {
+    work {
+      session++
+      db.transaction { listOf("calendars", "events", "event_alerts", "event_marks", "kv").forEach { db.exec("DELETE FROM $it") } }
+      read()
+    }
+    begin()
+  }
+
   // ---------- Sync ----------
+
+  /** Something here has yet to be sent. */
+  suspend fun hasUnsent(): Boolean = !dirty(1).isEmpty || weekStartToSend() != null
+
+  suspend fun weekStartToSend(): WeekStart? = work { _state.value.settings.weekStart.takeIf { getKv(KEY_SETTINGS_DIRTY) != null } }
+
+  /** The server has [day]; one chosen meanwhile is still to be sent. */
+  suspend fun weekStartSent(day: WeekStart) = work {
+    if (_state.value.settings.weekStart == day) db.exec("DELETE FROM kv WHERE key = ?", KEY_SETTINGS_DIRTY)
+  }
 
   /** At most [limit] changes, in an order the server can take them: calendars, then events, series before what replaces them. */
   suspend fun dirty(limit: Int): Dirty = work {
@@ -426,8 +565,10 @@ class CalendarRepository(
    */
   suspend fun applySync(sent: Dirty, remote: Remote) = work {
     if (sent.session != session) return@work
+    // A choice that has yet to be sent counts more.
+    val news = remote.settings?.takeIf { getKv(KEY_SETTINGS_DIRTY) == null }
     // Most syncs bring nothing: then nothing has to be computed again.
-    edit(changesState = !remote.rows.isEmpty || remote.settings != null && remote.settings != _state.value.settings) {
+    edit(changesState = !remote.rows.isEmpty || news != null && news != _state.value.settings) {
       fun <T> sent(rows: Rows<T>, changes: List<Change<T>>) {
         for (c in changes) db.exec("UPDATE ${rows.table} SET dirty = 0 WHERE id = ? AND updated_at = ?", c.id, c.updatedAt)
         db.exec("DELETE FROM ${rows.table} WHERE deleted = 1 AND dirty = 0")
@@ -442,6 +583,7 @@ class CalendarRepository(
           }
         }
       }
+      if (getKv(KEY_LOCAL) != null && remote.rows.calendars.isNotEmpty()) setKv(KEY_THEIRS, (theirCalendars() + remote.rows.calendars.map { it.id }).joinToString(","))
       sent(Rows.Calendars, sent.rows.calendars)
       sent(Rows.Events, sent.rows.events)
       sent(Rows.Alerts, sent.rows.alerts)
@@ -454,10 +596,7 @@ class CalendarRepository(
       received(Rows.Alerts, remote.rows.alerts, { put(it, false) }) { remove(Rows.Alerts.table, it) }
       // Taken back by a row without an icon, never deleted.
       received(Rows.Marks, remote.rows.marks, { put(it, false) }) {}
-      remote.settings?.let {
-        settings = it
-        setKv(KEY_SETTINGS, CocoJson.encodeToString(CalendarSettings.serializer(), it))
-      }
+      news?.let(::store)
       setKv(KEY_CURSOR, remote.cursor.toString())
       // In the same transaction: the server's version replaces ours only together with the word that it did.
       if (remote.rejected.isNotEmpty()) setKv(KEY_REJECTED, CocoJson.encodeToString(ListSerializer(Rejected.serializer()), (_rejected.value + remote.rejected).distinct()))
@@ -474,13 +613,6 @@ class CalendarRepository(
   /** The server's revision this phone has everything up to. */
   suspend fun cursor(): Long = work { getKv(KEY_CURSOR)?.toLongOrNull() ?: 0L }
 
-  /** Signed out: nothing of the account stays on the phone. */
-  suspend fun clear() = work {
-    session++
-    db.transaction { listOf("calendars", "events", "event_alerts", "event_marks", "kv").forEach { db.exec("DELETE FROM $it") } }
-    read()
-  }
-
   private fun getKv(key: String): String? = db.query("SELECT value FROM kv WHERE key = ?", key) { it.string(0) }.firstOrNull()
 
   private fun setKv(key: String, value: String) = db.exec("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", key, value)
@@ -488,7 +620,23 @@ class CalendarRepository(
   private companion object {
     const val KEY_CURSOR = "cursor"
     const val KEY_SETTINGS = "settings"
+    const val KEY_SETTINGS_DIRTY = "settingsDirty"
     const val KEY_REJECTED = "rejected"
+
+    /** Whose the data is ([owner]). */
+    const val KEY_OWNER = "owner"
+
+    /** There while some of the data was made without an account and hasn't met the server's ([join]). */
+    const val KEY_LOCAL = "local"
+
+    /** The calendars the server sent since then. */
+    const val KEY_THEIRS = "theirs"
+
+    /** As the server makes a user's first one (`ensureUser`). */
+    val FIRST = EventCalendar(
+      id = "", name = "Calendar", color = "#d93025", isDefault = true,
+      alerts = listOf(Alert(10, AlarmStyle.NOTIFICATION)), allDayAlerts = listOf(Alert(-540, AlarmStyle.NOTIFICATION)),
+    )
     val GONE = Saved.Refused("This event is no longer there")
     val READ_ONLY = Saved.Refused("This calendar can only be read")
   }

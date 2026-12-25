@@ -5,17 +5,43 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 
 /**
- * Syncs the phone's data with the server in both directions (docs/calendar/API.md "Sync"). One at a time. [onBadRow] hears
- * of a row of the server's that can't be read: it is left out, so it doesn't stop the others.
+ * Syncs the phone's data with the server in both directions (docs/calendar/API.md "Sync"). One at a time. [account]
+ * is who is signed in, on which server; null when nobody is. [onBadRow] hears of a row of the server's that can't be read:
+ * it is left out, so it doesn't stop the others.
  */
-class SyncEngine(private val repo: CalendarRepository, private val onBadRow: (Exception) -> Unit = {}, private val api: () -> CalendarApi) {
+class SyncEngine(
+  private val repo: CalendarRepository,
+  private val account: () -> String?,
+  private val onBadRow: (Exception) -> Unit = {},
+  private val api: () -> CalendarApi,
+) {
   private val mutex = Mutex()
-  /** Sends what changed here and takes what changed elsewhere, until both are done. Throws when the server can't be reached. */
-  suspend fun sync() = mutex.withLock {
+
+  /**
+   * Sends what changed here and takes what changed elsewhere, until both are done. Throws when the server can't be reached.
+   * Does nothing without an account, and while the data here is another's: the person is asked first.
+   */
+  suspend fun sync(): Unit = mutex.withLock {
+    if (!repo.claim(account() ?: return)) return
+    if (repo.mustJoin()) {
+      exchange(send = false)
+      repo.join()
+    }
+    repo.weekStartToSend()?.let {
+      api().saveWeekStart(it)
+      repo.weekStartSent(it)
+    }
+    exchange(send = true)
+  }
+
+  /** The person signed out, or in to another account: the data stays as nobody's, or goes. No sync is under way meanwhile. */
+  suspend fun leave(keep: Boolean) = mutex.withLock { if (keep) repo.release() else repo.clear() }
+
+  private suspend fun exchange(send: Boolean) {
     var rounds = 0
     var fromStart = false
     while (rounds++ < MAX_ROUNDS) {
-      val dirty = repo.dirty(BATCH)
+      val dirty = repo.dirty(if (send) BATCH else 0)
       val answer = api().sync(
         SyncBody(
           cursor = if (fromStart) 0 else repo.cursor(),

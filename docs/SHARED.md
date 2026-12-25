@@ -229,7 +229,8 @@ days, lazily and bounded, in Gregorian or Shamsi months; `occurrences` puts the 
 (`Zones.toEpoch`/`toLocal`) are the one place where local time meets a zone: they need the platform's zone data (`Intl`,
 `java.time`), an unknown zone counts as UTC, so check names with `isTimeZone` where they come in.
 
-**iCalendar files** are for the workers only: `@coco/calendar/ics` has `parseIcs` (never throws; what it can't read is in
+**iCalendar files** are read and written by the workers and, without a server, by Coco Calendar on the phone (`IcsParse`,
+`IcsWrite`; both sides run `packages/calendar/fixtures/ics.json`): `@coco/calendar/ics` has `parseIcs` (never throws; what it can't read is in
 `notes`; bounded, as files come from strangers), `writeIcs` and `buildReply` (iMIP). Zones are always IANA names afterwards:
 Windows names, paths and the file's own VTIMEZONE are resolved while reading.
 

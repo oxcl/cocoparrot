@@ -50,10 +50,33 @@ class CalendarApp : Application() {
 
   /** Everything the screens and the alarms read, on this phone. */
   val repo: CalendarRepository by lazy { CalendarRepository(db) }
-  val sync: SyncEngine by lazy { SyncEngine(repo, onBadRow = { CrashReporter.record(this, it) }) { api } }
+  val sync: SyncEngine by lazy { SyncEngine(repo, ::accountKey, onBadRow = { CrashReporter.record(this, it) }) { api } }
 
-  /** [refreshAll], which goes on when the screen that asked is left. */
-  suspend fun refresh(): String? = scope.async { refreshAll(api::refresh, sync::sync) }.await()
+  /** Who is signed in, and where: every server counts its accounts from 1. */
+  private fun accountKey(): String? = CocoAuth.account.user?.let { "${it.id}@${CocoAuth.account.servers.authUrl}" }
+
+  /** Somebody is signed in, and the data here is another's. */
+  fun isAnothers(owner: String?): Boolean = owner != null && accountKey().let { it != null && it != owner }
+
+  /** [refreshAll], which goes on when the screen that asked is left. Without an account everything is here. */
+  suspend fun refresh(): String? = if (!CocoAuth.account.isSignedIn) null else scope.async { refreshAll(api::refresh, sync::sync) }.await()
+
+  private suspend fun leave(keep: Boolean) {
+    sync.leave(keep)
+    if (!keep) NotificationManagerCompat.from(this).cancelAll()
+  }
+
+  /** The person signs out, and their data stays on this phone or goes from it. Leaving the screen doesn't stop it halfway. */
+  suspend fun signOut(keep: Boolean) = scope.launch {
+    registration.signOut { CocoAuth.account.signOut() }
+    leave(keep)
+  }.join()
+
+  /** The data of the account before is added to the one that is signed in now, or goes. */
+  suspend fun takeOver(keep: Boolean) = scope.launch {
+    leave(keep)
+    SyncWorker.request(this@CalendarApp)
+  }.join()
 
   /** What other Coco apps want rung. */
   val appReminders: AppReminders by lazy { AppReminders(this) }
@@ -103,22 +126,17 @@ class CalendarApp : Application() {
     SyncWorker.schedulePeriodic(this)
 
     scope.launch {
+      repo.begin()
       account.state.collect {
         when (it) {
-          is AccountState.SignedOut -> {
-            repo.clear()
-            registration.forget()
-            NotificationManagerCompat.from(this@CalendarApp).cancelAll()
-            CocoAlarms.refresh()
-          }
+          // At every start without an account too: the data stays (only signing out can remove it, [signOut]).
+          is AccountState.SignedOut -> registration.forget()
           // Every start (and every sign-in): the server gets this phone's push token and zone, and the data is synced.
           is AccountState.SignedIn -> {
-            repo.load()
             runCatching { registration.register() }
             runCatching { sync.sync() }
             runCatching { registration.sendWake() }
           }
-          else -> Unit
         }
       }
     }
@@ -126,7 +144,7 @@ class CalendarApp : Application() {
     scope.launch {
       repo.state.debounce(300).collect {
         CocoAlarms.refresh()
-        if (account.isSignedIn && !repo.dirty(1).isEmpty) SyncWorker.request(this@CalendarApp)
+        if (account.isSignedIn && repo.hasUnsent()) SyncWorker.request(this@CalendarApp)
       }
     }
   }
