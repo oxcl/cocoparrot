@@ -160,7 +160,12 @@ results after them; a result never moves once shown.
 Start with `since=0` and pass the returned `cursor` next time. Phones use this to apply read state and deletions made
 elsewhere. `since=0` returns only what is flagged now; later calls also return flags that were cleared (restores,
 unspam). The cursor trails the clock by a few seconds, so the last few seconds may be repeated: entries are snapshots,
-so applying one twice is harmless. Every entry with the same `updatedAt` comes in one page. Agents can poll it or `GET /conversations?view=inbox` every few seconds. Webhooks are planned (§6).
+so applying one twice is harmless. Every entry with the same `updatedAt` comes in one page. Agents can poll it (people's open screens use `GET /live`, below) or `GET /conversations?view=inbox` every few seconds. Webhooks are planned (§6).
+
+### `GET /live`: a WebSocket that says when something changed
+For open screens (the web, the app while it is on screen): sign-ins only, not API keys. It carries no content, only that
+something the caller can see has changed: read it again. The frames and the rules are in
+[`docs/SHARED.md`](../SHARED.md) §13.
 
 Drafts that another SMS app left on a phone aren't messages: the app doesn't upload them and the server ignores them.
 

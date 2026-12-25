@@ -1,12 +1,14 @@
 import { cocoAuth, type Identity } from "@coco/auth-sdk";
+import { endLive } from "@coco/live";
 import { connectSocket, parsePushRegistration, refuseUnsupported, supportedTransports } from "@coco/push";
 import { readJsonObject } from "@coco/worker-kit";
 import { Hono } from "hono";
 import { APP, principalFor, type Principal } from "./auth";
-import { markReadUpTo, notifyIncoming, pokeLine, pokeUser } from "./core";
+import { markReadUpTo, notifyIncoming } from "./core";
 import { addressKey, now, type AppEnv } from "./lib";
 import { endPushOf, pushRows, setPush } from "./push";
 import { searchText } from "./search";
+import { showLines, showLinesOf, tellLine, tellUser } from "./tell";
 
 type Vars = { identity: Identity; p: Principal; deviceId: string };
 
@@ -111,6 +113,7 @@ deviceApi.post("/register", async (c) => {
 			: []),
 	]);
 	await Promise.all(left.map((d) => endPushOf(c.env, d)));
+	if (previous?.session_id) await endLive(c.env, p.user.id, previous.session_id);
 	if (push) await setPush(c.env, device.id, push);
 	return c.json({
 		deviceId: device.id,
@@ -155,10 +158,10 @@ deviceApi.get("/push/socket", async (c) => {
 
 // ---------- Lines (SIMs) ----------
 
-type LineRow = { id: number; sub_id: number; slot: number | null; removed_at: number | null };
+type LineRow = { id: number; sub_id: number; slot: number | null; number: string | null; carrier: string | null; removed_at: number | null };
 
 async function deviceLines(env: AppEnv, deviceId: string) {
-	const { results } = await env.DB.prepare("SELECT id, sub_id, slot, removed_at FROM lines WHERE device_id = ? ORDER BY slot, id")
+	const { results } = await env.DB.prepare("SELECT id, sub_id, slot, number, carrier, removed_at FROM lines WHERE device_id = ? ORDER BY slot, id")
 		.bind(deviceId)
 		.all<LineRow>();
 	return results;
@@ -182,6 +185,7 @@ deviceApi.post("/lines", async (c) => {
 	const t = now();
 	const deviceId = c.var.deviceId;
 	let existing = await deviceLines(c.env, deviceId);
+	const before = JSON.stringify(existing);
 	const unknown = existing.find((l) => l.sub_id === -1);
 	// First SIM report from a phone that uploaded messages before it: its "SMS" line becomes the first SIM, keeping history and state.
 	if (unknown && lines.length && !existing.some((l) => lines.some((n) => n.subId === l.sub_id))) {
@@ -206,7 +210,9 @@ deviceApi.post("/lines", async (c) => {
 		}
 	}
 	for (const l of existing) await grantOwnLine(c.env, c.var.p, l.id);
-	return c.json({ lines: (await deviceLines(c.env, deviceId)).filter((l) => l.removed_at === null).map((l) => ({ id: l.id, subId: l.sub_id })) });
+	const after = await deviceLines(c.env, deviceId);
+	if (JSON.stringify(after) !== before) c.executionCtx.waitUntil(showLinesOf(c.env, deviceId));
+	return c.json({ lines: after.filter((l) => l.removed_at === null).map((l) => ({ id: l.id, subId: l.sub_id })) });
 });
 
 /** Which line a message belongs to, creating lines for SIMs we haven't seen. */
@@ -256,10 +262,10 @@ deviceApi.post("/messages", async (c) => {
 		for (const m of valid) rows.push({ ...m, key: addressKey(m.address), lineId: await resolve(m.subId) });
 
 		const { results: before } = await c.env.DB.prepare(
-			"SELECT local_id, line_id, address_key, read FROM messages WHERE device_id = ? AND local_id IN (SELECT value FROM json_each(?))",
+			"SELECT local_id, line_id, address_key, body, type, date, read FROM messages WHERE device_id = ? AND local_id IN (SELECT value FROM json_each(?))",
 		)
 			.bind(deviceId, JSON.stringify(rows.map((r) => r.localId)))
-			.all<{ local_id: number; line_id: number | null; address_key: string; read: number }>();
+			.all<{ local_id: number; line_id: number | null; address_key: string; body: string; type: number; date: number; read: number }>();
 		const known = new Map(before.map((b) => [b.local_id, b]));
 
 		const t = now();
@@ -329,7 +335,14 @@ deviceApi.post("/messages", async (c) => {
 			if (await markReadUpTo(c.env, p.user.id, p.user.feedSince, lineId, key, until)) moved = true;
 		}
 		// The user's other phones apply it too.
-		if (moved) c.executionCtx.waitUntil(pokeUser(c.env, p.user.id, deviceId));
+		if (moved) c.executionCtx.waitUntil(tellUser(c.env, p.user.id, deviceId));
+
+		// Phones upload what the server has already, too: only what is new or different is worth a look.
+		const differs = rows.filter((m) => {
+			const old = known.get(m.localId);
+			return !old || old.line_id !== m.lineId || old.address_key !== m.key || old.body !== (m.body ?? "") || old.type !== m.type || old.date !== m.date;
+		});
+		c.executionCtx.waitUntil(showLines(c.env, differs.flatMap((m) => [m.lineId, known.get(m.localId)?.line_id ?? m.lineId])));
 
 		// New incoming messages: tell the other phones.
 		const fresh = rows.filter((m) => m.type === 1 && !m.read && !known.has(m.localId) && t - m.date < NOTIFY_WINDOW_MS);
@@ -372,14 +385,14 @@ deviceApi.post("/messages/action", async (c) => {
 		for (const m of results) {
 			if (await markReadUpTo(c.env, c.var.p.user.id, c.var.p.user.feedSince, m.line_id, m.address_key, m.date)) moved = true;
 		}
-		if (moved) c.executionCtx.waitUntil(pokeUser(c.env, c.var.p.user.id, deviceId));
+		if (moved) c.executionCtx.waitUntil(tellUser(c.env, c.var.p.user.id, deviceId));
 		return c.json({ ok: true });
 	}
 	const column = action === "delete" ? "deleted" : "spam";
 	const stmt = c.env.DB.prepare(`UPDATE messages SET ${column} = 1, updated_at = ? WHERE device_id = ? AND local_id = ?`);
 	const t = now();
 	await c.env.DB.batch(ids.map((id) => stmt.bind(t, deviceId, id)));
-	for (const lineId of new Set(results.map((m) => m.line_id))) c.executionCtx.waitUntil(pokeLine(c.env, lineId, deviceId));
+	for (const lineId of new Set(results.map((m) => m.line_id))) c.executionCtx.waitUntil(tellLine(c.env, lineId, deviceId));
 	return c.json({ ok: true });
 });
 
@@ -397,10 +410,10 @@ deviceApi.get("/outbox", async (c) => {
 	// Items claimed but never confirmed (the response was lost, or the app died before sending) are handed out again
 	// after a while; the phone remembers which ids it already sent, so this never sends twice. After a few tries
 	// they fail visibly instead of hanging in "sending".
-	const [, claimed] = await c.env.DB.batch([
+	const [gaveUp, claimed] = await c.env.DB.batch([
 		c.env.DB.prepare(
 			`UPDATE outbox SET status = 'failed', error = 'The phone never confirmed sending this', updated_at = ?2
-			 WHERE status = 'sending' AND updated_at < ?3 AND attempts >= ${OUTBOX_MAX_ATTEMPTS} AND ${mine}`,
+			 WHERE status = 'sending' AND updated_at < ?3 AND attempts >= ${OUTBOX_MAX_ATTEMPTS} AND ${mine} RETURNING line_id AS lineId`,
 		).bind(deviceId, t, stale),
 		c.env.DB.prepare(
 			`UPDATE outbox SET status = 'sending', device_id = ?1, updated_at = ?2, attempts = attempts + 1
@@ -409,6 +422,7 @@ deviceApi.get("/outbox", async (c) => {
 		).bind(deviceId, t, stale),
 	]);
 	const results = claimed.results as { id: string; address: string; body: string; lineId: number; createdAt: number }[];
+	c.executionCtx.waitUntil(showLines(c.env, [...(gaveUp.results as { lineId: number }[]), ...results].map((r) => r.lineId)));
 	const subs = new Map((await deviceLines(c.env, deviceId)).map((l) => [l.id, l.sub_id]));
 	results.sort((a, b) => a.createdAt - b.createdAt);
 	return c.json({
@@ -421,9 +435,10 @@ deviceApi.post("/outbox/:id", async (c) => {
 	if (body?.status !== "sent" && body?.status !== "failed") {
 		return c.json({ error: "status must be 'sent' or 'failed'" }, 400);
 	}
-	await c.env.DB.prepare("UPDATE outbox SET status = ?, error = ?, updated_at = ? WHERE id = ? AND device_id = ?")
+	const item = await c.env.DB.prepare("UPDATE outbox SET status = ?, error = ?, updated_at = ? WHERE id = ? AND device_id = ? RETURNING line_id")
 		.bind(body.status, body.error?.slice(0, 500) ?? null, now(), c.req.param("id"), c.var.deviceId)
-		.run();
+		.first<{ line_id: number }>();
+	if (item) c.executionCtx.waitUntil(showLines(c.env, [item.line_id]));
 	return c.json({ ok: true });
 });
 

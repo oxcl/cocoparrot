@@ -1,12 +1,14 @@
 import { CALENDAR_JS } from "./calendar-script";
 import { ICONS } from "./icons";
+import { LIVE_JS } from "./live-script";
 import { TINT_COUNT } from "./theme";
 
 /**
  * `/coco.js`, the one script of every page. Everything is delegated from the document, so it also serves DOM built later.
  * Pages use it through attributes:
  *   data-confirm="…"         on a submit button: asks first (data-confirm-action names the button that goes ahead)
- *   data-live (with an id)   kept up to date by re-reading the page every 15 seconds; what is typed elsewhere stays
+ *   data-live (with an id)   kept up to date by re-reading the page when something changes (`Page`'s `live`: the body's
+ *                            data-changes and data-since); what is typed elsewhere stays
  *   data-scroll-end          starts scrolled to its end, and stays there as data-live content inside it grows
  *   data-close               the link Escape follows, unless something typed on the page would be lost
  *   data-agent               on a POST form: runs the agentic search here, showing its steps, into #results
@@ -18,13 +20,13 @@ import { TINT_COUNT } from "./theme";
  * out of the covered page, and closes on Escape.
  *   data-keep-nav            a button of the sidebar that leaves the narrow screen's sidebar open
  * Scripts of a page build with `coco.h` (text only, never markup) and use `coco.icon`, `coco.avatar`, `coco.tint`,
- * `coco.dialog`, `coco.modal`, `coco.confirm`, `coco.toast` and `coco.times`.
+ * `coco.dialog`, `coco.modal`, `coco.confirm`, `coco.toast`, `coco.times` and `coco.live`.
  */
 export const script = String.raw`"use strict";
 const coco = (() => {
 const ICONS = ${JSON.stringify(ICONS)};
-const LIVE_MS = 15000;
 ${CALENDAR_JS}
+${LIVE_JS}
 
 /** h("tag", {attr: value, onclick: fn}, ...children): an element. Strings become text nodes, so nothing is ever markup. */
 function h(tag, attrs, ...children) {
@@ -215,38 +217,39 @@ document.addEventListener("submit", (e) => {
 	});
 });
 
-const live = new Map([...document.querySelectorAll("[data-live]")].map((e) => [e.id, e.innerHTML]));
+const regions = new Map([...document.querySelectorAll("[data-live]")].map((e) => [e.id, e.innerHTML]));
 
-/** Someone is in the middle of something in there: leave it for the next round. */
+/** Someone is in the middle of something in there: it is left for later. */
 const busy = (region) => {
 	const s = getSelection();
 	return (s && !s.isCollapsed && region.contains(s.anchorNode)) || region.querySelector("details[open]");
 };
 
+/** Reads the page again and takes over what changed; false when some of it has to wait. */
 async function refresh() {
-	if (document.hidden) return;
-	let page;
-	try {
-		const res = await fetch(location.href, { cache: "no-store" });
-		if (res.redirected) return location.reload();
-		if (!res.ok) return;
-		page = new DOMParser().parseFromString(await res.text(), "text/html");
-	} catch {
-		return; // offline: the next round tries again
-	}
-	for (const [id, before] of live) {
+	const res = await fetch(location.href, { cache: "no-store" });
+	if (res.redirected) return location.reload();
+	if (!res.ok) return false;
+	const page = new DOMParser().parseFromString(await res.text(), "text/html");
+	let done = true;
+	for (const [id, before] of regions) {
 		const region = document.getElementById(id);
 		const fresh = page.getElementById(id);
-		if (!region?.hasAttribute("data-live") || !fresh || fresh.innerHTML === before || busy(region)) continue;
+		if (!region?.hasAttribute("data-live") || !fresh || fresh.innerHTML === before) continue;
+		if (busy(region)) {
+			done = false;
+			continue;
+		}
 		const scroller = region.closest("[data-scroll-end]");
 		const atEnd = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
 		const focused = region.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null;
-		live.set(id, fresh.innerHTML);
+		regions.set(id, fresh.innerHTML);
 		region.replaceChildren(...fresh.childNodes);
 		times(region);
 		if (focused) [...region.querySelectorAll("a")].find((a) => a.getAttribute("href") === focused)?.focus();
 		if (atEnd) scroller.scrollTop = scroller.scrollHeight;
 	}
+	return done;
 }
 
 // ---------- A day in both calendars ----------
@@ -478,11 +481,9 @@ if (location.pathname.startsWith("/c/")) updateKept(location.pathname, (row) => 
 if (new URL(location.href).searchParams.has("ai") && kept()) showAi(kept().html);
 for (const s of document.querySelectorAll("[data-scroll-end]")) s.scrollTop = s.scrollHeight;
 document.querySelector(".pane .row[aria-current]")?.scrollIntoView({ block: "nearest" });
-if (live.size) {
-	setInterval(refresh, LIVE_MS);
-	document.addEventListener("visibilitychange", refresh);
-}
+const { changes, since } = document.body.dataset;
+if (changes && regions.size) live(changes, Number(since), refresh);
 
-return { h, icon, tint, avatar, dialog, modal, confirm, toast, times };
+return { h, icon, tint, avatar, dialog, modal, confirm, toast, times, live };
 })();
 `;

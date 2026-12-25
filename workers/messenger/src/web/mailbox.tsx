@@ -374,7 +374,7 @@ mailbox.post("/send", requireLogin, async (c) => {
 	const form = await c.req.parseBody();
 	const input = { line: Number(form.line) || undefined, to: String(form.to ?? ""), body: String(form.body ?? "") };
 	if (form.action === "draft") {
-		await saveDraft(c.env, c.var.p, input);
+		await saveDraft(c.env, c.executionCtx, c.var.p, input);
 		return c.redirect("/v/drafts");
 	}
 	const r = await send(c.env, c.executionCtx, c.var.p, input);

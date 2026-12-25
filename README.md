@@ -32,7 +32,7 @@ search, cache, notifications, sidebar) are described in [`docs/SHARED.md`](docs/
 ```
 android/     one Gradle build: core/* modules shared by every app, apps/* one module per app
 workers/     Cloudflare Workers: auth, mail, messenger, birthday, pills, calendar, assistant, jobs, ai
-packages/    TypeScript shared by the workers: @coco/ai-sdk, @coco/auth-sdk, @coco/calendar, @coco/calendar-sdk, @coco/items, @coco/push, @coco/web-ui (the look
+packages/    TypeScript shared by the workers: @coco/ai-sdk, @coco/auth-sdk, @coco/calendar, @coco/calendar-sdk, @coco/items, @coco/live, @coco/push, @coco/web-ui (the look
              of every web page), @coco/worker-kit
 docs/        architecture and per-product API docs
 design/      pictures of how the apps should look (the rules are in DESIGN.md)

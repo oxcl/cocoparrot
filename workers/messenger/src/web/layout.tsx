@@ -14,6 +14,9 @@ export const MARK: IconName = "chat";
 
 export const signedIn = (c: Context<WebEnv>) => c.get("identity") as Identity | undefined;
 
+/** The clocks of the machines that read a page and that number changes (@coco/live) differ by less than this. */
+const CLOCKS_MS = 250;
+
 export const requireLogin: MiddlewareHandler<WebEnv> = async (c, next) => {
 	const identity = signedIn(c);
 	if (!identity) return c.redirect("/login");
@@ -57,7 +60,7 @@ export function AppPage(props: {
 			: { icon: VIEW_ICONS[v.icon] ?? "chat" }),
 	});
 	return (
-		<Page title={props.title} app={NAME} icon={ICON}>
+		<Page title={props.title} app={NAME} icon={ICON} live={{ path: "/api/v1/live", since: c.var.p.at - CLOCKS_MS }}>
 			<AppShell
 				app={NAME}
 				mark={MARK}

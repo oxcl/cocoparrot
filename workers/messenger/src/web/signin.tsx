@@ -1,7 +1,8 @@
 import { isAuthError, isMfaChallenge, webCompleteMfa, webLogin, webLogout, type WebLoginResult } from "@coco/auth-sdk";
+import { endLive } from "@coco/live";
 import { MfaPage, SignInPage } from "@coco/web-ui";
 import { Hono, type Context } from "hono";
-import { APP } from "../auth";
+import { APP, localUser } from "../auth";
 import { ICON, MARK, NAME, signedIn, type WebEnv } from "./layout";
 
 export const signIn = new Hono<WebEnv>();
@@ -42,6 +43,9 @@ signIn.post("/login/mfa", async (c) => {
 });
 
 signIn.post("/logout", async (c) => {
+	const identity = signedIn(c);
 	await webLogout(c);
+	// Other tabs of this browser had the same sign-in.
+	if (identity?.sessionId) await endLive(c.env, (await localUser(c.env, identity)).id, identity.sessionId);
 	return c.redirect("/login");
 });

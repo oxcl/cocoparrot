@@ -6,7 +6,8 @@ import { deviceApi } from "./device";
 import type { AppEnv } from "./lib";
 import { web } from "./web";
 
-/** The Durable Object class behind PUSH_HUB (wrangler.jsonc). */
+/** The Durable Object classes behind LIVE_HUB and PUSH_HUB (wrangler.jsonc). */
+export { LiveHub } from "@coco/live";
 export { PushHub } from "@coco/push";
 
 const app = new Hono<{ Bindings: AppEnv }>();

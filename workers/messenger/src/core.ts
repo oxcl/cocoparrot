@@ -1,12 +1,10 @@
 import { can, OWNER_ID, permsFor, readableClause, type Perms, type Principal } from "./auth";
 import { HttpError } from "@coco/worker-kit";
-import { addressKey, now, type AppEnv, type Waiter } from "./lib";
+import { addressKey, now, ONLINE_MS, type AppEnv, type Waiter } from "./lib";
 import { group, itemPush, dateRange, parse, sidebar, syncPush, view as sidebarView, type SidebarView } from "@coco/items";
 import { pushTo } from "./push";
 import { ITEM_APP, messageItem, queryCondition } from "./search";
-
-/** A phone counts as online if it talked to us this recently. */
-export const ONLINE_MS = 30 * 60_000;
+import { phonesThatCanRead, showLines, showUser, tellLine, tellUser } from "./tell";
 
 /** An error the API answers as `{ error: message }` with `status` (see jsonErrorHandler in @coco/worker-kit). */
 export class ApiError extends HttpError {
@@ -470,7 +468,7 @@ export async function setState(env: AppEnv, ctx: Waiter, p: Principal, lineId: n
 			change.archived === undefined ? 0 : 1,
 		)
 		.run();
-	ctx.waitUntil(pokeUser(env, p.user.id, p.client.kind === "device" ? p.client.id : null));
+	ctx.waitUntil(tellUser(env, p.user.id, p.client.kind === "device" ? p.client.id : null));
 	const s = await conversationState(env, p, lineId, key);
 	return {
 		readUntil: s.read_until,
@@ -514,7 +512,7 @@ export async function setConversationFlag(
 			? "UPDATE messages SET spam = ?, updated_at = ? WHERE line_id = ? AND address_key = ? AND deleted = 0"
 			: "UPDATE messages SET deleted = ?, updated_at = ? WHERE line_id = ? AND address_key = ?";
 	const r = await env.DB.prepare(sql).bind(value ? 1 : 0, now(), lineId, key).run();
-	ctx.waitUntil(pokeLine(env, lineId, p.client.kind === "device" ? p.client.id : null));
+	ctx.waitUntil(tellLine(env, lineId, p.client.kind === "device" ? p.client.id : null));
 	return { changed: r.meta.changes };
 }
 
@@ -546,7 +544,7 @@ export async function messageAction(
 	const stmt = env.DB.prepare(`UPDATE messages SET ${col} = ?, updated_at = ? WHERE device_id = ? AND local_id = ?`);
 	if (results.length) await env.DB.batch(results.map((r) => stmt.bind(val, t, r.device_id, r.local_id)));
 	for (const lineId of new Set(results.map((r) => r.line_id))) {
-		ctx.waitUntil(pokeLine(env, lineId, p.client.kind === "device" ? p.client.id : null));
+		ctx.waitUntil(tellLine(env, lineId, p.client.kind === "device" ? p.client.id : null));
 	}
 	return { changed: results.length };
 }
@@ -612,8 +610,9 @@ export async function send(
 		.bind(line.id, key)
 		.first<{ last: number | null }>();
 	if (last?.last && (await markReadUpTo(env, p.user.id, p.user.feedSince, line.id, key, last.last))) {
-		ctx.waitUntil(pokeUser(env, p.user.id, p.client.kind === "device" ? p.client.id : null));
+		ctx.waitUntil(tellUser(env, p.user.id, p.client.kind === "device" ? p.client.id : null));
 	}
+	ctx.waitUntil(showLines(env, [line.id]));
 	// The sending phone claims its outbox on any sync push.
 	ctx.waitUntil(pushTo(env, [line.deviceId], syncPush(ITEM_APP)));
 	return { id, status: "pending", lineId: line.id, conversation: convId(line.id, key), lineOnline: line.online };
@@ -683,7 +682,7 @@ async function draftList(env: AppEnv, p: Principal, before: number | undefined, 
 	return { view: "drafts", items, hasMore, next: hasMore ? (items.at(-1)?.lastDate ?? null) : null };
 }
 
-export async function saveDraft(env: AppEnv, p: Principal, input: { line?: number; to?: string; body?: string }) {
+export async function saveDraft(env: AppEnv, ctx: Waiter, p: Principal, input: { line?: number; to?: string; body?: string }) {
 	const to = input.to?.trim();
 	if (!to) throw new ApiError(400, "Expected { line?, to, body }");
 	const lineId = input.line ?? 0;
@@ -692,6 +691,7 @@ export async function saveDraft(env: AppEnv, p: Principal, input: { line?: numbe
 	if (!input.body?.trim()) {
 		// Clearing a conversation's draft also clears the one started before a line was picked.
 		await env.DB.prepare("DELETE FROM drafts WHERE user_id = ? AND line_id IN (0, ?) AND address_key = ?").bind(p.user.id, lineId, key).run();
+		ctx.waitUntil(showUser(env, p.user.id));
 		return { deleted: true };
 	}
 	const row = await env.DB.prepare(
@@ -701,11 +701,13 @@ export async function saveDraft(env: AppEnv, p: Principal, input: { line?: numbe
 	)
 		.bind(crypto.randomUUID(), p.user.id, lineId, to, key, input.body.slice(0, 5000), now())
 		.first<{ id: string }>();
+	ctx.waitUntil(showUser(env, p.user.id));
 	return { id: row!.id, conversation: convId(lineId, key) };
 }
 
-export async function deleteDraft(env: AppEnv, p: Principal, id: string) {
+export async function deleteDraft(env: AppEnv, ctx: Waiter, p: Principal, id: string) {
 	await env.DB.prepare("DELETE FROM drafts WHERE id = ? AND user_id = ?").bind(id, p.user.id).run();
+	ctx.waitUntil(showUser(env, p.user.id));
 }
 
 // ---------- Changes feed ----------
@@ -785,32 +787,6 @@ export async function changes(env: AppEnv, p: Principal, since: number) {
 
 // ---------- Telling phones ----------
 
-/** Tell a user's other phones to pull /changes (read state etc. changed). */
-export async function pokeUser(env: AppEnv, userId: number, exceptDevice: string | null) {
-	const { results } = await env.DB.prepare("SELECT id FROM devices WHERE user_id = ? AND push_transport <> 'none' AND id <> ?")
-		.bind(userId, exceptDevice ?? "")
-		.all<{ id: string }>();
-	await pushTo(env, results.map((r) => r.id), syncPush(ITEM_APP));
-}
-
-/** Spam/trash changed on a line: every phone whose user can read it refreshes (the owning phone applies it locally). */
-export async function pokeLine(env: AppEnv, lineId: number, exceptDevice: string | null) {
-	const readers = await devicesThatCanRead(env, lineId, exceptDevice);
-	await pushTo(env, readers.map((d) => d.id), syncPush(ITEM_APP));
-}
-
-async function devicesThatCanRead(env: AppEnv, lineId: number, exceptDevice: string | null) {
-	const { results } = await env.DB.prepare(
-		`SELECT d.id, d.user_id FROM devices d JOIN users u ON u.id = d.user_id
-		 WHERE d.push_transport <> 'none' AND d.session_id IS NOT NULL AND d.id <> ?1
-		   AND (u.kind = 'owner' OR EXISTS (SELECT 1 FROM grants g WHERE g.user_id = u.id AND g.line_id IN (0, ?2) AND g.can_read = 1)
-		     OR (u.kind = 'member' AND EXISTS (SELECT 1 FROM lines l JOIN devices o ON o.id = l.device_id WHERE l.id = ?2 AND o.user_id = u.id)))`,
-	)
-		.bind(exceptDevice ?? "", lineId)
-		.all<{ id: string; user_id: number }>();
-	return results;
-}
-
 /** New incoming SMS on one phone: notify every other phone whose user can read that line (one kind=item push each). */
 export async function notifyIncoming(
 	env: AppEnv,
@@ -819,8 +795,8 @@ export async function notifyIncoming(
 	messages: { localId: number; address: string; body: string; date: number }[],
 ) {
 	if (!messages.length) return;
-	const readers = await devicesThatCanRead(env, lineId, fromDevice);
-	if (!readers.length) return;
+	const phones = await phonesThatCanRead(env, lineId, fromDevice);
+	if (!phones.length) return;
 	const line = await env.DB.prepare("SELECT label, number, slot FROM lines WHERE id = ?")
 		.bind(lineId)
 		.first<{ label: string | null; number: string | null; slot: number | null }>();
@@ -832,7 +808,7 @@ export async function notifyIncoming(
 		);
 		// The body travels once, as the snippet: data carries ids only (docs/SHARED.md §5).
 		const { body: _body, ...data } = item.data;
-		await pushTo(env, readers.map((r) => r.id), itemPush({ ...item, data }, { preview: true }));
+		await pushTo(env, phones, itemPush({ ...item, data }, { preview: true }));
 	}
 }
 

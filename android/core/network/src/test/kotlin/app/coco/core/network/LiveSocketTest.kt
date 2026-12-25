@@ -51,4 +51,24 @@ class LiveSocketTest {
     socket.setSoLinger(true, 0) // a reset, as when the network goes away
     socket.close()
   })
+
+  /** The network is gone and nothing says so: pings stay unanswered. */
+  @Test fun connectsAgain_whenNoPongComes() = ServerSocket(0).use { server ->
+    val open = java.util.concurrent.CopyOnWriteArrayList<Socket>() // kept, so that nothing closes them
+    thread(isDaemon = true) {
+      var n = 0
+      while (!server.isClosed) {
+        val socket = runCatching { server.accept() }.getOrNull() ?: break
+        open += socket
+        accept(socket)
+        socket.getOutputStream().write(byteArrayOf(0x81.toByte(), 1, ('0'.code + ++n).toByte()))
+        socket.getOutputStream().flush()
+      }
+    }
+    val client = CocoHttp.client({ "http://localhost:${server.localPort}" }, websockets = true)
+    val frames = runBlocking {
+      withTimeout(20_000) { client.liveTextFrames({ "http://localhost:${server.localPort}/ws" }, pingEveryMs = 20, pongWithinMs = 50, backoff = { 10 }).take(3).toList() }
+    }
+    assertEquals(listOf("1", "2", "3"), frames)
+  }
 }

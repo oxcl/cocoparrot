@@ -300,3 +300,37 @@ An app that wants to remind the person of something has no alarms of its own: Co
 - Not for what is a calendar event anyway: Coco Birthday's dates reach Calendar through the servers, with their alerts
   (`birthdaysChanged`, docs/birthday/API.md), and `PhoneApps.state` (`core:auth`) tells it whether Calendar is signed in here.
 - An app needs: `CalendarReminders.install` with a `ReminderSource`, `ReminderAppProvider` in its manifest, `publish()` after changes.
+
+## 13. Live updates
+
+What changes on one device shows on every other open screen at once, and nothing polls. The database stays the truth; the
+live socket only says that something changed, and the screen asks for it the usual way, with the usual checks. A signal
+that is lost or comes twice does no harm.
+
+| Part | Where |
+|---|---|
+| `LiveHub`, one Durable Object per user and app; `connectLive`, `changed`, `endLive` | `@coco/live` |
+| Browser: `coco.live(path, since, update)`; server-rendered pages: `data-live` regions and `Page`'s `live` | `@coco/web-ui` |
+| Phone: `LiveUpdates(http, url).run { topics -> … }` | `core:network` |
+
+- **On the wire**: `{"rev":N}` on connecting, `{"rev":N,"after":M,"topics":[…]}` for a change, "ping" → `pong:N`. `rev` is the time (ms) of
+  the user's latest change and always grows, `after` the one before. A screen that knows less than `after` missed something
+  and asks for everything (`topics` null). `topics` are the app's own words; none means everything.
+- **Every write tells.** After the commit, in `waitUntil`: `changed(env, userIds, topics)` for *everyone* who sees the data, not
+  only the caller, whatever wrote it (a person, a phone, an agent, a cron, a provider's sync). It never throws. Phones in the
+  background get their `kind=sync` push in the same place: one function of the app does both (Messenger: `src/tell.ts`), so that
+  neither is forgotten. Say nothing when nothing changed: a phone that uploads the same again must not wake every screen.
+- **No timer fetches.** The only one is the ping, answered by Cloudflare without waking the object or being billed, and the pong's
+  number finds a missed signal. An idle open screen makes no requests.
+- **`since`** is the server's time from before the page's data was read, a little earlier for the clocks of different machines.
+- **An update** asks for what changed and is cheap: measure the rows it reads. It throws (or answers false in the browser) when it
+  couldn't finish, and is then asked for again.
+- **On the phone** the socket is open while the app is on screen, one for the whole app; in the background the push does it.
+- **Security**: only sign-ins get a socket, never API keys, and only from the app's own site. Signals carry no content. Call
+  `endLive` where a sign-in ends; the hub also asks Coco Auth every five minutes at most, when there is something to say.
+- **A worker needs** the `LIVE_HUB` binding with a `new_sqlite_classes` migration, `export { LiveHub } from "@coco/live"`, a route
+  that calls `connectLive` after `cocoAuth`, and a test that goes through every write (Messenger: `test/live.spec.ts`).
+- What only time changes (a phone counts as offline after half an hour) shows at the next change or load.
+
+Messenger's server and web use it. Mail has a hub of its own until it moves here; Pills, Calendar, Jobs, Birthday and Messenger's
+Android app come after.
