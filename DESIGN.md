@@ -20,7 +20,7 @@ at it before designing a screen. What it shows:
   shadow. What is on the screen (a list, a mail) goes on behind the bar down to the edge, and its end can be scrolled above
   it. A phone app whose main act is making something has that button in the middle of the tabs, as a filled rounded square.
 - One accent colour per app, for its main button, the selected item and what is switched on: orange for Mail, red for
-  Messenger, green for Pills, blue for the rest. A selected place in the sidebar is filled with it.
+  Messenger, green for Pills and Crocodiler, blue for the rest. A selected place in the sidebar is filled with it.
 - People are initials on one quiet colour, the same for everyone, where a face helps to find someone (conversations,
   birthdays). Mail has none: most senders are companies. Colour belongs to labels: small muted pills.
 - An app is a **plain line icon beside its name**, nothing more.

@@ -12,6 +12,7 @@
 		"dev:mail": "npm run dev -w @coco/mail-worker",
 		"dev:messenger": "npm run dev -w @coco/messenger-worker",
 		"dev:auth": "npm run dev -w @coco/auth-worker",
+		"dev:dialer": "npm run dev -w @coco/dialer-worker",
 		"dev:birthday": "npm run dev -w @coco/birthday-worker",
 		"dev:pills": "npm run dev -w @coco/pills-worker",
 		"dev:calendar": "npm run dev -w @coco/calendar-worker",

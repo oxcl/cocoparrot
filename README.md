@@ -12,6 +12,7 @@ account system, **Coco Auth**.
 | Coco Calendar | `android/apps/calendar` | `workers/calendar` (calendar.cocoparrot.com) | `docs/calendar/` |
 | Coco Assistant | `android/apps/assistant` | `workers/assistant` (assistant.cocoparrot.com) | `docs/assistant/` |
 | Coco Jobs | `android/apps/jobs` | `workers/jobs` (jobs.cocoparrot.com) | `docs/jobs/` |
+| Crocodiler (phone and contacts) | `android/apps/dialer` | `workers/dialer` (dialer.cocoparrot.com) | `docs/dialer/` |
 | Coco AI (translation, no app) | used by Messenger and Mail | `workers/ai` (service binding only, no URL) | `docs/ai/` |
 | Coco Auth (one sign-in for every app) | `android/core/auth` | `workers/auth` (auth.cocoparrot.com) | `docs/auth/` |
 
@@ -31,7 +32,7 @@ search, cache, notifications, sidebar) are described in [`docs/SHARED.md`](docs/
 
 ```
 android/     one Gradle build: core/* modules shared by every app, apps/* one module per app
-workers/     Cloudflare Workers: auth, mail, messenger, birthday, pills, calendar, assistant, jobs, ai
+workers/     Cloudflare Workers: auth, mail, messenger, birthday, pills, calendar, assistant, jobs, dialer, ai
 packages/    TypeScript shared by the workers: @coco/ai-sdk, @coco/auth-sdk, @coco/calendar, @coco/calendar-sdk, @coco/items, @coco/live, @coco/push, @coco/web-ui (the look
              of every web page), @coco/worker-kit
 docs/        architecture and per-product API docs
@@ -46,7 +47,7 @@ Node.js 22+, npm workspaces:
 npm install
 npm run typecheck        # every workspace
 npm test                 # every workspace
-npm run dev -w @coco/auth-worker        # or @coco/mail-worker / @coco/messenger-worker / @coco/birthday-worker / @coco/pills-worker / @coco/calendar-worker / @coco/jobs-worker
+npm run dev -w @coco/auth-worker        # or @coco/mail-worker / @coco/messenger-worker / @coco/birthday-worker / @coco/pills-worker / @coco/calendar-worker / @coco/jobs-worker / @coco/dialer-worker
 ```
 
 Each worker deploys on its own (`npm run deploy -w <workspace>`). Product workers reach Coco Auth over a service

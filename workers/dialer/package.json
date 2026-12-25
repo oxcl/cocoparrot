@@ -1,0 +1,28 @@
+{
+	"name": "@coco/dialer-worker",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev --ip 0.0.0.0",
+		"deploy": "wrangler deploy",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p test",
+		"test": "vitest run",
+		"db:migrate:local": "wrangler d1 migrations apply coco-dialer --local",
+		"db:migrate:remote": "wrangler d1 migrations apply coco-dialer --remote",
+		"cf-typegen": "wrangler types"
+	},
+	"dependencies": {
+		"@coco/auth-sdk": "*",
+		"@coco/items": "*",
+		"@coco/web-ui": "*",
+		"@coco/worker-kit": "*",
+		"hono": "^5.0.3"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "^1.12.1",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.175.0"
+	}
+}

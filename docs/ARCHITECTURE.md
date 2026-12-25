@@ -29,6 +29,7 @@ Read it before changing anything that crosses a folder boundary.
 │   └── apps/
 │       ├── mail/            Coco Mail       (applicationId com.cocoparrot.cocomail, kept so installs update)
 │       ├── messenger/       Coco Messenger  (applicationId com.cocoparrot.messenger)
+│       ├── dialer/          Crocodiler      (applicationId com.cocoparrot.dialer)
 │       ├── birthday/        Coco Birthday   (applicationId com.cocoparrot.birthday)
 │       ├── pills/           Coco Pills      (applicationId com.cocoparrot.pills)
 │       ├── calendar/        Coco Calendar   (applicationId com.cocoparrot.calendar)
@@ -38,6 +39,7 @@ Read it before changing anything that crosses a folder boundary.
 │   ├── auth/                Coco Auth: identity, sessions, API keys, 2-step verification
 │   ├── mail/                Coco Mail backend
 │   ├── messenger/           Coco Messenger backend
+│   ├── dialer/              Crocodiler backend (the contacts, synced with the phone; web app)
 │   ├── birthday/            Coco Birthday backend (people, dates, presents; Coco Calendar reminds of them)
 │   ├── pills/               Coco Pills backend (pills, doses, stock; syncs the phone, web app)
 │   ├── calendar/            Coco Calendar backend (events, Google/Outlook copies, birthdays, pills; syncs the phone, web app)
@@ -162,7 +164,7 @@ interface Identity {
 
 ### Implementation notes (Coco Auth as built)
 Details the contract above leaves open; the full reference is `docs/auth/API.md`.
-- **Apps.** The suite's app list is the `APPS` var of `coco-auth` (`"mail,messenger,birthday,pills,calendar,assistant,jobs"`); the owner's `apps` is that
+- **Apps.** The suite's app list is the `APPS` var of `coco-auth` (`"mail,messenger,birthday,pills,calendar,assistant,jobs,dialer"`); the owner's `apps` is that
   list. The pseudo-app `console` (the owner console served by `coco-auth` itself) is open to everyone who can sign in.
 - **Errors over RPC** are returned, not thrown: `AuthError = {error, message?, status, retryAfter?}`, so
   `createUser`/`updateUser`/`createApiKey`/`revokeApiKey`/`listApiKeys` return `T | AuthError` and `login`/`completeMfa`
@@ -225,9 +227,9 @@ Module guide, build commands and "add an app" steps: [`android/README.md`](../an
   resources, and the module starts Firebase by hand, so there is no google-services Gradle plugin and a missing file
   only turns Google push off.
 - Notifications: `core:push` holds no Google code. Each way of delivering is a `PushTransport` in its own module
-  (`core:push-fcm`, `core:push-socket`, docs/SHARED.md §5). Mail, Messenger, Jobs, Birthday and Pills have two flavors: `full` (Google push,
+  (`core:push-fcm`, `core:push-socket`, docs/SHARED.md §5). Mail, Messenger, Jobs, Birthday, Pills and Crocodiler have two flavors: `full` (Google push,
   the owner's servers as defaults) and `foss` (no Google code, no default servers, for F-Droid), and ask at first start
-  how notifications should arrive; Birthday has no push and doesn't ask. The other apps use Google push only. Work that follows a notification (its
+  how notifications should arrive; Birthday and Crocodiler have no push and don't ask. The other apps use Google push only. Work that follows a notification (its
   translation) is `PushFollowUp`: it never holds up the next message.
 - Networking: Ktor (OkHttp engine) with kotlinx.serialization everywhere. `core:network` builds the client: the base
   URL is re-read on each request, any non-2xx response becomes `ApiException`, and a 401 triggers one refresh and one

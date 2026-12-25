@@ -8,6 +8,7 @@ workers/
 ├── auth/        @coco/auth-worker        Coco Auth (identity, sessions, API keys)       auth.cocoparrot.com
 ├── mail/        @coco/mail-worker        Coco Mail backend (worker "cocomail")          mail.cocoparrot.com
 ├── messenger/   @coco/messenger-worker   Coco Messenger backend ("coco-messenger-api")  messenger.cocoparrot.com
+├── dialer/      @coco/dialer-worker      Crocodiler backend ("coco-dialer-api")         dialer.cocoparrot.com
 ├── birthday/    @coco/birthday-worker    Coco Birthday backend ("coco-birthday-api")    birthday.cocoparrot.com
 ├── pills/       @coco/pills-worker       Coco Pills backend ("coco-pills-api")          pills.cocoparrot.com
 ├── calendar/    @coco/calendar-worker    Coco Calendar backend ("coco-calendar-api")    calendar.cocoparrot.com
@@ -70,6 +71,7 @@ Secrets (`npx wrangler secret put NAME` inside the worker folder; locally in `.d
 | mail | `TOKEN_ENC_KEY`, `SESSION_SECRET` (OAuth state, connect tickets, `/img` links), `GOOGLE_CLIENT_SECRET`; optional `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `FCM_SERVICE_ACCOUNT` (Google push) |
 | messenger | optional `FCM_SERVICE_ACCOUNT` |
 | birthday | none |
+| dialer | none |
 | calendar | optional `FCM_SERVICE_ACCOUNT` (without it phones only sync when opened or every few hours) |
 | pills | optional `FCM_SERVICE_ACCOUNT` (without it phones only sync when opened or every few hours) |
 | assistant | none (each user connects their ChatGPT plan in the app) |

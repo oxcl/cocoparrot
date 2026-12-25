@@ -1,0 +1,32 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-dialer-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true,
+	},
+	"routes": [{ "pattern": "dialer.cocoparrot.com", "custom_domain": true }],
+	"workers_dev": false,
+	// Public static files (favicon/icon only). Everything else goes through the Worker.
+	"assets": { "directory": "./public" },
+	"vars": {
+		"APP_ENV": "production",
+		// Coco Auth's public address: where people manage their account.
+		"AUTH_CONSOLE_URL": "https://auth.cocoparrot.com",
+	},
+	"services": [
+		// Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
+		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "coco-dialer",
+			// `npx wrangler d1 create coco-dialer` prints the real one (docs/DEPLOY.md).
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations",
+		},
+	],
+}
