@@ -10,8 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
-import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.SyncRow
 import app.coco.core.push.CocoPush
 import app.coco.core.handover.openCalendar
 import app.coco.core.handover.CalendarBanner
@@ -45,7 +45,7 @@ fun testText(r: TestPushResult): String {
 const val NOTIFICATIONS_ABOUT = "Coco Calendar rings your pill reminders on this phone whichever you choose. This only brings what you " +
   "changed on your other devices and the web, so a dose you answered there stops ringing here."
 
-/** The Settings tab. [onAccount] opens the Coco account's page, or the sign-in while there is none. */
+/** The Settings tab. [onAccount] opens the Coco account's page, or the way to one while there is none. */
 @Composable
 fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
   val context = LocalContext.current
@@ -56,15 +56,15 @@ fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
       SettingsNote("Coco Calendar rings your reminders. Its settings have the test alarm and what your phone must allow.")
       if (calendar != CalendarState.MISSING) SecondaryButton(onClick = { openCalendar(context) }) { Text("Open Coco Calendar") }
     }
-    if (account is AccountState.SignedOut) SyncRow(account, onAccount)
-    else AccountSettings(onAccount)
+    if (account is AccountState.SignedIn) SyncSettings()
+    SyncRow(CocoAuth.account, "your pills", onSetUp = onAccount, onAccount = onAccount)
     AboutSection(PillsBrand.appName, BuildConfig.VERSION_NAME)
   }
 }
 
 /** What there is to set only with an account: what reaches this phone from the others. */
 @Composable
-private fun AccountSettings(onAccount: () -> Unit) {
+private fun SyncSettings() {
   val app = app(LocalContext.current)
   val scope = rememberCoroutineScope()
   var syncNote by remember { mutableStateOf<String?>(null) }
@@ -93,5 +93,4 @@ private fun AccountSettings(onAccount: () -> Unit) {
     }) { Text("Sync now") }
     syncNote?.let { SettingsNote(it) }
   }
-  CocoAccountRow(CocoAuth.account, onClick = onAccount)
 }
