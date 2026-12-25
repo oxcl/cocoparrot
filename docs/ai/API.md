@@ -75,7 +75,7 @@ Response `200`:
 | 400 | `{ "error": "..." }` | bad `target` / `source` / `texts`, `html` and `text` together, nothing to translate |
 | 401 | | not signed in (product auth) |
 | 413 | `{ "error": "..." }` | more than 50 texts, a text or subject over 8000 characters, over 40 000 in total; a document request over 8 MB |
-| 501 | `{ "error": "ai_off", "message": "..." }` | this server has no `AI` binding (self-hosted without Coco AI) |
+| 501 | `{ "error": "ai_off", "message": "..." }` | this server has no `AI` binding (self-hosted without Coco AI), or AI is turned off |
 | 502 | `{ "error": "ai_unavailable" }` | the provider failed or refused, e.g. because its usage limit is reached (or no key is set) |
 
 There is no daily limit: OpenCode's dashboard has one.
@@ -243,7 +243,7 @@ conversation is stored or logged.
 ## Provider
 
 `src/llm.ts` is a generic client (`chat(env, { system, user, maxTokens, timeoutMs, session, parse })` for text,
-`complete` for tool calls) with one provider, `PROVIDER`: OpenCode Go (paid),
+`complete` for tool calls) for one provider at a time (below, "Whom it asks"). The owner's is OpenCode Go (paid),
 `https://opencode.ai/inference/go/openai/v1/chat/completions`, model `deepseek-v4.1-flash`. There is no fallback:
 OpenCode's free models only work in its own client.
 
