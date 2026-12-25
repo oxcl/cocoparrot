@@ -59,6 +59,13 @@ async function removeFiles(env: Env, id: string) {
   if (objects.length) await env.IMAGES.delete(objects.map((o) => o.key));
 }
 
+async function copyFiles(env: Env, from: string, to: string) {
+  for (const { key } of (await env.IMAGES.list({ prefix: folder(from) })).objects) {
+    const o = await env.IMAGES.get(key);
+    if (o) await env.IMAGES.put(folder(to) + key.slice(folder(from).length), await o.arrayBuffer());
+  }
+}
+
 /** Copies the attachments that come from a mail into the draft: that mail may be moved or deleted before this one goes. */
 async function fetchSources(env: Env, id: string, files: DraftFile[]) {
   for (const f of files) {
@@ -86,7 +93,8 @@ draftsApi.get("/", async (c) => {
 
 /**
  * Saves a draft. `rev` is the revision it was made from (0: a new one). When it has been changed, sent or discarded elsewhere
- * since, nothing is saved (409) and the client keeps its own version under a new id, so nothing anyone wrote is lost.
+ * since, nothing is saved (409) and the client keeps its own version under a new id, so nothing anyone wrote is lost;
+ * `copyOf` names the draft whose files that one takes along.
  */
 draftsApi.put("/:id", async (c) => {
   const id = c.req.param("id"), user = userOf(c), p = c.get("p");
@@ -96,6 +104,7 @@ draftsApi.put("/:id", async (c) => {
   if (content.files.some((f) => f.source && !(p.scopes.has("read") && allowedAccount(p, f.source.account)))) return c.json({ error: "no access to a forwarded file" }, 403);
   const plain = JSON.stringify(content);
   if (new TextEncoder().encode(plain).length > MAX_CONTENT) return c.json(refused("This mail is too long to save."), 413);
+  if (rev === 0 && ID.test(body.copyOf ?? "") && !(await c.env.DB.prepare("SELECT 1 FROM drafts WHERE id=?").bind(id).first()) && (await find(c.env, body.copyOf, user))) await copyFiles(c.env, body.copyOf, id);
   const secret = await encryptString(c.env.TOKEN_ENC_KEY, plain), now = Date.now();
   const saved = rev === 0
     ? await c.env.DB.prepare("INSERT INTO drafts (id,user_id,content,updated_at) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING rev").bind(id, user, secret, now).first<{ rev: number }>()

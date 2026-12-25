@@ -1,11 +1,12 @@
 // Coco Mail on the web: plain modules, no framework, nothing from other sites. This file starts the page and keeps it
 // up to date. Every node is built with coco.h, so mail only ever reaches the page as text.
 import { api } from "./api.js";
-import { compose } from "./compose.js";
+import { compose, openDraftId } from "./compose.js";
 import { reconnect } from "./connect.js";
-import { clearPicked, loadList, refresh, wireList } from "./list.js";
+import { flushDrafts } from "./drafts.js";
+import { clearPicked, loadList, refresh, refreshDrafts, wireList } from "./list.js";
 import { goTo, loadAccounts, loadFolders, loadViews, renderNav } from "./nav.js";
-import { closeMessage, showBlank } from "./reader.js";
+import { closeMessage, refreshConversation, showBlank } from "./reader.js";
 import { initSearch } from "./search.js";
 import { closeSettings, openSettings, signOut } from "./settings.js";
 import { buildShell, closeDrawer, emptyState, errorLine, renderBanner, showList, spinner, ui } from "./shell.js";
@@ -32,7 +33,7 @@ const BEAT_MS = 30_000;
 let checkedAt = 0;
 let missed = false; // something changed while the tab was hidden
 let updating = false;
-const changed = new Set(); // what the next refresh is for: "all", or the ids of accounts
+const changed = new Set(); // what the next refresh is for: "all", "drafts", or the ids of accounts
 
 /** One refresh at a time, so an older answer never comes after a newer one; what changes meanwhile gets the next. */
 async function update(what) {
@@ -50,9 +51,11 @@ async function update(what) {
 			} else if (now.has("all")) {
 				checkedAt = Date.now();
 				missed = false;
-				await Promise.all([accountsChanged(), loadNotices()]);
-			} else if (st.tier || now.has(st.account)) await refresh();
-			else await loadViews();
+				await Promise.all([accountsChanged(), loadNotices(), can("send") && flushDrafts(openDraftId()), refreshConversation()]);
+			} else {
+				if (now.delete("drafts")) await refreshDrafts();
+				if (now.size) await Promise.all([st.tier || now.has(st.account) ? refresh() : loadViews(), refreshConversation(now)]);
+			}
 		} catch {
 			// offline: the socket closes too, and everything is asked for when it opens again
 		}
@@ -89,7 +92,7 @@ function connect() {
 		waiting = false;
 		if (e.data === "pong" || over) return;
 		const m = JSON.parse(e.data);
-		update(m.type === "accounts" ? "all" : m.accountId);
+		update(m.type === "accounts" ? "all" : m.type === "drafts" ? "drafts" : m.accountId);
 	};
 }
 
@@ -135,7 +138,9 @@ async function start() {
 	loadList();
 	connect();
 	loadNotices();
+	if (can("send")) flushDrafts();
 	checkedAt = Date.now();
+	addEventListener("online", () => can("send") && flushDrafts(openDraftId()));
 	document.addEventListener("visibilitychange", () => {
 		if (!document.hidden && (missed || Date.now() - checkedAt > FRESH_MS)) update("all");
 	});

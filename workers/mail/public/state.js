@@ -7,6 +7,7 @@ export const st = {
 	tiers: [], // [{ id, name }], never written down here
 	folders: {}, // by account id, once loaded
 	notices: [],
+	drafts: [], // what is being written, on any device: GET /api/drafts
 	mode: localStorage.mode || "smart", // "smart": the server's views over every account; "raw": one account's folders
 	open: new Set(), // accounts unfolded in the sidebar
 	// The list: a view (tier), or an account with a label or one of its own folders (nat).

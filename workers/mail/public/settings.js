@@ -3,6 +3,7 @@ import { translationSettings } from "/translate/translate.js";
 import { keysCard, peopleCard } from "./access.js";
 import { api, attempt } from "./api.js";
 import { connectButtons, reconnect } from "./connect.js";
+import { forgetLocalDrafts } from "./drafts.js";
 import { loadList, markOpen } from "./list.js";
 import { loadAccounts, showAccount } from "./nav.js";
 import { showBlank, trPrefs } from "./reader.js";
@@ -21,6 +22,7 @@ export function closeSettings() {
 
 export async function signOut() {
 	await fetch("/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" } });
+	forgetLocalDrafts();
 	location.href = "/login.html";
 }
 

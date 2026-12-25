@@ -1,21 +1,30 @@
 // Requests to this site. The session lives in HttpOnly cookies, so this page never sees a token.
 
-/** A JSON request. Signed out: to the sign-in page. An error status: an Error with the server's words. */
-export async function api(path, { method = "GET", json } = {}) {
-	const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: json === undefined ? undefined : JSON.stringify(json) });
+/** The server answered, and it was no. Any other error means that it couldn't be reached. */
+export class ApiError extends Error {
+	constructor(message, status, code) {
+		super(message);
+		Object.assign(this, { status, code });
+	}
+}
+
+/** A request with JSON, or with the bytes of a file (`blob`). Signed out: to the sign-in page. An error status: an ApiError with the server's words. */
+export async function api(path, { method = "GET", json, blob } = {}) {
+	const r = await fetch(path, { method, headers: { "Content-Type": blob ? "application/octet-stream" : "application/json" }, body: blob ?? (json === undefined ? undefined : JSON.stringify(json)) });
 	if (r.status === 401) {
 		location.href = "/login.html";
-		throw new Error("Signed out");
+		throw new ApiError("Signed out", 401);
 	}
 	if (!r.ok) {
-		let text = await r.text();
+		let text = await r.text(), code;
 		try {
 			const body = JSON.parse(text);
 			text = body.message ?? body.error ?? text;
+			code = body.code;
 		} catch {
 			// plain text
 		}
-		throw new Error(text || `HTTP ${r.status}`);
+		throw new ApiError(text || `HTTP ${r.status}`, r.status, code);
 	}
 	return r.json();
 }

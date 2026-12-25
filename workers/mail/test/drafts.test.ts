@@ -60,6 +60,14 @@ describe("drafts", () => {
 		expect((await call("GET", "/api/drafts")).data.items[0].text).toBe("from the phone");
 	});
 
+	it("take their files along into the copy a device keeps for itself", async () => {
+		const id = crypto.randomUUID(), copy = crypto.randomUUID(), files = [{ id: "f1", name: "a.txt", type: "text/plain", size: 1 }];
+		await call("PUT", `/api/drafts/${id}`, draft());
+		await call("PUT", `/api/drafts/${id}/files/f1`, new TextEncoder().encode("a"));
+		await call("PUT", `/api/drafts/${copy}`, draft({ files, copyOf: id }));
+		expect((await call("POST", `/api/drafts/${copy}/send`)).status).toBe(200);
+	});
+
 	it("stay discarded when a phone comes back with them", async () => {
 		const id = crypto.randomUUID();
 		await call("PUT", `/api/drafts/${id}`, draft());

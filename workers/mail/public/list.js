@@ -1,7 +1,9 @@
 // The list of messages: pages of it, its rows, selecting several and what can be done with them.
 import { aiButton, aiOffered, aiPreview } from "./agent.js";
 import { api, attempt, fetchMessage, forgetMessage, postMessage } from "./api.js";
+import { compose } from "./compose.js";
 import { dayGroup, rowTime, timeElement } from "./dates.js";
+import { draftsHere, loadDrafts } from "./drafts.js";
 import { filterChips } from "./filters.js";
 import { listTitle, loadViews } from "./nav.js";
 import { senderName } from "./people.js";
@@ -39,6 +41,7 @@ export async function loadList(fresh = true) {
 		st.picked.clear();
 		renderList();
 		ui.scroller.scrollTop = 0;
+		if ([st.tier, st.label].includes("DRAFT")) loadDrafts();
 		poll();
 	}
 	let page;
@@ -176,6 +179,28 @@ function row(m) {
 	);
 }
 
+const DRAFT_STATES = { queued: "Sending…", sending: "Sending…", waiting: "Waiting for a connection" };
+
+/** Something being written. Opening it goes on with it. */
+function draftRow(d) {
+	const to = [d.to, d.cc, d.bcc].filter((x) => x?.trim()).join(", ");
+	const name = to ? senderName(to.split(",")[0]) : "(no one yet)";
+	const state = d.error ? "Not sent" : DRAFT_STATES[d.state];
+	return h(
+		"div",
+		{ class: "row", "data-draft": d.id },
+		h("span", { class: "pick" }, coco.avatar(name)),
+		h(
+			"button",
+			{ type: "button", class: "row-main", onclick: () => compose(d) },
+			h("span", { class: "row-top" }, h("b", { class: "one-line", dir: "auto" }, `To: ${name}`), timeElement(d.updatedAt, rowTime(d.updatedAt))),
+			h("span", { class: "row-bottom" }, h("span", { class: "subject-line one-line", dir: "auto" }, d.subject || d.text.trim().slice(0, 120) || "(empty)"), state ? h("span", { class: `pill tint-${d.error ? 1 : 2}` }, state) : null),
+		),
+	);
+}
+
+const draftBlock = () => (draftsHere().length ? h("section", { class: "block" }, draftsHere().map(draftRow)) : null);
+
 /** Rows in blocks, one for each day they came ("Today"); search results, which aren't in that order, in one. */
 function blocks(rows) {
 	const groups = [];
@@ -237,9 +262,10 @@ function body() {
 	if (st.ai?.state === "done") return [...(st.rows.length ? blocks(st.rows) : [emptyState("The AI found no message that matches.")]), aiBar()];
 	if (st.ai?.state === "failed")
 		return [h("div", { class: "ai-state", role: "alert" }, icon("alert"), h("p", {}, st.ai.message), aiButton("btn primary", "Try again"), link("Show normal results", showNormal))];
-	if (st.rows.length) {
+	if (st.rows.length || draftsHere().length) {
 		return [
 			aiOffered() ? aiButton("ai-row") : null,
+			draftBlock(),
 			...blocks(st.rows),
 			st.error ? h("p", { class: "more error", role: "alert" }, st.error) : null,
 			st.hasMore ? h("div", { class: "more" }, h("span", { class: "spin", role: "img", "aria-label": "Loading more" })) : null,
@@ -265,6 +291,9 @@ export function renderList() {
 	if (more) observer.observe(more);
 }
 
+/** Something being written changed. */
+export const refreshDrafts = () => Promise.all([loadViews(), loadDrafts()]);
+
 const rowElement = (key) => ui.rows.querySelector(`[data-key="${CSS.escape(key)}"]`);
 
 /** Marks the open row without drawing the list again. */
@@ -286,29 +315,19 @@ export function clearPicked() {
 	renderList();
 }
 
-/** Providers whose messages keep their id when they are moved, so that a move can be taken back. */
-const KEEPS_IDS = ["google", "domain", "proton"];
-
-/** Whether this message is known to lie in an inbox, so that "Undo" can put it back there. */
-const inInbox = (m) => {
-	if (m.labels) return m.labels.includes("INBOX");
-	if (st.q) return false;
-	return st.tier ? st.tier === "inbox" || st.tiers.some((t) => t.id === st.tier) : !st.nat && st.label === "INBOX";
+const MOVES = {
+	archive: { done: "Archived", change: { remove: ["INBOX"] } },
+	trash: { done: "Moved to trash", change: { add: ["TRASH"], remove: ["INBOX"] } },
 };
 
-const UNDOABLE = {
-	archive: { done: "Archived", change: { remove: ["INBOX"] }, back: { add: ["INBOX"] } },
-	trash: { done: "Moved to trash", change: { add: ["TRASH"], remove: ["INBOX"] }, back: { add: ["INBOX"], remove: ["TRASH"] } },
-};
-
-/** Runs `request` for every message, a few at a time; says how many failed. */
+/** Runs `request` for every message, a few at a time; says how many failed. Resolves to the answers, or null when any failed. */
 async function forEach(messages, request) {
-	const failed = [];
+	const failed = [], answers = [];
 	const queue = [...messages];
 	const worker = async () => {
 		for (let m; (m = queue.shift()); ) {
 			try {
-				await request(keyOf(m), m);
+				answers.push({ account: m.account_id, ...(await request(keyOf(m), m)) });
 			} catch (e) {
 				failed.push(e.message);
 			}
@@ -317,7 +336,7 @@ async function forEach(messages, request) {
 	};
 	await Promise.all([worker(), worker(), worker(), worker()]);
 	if (failed.length) coco.toast(`${failed.length} of ${messages.length} failed: ${failed[0]}`, { error: true });
-	return !failed.length;
+	return failed.length ? null : answers;
 }
 
 /** Whether the view still shows a message after it was archived. */
@@ -336,18 +355,23 @@ function left(messages, stays) {
 	if (next) focusRow(keyOf(next));
 }
 
-/** Archive or move to the trash, with Undo where the messages can be put back. */
+/** Archive or move to the trash. The server says how each message gets back to where it was, for Undo. */
 export async function move(kind, messages) {
-	const { done, change, back } = UNDOABLE[kind];
-	const undoable = messages.every((m) => inInbox(m) && KEEPS_IDS.includes(accountById(m.account_id)?.provider));
+	const { done, change } = MOVES[kind];
 	st.picked.clear();
 	left(messages, kind === "archive" && keepsArchived());
 	renderList();
-	const ok = await forEach(messages, (key) => postMessage(key, "modify", change));
+	const answers = await forEach(messages, (key) => postMessage(key, "modify", change));
 	await refresh();
-	if (!ok) return;
+	if (!answers) return;
 	const words = messages.length > 1 ? `${done}: ${messages.length} messages` : done;
-	coco.toast(words, undoable ? { action: "Undo", run: () => forEach(messages, (key) => postMessage(key, "modify", back)).then(() => (st.nat ? loadList() : refresh())) } : {});
+	const back = answers.filter((a) => a.undo).map((a) => ({ ...a.undo, account_id: a.account }));
+	const undo = async () => {
+		await forEach(back, (key, { add, remove }) => postMessage(key, "modify", { add, remove }));
+		if (st.q) searchAgain();
+		else await (st.nat ? loadList() : refresh());
+	};
+	coco.toast(words, back.length === messages.length ? { action: "Undo", run: undo } : {});
 }
 
 export async function setSeen(messages, seen) {

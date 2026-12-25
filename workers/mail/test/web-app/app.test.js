@@ -5,7 +5,11 @@ import { script } from "../../../../packages/web-ui/src/client";
 let phone = false;
 let failSearch = false;
 let reloadedWhileOpen = false;
-let sent = [];
+let drafts = new Map(); // what /api/drafts holds
+let toasts; // where the shared script says what happened
+let offline = false;
+let loseAnswer = false; // the next draft is saved, but nobody hears of it
+let contacts = [{ name: "Doe, Jané", address: "jane@example.com" }];
 let searches = [];
 let agent; // the lines /api/search/agent answers, or a Response
 let messages = [];
@@ -25,23 +29,42 @@ function server(url, { method = "GET", body } = {}) {
 	asked.push(path);
 	if (path === "/api/me") return { kind: "owner", name: "Owner", scopes: ["read", "seen", "organize", "send", "connect"] };
 	if (path === "/api/accounts") return accounts;
-	if (path === "/api/views") return { tiers, groups: [{ views: [{ id: "inbox", name: "Inbox", unread: 1 }] }] };
+	if (path === "/api/views") return { tiers, groups: [{ views: [{ id: "inbox", name: "Inbox", unread: 1 }, { id: "DRAFT", name: "Drafts", unread: 0 }] }] };
 	if (path === "/api/notices") return [];
-	if (path === "/api/inbox") return { items: messages, hasMore: false };
+	if (path === "/api/inbox") return { items: searchParams.get("view") === "DRAFT" ? [] : messages, hasMore: false };
 	if (path === "/api/search") searches.push(Object.fromEntries(searchParams));
 	if (path === "/api/search/agent") {
 		searches.push(json);
 		return agent instanceof Response ? agent : new Response(agent.map((line) => `${JSON.stringify(line)}\n`).join(""));
 	}
 	if (path === "/api/search") return failSearch ? new Error("boom") : { items: messages.map((data) => ({ data })), next: null };
-	if (path === "/api/send") return sent.push(json), { ok: true };
+	if (path === "/api/contacts") return { items: contacts };
+	if (path === "/api/drafts") return { items: [...drafts.values()] };
+	const [, draft, step] = /^\/api\/drafts\/([\w-]+)(?:\/(\w+))?$/.exec(path) ?? [];
+	if (draft) {
+		const d = drafts.get(draft);
+		const conflict = () => Response.json({ error: "changed", code: "conflict" }, { status: 409 });
+		if (method === "DELETE") return drafts.delete(draft), { ok: true };
+		if (step === "send") return (d.state = "queued"), { state: "queued" };
+		if (step === "cancel") return (d.state = "draft"), d;
+		const { rev, copyOf: _, ...content } = json;
+		if (rev !== (d?.rev ?? 0) || (d && d.state !== "draft")) {
+			const { id: _id, rev: _rev, state, updatedAt: _at, ...has } = d;
+			return state === "draft" && JSON.stringify(has) === JSON.stringify(content) ? { rev: d.rev } : conflict();
+		}
+		drafts.set(draft, { id: draft, rev: rev + 1, state: "draft", updatedAt: 1_000_000, ...content });
+		if (loseAnswer) throw ((loseAnswer = false), new TypeError("Failed to fetch"));
+		return { rev: rev + 1 };
+	}
 	const [, id, action] = /^\/api\/messages\/1\/(m\d+)(?:\/(\w+))?$/.exec(path) ?? [];
 	if (id && action === "modify") {
+		if (json.add?.includes("INBOX")) messages = [...messages, row(id)].sort((a, b) => b.internal_date - a.internal_date);
 		if (json.remove?.includes("INBOX")) messages = messages.filter((m) => m.id !== id);
-		return { ok: true };
+		return { ok: true, undo: { id, add: json.remove ?? [], remove: json.add ?? [] } };
 	}
 	if (id && action === "tier") return (messages.find((m) => m.id === id).tier = json.tier), { ok: true };
-	if (id && !action) return { id, from: `${id}@example.com`, to: "me@example.org", subject: `Subject ${id}`, text: "hello", labels: ["INBOX"], attachments: [], threadId: `thread-${id}`, messageId: `<${id}@x>` };
+	if (id && action === "thread") return { items: [row("m1"), row("m2"), row("m3")] };
+	if (id && !action) return { id, from: `${id}@example.com`, to: "me@example.org", subject: `Subject ${id}`, text: "hello", labels: ["INBOX"], attachments: [{ filename: "a.pdf", mimeType: "application/pdf", size: 9, attachmentId: "att" }], threadId: `thread-${id}`, messageId: `<${id}@x>`, references: "<m1@x>", reply: { to: "list@example.com", all: { to: "list@example.com", cc: "bob@example.com" } } };
 	throw new Error(`no answer for ${method} ${path}?${searchParams}`);
 }
 
@@ -51,11 +74,13 @@ const button = (text, scope = document) => [...scope.querySelectorAll("button")]
 
 beforeAll(() => {
 	new Function(`${script}\nglobalThis.coco = coco;`)();
+	toasts = document.querySelector("body > [role=status]");
 	vi.stubGlobal("WebSocket", class { constructor() { socket = this; } send() {} close() { this.closed = true; } });
 	vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
 	vi.stubGlobal("ResizeObserver", class { observe() {} });
 	vi.stubGlobal("matchMedia", (query) => ({ matches: phone && query.includes("max-width"), addEventListener() {} }));
 	vi.stubGlobal("fetch", async (url, options) => {
+		if (offline) throw new TypeError("Failed to fetch");
 		const answer = server(url, options);
 		if (answer instanceof Response) return answer;
 		return answer instanceof Error ? new Response(answer.message, { status: 500 }) : Response.json(answer);
@@ -64,13 +89,18 @@ beforeAll(() => {
 
 beforeEach(async () => {
 	phone = failSearch = false;
-	sent = [];
+	drafts = new Map();
+	offline = loseAnswer = false;
+	asked = [];
+	localStorage.clear();
 	searches = [];
 	agent = [];
 	sessionStorage.clear();
 	messages = [row("m3"), row("m2"), row("m1")];
 	history.replaceState(reloadedWhileOpen ? { covered: true } : null, "");
 	document.body.innerHTML = '<div id="app"></div>';
+	toasts.replaceChildren();
+	document.body.append(toasts);
 	vi.resetModules();
 	await import("../../public/app.js");
 	await until(() => expect(document.querySelectorAll(".row")).toHaveLength(3));
@@ -131,7 +161,7 @@ describe("staying up to date", () => {
 	};
 	const says = (event) => socket.onmessage({ data: JSON.stringify(event) });
 	const quiet = () => new Promise((r) => setTimeout(r, 150));
-	const ALL = ["/api/accounts", "/api/inbox", "/api/notices", "/api/views"];
+	const ALL = ["/api/accounts", "/api/drafts", "/api/inbox", "/api/notices", "/api/views", "/api/views"];
 	const askedFor = (paths) => until(() => expect([...asked].sort()).toEqual(paths));
 
 	// The page once more, with its clock, its visibility and its heartbeat in the test's hands.
@@ -301,24 +331,166 @@ describe("search", () => {
 	});
 });
 
-describe("a reply", () => {
-	const reply = async (account) => {
+const dialog = () => $("dialog.compose");
+const type = (name, value) => {
+	const field = dialog().querySelector(`[name=${name}]`);
+	field.value = value;
+	field.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const only = () => [...drafts.values()][0];
+
+describe("an answer", () => {
+	const answer = async (label, account = 1) => {
 		await open("m2");
-		button("Reply", $(".replybar")).click();
-		$("dialog.compose select[name=account]").value = String(account);
-		$("dialog.compose form").requestSubmit();
-		await until(() => expect(sent).toHaveLength(1));
-		return sent[0];
+		button(label, $(".detail > .replybar")).click();
+		dialog().querySelector("select[name=account]").value = String(account);
+		dialog().querySelector("form").requestSubmit();
+		await until(() => expect(only()?.state).toBe("queued"));
+		return only();
 	};
 
-	it("goes on in its conversation", async () => {
-		expect(await reply(1)).toMatchObject({ account: 1, threadId: "thread-m2" });
+	it("goes on in its conversation, to where the sender wants it, over what it answers", async () => {
+		const mail = await answer("Reply");
+		expect(mail).toMatchObject({ account: 1, threadId: "thread-m2", inReplyTo: "<m2@x>", references: "<m1@x>", to: "list@example.com", cc: "", subject: "Re: Subject m2" });
+		expect(mail.text).toMatch(/^\n\nOn .*, m2@example.com wrote:\n> hello$/);
+	});
+
+	it("to all has everyone", async () => {
+		expect(await answer("Reply all")).toMatchObject({ to: "list@example.com", cc: "bob@example.com" });
 	});
 
 	it("sent from another mailbox leaves that mailbox's conversation behind", async () => {
-		const mail = await reply(2);
+		const mail = await answer("Reply", 2);
 		expect(mail.account).toBe(2);
-		expect(mail.threadId).toBeUndefined();
+		expect(mail.threadId).toBeNull();
 		expect(mail.inReplyTo).toBe("<m2@x>");
+	});
+
+	it("a forwarded mail takes its files along", async () => {
+		await open("m2");
+		button("Forward", $(".detail > .replybar")).click();
+		type("to", "x@example.com");
+		dialog().querySelector("form").requestSubmit();
+		await until(() => expect(only()?.state).toBe("queued"));
+		expect(only().files).toMatchObject([{ name: "a.pdf", size: 9, source: { account: 1, message: "m2", attachment: "att" } }]);
+	});
+});
+
+describe("a conversation", () => {
+	it("shows the opened message between the others, which open in their place", async () => {
+		await open("m2");
+		await until(() => expect(document.querySelectorAll(".reader > .message")).toHaveLength(3));
+		expect([...$(".reader").children].map((e) => e.className)).toEqual(["message", "message opened", "message"]);
+		$(".reader > :last-child .fold").click();
+		await until(() => expect($(".reader > :last-child h1")?.textContent).toBe("Subject m3"));
+		expect(button("Reply", $(".reader > :last-child"))).toBeDefined();
+		$(".reader > :last-child .fold").click();
+		expect($(".reader > :last-child h1")).toBeNull();
+	});
+});
+
+describe("Undo", () => {
+	it("puts a deleted message back the way the server says", async () => {
+		await open("m2");
+		button("Move to trash", $(".tools")).click();
+		await until(() => expect($(".toast span").textContent).toBe("Moved to trash"));
+		expect(document.querySelectorAll(".row")).toHaveLength(2);
+		button("Undo", $(".toast")).click();
+		await until(() => expect(document.querySelectorAll(".row")).toHaveLength(3));
+	});
+
+	it("takes back a mail that was sent, to be written on", async () => {
+		button("Compose").click();
+		type("to", "x@example.com");
+		type("text", "Hello");
+		dialog().querySelector("form").requestSubmit();
+		await until(() => expect(button("Undo", $(".toast") ?? document.createElement("i"))).toBeDefined());
+		expect(dialog()).toBeNull();
+		button("Undo", $(".toast")).click();
+		await until(() => expect(dialog()?.querySelector("textarea").value).toBe("Hello"));
+		expect(only().state).toBe("draft");
+	});
+});
+
+describe("a draft", () => {
+	const write = (text) => {
+		button("Compose").click();
+		type("subject", "Plans");
+		type("text", text);
+	};
+	const leave = () => button("Close", dialog()).click();
+	const showDrafts = () => button("Drafts", $("#nav")).click();
+
+	it("is kept when its window is closed, and written on later", async () => {
+		write("Half a thought");
+		leave();
+		await until(() => expect(only()?.text).toBe("Half a thought"));
+		showDrafts();
+		await until(() => expect($("[data-draft] .subject-line")?.textContent).toBe("Plans"));
+		$("[data-draft] .row-main").click();
+		type("text", "A whole thought");
+		leave();
+		await until(() => expect(only().text).toBe("A whole thought"));
+		expect(drafts.size).toBe(1);
+		expect(localStorage).toHaveLength(0);
+	});
+
+	it("that was never touched leaves nothing behind, and a discarded one is gone", async () => {
+		await open("m2");
+		button("Reply", $(".detail > .replybar")).click();
+		leave();
+		await until(() => expect(dialog()).toBeNull());
+		write("No");
+		await until(() => expect(drafts.size).toBe(1));
+		button("Discard", dialog()).click();
+		button("Discard", $("dialog.ask")).click();
+		await until(() => expect(drafts.size).toBe(0));
+	});
+
+	it("changed on another device meanwhile is kept beside that one", async () => {
+		write("One");
+		await until(() => expect(only()?.rev).toBe(1));
+		Object.assign(only(), { rev: 5, text: "Theirs" });
+		type("text", "Mine");
+		leave();
+		await until(() => expect([...drafts.values()].map((d) => d.text).sort()).toEqual(["Mine", "Theirs"]));
+	});
+
+	it("whose saving was not confirmed isn't taken for another device's", async () => {
+		loseAnswer = true;
+		write("One");
+		await until(() => expect(only()?.text).toBe("One"));
+		type("text", "Two");
+		leave();
+		await until(() => expect(only().text).toBe("Two"));
+		expect(drafts.size).toBe(1);
+	});
+
+	it("sent without a connection goes once there is one, and once only", async () => {
+		write("Later");
+		type("to", "x@example.com");
+		offline = true;
+		dialog().querySelector("form").requestSubmit();
+		await until(() => expect($(".toast span")?.textContent).toContain("when you are back online"));
+		showDrafts();
+		await until(() => expect($("[data-draft] .pill")?.textContent).toBe("Waiting for a connection"));
+		offline = false;
+		dispatchEvent(new Event("online"));
+		await until(() => expect(only()?.state).toBe("queued"));
+		dispatchEvent(new Event("online"));
+		await until(() => expect(localStorage).toHaveLength(0));
+		expect(drafts.size).toBe(1);
+	});
+
+	it("suggests the people who are written to", async () => {
+		button("Compose").click();
+		await until(() => expect(asked).toContain("/api/contacts"));
+		await until(() => {
+			type("to", "a@example.com, doe");
+			expect($(".suggest [role=option] b")?.textContent).toBe("Doe, Jané");
+		});
+		dialog().querySelector("[name=to]").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+		expect(dialog().querySelector("[name=to]").value).toBe('a@example.com, "Doe, Jané" <jane@example.com>, ');
+		leave();
 	});
 });

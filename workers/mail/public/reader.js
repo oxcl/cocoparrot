@@ -1,8 +1,9 @@
-// The reading pane: one message, what can be done with it, its attachments and its translation.
+// The reading pane: the message that was opened, in its conversation. The bars act on that message; every other one of the
+// conversation unfolds where it stands and has its own answer buttons.
 import { DocumentTranslation, TranslateClient, TranslationPrefs, translateBar, translatingPill } from "/translate/translate.js";
 import { api, attempt, fetchMessage, forgetMessage, messagePath, postMessage } from "./api.js";
 import { compose } from "./compose.js";
-import { fullDate } from "./dates.js";
+import { fullDate, timeElement } from "./dates.js";
 import { inviteCard } from "./invite.js";
 import { DELIVERY, focusRow, markOpen, move, refresh, renderList, setSeen, setStarred, setTier, tick, tierChoices } from "./list.js";
 import { loadViews } from "./nav.js";
@@ -18,6 +19,7 @@ const trClient = new TranslateClient((json) => api("/api/translate/document", { 
 
 /** The reading pane with nothing in it. */
 export function showBlank() {
+	conversation = null;
 	ui.detail.replaceChildren(emptyState("Select a message to read it."));
 }
 
@@ -39,8 +41,9 @@ export async function openMessage(row) {
 	st.sel = key;
 	markOpen(key);
 	showDetail();
-	const loading = () => ui.detail.replaceChildren(h("div", { class: "tools" }, back()), spinner());
-	loading(); // never leave the previous message on screen
+	conversation = null;
+	ui.detail.replaceChildren(h("div", { class: "tools" }, back()), spinner()); // never leave the previous message on screen
+	const others = api(`${messagePath(key)}/thread`).catch(() => null); // without it the message is still there to read
 	let m;
 	try {
 		m = await fetchMessage(key);
@@ -55,12 +58,89 @@ export async function openMessage(row) {
 	if (st.sel !== key) return; // something else was opened meanwhile, or the settings
 	draw(row, key, m);
 	if (matchMedia("(max-width:719.9px)").matches) ui.detail.querySelector("[data-close]").focus();
-	if (m.labels.includes("UNREAD") && can("seen")) {
-		m.labels = m.labels.filter((l) => l !== "UNREAD");
-		row.unread = 0;
-		renderList();
-		postMessage(key, "seen", { seen: true }).then(loadViews).then(renderList).catch(() => {});
-	}
+	markRead(row, key, m);
+	const thread = await others;
+	if (thread && st.sel === key) placeOthers(thread.items);
+}
+
+function markRead(row, key, m) {
+	if (!m.labels.includes("UNREAD") || !can("seen")) return;
+	m.labels = m.labels.filter((l) => l !== "UNREAD");
+	for (const r of [row, st.rows.find((x) => keyOf(x) === key)]) if (r) r.unread = 0;
+	renderList();
+	postMessage(key, "seen", { seen: true }).then(loadViews).then(renderList).catch(() => {});
+}
+
+// ---------- the conversation ----------
+
+let conversation = null; // { key, account, scroller, main, others: Map of the other messages' elements by key }
+
+/** The other messages, folded, before and after the one that was opened, which stays where it is on screen. */
+function placeOthers(items) {
+	const c = conversation;
+	const at = items.findIndex((r) => (r.account_id ??= c.account) && keyOf(r) === c.key);
+	if (at < 0) return;
+	const top = c.main.getBoundingClientRect().top;
+	const keys = new Set(items.map(keyOf));
+	for (const [key, el] of c.others) if (!keys.has(key)) el.remove(), c.others.delete(key);
+	const element = (r) => {
+		const key = keyOf(r);
+		if (key === c.key) return c.main;
+		if (!c.others.has(key)) c.others.set(key, folded(r, key));
+		return c.others.get(key);
+	};
+	// Only what is out of place moves: a mail's frame that is taken out and put back loads again.
+	items.map(element).forEach((el, i) => {
+		if (c.scroller.children[i] !== el) c.scroller.insertBefore(el, c.scroller.children[i] ?? null);
+	});
+	c.scroller.scrollTop += c.main.getBoundingClientRect().top - top;
+}
+
+/** What came in or went meanwhile. `accounts`: only when it is of one of these. */
+export async function refreshConversation(accounts) {
+	const c = conversation;
+	if (!c || (accounts && !accounts.has(c.account))) return;
+	const thread = await api(`${messagePath(c.key)}/thread`).catch(() => null);
+	if (thread && conversation === c) placeOthers(thread.items);
+}
+
+/** Another message of the conversation: a line that opens it in its place, and closes it again. */
+function folded(row, key) {
+	const name = senderName(row.from_addr) || "(no sender)";
+	const box = h("article", { class: "message" });
+	const line = h(
+		"button",
+		{ type: "button", class: "fold", "aria-expanded": "false" },
+		coco.avatar(name),
+		h(
+			"span",
+			{ class: "grow wrap" },
+			h("span", { class: "row-top" }, row.unread ? h("span", { class: "unread-mark", role: "img", "aria-label": "Unread" }) : null, h("b", { class: "wrap", dir: "auto" }, name), timeElement(row.internal_date)),
+			h("span", { class: "snippet wrap", dir: "auto" }, row.snippet),
+		),
+	);
+	let shown = null;
+	line.onclick = async () => {
+		if (shown) {
+			shown.remove();
+			shown = null;
+			return line.setAttribute("aria-expanded", "false");
+		}
+		line.setAttribute("aria-expanded", "true");
+		const mine = (shown = h("div", {}, spinner()));
+		box.append(mine);
+		try {
+			const m = await fetchMessage(key);
+			if (shown !== mine) return;
+			mine.replaceChildren(...message(row, key, m), can("send") ? h("div", { class: "replybar" }, answers(row, key, m)) : "");
+			line.querySelector(".unread-mark")?.remove();
+			markRead(row, key, m);
+		} catch (e) {
+			mine.replaceChildren(errorLine(e.message));
+		}
+	};
+	box.append(line);
+	return box;
 }
 
 /**
@@ -74,14 +154,31 @@ const LOOK = () =>
 
 /**
  * A mail's body, the original or its translation: HTML in the sandboxed frame, plain text as text.
- * Defence in depth on top of server-side sanitizing: no scripts (sandbox), no same-origin, only our own image copies,
- * inline CSS only. allow-popups lets links open in a NEW tab that cannot reach the app (noopener).
+ * Defence in depth on top of server-side sanitizing: no scripts (the sandbox and both policies), only our own image copies,
+ * inline CSS only. allow-same-origin is there for this page to measure the mail, so that a conversation scrolls as one; with
+ * no script allowed in the frame the mail itself can do nothing with it, so never add allow-scripts. allow-popups lets links
+ * open in a NEW tab that cannot reach the app (noopener).
  */
 function mailBody({ html, text }) {
 	if (!html) return h("pre", { class: "mail-text", dir: "auto" }, text ?? "");
-	const frame = h("iframe", { class: "mail-frame", title: "Message", referrerpolicy: "no-referrer", sandbox: "allow-popups allow-popups-to-escape-sandbox" });
-	frame.srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${location.origin} data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${LOOK()}html{-webkit-text-size-adjust:100%}body{margin:12px;overflow-wrap:anywhere;font-family:system-ui,sans-serif}img{max-width:100%;height:auto}</style>${html}`;
+	const frame = h("iframe", { class: "mail-frame", title: "Message", referrerpolicy: "no-referrer", sandbox: "allow-same-origin allow-popups allow-popups-to-escape-sandbox" });
+	frame.srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${location.origin} data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${LOOK()}html{-webkit-text-size-adjust:100%}html,body{height:auto!important;min-height:0!important}body{margin:12px;overflow-wrap:anywhere;font-family:system-ui,sans-serif}img{max-width:100%;height:auto}</style>${html}`;
+	frame.onload = () => fit(frame);
 	return frame;
+}
+
+/** As high as the mail in it. A mail sized by the window's height would grow with every fit, so there is an end to them. */
+function fit(frame) {
+	const page = frame.contentDocument?.documentElement;
+	if (!page) return;
+	let left = 40, was = 0;
+	const measure = () => {
+		const height = Math.ceil(page.getBoundingClientRect().height) + (page.scrollWidth > page.clientWidth ? 18 : 0); // room for a scroll bar
+		if (!height || height === was || !left--) return;
+		frame.style.height = `${(was = height)}px`;
+	};
+	measure();
+	new ResizeObserver(measure).observe(page);
 }
 
 /** The words of an HTML mail, for quoting. The document it is read in is never shown and runs nothing. */
@@ -126,7 +223,7 @@ function recipients(m) {
 function deliveryDetails(m) {
 	const box = h(
 		"div",
-		{ class: "notes stacked", id: "delivery", hidden: true },
+		{ class: "notes stacked", hidden: true },
 		m.delivery.recipients.map((r) =>
 			h(
 				"div",
@@ -147,7 +244,6 @@ function deliveryDetails(m) {
 			class: "delivery",
 			title: "Delivery details",
 			"aria-expanded": "false",
-			"aria-controls": "delivery",
 			onclick: () => {
 				box.hidden = !box.hidden;
 				button.setAttribute("aria-expanded", String(!box.hidden));
@@ -169,7 +265,7 @@ function listStrip(row, key, m) {
 		await attempt(async () => {
 			await api(`/api/accounts/${account}/aliases/${encodeURIComponent(m.alias.address)}`, { method: "PATCH", json: { enabled } });
 			forgetMessage(key);
-			if (st.sel === key) await openMessage(row);
+			await openMessage(st.rows.find((r) => keyOf(r) === st.sel) ?? row);
 		});
 	};
 	const unsubscribe = async (e) => {
@@ -187,7 +283,7 @@ function listStrip(row, key, m) {
 			}
 			forgetMessage(key);
 			coco.toast(r.disabledAlias ? `Unsubscribed. ${r.disabledAlias} is now disabled.` : "Unsubscribed.");
-			if (st.sel === key) await openMessage(row);
+			await openMessage(st.rows.find((r) => keyOf(r) === st.sel) ?? row);
 		});
 		button.disabled = false;
 	};
@@ -208,7 +304,7 @@ function listStrip(row, key, m) {
 
 /** The pill beside the subject of the open message. */
 function showTier({ tier }) {
-	const title = ui.detail.querySelector(".message-head .title");
+	const title = ui.detail.querySelector(".opened .title");
 	title.querySelector(".pill")?.remove();
 	if (tier) title.append(h("span", { class: `pill tint-${tierTint(tier)}` }, tierName(tier)));
 }
@@ -276,9 +372,8 @@ function toolbar(row, key, m) {
 	);
 }
 
-function draw(row, key, m) {
-	// Actions work on the row the list holds; a row from search or an older page may have left it.
-	row.labels ??= m.labels;
+/** A message in full: its head, what comes with it, its body. */
+function message(row, key, m) {
 	const when = Date.parse(m.date) || row.internal_date;
 	const subject = h("h1", { dir: "auto" }, m.subject || "(no subject)");
 	const name = senderName(m.from) || "(no sender)";
@@ -316,34 +411,40 @@ function draw(row, key, m) {
 		attachments.length ? h("div", { class: "files" }, attachments) : null,
 		m.invite ? inviteCard(m, st.me?.scopes ?? [], (action, body) => postMessage(key, `invite/${action}`, body)) : null,
 	);
-	const forward = () =>
-		compose({
-			account: row.account_id,
-			from: m.alias?.address,
-			subject: /^fwd:/i.test(m.subject) ? m.subject : `Fwd: ${m.subject ?? ""}`,
-			text: [
-				"\n\n---------- Forwarded message ----------",
-				`From: ${m.from ?? ""}`,
-				`Date: ${fullDate(when)}`,
-				`Subject: ${m.subject ?? ""}`,
-				`To: ${m.to ?? ""}`,
-				...(m.attachments?.length ? [`Files not included: ${m.attachments.map((a) => a.filename).join(", ")}`] : []),
-				`\n${m.text || plainText(m.html ?? "")}`,
-			].join("\n"),
-		});
-	const reply = () =>
-		compose({
-			account: row.account_id,
-			from: m.alias?.address,
-			to: m.from,
+	return [head, translated(m, subject)];
+}
+
+/** Reply, Reply all where there is anyone else, and Forward. */
+function answers(row, key, m) {
+	const when = Date.parse(m.date) || row.internal_date;
+	const words = () => (m.text || plainText(m.html ?? "")).trim();
+	const start = (d) => compose({ account: row.account_id, from: m.alias?.address, ...d });
+	const reply = (to) => () =>
+		start({
+			...to,
 			subject: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject ?? ""}`,
+			text: `\n\nOn ${fullDate(when)}, ${m.from ?? ""} wrote:\n${words().split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n")}`,
 			threadId: m.threadId,
 			inReplyTo: m.messageId,
+			references: m.references,
 		});
-	ui.detail.replaceChildren(
-		toolbar(row, key, m),
-		h("div", { class: "reader" }, head, translated(m, subject)),
-		...(can("send") ? [h("div", { class: "replybar" }, h("button", { type: "button", onclick: reply }, icon("reply"), "Reply"), h("button", { type: "button", "aria-label": "Forward", title: "Forward", onclick: forward }, icon("forward")))] : []),
-	);
+	const forward = () =>
+		start({
+			subject: /^fwd?:/i.test(m.subject) ? m.subject : `Fwd: ${m.subject ?? ""}`,
+			text: ["\n\n---------- Forwarded message ----------", `From: ${m.from ?? ""}`, `Date: ${fullDate(when)}`, `Subject: ${m.subject ?? ""}`, `To: ${m.to ?? ""}`, ...(m.cc ? [`Cc: ${m.cc}`] : []), `\n${words()}`].join("\n"),
+			files: (m.attachments ?? []).map((a) => ({ id: crypto.randomUUID(), name: a.filename, type: a.mimeType, size: a.size ?? 0, source: { account: row.account_id, message: row.id, attachment: a.attachmentId } })),
+		});
+	return [
+		h("button", { type: "button", onclick: reply({ to: m.reply.to }) }, icon("reply"), "Reply"),
+		m.reply.all ? h("button", { type: "button", onclick: reply(m.reply.all) }, icon("users"), "Reply all") : null,
+		h("button", { type: "button", "aria-label": "Forward", title: "Forward", onclick: forward }, icon("forward")),
+	];
+}
+
+function draw(row, key, m) {
+	const main = h("article", { class: "message opened" }, message(row, key, m));
+	const scroller = h("div", { class: "reader" }, main);
+	conversation = { key, account: row.account_id, scroller, main, others: new Map() };
+	ui.detail.replaceChildren(toolbar(row, key, m), scroller, ...(can("send") ? [h("div", { class: "replybar" }, answers(row, key, m))] : []));
 	showTier(row);
 }
