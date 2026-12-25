@@ -54,6 +54,8 @@ class ChatScreenTest {
   private val asked = Collections.synchronizedList(mutableListOf<String>())
   private val conversations = Collections.synchronizedList(mutableListOf("""{"id":"c1","title":"Baking a cake","summary":"","updatedAt":${System.currentTimeMillis()}}"""))
   @Volatile private var answer = ByteChannel()
+  /** What the server has kept of what was written since. */
+  @Volatile private var later = ""
   private val server = MockEngine { request ->
     val path = request.url.encodedPath.removePrefix("/api/v1/")
     when {
@@ -66,7 +68,7 @@ class ChatScreenTest {
         respond("", HttpStatusCode.NoContent)
       }
       path == "conversations" -> respond("""{"conversations":$conversations}""", headers = json)
-      path == "conversations/c1" -> respond("""{"id":"c1","messages":[{"role":"user","text":"How do I bake?","at":1},{"role":"assistant","text":"With **three** eggs","at":2}]}""", headers = json)
+      path == "conversations/c1" -> respond("""{"id":"c1","messages":[{"role":"user","text":"How do I bake?","at":1},{"role":"assistant","text":"With **three** eggs","at":5}$later],"steps":[{"id":"s1","at":2,"ms":1500,"name":"phone__open_app","input":"{\"name\":\"Recipes\"}","ok":false,"output":"There is no app called Recipes","picture":false}]}""", headers = json)
       else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, json)
     }
   }
@@ -98,6 +100,10 @@ class ChatScreenTest {
     rule.onNodeWithText("Today").assertIsDisplayed()
     rule.onNodeWithText("Baking a cake").performClick()
     waitFor("With three eggs")
+    assertEquals(listOf(1), model.state.steps.keys.toList()) // between the question and the answer
+    rule.onNodeWithText("1.5 s").assertIsDisplayed()
+    rule.onNodeWithText("Open Recipes").performClick()
+    waitFor("There is no app called Recipes")
 
     write("How long?")
     waitFor("Thinking…")
@@ -106,6 +112,7 @@ class ChatScreenTest {
     waitFor("For an hour")
     rule.onNodeWithContentDescription("Stop").assertIsDisplayed()
     tell("""{"type":"said","role":"assistant","text":"For an hour."}""")
+    later = """,{"role":"user","text":"How long?","at":6},{"role":"assistant","text":"For an hour.","at":7}"""
     answer.close()
     waitFor("For an hour.")
     untilAnswered()

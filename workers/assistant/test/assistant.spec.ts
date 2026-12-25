@@ -212,7 +212,8 @@ describe("a call", () => {
 			[calls("phone__tap", { x: 700, y: 1500, confirm: "Send 'Hi' to Sara" })],
 			[says("You refused.")],
 		];
-		const call = await dial({ locked: false });
+		const conversation = crypto.randomUUID();
+		const call = await dial({ conversation, locked: false });
 		await call.joined();
 		const told = () => call.got.filter((g) => g.type === "do");
 		const outputs = (n: number) => openai.seen.asked[n].input.filter((i: any) => i.type === "function_call_output").map((i: any) => i.output);
@@ -236,6 +237,25 @@ describe("a call", () => {
 		expect(outputs(3).slice(2)).toEqual(["x".repeat(20_000), "Failed: Give an element, or x and y"]);
 		expect(outputs(4).at(-1)).toBe("Failed: The user said no");
 		expect((await report("x", true, "", "not base64!")).status).toBe(400);
+
+		// All of it can be looked at afterwards, with the screen after each step.
+		const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 1]);
+		const put = (id: string, body: BodyInit) => SELF.fetch(`${BASE}/steps/${id}/picture`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body });
+		expect((await put(told()[2].id, jpeg)).status).toBe(204);
+		expect((await put(told()[2].id, "<script>")).status).toBe(400);
+		await openai.emit({ type: "turn.done", turn: { role: "user", transcript: "Write <hi> to Sara" } });
+		await vi.waitFor(async () => expect((await api(`/conversations/${conversation}`)).data.messages).toHaveLength(1));
+		const { steps: kept } = (await api(`/conversations/${conversation}`)).data;
+		expect(kept.map((s: any) => [s.name, s.ok, s.picture])).toEqual([["request", true, false], ["phone__see", true, true], ["phone__tap", true, true], ["phone__type", true, true], ["phone__tap", false, false]]);
+		expect(kept[0]).toMatchObject({ input: JSON.stringify({ request: "write hi to Sara" }), output: "You refused.", ms: expect.any(Number) });
+		const get = (path: string, as = token) => SELF.fetch(BASE + path, { headers: { authorization: `Bearer ${as}` } });
+		expect(new Uint8Array(await (await get(`/steps/${told()[2].id}/picture`)).arrayBuffer())).toEqual(jpeg);
+		expect((await get(`/steps/${told()[2].id}/picture`, signIn(ALICE))).status).toBe(404);
+		const page = await (await get(`/conversations/${conversation}/report`)).text();
+		expect(page).toContain("Write &#60;hi&#62; to Sara");
+		expect(page).toContain(`data:image/jpeg;base64,${btoa(String.fromCharCode(...jpeg))}`);
+		await SELF.fetch(`${BASE}/conversations/${conversation}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } });
+		expect((await get(`/steps/${told()[2].id}/picture`)).status).toBe(404);
 	});
 
 	it("goes on without an app that refuses, and says when the text model fails", async () => {
@@ -267,8 +287,18 @@ describe("a call", () => {
 		await openai.emit({ type: "turn.done", turn: { role: "user", transcript: "Turn on the flashlight." } });
 		await openai.emit(delegation("d1", "Turn on the flashlight"));
 		await vi.waitFor(() => expect(openai.seen.control).toHaveLength(1));
-		expect(openai.seen.control[0]).toMatchObject({ delegation_item_id: "d1", channel: "speakable", content: [{ text: "Done: The flashlight is on" }] });
-		expect(told()).toHaveLength(1);
+		expect(openai.seen.control[0]).toMatchObject({ delegation_item_id: "d1", channel: "commentary", content: [{ text: "Done, and the user sees it: The flashlight is on. Say nothing." }] });
+		// What the voice says to it isn't heard, until the user speaks again.
+		await openai.emit({ type: "output_transcript.added", item: { text: "Got it" } });
+		await openai.emit({ type: "turn.done", turn: { role: "assistant", transcript: "Got it" } });
+		await openai.emit({ type: "input_transcript.added", item: { text: "Turn off the flashlight" } });
+		await vi.waitFor(() => expect(told()).toHaveLength(2));
+		// This one goes on, and so does the voice.
+		await openai.emit({ type: "turn.done", turn: { role: "user", transcript: "Turn off the flashlight and tell me a joke" } });
+		await openai.emit({ type: "output_transcript.added", item: { text: "Knock" } });
+		await vi.waitFor(() => expect(call.got.at(-1)).toEqual({ type: "speaking", role: "assistant", text: "Knock" }));
+		expect(call.got.filter((g) => g.type === "mood").map((g) => g.quiet)).toEqual([true, false, true, false]);
+		expect(JSON.stringify(call.got)).not.toContain("Got it");
 		expect(openai.seen.asked).toEqual([]);
 	});
 
@@ -308,6 +338,7 @@ describe("a call", () => {
 		finish([says("One.")]);
 		await vi.waitFor(() => expect(openai.seen.control).toHaveLength(1));
 		expect(openai.seen.control[0]).toMatchObject({ delegation_item_id: "d2", content: [{ text: "Both done." }] });
+		expect(call.got.filter((g) => g.type === "mood")).toEqual([{ type: "mood", quiet: true, working: true }, { type: "mood", quiet: false, working: true }, { type: "mood", quiet: false, working: false }]);
 		expect(openai.seen.asked[1].input.map((i: any) => JSON.parse(i.content[0].text).request)).toEqual(["one", "two"]);
 	});
 
@@ -407,9 +438,8 @@ describe("the simple voice", () => {
 		expect(await ask({}, null)).toBe(400);
 	});
 
-	it("does a plain command too, and has it confirmed", async () => {
+	it("does a plain command too, without a word", async () => {
 		start();
-		await ai("/script", [{ text: "[en] It's on." }]);
 		const body = new FormData();
 		body.append("request", JSON.stringify({ conversation: crypto.randomUUID(), text: "Flashlight on" }));
 		const r = await SELF.fetch(`${BASE}/ask`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body });
@@ -419,9 +449,8 @@ describe("the simple voice", () => {
 			const told = piece.split("\n").find((l) => l.includes('"do"'));
 			if (told) await report(JSON.parse(told).id, true, "The flashlight is on");
 		}
-		expect(got.trim().split("\n").map((l) => JSON.parse(l).type)).toEqual(["said", "do", "said"]);
-		const [step] = await (await ai("/steps")).json<any[]>();
-		expect(step.messages[0].content).toContain("has just done what the user asks for now: The flashlight is on");
+		expect(got.trim().split("\n").map((l) => JSON.parse(l).type)).toEqual(["said", "do"]);
+		expect(await (await ai("/steps")).json()).toEqual([]);
 	});
 
 	it("reads the language, and leaves out what can't be spoken", () => {
@@ -536,7 +565,7 @@ describe("conversations", () => {
 		await vi.waitFor(async () => expect((await read(id)).data.messages).toMatchObject([{ text: "Go" }, { role: "assistant", text: "First part." }]));
 	});
 
-	it("keeps calls too, but no plain commands, and goes on in the other way", async () => {
+	it("keeps calls too, also plain commands, and goes on in the other way", async () => {
 		start();
 		await connect();
 		const id = crypto.randomUUID();
@@ -544,15 +573,15 @@ describe("conversations", () => {
 		const light = await dial({ conversation: command, locked: true });
 		await light.joined();
 		await openai.emit({ type: "turn.done", turn: { role: "user", transcript: "Turn on the flashlight." } });
-		await openai.emit({ type: "turn.done", turn: { role: "assistant", transcript: "It's on." } });
-		await vi.waitFor(() => expect(light.got.filter((g) => g.type === "said")).toHaveLength(2));
-		expect(await list()).toEqual([]);
+		await vi.waitFor(async () => expect(await list()).toMatchObject([{ id: command, title: "Turn on the flashlight." }]));
+		expect((await read(command)).data.steps).toMatchObject([{ name: "phone__flashlight", input: '{"on":true}' }]);
 
 		openai.state.answers = [[says("Noted: Rex.")]];
 		await write(id, "My dog is called Rex");
 		openai.state.control = undefined;
 		const call = await dial({ conversation: id, locked: false });
 		await call.joined();
+		expect(openai.seen.calls.at(-1)!.body.session.instructions).not.toContain("flashlight.\n"); // a command is nothing to remember
 		expect(openai.seen.calls.at(-1)!.body.session.instructions).toContain("user: My dog is called Rex\nassistant: Noted: Rex.");
 		await openai.emit({ type: "turn.done", turn: { role: "user", transcript: "What's his name?" } });
 		await openai.emit({ type: "turn.done", turn: { role: "assistant", transcript: "Rex." } });

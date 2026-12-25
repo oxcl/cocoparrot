@@ -1,9 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 import { Agent, message, type Channel } from "./agent";
-import { appsOf, offeredBy, type Offered } from "./apps";
+import { appsOf, offeredBy, recorded, type Offered } from "./apps";
 import { ChatGpt } from "./chatgpt";
-import { History, type Conversation, type Message } from "./history";
+import { History, type Conversation, type Message, type Step } from "./history";
 import { memoryTools, recent } from "./memory";
+import { pageOf } from "./report";
 import { notesFrom, NOTES_INSTRUCTIONS, transcript } from "./notes";
 import { CHATGPT, OpenAiError, ORIGINATOR, type AppEnv } from "./lib";
 import { asksUser, phoneTools, plain, unlockedFirst, quickAction, type Action, type Outcome } from "./phone";
@@ -50,10 +51,16 @@ interface Call {
 	transcript: string[];
 	/** What the user is saying right now, as far as it was heard. */
 	hearing: string;
+	/** When that began. What it led to was done after it. */
+	since?: number;
 	/** The command of the user's latest sentence that was carried out at once. */
 	quick?: Promise<Outcome>;
 	/** The one sentence that the text model is working on; undefined if there were more. */
 	sentence?: string;
+	/** What the voice says isn't heard: it would only confirm or announce something. Until the user speaks again, or there is an answer. */
+	quiet: boolean;
+	/** Requests that the text model is working on. */
+	working: number;
 	heartbeat: ReturnType<typeof setInterval>;
 	ended: boolean;
 }
@@ -85,9 +92,20 @@ export class Assistant extends DurableObject<AppEnv> {
 	async conversations(before?: number): Promise<Conversation[]> {
 		return this.#history.list(before);
 	}
-	async conversation(id: string): Promise<(Conversation & { messages: Message[] }) | undefined> {
+	async conversation(id: string): Promise<(Conversation & { messages: Message[]; steps: Step[] }) | undefined> {
 		const found = this.#history.get(id);
-		return found && { ...found, messages: this.#history.messages(id) };
+		return found && { ...found, messages: this.#history.messages(id), steps: this.#history.steps(id) };
+	}
+	async picture(step: string): Promise<ArrayBuffer | undefined> {
+		return this.#history.picture(step);
+	}
+	async addPicture(step: string, jpeg: ArrayBuffer): Promise<void> {
+		this.#history.addPicture(step, jpeg);
+	}
+	/** Everything about one conversation, as a page to look at. */
+	async page(id: string): Promise<Uint8Array<ArrayBuffer> | undefined> {
+		const found = await this.conversation(id);
+		return found && pageOf(found, (step) => this.#history.picture(step));
 	}
 	async forget(id: string): Promise<void> {
 		if (this.#writing?.conversation === id) this.#writing.end();
@@ -96,9 +114,9 @@ export class Assistant extends DurableObject<AppEnv> {
 	}
 
 	/** The simple voice has heard something: keeps it, and gives what Coco has to know to answer. */
-	async heard(conversation: string, text: string, { command, locked, timeZone }: { command: boolean; locked: boolean; timeZone?: unknown }): Promise<{ before: Turn[]; memory?: string }> {
+	async heard(conversation: string, text: string, { locked, timeZone }: { locked: boolean; timeZone?: unknown }): Promise<{ before: Turn[]; memory?: string }> {
 		const before = this.#history.messages(conversation);
-		this.#keepSpoken(conversation, "user", text, command);
+		this.#keep(conversation, "user", text);
 		return { before, memory: locked ? undefined : recent(this.#history, conversation, timeZone) };
 	}
 	async answered(conversation: string, text: string): Promise<void> {
@@ -106,16 +124,11 @@ export class Assistant extends DurableObject<AppEnv> {
 	}
 
 	/** Keeps what was said, and has the conversation summed up when it has come to rest. */
-	#keep(conversation: string, role: Turn["role"], text: string): number | undefined {
+	#keep(conversation: string, role: Turn["role"], text: string, at?: number): number | undefined {
 		if (!text.trim()) return undefined;
-		const id = this.#history.add(conversation, role, text.trim());
+		const id = this.#history.add(conversation, role, text.trim(), at);
 		if (id !== undefined) this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + NOTE_AFTER_MS));
 		return id;
-	}
-
-	/** A plain `command` ("flashlight on") is no conversation; within one it is kept. */
-	#keepSpoken(conversation: string, role: Turn["role"], text: string, command: boolean): void {
-		if (!command || this.#history.has(conversation)) this.#keep(conversation, role, text);
 	}
 
 	/** Writes the titles and summaries that are due. What fails is tried again after the next conversation. */
@@ -133,15 +146,18 @@ export class Assistant extends DurableObject<AppEnv> {
 		}
 	}
 
-	/** What came of the action `id` that the phone was told to do. */
-	outcome(id: string, maxMs = OUTCOME_MS): Promise<Outcome> {
+	/** What came of the action `id` that the phone is told to do. */
+	outcome(conversation: string, id: string, { type, ...details }: Action): Promise<Outcome> {
+		const done = this.#history.begin(conversation, id, `phone__${type}`, details);
 		return new Promise((resolve) => {
 			const end = (o: Outcome) => {
 				clearTimeout(late);
 				this.#acting.delete(id);
+				done(o.ok, o.text);
+				if (o.picture) this.#history.addPicture(id, Uint8Array.from(atob(o.picture), (c) => c.charCodeAt(0)).buffer);
 				resolve(o);
 			};
-			const late = setTimeout(() => end({ ok: false, text: "The phone hasn't said whether it worked. It may be waiting for the user to unlock it" }), maxMs);
+			const late = setTimeout(() => end({ ok: false, text: "The phone hasn't said whether it worked. It may be waiting for the user to unlock it" }), asksUser({ type } as Action) ? ASKING_MS : OUTCOME_MS);
 			this.#acting.set(id, end);
 		});
 	}
@@ -181,6 +197,12 @@ export class Assistant extends DurableObject<AppEnv> {
 		};
 		const tell = (what: object) => send(JSON.stringify(what));
 		const heartbeat = setInterval(() => send(""), HEARTBEAT_MS);
+		let acted = false;
+		const record = (app: Offered) =>
+			recorded(app, (name, input) => {
+				acted = true;
+				return this.#history.begin(conversation, crypto.randomUUID(), name, input);
+			});
 		const id = crypto.randomUUID();
 		const agent = new Agent({
 			model: this.env.AGENT_MODEL,
@@ -189,12 +211,13 @@ export class Assistant extends DurableObject<AppEnv> {
 			apps: Promise.all([
 				phoneTools((action) => {
 					const id = crypto.randomUUID();
-					const outcome = this.outcome(id, asksUser(action) ? ASKING_MS : undefined);
+					acted = true;
+					const outcome = this.outcome(conversation, id, action);
 					tell({ type: "do", id, action });
 					return outcome;
 				}, ["close"]),
-				memoryTools(this.#history, conversation, choices.timeZone),
-				...appsOf(this.env).map((a) => offeredBy(a, userId)),
+				record(memoryTools(this.#history, conversation, choices.timeZone)),
+				...appsOf(this.env).map(async (a) => record(await offeredBy(a, userId))),
 			]),
 			instructions: (apps) => chatInstructions(choices, apps),
 			history: lately(before, MAX_BEFORE_CHARS).map((m) => message(m.role, m.text)),
@@ -204,6 +227,8 @@ export class Assistant extends DurableObject<AppEnv> {
 		const end = (failure?: object) => {
 			if (ended) return;
 			clearInterval(heartbeat);
+			// What was done must not be lost, nor done again by sending the question once more.
+			if (!answer.trim() && acted) answer = "I stopped before I was finished.";
 			// Without an answer the question isn't kept either: the phone gives it back to the user, to send again.
 			if (answer.trim()) this.#keep(conversation, "assistant", answer);
 			else this.#history.takeBack(conversation, question);
@@ -245,7 +270,7 @@ export class Assistant extends DurableObject<AppEnv> {
 		const body = new ReadableStream<Uint8Array>({
 			start: (phone) => {
 				// The empty line finds out about a phone that left without saying so.
-				call = { conversation: wanted.conversation, phone, ended: false, transcript: [], hearing: "", heartbeat: setInterval(() => this.#send(call, "\n"), HEARTBEAT_MS) };
+				call = { conversation: wanted.conversation, phone, ended: false, transcript: [], hearing: "", quiet: false, working: 0, heartbeat: setInterval(() => this.#send(call, "\n"), HEARTBEAT_MS) };
 			},
 			cancel: () => this.#end(call),
 		});
@@ -265,7 +290,7 @@ export class Assistant extends DurableObject<AppEnv> {
 			if (!outcome.ok) unlocking = undefined;
 			return outcome;
 		};
-		const guarded = (app: Offered) => (locked ? unlockedFirst(app, unlock) : app);
+		const guarded = (app: Offered) => recorded(locked ? unlockedFirst(app, unlock) : app, (name, input) => this.#history.begin(conversation, crypto.randomUUID(), name, input));
 		// The apps are asked now, so that the first hand-over needn't wait for them.
 		const before = locked ? [] : this.#history.messages(conversation);
 		call.agent = new Agent({
@@ -318,19 +343,32 @@ export class Assistant extends DurableObject<AppEnv> {
 			case "output_transcript.added":
 				if (!e.item?.text) break;
 				if (e.type === "input_transcript.added") {
-					if (!call.hearing) call.quick = undefined; // a new sentence
+					if (!call.hearing) {
+						// a new sentence
+						call.quick = undefined;
+						call.since = Date.now();
+						this.#mood(call, { quiet: false });
+					}
 					call.hearing += e.item.text;
 					this.#quickly(call, call.hearing, false);
 				}
+				if (call.quiet && e.type === "output_transcript.added") break;
 				this.#tell(call, { type: "speaking", role: e.type.startsWith("input") ? "user" : "assistant", text: e.item.text });
 				break;
 			case "turn.done":
+				if (call.quiet && e.turn?.role !== "user") break;
+				if (e.turn?.transcript) this.#keep(call.conversation, e.turn.role === "user" ? "user" : "assistant", e.turn.transcript, e.turn.role === "user" ? call.since : undefined);
+				if (e.turn?.role === "user") call.since = undefined;
 				if (e.turn?.transcript) call.transcript.push(`${e.turn.role}: ${e.turn.transcript}`);
 				if (e.turn?.role === "user") {
-					this.#quickly(call, e.turn.transcript ?? "", true);
+					const said = e.turn.transcript ?? "";
+					// It began like a command and went on: the rest is for the models.
+					if (call.quick && said && !quickAction(said, true)) {
+						call.quick = undefined;
+						this.#mood(call, { quiet: false });
+					} else this.#quickly(call, said, true);
 					call.hearing = "";
 				}
-				if (e.turn?.transcript) this.#keepSpoken(call.conversation, e.turn.role === "user" ? "user" : "assistant", e.turn.transcript, e.turn.role === "user" && call.quick !== undefined);
 				if (e.turn) this.#tell(call, { type: "said", role: e.turn.role === "user" ? "user" : "assistant", text: e.turn.transcript ?? "" });
 				break;
 			case "delegation.created":
@@ -345,9 +383,16 @@ export class Assistant extends DurableObject<AppEnv> {
 	/** Tells the phone to do something, and to do it by itself whenever it hears the sentence `learn`. */
 	#act(call: Call, action: Action, learn?: string): Promise<Outcome> {
 		const id = crypto.randomUUID();
-		const outcome = this.outcome(id, asksUser(action) ? ASKING_MS : undefined);
+		const outcome = this.outcome(call.conversation, id, action);
 		this.#tell(call, { type: "do", id, action, learn });
 		return outcome;
+	}
+
+	/** What the phone has to know beside the words: whether the voice is to be heard, and whether something is being done. */
+	#mood(call: Call, change: { quiet?: boolean; working?: number }): void {
+		const before = [call.quiet, call.working > 0].join();
+		Object.assign(call, change);
+		if ([call.quiet, call.working > 0].join() !== before) this.#tell(call, { type: "mood", quiet: call.quiet, working: call.working > 0 });
 	}
 
 	/** Does what the user says at once if it is a plain command, before any model has thought about it. */
@@ -355,29 +400,51 @@ export class Assistant extends DurableObject<AppEnv> {
 		if (call.quick) return;
 		const action = quickAction(text, finished);
 		if (!action) return;
-		call.quick = this.#act(call, action);
-		this.ctx.waitUntil(call.quick.then((o) => void (o.ok && call.transcript.push(`(the phone has done this: ${o.text})`))));
+		this.#mood(call, { quiet: true });
+		const quick = (call.quick = this.#act(call, action));
+		this.ctx.waitUntil(
+			quick.then((o) => {
+				if (o.ok) call.transcript.push(`(the phone has done this: ${o.text})`);
+				else if (call.quick === quick) this.#mood(call, { quiet: false });
+			}),
+		);
 	}
 
 	/** Gives the agent what the voice handed over, and the voice what the agent answers. */
 	async #work(call: Call, item: any): Promise<void> {
 		const wanted = (item.content ?? []).filter((c: any) => c.type === "input_text").map((c: any) => c.text).join("");
-		const say = (text: string, channel: Channel) => {
+		const send = (text: string, channel: Channel) => {
 			if (call.control?.readyState !== WebSocket.OPEN) return;
 			for (const part of split(text)) call.control.send(JSON.stringify({ type: "delegation.context.append", delegation_item_id: item.id, channel, content: [{ type: "input_text", text: part }] }));
 		};
 		this.#quickly(call, wanted, true);
 		const quick = await call.quick;
 		call.quick = undefined;
-		if (quick?.ok) return say(`Done: ${quick.text}`, "speakable");
+		if (quick?.ok) return send(`Done, and the user sees it: ${quick.text}. Say nothing.`, "commentary");
 		const users = call.transcript.filter((l) => l.startsWith("user: ")).map((l) => plain(l.slice(6)));
 		call.sentence = users.length === 1 && users[0]!.split(" ").length <= MAX_LEARNED_WORDS && users[0] ? users[0] : undefined;
 		const said = call.transcript.splice(0).join("\n");
+		const done = this.#history.begin(call.conversation, crypto.randomUUID(), "request", { request: wanted });
+		let answer = "";
+		const say = (text: string, channel: Channel) => {
+			if (channel === "speakable") {
+				answer += text;
+				this.#mood(call, { quiet: false });
+			}
+			send(text, channel);
+		};
+		// "One moment", which the voice likes to say now, tells the user nothing.
+		this.#mood(call, { quiet: true, working: call.working + 1 });
 		try {
-			await call.agent!.run(JSON.stringify({ request: wanted, conversation: said }), say);
+			const finished = await call.agent!.run(JSON.stringify({ request: wanted, conversation: said }), say);
+			if (finished && !answer) send("Done, and the user sees it. Say nothing.", "commentary");
+			done(finished, finished ? answer : `${answer}\nStopped: something else was asked for`.trim());
 		} catch (e) {
 			console.error("agent", e);
+			done(false, `${answer}\n${(e as Error).message}`.trim());
 			say("This failed because of a technical problem, or took too long.", "speakable");
+		} finally {
+			this.#mood(call, { working: call.working - 1 });
 		}
 	}
 
@@ -400,6 +467,7 @@ export class Assistant extends DurableObject<AppEnv> {
 		call.ended = true;
 		if (this.#call === call) this.#call = undefined;
 		clearInterval(call.heartbeat);
+		if (call.hearing) this.#keep(call.conversation, "user", call.hearing, call.since); // it ended the call, or was cut off
 		call.agent?.stop();
 		hangUp(call);
 		try {

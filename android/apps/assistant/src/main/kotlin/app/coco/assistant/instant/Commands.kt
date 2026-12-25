@@ -1,5 +1,6 @@
 package app.coco.assistant.instant
 
+import app.coco.assistant.OTHER_NAMES
 import app.coco.assistant.data.Action
 import app.coco.assistant.data.Action.Camera.Mode
 
@@ -65,7 +66,9 @@ object Commands {
   }
 
   private fun openers(apps: List<String>) = buildMap<String, Action> {
-    for (app in apps) {
+    val names = apps.map(::plain)
+    // By its other name, too: the server knows it only as it was said.
+    for (app in apps + OTHER_NAMES.filterValues { it in names }.keys) {
       val name = plain(app)
       if (!Regex("[a-z ]{2,30}").matches(name)) continue
       // The model knows it only as two words.

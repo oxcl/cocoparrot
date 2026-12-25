@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -27,6 +26,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FilledTonalIconButton
@@ -147,6 +147,8 @@ internal fun dayGroup(at: Long, now: Long = System.currentTimeMillis(), zone: Zo
 private fun OpenConversation(model: ChatModel, onMenu: () -> Unit, onSettings: () -> Unit, onTalk: () -> Unit) {
   val state = model.state
   val known: Conversation? = model.conversations?.firstOrNull { it.id == state.id }
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   var deleting by remember { mutableStateOf<Conversation?>(null) }
   Scaffold(
     topBar = {
@@ -154,6 +156,7 @@ private fun OpenConversation(model: ChatModel, onMenu: () -> Unit, onSettings: (
         known?.title ?: CocoTheme.brand.appName,
         navigation = { IconButton(onMenu) { Icon(Icons.Outlined.Menu, "Menu") } },
         actions = {
+          if (known != null) IconButton({ scope.launch { model.report()?.let { share(context, it) } } }) { Icon(Icons.Outlined.Share, "Share all of it, with what Coco did") }
           if (known != null) IconButton({ deleting = known }) { Icon(Icons.Outlined.Delete, "Delete this conversation") }
           if (state.turns.isNotEmpty()) IconButton(model::new) { Icon(Icons.Outlined.Add, "New chat") }
         },
@@ -167,7 +170,7 @@ private fun OpenConversation(model: ChatModel, onMenu: () -> Unit, onSettings: (
         when {
           state.loading -> CenteredProgress()
           state.turns.isEmpty() -> Greeting(state.problem, onSettings, onTalk, onRetry = { model.open(state.id) }.takeIf { known != null })
-          else -> Turns(state, onSettings)
+          else -> Turns(state, onSettings, model::picture)
         }
       }
       Row(verticalAlignment = Alignment.Bottom) {
@@ -195,7 +198,7 @@ private fun Greeting(problem: Problem?, onSettings: () -> Unit, onTalk: () -> Un
 }
 
 @Composable
-private fun Turns(state: ChatState, onSettings: () -> Unit) {
+private fun Turns(state: ChatState, onSettings: () -> Unit, picture: suspend (String) -> ByteArray) {
   // Laid out from the bottom: the newest words stay in sight while they come, unless someone scrolled up to read.
   val list = rememberLazyListState()
   val asked = state.turns.count { it.role == Role.User }
@@ -205,7 +208,10 @@ private fun Turns(state: ChatState, onSettings: () -> Unit) {
     if (state.answering && state.turns.last().role == Role.User) item(key = "thinking") {
       Text("Thinking…", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    itemsIndexed(state.turns.asReversed(), key = { i, _ -> state.turns.lastIndex - i }) { _, turn -> TurnView(turn) }
+    for (i in state.turns.size downTo 0) {
+      state.steps[i]?.let { steps -> item(key = "steps $i") { StepsView(steps, picture) } }
+      if (i > 0) item(key = i) { TurnView(state.turns[i - 1]) }
+    }
   }
 }
 

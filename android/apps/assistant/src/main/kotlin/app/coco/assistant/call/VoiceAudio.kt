@@ -62,6 +62,9 @@ class VoiceAudio(context: Context, private val levels: Levels, onlyNear: Boolean
     module.setMicrophoneMute(muted)
   }
 
+  /** Nothing of what the other side says is heard. */
+  fun quiet(on: Boolean) = module.setSpeakerMute(on)
+
   /** Lets go of the microphone; before the connection is closed. */
   fun stop() = module.requestStopRecording()
 

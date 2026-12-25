@@ -43,17 +43,17 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** What Coco shows while another app is on the screen. [note]: the last of an answer, or why it has ended. [onStop] ends everything at once. */
 data class Floating(val status: Status, val note: String? = null, val onOpen: () -> Unit, val onStop: () -> Unit) {
-  enum class Status(val text: String) { Listening("Listening"), Muted("Muted"), Speaking("Speaking"), Working("Working"), Done("Done") }
+  enum class Status(val text: String) { Listening("Listening"), Muted("Muted"), Resting("Tap to talk"), Speaking("Speaking"), Working("Working"), Done("Done") }
 }
 
 @Composable internal fun StateFlow<Floating?>.state(): Floating? = collectAsState().let { it: State<Floating?> -> it.value }
 
-/** Small, to be moved out of the way: tapping it opens Coco again. */
+/** Small, to be moved out of the way: tapping it opens Coco again, or has it listen again. */
 @Composable
 fun FloatingBar(floating: Floating, onDrag: (Float, Float) -> Unit) {
   val icon = when (floating.status) {
     Floating.Status.Listening -> Icons.Outlined.Mic
-    Floating.Status.Muted -> Icons.Outlined.MicOff
+    Floating.Status.Muted, Floating.Status.Resting -> Icons.Outlined.MicOff
     Floating.Status.Speaking -> Icons.Outlined.GraphicEq
     Floating.Status.Working -> Icons.Outlined.AutoAwesome
     Floating.Status.Done -> Icons.Outlined.Check
@@ -74,7 +74,7 @@ fun FloatingBar(floating: Floating, onDrag: (Float, Float) -> Unit) {
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Row(
-        Modifier.weight(1f, fill = false).clickable(onClickLabel = "Open Coco", onClick = floating.onOpen).padding(start = 14.dp, top = 12.dp, bottom = 12.dp),
+        Modifier.weight(1f, fill = false).clickable(onClickLabel = if (floating.status == Floating.Status.Resting) "Talk to Coco" else "Open Coco", onClick = floating.onOpen).padding(start = 14.dp, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {

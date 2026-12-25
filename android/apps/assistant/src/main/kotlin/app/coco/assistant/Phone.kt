@@ -132,6 +132,13 @@ class Phone(private val context: Context, private val screen: Screen) {
     return screen.run(action)
   }
 
+  /** What the screen shows after [action], a JPEG; null if that says nothing or can't be known. */
+  suspend fun pictureAfter(action: Action): ByteArray? {
+    if (action !is Action.OnScreen && action !is Action.OpenApp || lock.isKeyguardLocked) return null
+    if (action is Action.OpenApp) delay(APP_OPENS_MS)
+    return screen.picture()
+  }
+
   /** Android asks for the PIN or the finger. */
   private suspend fun unlock(): Boolean {
     if (!lock.isKeyguardLocked) return true
@@ -152,6 +159,7 @@ class Phone(private val context: Context, private val screen: Screen) {
     const val LOCKED = "The phone is still locked"
     const val UNLOCK_MS = 40_000L
     const val CARD_LEAVES_MS = 300L
+    const val APP_OPENS_MS = 1_500L
   }
 }
 
@@ -160,13 +168,21 @@ fun installedApps(context: Context): List<Pair<String, String>> = context.packag
   packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.loadLabel(packages).toString() to it.activityInfo.packageName }
 }
 
-/** The app that is meant by [name]: the very same name, or else (unless [exact]) the closest that begins with it, has it inside or is inside it. */
+/** What people call an app, and what is written under its icon; both without spaces. */
+internal val OTHER_NAMES = mapOf(
+  "twitter" to "x", "insta" to "instagram", "googlemaps" to "maps",
+  "توییتر" to "x", "تویتر" to "x", "ایکس" to "x", "تلگرام" to "telegram", "اینستاگرام" to "instagram", "اینستا" to "instagram", "واتساپ" to "whatsapp", "واتسپ" to "whatsapp",
+  "یوتیوب" to "youtube", "جیمیل" to "gmail", "کروم" to "chrome", "نقشه" to "maps", "گوگلمپ" to "maps", "اسپاتیفای" to "spotify", "تنظیمات" to "settings",
+)
+
+/** The app that is meant by [name]: the very same name or another one it goes by, or else (unless [exact]) the closest that begins with it, has it inside or is inside it. */
 internal fun bestMatch(name: String, labels: List<String>, exact: Boolean): String? {
   fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
   val wanted = plain(name).ifEmpty { return null }
   val known = labels.associateWith(::plain).filterValues { it.isNotEmpty() }
   fun shortest(fits: (String) -> Boolean) = known.filterValues(fits).minByOrNull { it.value.length }?.key
   shortest { it == wanted }?.let { return it }
+  OTHER_NAMES[wanted]?.let { real -> shortest { it == real } }?.let { return it }
   if (exact || wanted.length < 3) return null
   return shortest { it.startsWith(wanted) } ?: shortest { wanted in it } ?: known.filterValues { it.length > 3 && it in wanted }.maxByOrNull { it.value.length }?.key
 }

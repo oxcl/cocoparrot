@@ -31,6 +31,26 @@ export interface Offered {
 	tools: { name: string; description: string; parameters: object; call: (args: object) => Promise<ToolOutput> }[];
 }
 
+/** Has every use of these tools kept by `begin`, which gives what to call with what came of it. */
+export const recorded = ({ about, tools }: Offered, begin: (name: string, input: object) => (ok: boolean, output: string) => void): Offered => ({
+	about,
+	tools: tools.map((t) => ({
+		...t,
+		call: async (args) => {
+			const done = begin(t.name, args);
+			try {
+				const output = await t.call(args);
+				const text = typeof output === "string" ? output : output.map((o) => (o.type === "input_text" ? o.text : "(a picture)")).join("\n");
+				done(!text.startsWith("Failed: "), text);
+				return output;
+			} catch (e) {
+				done(false, (e as Error).message);
+				throw e;
+			}
+		},
+	})),
+});
+
 /**
  * To connect an app: its binding in wrangler.jsonc and lib.ts, and a line here. Only Coco's own apps belong here: what they say
  * about their tools (what is read-only, say) is believed.

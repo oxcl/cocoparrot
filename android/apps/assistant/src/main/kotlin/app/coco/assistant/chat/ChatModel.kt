@@ -18,6 +18,7 @@ import app.coco.assistant.data.AssistantApi
 import app.coco.assistant.data.CallEvent
 import app.coco.assistant.data.Conversation
 import app.coco.assistant.data.Role
+import app.coco.assistant.data.Step
 import app.coco.assistant.data.Written
 import app.coco.assistant.screen.Floating
 import app.coco.core.network.ApiException
@@ -32,6 +33,8 @@ import java.util.UUID
 data class ChatState(
   val id: String = UUID.randomUUID().toString(),
   val turns: List<Turn> = emptyList(),
+  /** What Coco did, by how many [turns] came before it. */
+  val steps: Map<Int, List<Step>> = emptyMap(),
   val loading: Boolean = false,
   /** Coco is thinking or writing. */
   val answering: Boolean = false,
@@ -111,8 +114,10 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pho
     val id = state.id
     loading = viewModelScope.launch {
       try {
-        val turns = api.conversation(id).messages.map { Turn(it.role, it.text) }
-        change(id) { it.copy(turns = turns, loading = false, problem = if (it.loading) null else it.problem) }
+        val all = api.conversation(id)
+        val turns = all.messages.map { Turn(it.role, it.text) }
+        val steps = all.steps.groupBy { step -> all.messages.count { it.at <= step.at } }
+        change(id) { it.copy(turns = turns, steps = steps, loading = false, problem = if (it.loading) null else it.problem) }
       } catch (e: Exception) {
         val problem = problemOf(e)
         // One that nobody has said anything in yet isn't there. What is on the screen already stays.
@@ -151,6 +156,7 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pho
     live = state
     answer = viewModelScope.launch {
       var problem: Problem? = null
+      var complete = false
       try {
         api.chat(Written(id, text, TimeZone.getDefault().id, prompt())) { event ->
           when (event) {
@@ -158,9 +164,10 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pho
             is CallEvent.Said -> change(id) { it.answered(before) { event.text } }
             is CallEvent.Do -> launch { obey(event) }
             is CallEvent.Failed -> problem = Problem.of(event)
-            is CallEvent.Answer -> Unit
+            is CallEvent.Answer, is CallEvent.Mood -> Unit
           }
         }
+        complete = problem == null
       } catch (e: Exception) {
         problem = problemOf(e)
       } finally {
@@ -174,8 +181,20 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pho
         working = false
         float(if (worked) said ?: "Coco has stopped." else null)
         list()
+        if (complete && state.id == id) load() // with what was done for it
       }
     }
+  }
+
+  suspend fun picture(step: String): ByteArray = api.picture(step)
+
+  /** The open conversation as one file; null when it can't be had. */
+  suspend fun report(): ByteArray? = try {
+    api.report(state.id)
+  } catch (e: Exception) {
+    problemOf(e)
+    error = "Couldn't load the whole conversation."
+    null
   }
 
   /** Ends the answer; what is there of it stays. */
@@ -217,6 +236,7 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pho
     } catch (e: Exception) {
       problemOf(e) // the server goes on without it
     }
+    getApplication<Application>().let { (it as? AssistantApp)?.keepPicture(event, Phone.Outcome(ok, text, picture)) }
   }
 
   private fun problemOf(e: Exception): Problem = when {

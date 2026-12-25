@@ -57,25 +57,39 @@ class Screen(private val context: Context) {
       val service = service.value ?: return@withLock Outcome(false, OFF)
       try {
         if (context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) throw Refused("The phone is locked. Nothing on it is used then")
-        when (action) {
-          is Action.See -> Unit
+        val did = when (action) {
+          is Action.See -> null
           is Action.Tap -> service.tap(action)
-          is Action.Type -> service.type(action)
-          is Action.Scroll -> service.scroll(action)
-          is Action.Key -> service.press(action.key)
-        }
+          is Action.Type -> service.type(action).let { null }
+          is Action.Scroll -> service.scroll(action).let { null }
+          is Action.Key -> service.press(action.key).let { null }
+        }?.let { "Done: $it" } ?: "Done"
         if (action is Action.See) return@withLock service.look(action.picture)
         service.settle()
         // It is done now, whatever the screen shows: a failure would have the model do it again.
         try {
-          service.look(picture = false).let { it.copy(text = "Done. ${it.text}") }
+          service.look(picture = false).let { it.copy(text = "$did. ${it.text}") }
         } catch (e: Refused) {
-          Outcome(true, "Done. What is on the screen now isn't known: ${e.message}")
+          Outcome(true, "$did. What is on the screen now isn't known: ${e.message}")
         }
       } catch (e: Refused) {
         Outcome(false, e.message!!)
       }
     }
+  }
+
+  /** What the user sees right now, a JPEG, for the history only; null where Coco can't or mustn't look. */
+  suspend fun picture(): ByteArray? = withContext(Dispatchers.Main.immediate) {
+    val service = service.value ?: return@withContext null
+    val window = service.appWindow()?.takeIf { it.root?.packageName?.toString() != context.packageName } ?: return@withContext null
+    val bounds = Rect().also(window::getBoundsInScreen)
+    val image = try {
+      service.photograph(window.id, bounds)
+    } catch (_: Refused) {
+      null
+    } ?: return@withContext null
+    val scale = PICTURE_WIDTH / maxOf(PICTURE_WIDTH, bounds.width().toFloat())
+    withContext(Dispatchers.Default) { image.scale((image.width * scale).toInt(), (image.height * scale).toInt()).jpeg() }
   }
 
   private suspend fun ScreenService.look(picture: Boolean): Outcome {
@@ -130,7 +144,8 @@ class Screen(private val context: Context) {
     return image
   }
 
-  private suspend fun ScreenService.tap(action: Action.Tap) {
+  /** Says what was tapped, if that has a name. */
+  private suspend fun ScreenService.tap(action: Action.Tap): String? {
     val shown = stillShown()
     val element = action.element?.let { shown.find(it) }
     val bounds = Rect()
@@ -154,9 +169,12 @@ class Screen(private val context: Context) {
       if (element != null) shown.find(element.number) else unchanged(hit)
     }
     val press = if (action.long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
-    if (element != null && (if (action.long) element.node.isLongClickable else element.node.isClickable) && element.node.performAction(press)) return
+    if (element != null && (if (action.long) element.node.isLongClickable else element.node.isClickable) && element.node.performAction(press)) return tapped(label)
     if (!touch(Path().apply { moveTo(x, y) }, if (action.long) 800 else 60)) throw Refused("The phone didn't take the tap")
+    return tapped(label)
   }
+
+  private fun tapped(label: String) = label.takeIf { it.isNotEmpty() }?.let { "tapped \"$it\"" }
 
   private suspend fun ScreenService.type(action: Action.Type) {
     val shown = stillShown()
@@ -261,7 +279,9 @@ class Screen(private val context: Context) {
   }
 }
 
-private fun Bitmap.encoded(): String = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray().let { Base64.encodeToString(it, Base64.NO_WRAP) }
+private fun Bitmap.jpeg(): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
+
+private fun Bitmap.encoded(): String = Base64.encodeToString(jpeg(), Base64.NO_WRAP)
 
 private fun Bitmap.isBlack(): Boolean {
   val small = scale(90, 180)

@@ -1,5 +1,6 @@
 package app.coco.assistant
 
+import app.coco.assistant.call.Attention
 import app.coco.assistant.call.CallState
 import app.coco.assistant.call.CallState.Turn
 import app.coco.assistant.call.Phase
@@ -21,6 +22,25 @@ class CallStateTest {
     assertEquals(listOf(Turn(Role.User, "What time", live = true)), s.turns)
     s = s.speaking("assistant", "It").said("user", "What time is it?").speaking("assistant", " is noon").said("assistant", "It is noon.").speaking("user", "Thanks")
     assertEquals(listOf(Turn(Role.User, "What time is it?"), Turn(Role.Assistant, "It is noon."), Turn(Role.User, "Thanks", live = true)), s.turns)
+  }
+
+  @Test fun `over another app it listens on only while it is being talked with`() {
+    var now = 0L
+    val attention = Attention { now }
+    now = 5_000
+    assertEquals(false, attention.isOver())
+    attention.heard(finished = false)
+    now = 20_000 // a long question
+    attention.heard(finished = true)
+    now = 24_000
+    assertEquals(false, attention.isOver())
+    attention.renew() // the answer
+    now = 28_000
+    attention.heard(finished = true)
+    now = 32_000
+    attention.heard(finished = true) // more talk without an answer doesn't keep it awake
+    now = 34_000
+    assertEquals(true, attention.isOver())
   }
 
   @Test fun `an empty turn leaves nothing behind`() = assertTrue(CallState().said("user", " ").turns.isEmpty())

@@ -22,10 +22,10 @@ export async function dictate(headers: Record<string, string>, recording: Blob):
 	return String(JSON.parse(answer).text ?? "").trim();
 }
 
-/** Answers what was `said`, knowing what was said `before` it and the `memory` of other conversations. `done`: what the phone did about it. */
-export async function answerTo(env: AppEnv, userId: number, said: string, choices: Choices, { before, memory }: { before: Turn[]; memory?: string }, done?: string): Promise<{ text: string; language?: string }> {
+/** Answers what was `said`, knowing what was said `before` it and the `memory` of other conversations. */
+export async function answerTo(env: AppEnv, userId: number, said: string, choices: Choices, { before, memory }: { before: Turn[]; memory?: string }): Promise<{ text: string; language?: string }> {
 	const messages: ChatMessage[] = [
-		{ role: "system", content: simpleInstructions(choices, memory, done) },
+		{ role: "system", content: simpleInstructions(choices, memory) },
 		...before.slice(-MAX_TURNS).map((t) => ({ role: t.role, content: t.text.slice(0, MAX_TURN_CHARS) })),
 		{ role: "user", content: said },
 	];

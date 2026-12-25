@@ -63,8 +63,14 @@ where the writing stopped. The voice is told the last 6000 characters of it.
 
 `src/history.ts` keeps everything that was said, in the SQLite database of the user's own Durable Object: calls, the simple voice
 and the chat. The phone makes up the id of a conversation (a UUID) and sends it with everything in it, so a call that goes on in
-the simple voice stays one conversation. Only the user begins one: what Coco says into an empty one isn't kept, nor is a
-plain command ("flashlight on") that isn't part of a conversation. Nothing is ever removed but by the user, in the app.
+the simple voice stays one conversation. Only the user begins one: what Coco says into an empty one isn't kept. One in which Coco said
+nothing, only commands ("flashlight on"), is in the list but gets no title or summary, and Coco doesn't remember it. Nothing is ever removed but by the user, in the app.
+
+What Coco did is kept with it (`steps`): each thing the phone was told to do, each use of an app or of the memory, and each request
+that the voice handed over, with what was asked for, what came of it and how long it took. After opening an app or a step in
+one, the phone also sends what the screen then shows (`PUT /steps/<id>/picture`), unless the model got a picture itself, which
+is kept too. This is for the user, and for finding out what went wrong: no model reads the steps of an earlier conversation. In the
+app they are quiet lines between the sentences; the share button makes one HTML file of all of it (`src/report.ts`).
 
 A minute after the last word, the object's alarm has the text model write a title (once) and a summary (`src/notes.ts`), on the
 ChatGPT plan. Without ChatGPT it stays with the user's first words as the title, until a later conversation finds it connected.
@@ -119,6 +125,10 @@ volume. `Phone.kt` does it. A command is recognised in layers, each for what the
 
 The same sentence is often recognised by several of them; `Once.kt` makes it count once, and the voice hears that it is done.
 
+**Done without a word** (the owner's rule): what the user sees isn't announced or confirmed. The prompts say so, but the voice doesn't
+always follow them, so the server also has the phone silence it (`mood`) after a command and while the text model works, until
+there is an answer or the user speaks again. The simple voice gives a command no answer at all.
+
 - They also work on a locked phone. The camera is then the one that shows no pictures; opening an app and a timer make Android ask to unlock first.
 - Alarms are none of the phone's: Coco puts them into Coco Calendar, as an event with an alert of the style `alarm` (the owner's rule).
 - Saying goodbye ends the call, and so does filming, which needs the microphone. Opening the camera or an app ends it only without "Other apps". The light goes out if Android ends the app's process.
@@ -131,11 +141,13 @@ Advanced Protection the switch can't be used at all. Coco's settings say how, an
 
 - **Staying open.** `CallModel` belongs to the app, not to the card. When another app comes in front, a small bar (`FloatingBar`)
   takes the card's place: it says what Coco is doing, opens the card again, stops everything, and can be dragged away.
+  Over another app Coco listens only while it is being talked with (`Attention.kt`): 6 seconds after it last said or did something, or 5 after a
+  sentence that got no answer, it stops listening, to OpenAI's side as well as on the phone, until the user taps the bar.
   `CallService`, a foreground service that begins while the card is still there, keeps the microphone. An answer in writing that
   uses the phone has the same bar, which ends with the answer.
 - **Seeing.** `see_screen` gives the text model the texts of the window in front, with a number for each thing that can be used
   (`Reading.kt`), and a picture 720 pixels wide if it wants one or there is hardly any text. Password fields are never read. An app that
-  forbids screenshots is neither read nor used. Nothing is looked at unless the model asks, and none of it is kept in the history.
+  forbids screenshots is neither read nor used. The model gets nothing that it didn't ask for. The history keeps the texts and pictures ("Conversations and memory").
 - **Using.** `tap`, `type_text`, `scroll` and `press_key` do one step and answer with the new screen. The numbers count only for the
   screen they came with; when that has changed, nothing is pressed.
 - **Asking.** Before anything is sent, bought, deleted or allowed, `RequestCard` asks the user, with what the model says and what the
@@ -177,8 +189,11 @@ OpenAI refused comes as `502`.
 | `POST /chatgpt/poll` | `{ connected }`: ask every `intervalSec` seconds |
 | `DELETE /chatgpt` | `{ connected: false }`; also ends a running call |
 | `GET /conversations?before=` | `{ conversations: [{ id, title, summary, updatedAt }] }`, the latest first, 50 at a time; `before` is the `updatedAt` of the last one of the page before |
-| `GET /conversations/<id>` | the same of one, with its `messages: [{ role, text, at }]`; `404` if nothing was said in it |
+| `GET /conversations/<id>` | the same of one, with its `messages: [{ role, text, at }]` and `steps: [{ id, at, ms, name, input, ok, output, picture }]` (`ms` is null while it isn't done); `404` if nothing was said in it |
 | `DELETE /conversations/<id>` | 204; for good, also out of Coco's memory |
+| `GET /conversations/<id>/report` | all of it as one HTML page, with the pictures (the newest 10 MB) |
+| `PUT /steps/<id>/picture` | 204; body a JPEG: the screen after a `do` with this id. The first one counts |
+| `GET /steps/<id>/picture` | that JPEG |
 | `POST /chat` | a stream, below |
 | `POST /call` | a stream, below |
 | `POST /ask` | the simple voice, below |
@@ -199,6 +214,7 @@ call lasts; an empty line every 10 seconds means nothing.
 | `{ type: "speaking", role, text }` | the next piece of what `user` or `assistant` is saying |
 | `{ type: "said", role, text }` | the whole of it |
 | `{ type: "do", id, action, learn? }` | the phone is to do this (`Action` in `src/phone.ts`) and say so with `/done`; from now on by itself when it hears the sentence `learn`; also in the stream of `/ask` |
+| `{ type: "mood", quiet, working }` | whether the voice is to be silenced, and whether the text model is busy |
 | `{ type: "error", reason, until? }` | the call can't go on; the stream ends |
 
 `reason` is `limit` (the plan's voice time is used up, until `until` in milliseconds if OpenAI says so), `login` (ChatGPT must be
@@ -216,7 +232,7 @@ after that an `error` if it failed. A stream without a `said` means that the que
 
 `multipart/form-data`: `file`, a WAV of at most 8 MB, and `request`, JSON `{ conversation, timeZone, locked, prompt?, text? }`.
 The last 30 messages of the conversation are used. The answer is the same kind of stream: `said` of the `user` (empty text: nothing was
-understood, and no answer follows), then `said` of the `assistant` with its `language` ("en") if known, or an `error`, whose
+understood, and no answer follows), then a `do` and nothing more if that was a command and worked, or else `said` of the `assistant` with its `language` ("en") if known, or an `error`, whose
 `reason` is `dictation` when the recording couldn't be written down. With `text`, what the phone understood by itself, no `file` is
 needed.
 

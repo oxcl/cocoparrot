@@ -122,7 +122,7 @@ class ScreenTest {
     whenPressed = { shadowOf(service).setWindows(emptyList()) }
     val (gone) = run(Action.Tap(5, long = false, confirm = ""))
     assertTrue(gone.text, gone.ok)
-    assertTrue(gone.text, gone.text.startsWith("Done. What is on the screen now isn't known"))
+    assertTrue(gone.text, gone.text.startsWith("Done: tapped \"Sara, See you there\". What is on the screen now isn't known"))
   }
 
   @Test fun `asks before it sends, also when the model doesn't say so`() {

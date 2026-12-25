@@ -33,7 +33,7 @@ interface Job {
 export class Agent {
 	#history: Item[];
 	#stop = new AbortController();
-	#last: Promise<void> = Promise.resolve();
+	#last: Promise<unknown> = Promise.resolve();
 	/** Something was already said in this request: what follows is a new paragraph. */
 	#spoke = false;
 
@@ -41,20 +41,22 @@ export class Agent {
 		this.#history = [...(job.history ?? [])];
 	}
 
-	/** Does one request, or throws. A newer one stops it (then it just ends), and goes on from what was done until then. */
-	run(request: string, say: Say): Promise<void> {
+	/** Does one request, or throws. A newer one stops it (the answer is then false), and goes on from what was done until then. */
+	run(request: string, say: Say): Promise<boolean> {
 		this.stop();
 		const stop = (this.#stop = new AbortController());
 		this.#spoke = false;
-		this.#last = this.#last.catch(() => {}).then(async () => {
+		const work = this.#last.catch(() => {}).then(async () => {
 			this.#history.push(message("user", request));
 			try {
 				await this.#work((text, channel) => stop.signal.aborted || say(text, channel), AbortSignal.any([stop.signal, AbortSignal.timeout(MAX_MS)]));
 			} catch (e) {
 				if (!stop.signal.aborted) throw e;
 			}
+			return !stop.signal.aborted;
 		});
-		return this.#last;
+		this.#last = work;
+		return work;
 	}
 
 	stop(): void {

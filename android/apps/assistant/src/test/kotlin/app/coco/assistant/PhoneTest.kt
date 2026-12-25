@@ -107,6 +107,8 @@ class PhoneTest {
     assertEquals("Maps", bestMatch("Google Maps", apps, exact = false))
     assertEquals("Coco Birthday", bestMatch("birthday", apps, exact = false))
     assertNull(bestMatch("Instagram", apps, exact = false))
+    for (name in listOf("Twitter", "توییتر")) assertEquals("X", bestMatch(name, apps, exact = true))
+    assertEquals("WhatsApp", bestMatch("واتساپ", apps, exact = true))
   }
 
   @Test fun `understands what the server sends`() {

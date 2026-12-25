@@ -62,6 +62,7 @@ class CallModel(private val app: AssistantApp) {
   @Volatile private var calling: CoroutineScope? = null
   private val once = Once(SystemClock::elapsedRealtime)
   private var waiting: Job? = null
+  private val attention = Attention(SystemClock::elapsedRealtime)
 
   /** The one that is or was talked in. */
   var conversation: String? = null
@@ -82,12 +83,13 @@ class CallModel(private val app: AssistantApp) {
       state.problem != null -> Floating(Floating.Status.Done, "Coco has stopped. Tap to see why.", ::open, ::dismiss)
       else -> Floating(
         when {
-          acting > 0 || state.simple?.step == Simple.Step.Thinking -> Floating.Status.Working
+          acting > 0 || state.working || state.simple?.step == Simple.Step.Thinking -> Floating.Status.Working
           state.muted -> Floating.Status.Muted
+          state.resting -> Floating.Status.Resting
           state.simple?.step == Simple.Step.Speaking || state.turns.any { it.live && it.role == Role.Assistant } -> Floating.Status.Speaking
           else -> Floating.Status.Listening
         },
-        onOpen = ::open,
+        onOpen = if (state.resting && !state.muted) ::wake else ::open,
         onStop = ::stop,
       )
     }
@@ -132,7 +134,29 @@ class CallModel(private val app: AssistantApp) {
 
   fun toggleMute() {
     _state.update { it.copy(muted = !it.muted) }
-    audio?.mute(_state.value.muted)
+    listenOrNot()
+  }
+
+  private fun listenOrNot() = _state.value.let { audio?.mute(it.muted || it.resting) }
+
+  /** The user turns to Coco again. */
+  private fun wake() {
+    attention.renew()
+    lastSign = SystemClock.elapsedRealtime()
+    _state.update { it.copy(resting = false) }
+    listenOrNot()
+  }
+
+  /** The user goes on with something else: what they say now isn't for Coco. */
+  private fun rest() {
+    if (_state.value.resting) return
+    _state.update { it.copy(resting = true) }
+    listenOrNot()
+  }
+
+  /** Coco is in the middle of something, or its last words are still being heard. */
+  private fun busy() = _state.value.let { state ->
+    acting.value > 0 || state.working || state.simple?.step.let { it == Simple.Step.Thinking || it == Simple.Step.Speaking } || state.turns.any { it.live && it.role == Role.Assistant } || levels.coco > AUDIBLE
   }
 
   /** Has the card do something, unless it did for this very sentence. */
@@ -143,6 +167,7 @@ class CallModel(private val app: AssistantApp) {
       try {
         outcome.complete(app.phone.run(action))
         lastSign = SystemClock.elapsedRealtime()
+        attention.renew()
         // A video needs the microphone.
         if (action == Action.Close || action is Action.Camera && action.mode == Action.Camera.Mode.Video) goodbye()
       } finally {
@@ -163,6 +188,8 @@ class CallModel(private val app: AssistantApp) {
   /** The server has recognised a command: does it, tells what came of it, and keeps the sentence if it is always to mean this. */
   private fun obey(event: CallEvent.Do) {
     val outcome = act(event.action, Source.Server)
+    // Also when it ends the call.
+    scope.launch { app.keepPicture(event, outcome.await()) }
     (calling ?: scope).launch(Dispatchers.Main.immediate) {
       val (ok, text, picture) = outcome.await()
       if (ok && event.learn != null) app.learned.add(event.learn, event.action)
@@ -220,16 +247,19 @@ class CallModel(private val app: AssistantApp) {
         val listening = launch(Dispatchers.IO) {
           route.open()
           sound.listen()
-          sound.mute(_state.value.muted)
+          listenOrNot()
         }
         launch { app.api.warmUp() }
         launch { instant.run { act(it, Source.Phone) } }
         lastSign = SystemClock.elapsedRealtime()
+        launch { card.collect { wake() } }
         launch {
           // Forgotten on the table: don't keep listening.
           while (SystemClock.elapsedRealtime() - lastSign < if (card.value) IDLE_MS else IDLE_AWAY_MS) {
             delay(1_000)
             // A long answer or a long question isn't idleness.
+            if (simple?.hearing == true) attention.heard(finished = false)
+            if (busy()) attention.renew() else if (!card.value && attention.isOver()) rest()
             if (simple?.hearing == true || acting.value > 0 || _state.value.simple?.step.let { it == Simple.Step.Thinking || it == Simple.Step.Speaking }) lastSign = SystemClock.elapsedRealtime()
           }
           _state.update { it.ended() }
@@ -260,7 +290,12 @@ class CallModel(private val app: AssistantApp) {
               event is CallEvent.Failed && event.reason == CallEvent.Reason.Limit -> limit = event
               event is CallEvent.Answer -> voice.answer(event.sdp)
               event is CallEvent.Do -> obey(event)
+              event is CallEvent.Mood -> {
+                sound.quiet(event.quiet)
+                _state.update { it.after(event) }
+              }
               else -> {
+                attend(event)
                 recall(event)
                 _state.update { it.after(event) }
                 if (event is CallEvent.Said && event.role == Role.Assistant) answered.trySend(Unit)
@@ -292,13 +327,19 @@ class CallModel(private val app: AssistantApp) {
     }
   }
 
+  private fun attend(event: CallEvent) = when {
+    event is CallEvent.Speaking && event.role == Role.User -> attention.heard(finished = false)
+    event is CallEvent.Said && event.role == Role.User -> attention.heard(finished = true)
+    else -> attention.renew()
+  }
+
   private suspend fun talkSimply(app: AssistantApp, conversation: String, sound: VoiceAudio, until: Long?) {
     val speaker = Speaker(app)
     val voice = SimpleVoice(
       sound,
       speaker,
       Listener(app, levels),
-      _state.map { it.muted },
+      _state.map { it.muted || it.resting },
       levels,
       ask = { recording, text, onEvent ->
         app.api.ask(recording, Question(conversation, TimeZone.getDefault().id, locked(), app.settings.prompt.ifBlank { null }, text, languages())) { event ->
@@ -338,6 +379,9 @@ class CallModel(private val app: AssistantApp) {
     /** Using another app, one talks less. */
     const val IDLE_AWAY_MS = 180_000L
     const val GOODBYE_MS = 500L
+
+    /** Louder than nothing at all ([Levels]). */
+    const val AUDIBLE = 0.05f
 
     /** The microphone and the phone's sound settings are shared: a card opened right after another waits for its end. */
     val oneAtATime = Mutex()

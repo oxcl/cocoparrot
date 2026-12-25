@@ -1,4 +1,4 @@
-// Everything the user and Coco said to each other, by voice or in writing. It stays in the user's own object.
+// Everything the user and Coco said to each other, by voice or in writing, and what Coco did for it. It stays in the user's own object.
 import { normalize } from "@coco/items";
 import type { Turn } from "./simple";
 
@@ -17,9 +17,25 @@ export interface Conversation {
 	updatedAt: number;
 }
 export type Message = Turn & { at: number };
+/** Something Coco did: a tool it used, or a request that the voice handed to the text model. */
+export interface Step {
+	id: string;
+	at: number;
+	/** How long it took; null while it isn't done, or if the server ended before it was. */
+	ms: number | null;
+	name: string;
+	/** What was asked for, as JSON. */
+	input: string;
+	ok: boolean;
+	output: string;
+	/** Whether there is a picture of the screen from right after it. */
+	picture: boolean;
+}
 export type Found = Conversation & { excerpts: Turn[] };
 
 const COLUMNS = `id, summary, updated_at AS updatedAt, coalesce(title, (SELECT substr(text, 1, ${TITLE_CHARS}) FROM messages WHERE conversation = c.id ORDER BY id LIMIT 1), '') AS title`;
+/** Coco said something in it. */
+const ANSWERED = "EXISTS (SELECT 1 FROM messages WHERE conversation = c.id AND role = 'assistant')";
 
 export class History {
 	constructor(private readonly sql: SqlStorage) {
@@ -28,16 +44,19 @@ export class History {
 			CREATE INDEX IF NOT EXISTS conversations_by_time ON conversations (updated_at);
 			CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
 			CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages (conversation, id);
+			CREATE TABLE IF NOT EXISTS steps (id TEXT PRIMARY KEY, conversation TEXT NOT NULL, at INTEGER NOT NULL, ms INTEGER, name TEXT NOT NULL, input TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0, output TEXT NOT NULL DEFAULT '');
+			CREATE INDEX IF NOT EXISTS steps_by_conversation ON steps (conversation, at);
+			CREATE TABLE IF NOT EXISTS pictures (step TEXT PRIMARY KEY, jpeg BLOB NOT NULL);
 			CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(text, tokenize = 'unicode61 remove_diacritics 2');
 		`);
 	}
 
-	/** Keeps what was said and gives its number. Only the user begins a conversation: what Coco says into none isn't kept. */
-	add(conversation: string, role: Turn["role"], text: string): number | undefined {
+	/** Keeps what was said, since `at`, and gives its number. Only the user begins a conversation: what Coco says into none isn't kept. */
+	add(conversation: string, role: Turn["role"], text: string, at = Date.now()): number | undefined {
 		const now = Date.now();
 		if (role === "user") this.sql.exec("INSERT INTO conversations (id, updated_at) VALUES (?, ?) ON CONFLICT DO NOTHING", conversation, now);
 		else if (!this.has(conversation)) return undefined;
-		const { id } = this.sql.exec<{ id: number }>("INSERT INTO messages (conversation, role, text, at) VALUES (?, ?, ?, ?) RETURNING id", conversation, role, text, now).one();
+		const { id } = this.sql.exec<{ id: number }>("INSERT INTO messages (conversation, role, text, at) VALUES (?, ?, ?, ?) RETURNING id", conversation, role, text, at).one();
 		this.sql.exec("INSERT INTO words (rowid, text) VALUES (?, ?)", id, normalize(text));
 		// Always later than what was noted, also within the same millisecond.
 		this.sql.exec("UPDATE conversations SET updated_at = max(?, noted_at + 1) WHERE id = ?", now, conversation);
@@ -54,6 +73,8 @@ export class History {
 	delete(conversation: string): void {
 		this.sql.exec("DELETE FROM words WHERE rowid IN (SELECT id FROM messages WHERE conversation = ?)", conversation);
 		this.sql.exec("DELETE FROM messages WHERE conversation = ?", conversation);
+		this.sql.exec("DELETE FROM pictures WHERE step IN (SELECT id FROM steps WHERE conversation = ?)", conversation);
+		this.sql.exec("DELETE FROM steps WHERE conversation = ?", conversation);
 		this.sql.exec("DELETE FROM conversations WHERE id = ?", conversation);
 	}
 
@@ -69,9 +90,37 @@ export class History {
 		return this.sql.exec<Message>("SELECT role, text, at FROM messages WHERE conversation = ? ORDER BY id", conversation).toArray();
 	}
 
+	/** Keeps that something is being done, and gives what to call with what came of it. */
+	begin(conversation: string, id: string, name: string, input: object): (ok: boolean, output: string) => void {
+		const at = Date.now();
+		this.sql.exec("INSERT INTO steps (id, conversation, at, name, input) VALUES (?, ?, ?, ?, ?)", id, conversation, at, name, JSON.stringify(input));
+		return (ok, output) => void this.sql.exec("UPDATE steps SET ok = ?, output = ?, ms = ? WHERE id = ?", ok ? 1 : 0, output, Date.now() - at, id);
+	}
+
+	/** Keeps the picture of the screen after a step. The first one counts. */
+	addPicture(step: string, jpeg: ArrayBuffer): void {
+		this.sql.exec("INSERT INTO pictures (step, jpeg) SELECT id, ? FROM steps WHERE id = ? ON CONFLICT DO NOTHING", jpeg, step);
+	}
+
+	picture(step: string): ArrayBuffer | undefined {
+		return this.sql.exec<{ jpeg: ArrayBuffer }>("SELECT jpeg FROM pictures WHERE step = ?", step).toArray()[0]?.jpeg;
+	}
+
+	steps(conversation: string): Step[] {
+		return this.sql
+			.exec<Record<string, SqlStorageValue>>("SELECT id, at, ms, name, input, ok, output, EXISTS (SELECT 1 FROM pictures WHERE step = steps.id) AS picture FROM steps WHERE conversation = ? ORDER BY at, rowid", conversation)
+			.toArray()
+			.map((s) => ({ ...(s as unknown as Step), ok: s.ok === 1, picture: s.picture === 1 }));
+	}
+
 	/** The latest first, a page at a time: `before` is the time of the last one of the page before. */
-	list(before = Number.MAX_SAFE_INTEGER, limit = PAGE): Conversation[] {
-		return this.#conversations("WHERE updated_at < ? ORDER BY updated_at DESC LIMIT ?", before, limit);
+	list(before = Number.MAX_SAFE_INTEGER): Conversation[] {
+		return this.#conversations("WHERE updated_at < ? ORDER BY updated_at DESC LIMIT ?", before, PAGE);
+	}
+
+	/** The latest in which something was talked about, and not only commands given. */
+	talks(limit: number, except: string): Conversation[] {
+		return this.#conversations(`WHERE id <> ? AND ${ANSWERED} ORDER BY updated_at DESC LIMIT ?`, except, limit);
 	}
 
 	/** Conversations with any of the `words` (the best first), or simply the latest, within a time and without the running one. */
@@ -92,9 +141,9 @@ export class History {
 		return [...found].map(([id, excerpts]) => ({ ...this.get(id)!, excerpts }));
 	}
 
-	/** Conversations that went on since their title and summary were written. */
+	/** Talks that went on since their title and summary were written. */
 	unnoted(limit: number): Conversation[] {
-		return this.#conversations("WHERE noted_at < updated_at ORDER BY updated_at DESC LIMIT ?", limit);
+		return this.#conversations(`WHERE noted_at < updated_at AND ${ANSWERED} ORDER BY updated_at DESC LIMIT ?`, limit);
 	}
 
 	/** Keeps what `of`, as it was then, was about. The first title stays, so that the user finds it again. */

@@ -14,13 +14,16 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.preparePost
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.client.request.forms.formData
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import io.ktor.utils.io.readLine
 import kotlinx.coroutines.CancellationException
@@ -38,9 +41,12 @@ import java.io.OutputStream
 /** What was said in one go, or written. [title]: what it was about, or its first words until that is known. */
 @Serializable data class Conversation(val id: String, val title: String, val updatedAt: Long)
 
-@Serializable data class Transcript(val messages: List<Message>) {
-  @Serializable data class Message(val role: Role, val text: String)
+@Serializable data class Transcript(val messages: List<Message>, val steps: List<Step>) {
+  @Serializable data class Message(val role: Role, val text: String, val at: Long)
 }
+
+/** Something Coco did: its tool [name], the [input] (JSON), and what came of it after [ms]. With a [picture] there is one of the screen after it. */
+@Serializable data class Step(val id: String, val at: Long, val ms: Long?, val name: String, val input: String, val ok: Boolean, val output: String, val picture: Boolean)
 
 /** What the user wrote in a [conversation]: a UUID, which the phone makes up for a new one. */
 @Serializable data class Written(val conversation: String, val text: String, val timeZone: String, val prompt: String? = null)
@@ -113,6 +119,9 @@ sealed interface CallEvent {
   /** The phone is to do something, and say with [AssistantApi.done] what came of it. From now on it does it by itself when it hears [learn]. */
   @Serializable @SerialName("do") data class Do(val id: String, val action: Action, val learn: String? = null) : CallEvent
 
+  /** While [quiet], what the voice says isn't to be heard. [working]: the text model is busy with something. */
+  @Serializable @SerialName("mood") data class Mood(val quiet: Boolean, val working: Boolean) : CallEvent
+
   /** The call can't go on; the server ends it. */
   @Serializable @SerialName("error") data class Failed(val reason: Reason, val until: Long? = null) : CallEvent
 
@@ -145,6 +154,20 @@ class AssistantApi(private val serverUrl: () -> String, private val auth: Bearer
   suspend fun conversations(before: Long? = null): List<Conversation> = http.get("conversations") { parameter("before", before) }.body<Conversations>().conversations
 
   suspend fun conversation(id: String): Transcript = http.get("conversations/$id").body()
+
+  /** All of it as one page, pictures included. */
+  suspend fun report(id: String): ByteArray = http.get("conversations/$id/report").body()
+
+  /** The screen after a step, a JPEG. */
+  suspend fun picture(step: String): ByteArray = http.get("steps/$step/picture").body()
+
+  /** Keeps the screen after the [CallEvent.Do] with this id. No model sees it. */
+  suspend fun addPicture(step: String, jpeg: ByteArray) {
+    http.put("steps/$step/picture") {
+      contentType(ContentType.Image.JPEG)
+      setBody(jpeg)
+    }
+  }
 
   suspend fun deleteConversation(id: String) {
     http.delete("conversations/$id")
