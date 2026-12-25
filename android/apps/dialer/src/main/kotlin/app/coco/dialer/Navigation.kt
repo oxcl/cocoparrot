@@ -28,10 +28,9 @@ import app.coco.dialer.ui.HomeScreen
 import app.coco.dialer.ui.KEYPAD
 import app.coco.dialer.ui.Paths
 import app.coco.dialer.ui.PersonScreen
-import app.coco.dialer.ui.SettingsScreen
 import kotlinx.serialization.Serializable
 
-/** The two tabs. */
+/** The tabs. */
 @Serializable data object Home : NavKey
 
 @Serializable data class PersonPage(val id: Long) : NavKey
@@ -42,7 +41,6 @@ import kotlinx.serialization.Serializable
 /** Which contact gets [start]. */
 @Serializable data class ChoosePage(val start: Card) : NavKey
 
-@Serializable data object SettingsPage : NavKey
 @Serializable data object AccountPage : NavKey
 @Serializable data object SignInPage : NavKey
 
@@ -91,8 +89,9 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, onMakePhone
     openPerson = { backStack.add(PersonPage(it.id)) },
     add = { backStack.add(EditPage(start = known(it))) },
     addToContact = { backStack.add(ChoosePage(known(it))) },
-    settings = { backStack.add(SettingsPage) },
     signIn = { backStack.add(SignInPage) },
+    account = { backStack.add(AccountPage) },
+    makePhoneApp = onMakePhoneApp,
     call = {
       phone(it)
       typed = ""
@@ -121,7 +120,6 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, onMakePhone
           backStack.add(EditPage(it.id, key.start))
         })
       }
-      entry<SettingsPage> { SettingsScreen(onMakePhoneApp, onAccount = { backStack.add(AccountPage) }, onSignIn = { backStack.add(SignInPage) }, onBack = back) }
       entry<AccountPage> {
         CocoAccountScreen(CocoAuth.account, onBack = back, onSignOut = {
           CocoAuth.account.signOut()
