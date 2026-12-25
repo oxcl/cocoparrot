@@ -12,8 +12,9 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
-import androidx.work.Configuration
-import androidx.work.WorkManager
+import app.coco.core.auth.AccountState
+import app.coco.core.auth.AuthUser
+import app.coco.core.auth.EndedSession
 import app.coco.core.store.AndroidSqlDb
 import app.coco.core.ui.CocoTheme
 import app.coco.pills.PillsBrand
@@ -24,7 +25,6 @@ import app.coco.pills.data.LocalDb
 import app.coco.pills.data.PillsRepository
 import app.coco.pills.data.TestPushResult
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,12 +41,9 @@ class ScreensTest {
 
   private val context: Application = ApplicationProvider.getApplicationContext()
 
-  /** Saving asks for a sync. The tests share one process, which allows this once. */
-  @Before fun workManager() {
-    if (!WorkManager.isInitialized()) WorkManager.initialize(context, Configuration.Builder().build())
-  }
-
   private fun repo(): PillsRepository = PillsRepository(AndroidSqlDb(context, "screens.db", 1, LocalDb.SCHEMA))
+
+  private val nobody = AccountState.SignedOut()
 
   private fun cold(now: Long) = Pill("pill-0001", "Cold", schedule = Schedule.Interval(360, "taken", now), startAt = 0, restockThreshold = 28.0, updatedAt = 0)
 
@@ -57,7 +54,7 @@ class ScreensTest {
   @Test fun homeShowsAPillJustAddedOnEveryTab() {
     val repo = repo()
     repo.createPill(cold(System.currentTimeMillis()), 12.0)
-    show(repo) { HomeScreen(onOpenPill = {}, onAdd = {}, onAccount = {}) }
+    show(repo) { HomeScreen(nobody, onOpenPill = {}, onAdd = {}, onAccount = {}) }
     rule.onAllNodesWithText("Cold").assertCountEquals(1)
     rule.onNodeWithContentDescription("Pills").performClick()
     rule.onNodeWithText("Cold").assertExists()
@@ -69,7 +66,7 @@ class ScreensTest {
     val repo = repo()
     val now = System.currentTimeMillis()
     repo.createPill(cold(now - 7 * 3_600_000L), 12.0)
-    show(repo) { HomeScreen(onOpenPill = {}, onAdd = {}, onAccount = {}) }
+    show(repo) { HomeScreen(nobody, onOpenPill = {}, onAdd = {}, onAccount = {}) }
     rule.waitForIdle()
   }
 
@@ -80,7 +77,7 @@ class ScreensTest {
     val opened = ArrayList<String>()
     repo.createPill(cold(System.currentTimeMillis()), 12.0)
     repo.createPill(cold(System.currentTimeMillis()).copy(id = "pill-0002", name = "Iron"), 12.0)
-    show(repo) { HomeScreen(onOpenPill = { opened += it }, onAdd = {}, onAccount = {}) }
+    show(repo) { HomeScreen(nobody, onOpenPill = { opened += it }, onAdd = {}, onAccount = {}) }
     rule.onNodeWithContentDescription("Pills").performClick()
     fun archived() = repo.state.value.pills.filter { !it.isActive }.map { it.name }
 
@@ -114,6 +111,33 @@ class ScreensTest {
     rule.onAllNodesWithText("Delete")[1].performClick()
     rule.waitUntil(30_000) { repo.state.value.pills.map { it.name } == listOf("Iron") }
     assertEquals(emptyList<String>(), opened)
+  }
+
+  @Test fun withoutAnAccountSettingsOfferSyncAndNothingThatNeedsOne() {
+    var signIn = 0
+    show(repo()) { SettingsScreen(nobody, onAccount = { signIn++ }) }
+    rule.onNodeWithText("Off. Your pills are only on this phone.").performScrollTo().performClick()
+    assertEquals(1, signIn)
+    listOf("Sync now", "Notifications", "Send a test notification").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
+  }
+
+  @Test fun aSessionTheServerEndedIsSaidAndThePillsStay() {
+    val repo = repo()
+    repo.createPill(cold(System.currentTimeMillis()), 12.0)
+    val ended = AccountState.SignedOut(EndedSession(AuthUser(id = 1, username = "tester"), "You were signed out."))
+    show(repo) { HomeScreen(ended, onOpenPill = {}, onAdd = {}, onAccount = {}) }
+    rule.onNodeWithText("Cold").assertExists()
+    rule.onNodeWithText("You were signed out. Your pills are still here", substring = true).assertExists()
+  }
+
+  @Test fun signingOutKeepsThePillsUnlessThePersonSaysOtherwise() {
+    val answers = ArrayList<Boolean>()
+    show(repo()) { SignOutDialog(unsent = true, onDismiss = {}, onChoose = { answers += it }) }
+    rule.onNodeWithText("Sign out").performClick()
+    rule.onNodeWithText("Remove from this phone").performClick()
+    rule.onNodeWithText("Some changes haven't reached the server yet", substring = true).assertExists()
+    rule.onNodeWithText("Sign out").performClick()
+    assertEquals(listOf(true, false), answers)
   }
 
   @Test fun theDetailScreenOpens() {

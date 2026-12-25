@@ -23,9 +23,8 @@ class PillRemindersTest {
   private val day = 24 * hour
   private val start = 1_798_000_000_000L
   private var now = start
-  private var synced = 0
   private val repo = PillsRepository(JdbcSqlDb(LocalDb.SCHEMA)) { now }
-  private val source = PillReminders({ repo }, onAnswered = { synced++ })
+  private val source = PillReminders { repo }
 
   private fun pill(from: String) = Pill(
     "p", "Ibuprofen", "400 mg", schedule = Schedule.Interval(360, from, start), startAt = 0, notes = "with food",
@@ -59,7 +58,6 @@ class PillRemindersTest {
     answer(start, "take")
     assertEquals(TAKEN, record(start)!!.status)
     assertEquals(start + 6 * hour + hour / 2, list().single().times[0].dueAt)
-    assertEquals(1, synced)
   }
 
   @Test fun aMissedOneStaysForAWhile_soThatASnoozeOfItStillRings() {

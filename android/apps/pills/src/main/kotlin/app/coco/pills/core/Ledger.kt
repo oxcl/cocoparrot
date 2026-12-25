@@ -14,6 +14,26 @@ object Ledger {
   fun isLow(p: Pill, stock: Double) = p.isActive && p.restockThreshold != null && shown(stock) <= p.restockThreshold
 }
 
+/**
+ * Entered twice, on two phones that didn't know of each other: the same medicine, dose and times. One counted from the last
+ * dose is never taken for another: what was taken of it on one phone has no place among the times of the other.
+ */
+fun Pill.isSameAs(other: Pill): Boolean {
+  fun same(a: String, b: String) = a.filterNot(Char::isWhitespace).equals(b.filterNot(Char::isWhitespace), ignoreCase = true)
+  val times = schedule
+  val others = other.schedule
+  return same(name, other.name) && same(strength, other.strength) && doseAmount == other.doseAmount && doseUnit == other.doseUnit && when {
+    times is Schedule.Calendar && others is Schedule.Calendar ->
+      times.every == others.every && times.unit == others.unit && times.times.toSet() == others.times.toSet() &&
+        // Every day is every day, whenever it began.
+        (times.start == others.start || (times.every == 1 && times.unit == "day"))
+    times is Schedule.Interval && others is Schedule.Interval ->
+      times.from == "clock" && others.from == "clock" && times.everyMinutes == others.everyMinutes &&
+        (times.first - others.first) % (times.everyMinutes * 60_000L) == 0L
+    else -> false
+  }
+}
+
 /** The rules that settle two versions of the same thing (the same on the server: workers/pills/src/store.ts). */
 object Merge {
   fun pill(local: Pill?, remote: Pill): Pill = if (local == null || remote.updatedAt >= local.updatedAt) remote else local

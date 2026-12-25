@@ -82,7 +82,8 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | Server addresses kept; no wipe for an ended session (core:auth) | done |
 | Setting up and updating a server (core:cloud) | done, without its screens |
 | Screens: Sync, set-up, update | Master Chief |
-| Local first: Pills, Calendar, Messenger, Dialer | their sessions |
+| Local first: Pills | done |
+| Local first: Calendar, Messenger, Dialer | their sessions |
 | Local first: Birthday | Master Chief (it has no session) |
 | Coco Push, UnifiedPush | Master Chief |
 | Jobs, Mail, Assistant: open without a wall | their sessions, after the set-up screens |

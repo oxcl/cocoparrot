@@ -1,8 +1,9 @@
 # Coco Pills
 
 Reminds you when to take your pills, keeps count of the stock and tells you when to buy more. **Coco Calendar** on the
-same phone rings the reminders ([`docs/SHARED.md`](../SHARED.md) §12), also with no internet; Pills knows the pills, what is due and what became of it. Everything is synced
-through the server so the web app and every phone see the same pills, doses and stock.
+same phone rings the reminders ([`docs/SHARED.md`](../SHARED.md) §12), also with no internet; Pills knows the pills, what is due and what became of it. The app
+works without an account; with one, everything is synced through the server so the web app and every phone see the same
+pills, doses and stock.
 
 - Android: `android/apps/pills` (`com.cocoparrot.pills`). Web: `https://pills.cocoparrot.com`. Worker: `workers/pills`
   (`coco-pills-api`, D1 `coco-pills`). Sign-in is Coco Auth, app id `pills`.
@@ -91,6 +92,22 @@ answer, or the phone doesn't allow it what alarms need.
 
 The doses also show in Coco Calendar, in its read-only **Pills** calendar (31 days back, 62 ahead): the calendar worker reads them
 from this one over RPC (`PillsService.doses`, `@coco/calendar-sdk`) and is told of every change (`pillsChanged`).
+
+## With and without an account
+
+The rules for every app are in [`docs/OPEN.md`](../OPEN.md) §1. In Pills:
+
+- The phone's database may be the only copy: a new version of it always comes with its upgrade (`LocalDb.UPGRADES`).
+- It knows its **owner**: the user *and* their Coco Auth (`accountKey`), as the first user of every server is number 1. No owner
+  means it belongs to this phone only. An ended session changes nothing; what is done meanwhile goes up after signing in again.
+- **The first sync of an account on a phone** takes everything from the server first, then adds what is here. Ids are unique, so
+  what both have is settled by the rules of every sync.
+- **A pill entered on two phones** (the same name, strength, dose and times, active on both) becomes one, as two would ring for one
+  dose. The server's stays with its stock, and the doses answered on this phone move to it. One counted from the last dose is never joined: both
+  stay, and the person archives one.
+- **Signing out** asks: keep the pills on this phone (they have no owner then) or remove them. When another account signs in, the
+  same question comes before anything is synced; Cancel signs out again.
+- How the server reaches the phone is asked after signing in, not before: the reminders don't need it.
 
 ## API
 

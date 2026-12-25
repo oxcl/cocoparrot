@@ -72,7 +72,7 @@ fun PillDetailScreen(pillId: String, onBack: () -> Unit, onEdit: () -> Unit) {
   when (dialog) {
     "refill" -> AmountDialog("Add to stock", "How many did you buy?", "Add", onDismiss = { dialog = null }) { n -> dialog = null; change { repo.addStock(pillId, STOCK_REFILL, n) } }
     "count" -> AmountDialog("Count", "How many are there now?", "Save", onDismiss = { dialog = null }, allowZero = true) { n -> dialog = null; change { repo.addStock(pillId, STOCK_ADJUST, n) } }
-    "delete" -> ConfirmDelete("Delete ${pill.name}?", "Its doses and stock history are deleted too, on every device.", onDismiss = { dialog = null }) {
+    "delete" -> ConfirmDelete("Delete ${pill.name}?", deletedText(1, snap), onDismiss = { dialog = null }) {
       change { repo.deletePill(pillId) }
     }
   }
