@@ -33,6 +33,8 @@ data class CallState(
   val problem: Problem? = null,
   /** Set while the simple voice stands in for the voice model. */
   val simple: Simple? = null,
+  /** The user has said goodbye: the card closes. */
+  val over: Boolean = false,
 ) {
   /** [live]: they are still speaking. */
   data class Turn(val role: Role, val text: String, val live: Boolean = false)

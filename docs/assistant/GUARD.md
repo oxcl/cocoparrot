@@ -3,7 +3,8 @@
 **Built so far** (`workers/assistant/src/apps.ts`): apps only on an unlocked phone; tools that change or delete
 what exists aren't offered, because the fingerprint that has to confirm them doesn't exist yet. The exception is the calendar: the owner
 wants it to work fully before that (December 2026), so there Coco changes and deletes without a question. Reading and adding
-run without a question, and so do the actions on the phone itself (`free`), which also work while it is locked. **The rest isn't built.** The idea is the owner's (December 2026).
+run without a question, and so do the actions on the phone itself (`free`), which also work while it is locked. Using
+other apps on the screen asks with a button before anything is sent, bought or deleted (docs/assistant/API.md "Other apps"). **The rest isn't built.** The idea is the owner's (December 2026).
 
 Before an action runs, a guard decides whether it simply runs, needs proof that it is the owner, or is refused. It works like
 Claude Code's auto mode: a separate judge looks at each action, not the model that wants to do it.

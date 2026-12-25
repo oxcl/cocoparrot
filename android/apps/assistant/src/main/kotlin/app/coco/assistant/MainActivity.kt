@@ -11,14 +11,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import app.coco.assistant.chat.ChatModel
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoSignInScreen
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
-import kotlinx.coroutines.launch
 
 /** The app: the conversations with Coco, in writing, and the settings. The voice assistant is [AssistActivity]. */
 class MainActivity : ComponentActivity() {
@@ -26,8 +24,6 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    val phone = Phone(this)
-    lifecycleScope.launch { chat.tasks.collect { launch { phone.run(it) } } }
     enableEdgeToEdge()
     setContent {
       CocoTheme(AssistantBrand) {
@@ -38,5 +34,17 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    (application as AssistantApp).phone.front = this
+    chat.inSight = true
+  }
+
+  override fun onStop() {
+    super.onStop()
+    (application as AssistantApp).phone.run { if (front === this@MainActivity) front = null }
+    chat.inSight = false
   }
 }

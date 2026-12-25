@@ -67,10 +67,10 @@ private fun meaning(action: Action) = when (action) {
   Action.ToggleFlashlight -> "flashlight on or off"
   is Action.Camera -> "camera"
   is Action.OpenApp -> "open ${action.name}"
+  Action.Unlock, is Action.OnScreen -> "" // never learned
   is Action.Volume -> "volume ${action.percent}%"
   Action.Close -> "close Coco"
   is Action.Timer -> "timer"
-  is Action.Alarm -> "alarm"
 }
 
 private fun isMetered(context: Context) = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered

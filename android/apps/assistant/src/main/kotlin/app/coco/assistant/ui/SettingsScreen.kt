@@ -4,6 +4,7 @@ import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
@@ -15,9 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.assistant.AssistantApp
 import app.coco.assistant.AssistantBrand
 import app.coco.assistant.BuildConfig
+import app.coco.assistant.screen.Screen
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
 import app.coco.core.common.Xiaomi
@@ -34,6 +37,7 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit) = SettingsScaffold
   val app = LocalContext.current.applicationContext as AssistantApp
   LockScreenNotice()
   PhoneAssistantSection()
+  OtherAppsSection(app.screen)
   ChatGptSection()
   InstantSection(app.speech, app.learned)
   VoiceSection(app.settings)
@@ -78,6 +82,27 @@ private fun PhoneAssistantSection() {
       SettingsNote("In the phone's settings choose \"Digital assistant app\" (or \"Default digital assistant app\"), then Coco Assistant.")
     }
     SecondaryButton({ openAssistantSettings(context) }) { Text(if (chosen) "Change" else "Open the phone's settings") }
+  }
+}
+
+/** The switch for everything that Coco does over and in other apps. Android has it among the accessibility settings. */
+@Composable
+internal fun OtherAppsSection(screen: Screen) {
+  val context = LocalContext.current
+  val on = screen.service.collectAsStateWithLifecycle().value != null
+  SettingsSection("Other apps") {
+    if (on) {
+      Text("Coco stays open over other apps, sees the screen when you ask about it, and can use apps for you.")
+      SettingsNote("It asks you before it sends, buys or deletes something. What it reads on the screen goes to OpenAI.")
+    } else {
+      Text("Coco closes when you open another app, and can't see your screen.")
+      SettingsNote("To change that, open the accessibility settings, find Coco Assistant under the installed or downloaded apps, and switch it on.")
+    }
+    SecondaryButton({ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text(if (on) "Change" else "Open the accessibility settings") }
+    if (!on) {
+      SettingsNote("If Android says that this setting is restricted: open Coco's page in the phone's settings, tap ⋮ at the top, then \"Allow restricted settings\", and try again.")
+      SecondaryButton({ context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }) { Text("Open Coco's page") }
+    }
   }
 }
 

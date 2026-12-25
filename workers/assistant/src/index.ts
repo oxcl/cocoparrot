@@ -12,6 +12,9 @@ export { Assistant } from "./assistant";
 const MAX_OFFER_CHARS = 64 * 1024;
 const MAX_TEXT_CHARS = 32_000;
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/;
+/** What an app shows on the screen. */
+const MAX_OUTCOME_CHARS = 20_000;
+const MAX_PICTURE_CHARS = 1_000_000;
 const MAX_RECORDING_BYTES = 8 * 1024 * 1024;
 
 type Env = { Bindings: AppEnv; Variables: { identity: Identity } };
@@ -132,9 +135,10 @@ http.get("/speech/:file{[a-z]+-[0-9]+\\.zip}", async (c) => {
 
 // What came of an action that a stream told the phone to do.
 http.post("/done", async (c) => {
-	const { id, ok, text } = await c.req.json<{ id?: unknown; ok?: unknown; text?: unknown }>().catch(() => ({}) as Record<string, undefined>);
+	const { id, ok, text, picture } = await c.req.json<{ id?: unknown; ok?: unknown; text?: unknown; picture?: unknown }>().catch(() => ({}) as Record<string, undefined>);
 	if (typeof id !== "string" || typeof ok !== "boolean" || typeof text !== "string") throw new HttpError(400, "Expected id, ok and text");
-	await mine(c).report(id, { ok, text: text.slice(0, 500) });
+	if (picture !== undefined && (typeof picture !== "string" || picture.length > MAX_PICTURE_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(picture))) throw new HttpError(400, "Expected a small picture in base64");
+	await mine(c).report(id, { ok, text: text.slice(0, MAX_OUTCOME_CHARS), picture });
 	return c.body(null, 204);
 });
 

@@ -17,8 +17,8 @@ export function recent(history: History, except: string, timeZone: unknown): str
 
 const about = (c: Conversation, timeZone: unknown) => `- ${localTime(timeZone, c.updatedAt)}: ${[c.title, c.summary].filter(Boolean).join(". ").replace(/\s+/g, " ")}`;
 
-/** The earlier conversations as one more app of the text model. */
-export function memoryTools(history: History, current: string, timeZone: unknown): Offered {
+/** The earlier conversations as one more app of the text model. While the phone is `locked` it is told nothing of them beforehand. */
+export function memoryTools(history: History, current: string, timeZone: unknown, locked = false): Offered {
 	const day = (value: unknown, time: string) => {
 		if (value === undefined || value === null || value === "") return undefined;
 		if (typeof value !== "string" || !DAY.test(value)) throw new Error("Write days like 2026-12-31");
@@ -26,7 +26,7 @@ export function memoryTools(history: History, current: string, timeZone: unknown
 	};
 	const string = { type: "string" };
 	return {
-		about: `Your memory (tools memory__…): every earlier conversation with the user, spoken or written. When the user refers to something from before, look it up; never guess what was said.\n${recent(history, current, timeZone)}`,
+		about: `Your memory (tools memory__…): every earlier conversation with the user, spoken or written. When the user refers to something from before, look it up; never guess what was said.${locked ? "" : `\n${recent(history, current, timeZone)}`}`,
 		tools: [
 			{
 				name: "memory__find_conversations",
