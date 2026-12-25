@@ -8,6 +8,7 @@ import { answerTarget, droppingAnswer, settling, type Answer } from "../jobs/ans
 import { HttpError, now, type AppEnv } from "../lib";
 import { dropping, getBullet, rewriting } from "../profile/bullets";
 import { answering } from "../profile/material";
+import { proofread } from "../profile/proofread";
 import type { Fields } from "../target";
 import { restartWork, startNextRound } from "../work/lifecycle";
 import { ITEM_COLUMNS, readItem, type ItemRow } from "./read";
@@ -49,8 +50,9 @@ export const ACTIONS = {
 		async run(doing) {
 			const { env, owner, item, body, at } = doing;
 			const { bullet, answer } = await textOf(doing);
-			if (bullet) return rewriting(env, owner, bullet, body.text, item.job_id, at);
-			return settling(env, owner, answer, body.text ?? "", item.job_id!, at);
+			const words = typeof body.text === "string" ? await proofread(env, body.text) : (body.text ?? "");
+			if (bullet) return rewriting(env, owner, bullet, words, item.job_id, at);
+			return settling(env, owner, answer, words, item.job_id!, at);
 		},
 	},
 	accept: {

@@ -10,7 +10,8 @@ const ai = (path: string, body?: unknown) => (env.AI as unknown as Fetcher).fetc
 /** What the model does next, a turn each. */
 const script = (...turns: object[]) => ai("/script", turns);
 const handIn = (result: object) => ({ toolCalls: [{ name: "hand_in", arguments: result }] });
-const steps = async () => (await (await ai("/steps")).json()) as { feature: string; messages: { role: string; content: string }[] }[];
+/** What the AI was asked, without the proofreading of every bullet the owner writes. */
+const steps = async () => ((await (await ai("/steps")).json()) as { feature: string; messages: { role: string; content: string }[] }[]).filter((s) => !s.messages[0].content.startsWith("You proofread"));
 
 /** The short ids of what is in the brief, by the texts around them. */
 async function refs(a: Awaited<ReturnType<typeof application>>) {

@@ -298,7 +298,8 @@ what they refuse goes back to the model to fix.
    A bullet by an agent may only be used when it was drafted for this very job.
 3. Every draft cites existing material of the same entry or general material. No source: refused.
 4. A draft becomes a Rewrite item. The PDF only ever holds bullets with author `owner`. The rewrite must differ from the draft by more than
-   spaces.
+   spaces. Typos in what the owner writes (a rewrite, a bullet) are put right as it is saved, and nothing else in it:
+   Coco AI names them, and `src/profile/proofread.ts` takes only what is as small as a typo. Without the AI it is kept as typed.
 5. A question the material doesn't answer becomes an Answer item. The answer becomes new material of the entry it is about, or general: Coco AI decides which (`src/profile/filing.ts`), never the owner. When the AI can't say within 10 seconds, it is the entry the question named, or general.
    Its text is the question, an empty line and the answer. When a job's Answer items are all closed and at least one was
    answered since the last Write work was claimed, new Write work is made with them. The same question (however it is
