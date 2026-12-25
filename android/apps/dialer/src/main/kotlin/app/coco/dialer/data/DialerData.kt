@@ -19,6 +19,8 @@ class DialerData(
   private val sync: ContactSync,
   private val account: () -> String?,
   val signedIn: StateFlow<Boolean>,
+  /** Why the server ended the session, in a sentence; null when it didn't. */
+  val ended: StateFlow<String?>,
   private val serverUrl: () -> String,
   private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -88,7 +90,8 @@ class DialerData(
     }
   }
 
-  fun forgetSync() {
+  /** Only what the screens say of it: what is synced stays known, for when the same person signs in again. */
+  fun clearStatus() {
     _status.value = SyncStatus()
   }
 }

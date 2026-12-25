@@ -82,9 +82,10 @@ class ScreensTest {
   }
   private val server = FakeServer()
   private val signedIn = MutableStateFlow(false)
+  private val ended = MutableStateFlow<String?>(null)
   private val data = DialerData(
     phone, CoroutineScope(SupervisorJob() + Dispatchers.IO), ContactSync(phone, server, FakeStore()),
-    { "me".takeIf { signedIn.value } }, signedIn, { "https://d.test" },
+    { "me".takeIf { signedIn.value } }, signedIn, ended, { "https://d.test" },
   )
   private val called = CopyOnWriteArrayList<String>()
 
@@ -174,7 +175,8 @@ class ScreensTest {
     open(Wanted.Contacts)
     waitFor("Starred")
     rule.onNodeWithText(LONG.breakable()).assertIsDisplayed()
-    assertTrue(there("Only on this phone"))
+    // No account is nothing to fix.
+    listOf("Sign in", "Only on this phone").forEach { assertTrue(it, !there(it)) }
     rule.onNode(hasSetTextAction()).performTextInput("bak")
     gone("Hohenstein")
     click("Anna Bakery")
@@ -212,6 +214,27 @@ class ScreensTest {
     gone("are gone from this phone")
   }
 
+  @Test fun anEndedSession_saysSoOnce_andKeepsWhatWasSynced() = kotlinx.coroutines.runBlocking {
+    signedIn.value = true
+    data.syncContacts()
+    signedIn.value = false
+    ended.value = "This device was signed out."
+    data.clearStatus()
+    open(Wanted.Contacts)
+    waitFor("Sync has stopped")
+    waitFor("Sign in again")
+    // Deleted while nobody was signed in: it doesn't come back.
+    phone.contacts.entries.removeAll { it.value.name == "Anna Bakery" }
+    data.syncContacts()
+    assertEquals(2, server.alive.size)
+    signedIn.value = true
+    ended.value = null
+    data.syncContacts()
+    assertEquals(1, server.alive.size)
+    assertEquals(1, phone.contacts.size)
+    gone("Sync has stopped")
+  }
+
   @Test fun editing_changesOnlyWhatWasChanged() {
     open(Wanted.Person(1))
     waitFor("Edit")
@@ -230,7 +253,7 @@ class ScreensTest {
     press("2")
     rule.onNodeWithText("Number or name").assertDoesNotExist()
     click("Settings")
-    waitFor("Contacts on the web")
+    waitFor("Sync")
   }
 
   @Test fun theKeys_foldAway_byTheButtonAndByScrolling() {
