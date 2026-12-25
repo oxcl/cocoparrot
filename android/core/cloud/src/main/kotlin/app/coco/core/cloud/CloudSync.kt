@@ -85,6 +85,13 @@ class CloudSync internal constructor(
     }
   }
 
+  /** The same with what another Coco app on this phone was given ([PhoneSettings] in core:onboarding). */
+  fun connect(access: CloudAccess, afterSignIn: suspend (AuthUser) -> Unit) = run("Asking Cloudflare") {
+    token = access.token
+    this.afterSignIn = afterSignIn
+    setUp(CloudflareAccount(access.accountId, access.accountName))
+  }
+
   fun choose(chosen: CloudflareAccount) = run("Asking Cloudflare") { setUp(chosen) }
 
   private suspend fun setUp(chosen: CloudflareAccount) {
@@ -173,6 +180,9 @@ class CloudSync internal constructor(
     private val TOKEN = Regex("[A-Za-z0-9_-]{20,200}")
 
     @Volatile private var instance: CloudSync? = null
+
+    /** Null in an app without a server of its own. */
+    val sharedOrNull: CloudSync? get() = instance
     val shared: CloudSync get() = instance ?: error("CloudSync.init wasn't called in Application.onCreate")
 
     /** In Application.onCreate, after CocoAuth.init. [worker] is the one coco.server packed: the app's folder. */

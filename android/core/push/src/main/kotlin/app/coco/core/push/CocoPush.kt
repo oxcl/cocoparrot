@@ -18,6 +18,9 @@ interface PushHandler {
   fun onSync(context: Context, app: String) {}
   fun onNotice(context: Context, app: String, notice: String, message: String) = CocoNotifier.notice(context, app, notice, message)
 
+  /** A message of the app's own kind (Coco Push hands on other apps' messages). False: not known. */
+  fun onOther(context: Context, message: PushMessage.Other): Boolean = false
+
   /** How this phone is reached changed (another choice, a new token): send [CocoPush.registrar]'s registration to the server. */
   fun onRegistrationChanged(context: Context)
 
@@ -192,7 +195,7 @@ object CocoPush {
       is PushMessage.Item -> h.onItem(context, m.item)
       is PushMessage.Sync -> h.onSync(context, m.app)
       is PushMessage.Notice -> h.onNotice(context, m.app, m.notice, m.message)
-      is PushMessage.Other -> return false.also { Log.w(TAG, "Unknown push kind ${m.kind}") }
+      is PushMessage.Other -> if (!h.onOther(context, m)) return false.also { Log.w(TAG, "Unknown push kind ${m.kind}") }
       null -> return false.also { Log.w(TAG, "Unreadable push: ${data.keys}") }
     }
     return true

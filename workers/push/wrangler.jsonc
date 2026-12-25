@@ -1,0 +1,34 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-push-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true,
+		// The addresses in the paths are secrets.
+		"logs": { "invocation_logs": false },
+	},
+	"routes": [{ "pattern": "push.cocoparrot.com", "custom_domain": true }],
+	"workers_dev": false,
+	"vars": {
+		"APP_ENV": "production",
+	},
+	"services": [
+		// Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
+		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "coco-push",
+			"database_id": "915e5708-4c49-4aeb-aed3-26ad87a566cb",
+			"migrations_dir": "migrations",
+		},
+	],
+	// One object per phone that keeps its own connection open (@coco/push).
+	"durable_objects": { "bindings": [{ "name": "PUSH_HUB", "class_name": "PushHub" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }],
+	// Secret (`npx wrangler secret put SEALING_KEY`, local dev uses .dev.vars): 32 random bytes, base64. It seals the
+	// Firebase keys people bring.
+}

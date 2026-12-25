@@ -75,9 +75,9 @@ describe("registration", () => {
 
 	it("offers fcm only with a usable service account", () => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
-		expect(supportedTransports({ PUSH_HUB: env.PUSH_HUB })).toEqual(["socket"]);
-		expect(supportedTransports({ PUSH_HUB: env.PUSH_HUB, FCM_SERVICE_ACCOUNT: "{}" })).toEqual(["socket"]);
-		expect(supportedTransports(withFcm)).toEqual(["socket", "fcm"]);
+		expect(supportedTransports({ PUSH_HUB: env.PUSH_HUB })).toEqual(["socket", "unified"]);
+		expect(supportedTransports({ PUSH_HUB: env.PUSH_HUB, FCM_SERVICE_ACCOUNT: "{}" })).toEqual(["socket", "unified"]);
+		expect(supportedTransports(withFcm)).toEqual(["socket", "unified", "fcm"]);
 		expect(isSupported({ PUSH_HUB: env.PUSH_HUB }, "fcm")).toBe(false);
 		expect(isSupported({ PUSH_HUB: env.PUSH_HUB }, "none")).toBe(true);
 	});
@@ -85,7 +85,7 @@ describe("registration", () => {
 	it("answers 409 push_unsupported only for a transport this server can't deliver through", async () => {
 		const res = refuseUnsupported({ PUSH_HUB: env.PUSH_HUB }, { transport: "fcm", token: "a-token-of-google" })!;
 		expect(res.status).toBe(409);
-		expect(await res.json()).toMatchObject({ error: "push_unsupported", message: expect.any(String), pushTransports: ["socket"] });
+		expect(await res.json()).toMatchObject({ error: "push_unsupported", message: expect.any(String), pushTransports: ["socket", "unified"] });
 		expect(refuseUnsupported({ PUSH_HUB: env.PUSH_HUB }, { transport: "socket", token: null })).toBeNull();
 		expect(refuseUnsupported({ PUSH_HUB: env.PUSH_HUB }, { transport: "none", token: null })).toBeNull();
 	});

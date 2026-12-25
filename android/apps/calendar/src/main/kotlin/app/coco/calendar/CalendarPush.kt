@@ -1,13 +1,10 @@
 package app.coco.calendar
 
 import android.content.Context
-import android.content.Intent
 import android.os.Looper
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.CocoAuth
 import app.coco.core.items.CocoItem
-import app.coco.core.items.ItemAction
-import app.coco.core.items.ItemActions
 import app.coco.core.push.PushHandler
 import app.coco.calendar.data.SyncWorker
 import kotlinx.coroutines.launch
@@ -35,12 +32,4 @@ object CalendarPush : PushHandler {
     val app = context.applicationContext as CalendarApp
     app.scope.launch { runCatching { app.registration.register() } }
   }
-}
-
-/** core:push's notifications want item actions; calendar notices have none, so these do nothing. */
-object NoItemActions : ItemActions {
-  override suspend fun perform(context: Context, item: CocoItem, action: ItemAction, text: String?) = Unit
-
-  override fun openIntent(context: Context, item: CocoItem): Intent =
-    context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent()
 }

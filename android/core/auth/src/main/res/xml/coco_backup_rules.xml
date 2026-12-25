@@ -5,4 +5,5 @@
     <exclude domain="sharedpref" path="coco_cloud.xml" />
     <exclude domain="sharedpref" path="coco_push.xml" />
     <exclude domain="sharedpref" path="coco_push_socket.xml" />
+    <exclude domain="sharedpref" path="coco_push_unified.xml" />
 </full-backup-content>

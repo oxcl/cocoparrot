@@ -18,15 +18,15 @@ describe("registration", () => {
 		const token = signIn();
 		const installation = installationId();
 		const first = await register(token, { installationId: installation });
-		expect(first.data.pushTransports).toEqual(["socket"]);
+		expect(first.data.pushTransports).toEqual(["socket", "unified"]);
 		const { deviceId } = first.data;
 		expect(await pushOf(token, deviceId)).toBe("none");
-		expect((await put(token, SOCKET)).data).toEqual({ ok: true, pushTransports: ["socket"] });
+		expect((await put(token, SOCKET)).data).toEqual({ ok: true, pushTransports: ["socket", "unified"] });
 		await register(token, { installationId: installation });
 		expect(await pushOf(token, deviceId)).toBe("socket");
 		await capturePushes(async () => {
 			const r = await register(token, { installationId: installation, push: { transport: "fcm", token: "fcm-token-1234" } });
-			expect(r.data).toEqual({ deviceId, pushTransports: ["socket", "fcm"] });
+			expect(r.data).toEqual({ deviceId, pushTransports: ["socket", "unified", "fcm"] });
 		});
 		expect((await put(token, NONE)).status).toBe(200);
 		expect(await pushOf(token, deviceId)).toBe("none");
@@ -38,7 +38,7 @@ describe("registration", () => {
 		const want = { transport: "fcm", token: "fcm-token-1234" };
 		for (const r of [await put(a.token, want), await register(a.token, { installationId: a.installation, push: want })]) {
 			expect(r.status).toBe(409);
-			expect(r.data).toMatchObject({ error: "push_unsupported", pushTransports: ["socket"] });
+			expect(r.data).toMatchObject({ error: "push_unsupported", pushTransports: ["socket", "unified"] });
 		}
 		expect(await pushOf(a.token, a.deviceId)).toBe("socket");
 		await remove(a.token, a.deviceId);

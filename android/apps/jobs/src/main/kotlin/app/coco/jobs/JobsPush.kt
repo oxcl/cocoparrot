@@ -1,11 +1,8 @@
 package app.coco.jobs
 
 import android.content.Context
-import android.content.Intent
 import app.coco.core.auth.CocoAuth
 import app.coco.core.items.CocoItem
-import app.coco.core.items.ItemAction
-import app.coco.core.items.ItemActions
 import app.coco.core.push.PushHandler
 import app.coco.jobs.data.Registration
 import kotlinx.coroutines.launch
@@ -26,12 +23,4 @@ object JobsPush : PushHandler {
   override fun onDropped(context: Context) {
     JobsApp.of(context).scope.launch { runCatching { CocoAuth.account.refreshUser() } }
   }
-}
-
-/** core:push's notifications want item actions; job notifications are notices without any, so these do nothing. */
-object NoItemActions : ItemActions {
-  override suspend fun perform(context: Context, item: CocoItem, action: ItemAction, text: String?) = Unit
-
-  override fun openIntent(context: Context, item: CocoItem): Intent =
-    context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent()
 }

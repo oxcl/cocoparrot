@@ -23,6 +23,7 @@ internal object ServerKeys {
       val id = "p${today.replace("-", "")}"
       """{"current":"$id","keys":{"$id":"${Base64.getEncoder().encodeToString(bytes(32))}"}}"""
     }
+    "SEALING_KEY" -> Base64.getEncoder().encodeToString(bytes(32))
     else -> error("No way to make up $name")
   }
 

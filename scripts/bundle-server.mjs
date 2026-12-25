@@ -16,7 +16,7 @@ import { parseArgs } from "node:util";
 const root = fileURLToPath(new URL("..", import.meta.url));
 
 /** Secrets the app makes up itself when it sets the worker up. */
-const GENERATED_SECRETS = { auth: ["AUTH_SIGNING_KEYS", "PASSWORD_PEPPER"] };
+const GENERATED_SECRETS = { auth: ["AUTH_SIGNING_KEYS", "PASSWORD_PEPPER"], push: ["SEALING_KEY"] };
 
 const CONTENT_TYPES = {
 	".html": "text/html; charset=utf-8",

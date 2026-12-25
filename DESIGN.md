@@ -67,6 +67,7 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | Top of a tab | `CocoTopBar(title)` without a way back, which makes the title large; `SidebarTopBar` (menu button) with a `ListHeading` as the list's first row when there is a sidebar |
 | Top of any other screen | `CocoTopBar(title, onBack, subtitle, avatar)` |
 | The app's icon and name | `BrandName`, in the drawer, at sign-in and in a question over other apps |
+| The first start | `OnboardingGate` with an `Onboarding` (core:onboarding); never a page of the app's own |
 | Drawer | `ServerDrawer`: a quiet field for what is open, counts at the right, a coloured dot for a line or an importance |
 | List | `CocoPagedList(group = …)` with `CocoListRow`, or `rowGroups` inside a list of your own, `RowCard` on a page that isn't a list; `CocoListRow(end = …, below = …)` for a label or a button on the row; `EmptyState` when there is nothing, `AllDone` when everything is done |
 | The open item | `ListSheet`: a card-coloured panel under the top bar |

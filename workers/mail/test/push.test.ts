@@ -125,16 +125,16 @@ afterEach(async () => {
 describe("registering", () => {
 	it("is one row per session, checked, and says what this server can do", async () => {
 		const p = phone();
-		expect(await put(p, { transport: "socket" })).toEqual({ status: 200, data: { ok: true, pushTransports: ["socket"] } });
+		expect(await put(p, { transport: "socket" })).toEqual({ status: 200, data: { ok: true, pushTransports: ["socket", "unified"] } });
 		expect(await device(p)).toEqual({ session_id: p.session, auth_user_id: 1, transport: "socket", token: null, preview: 1 });
 		for (const bad of [{}, { transport: "pigeon" }, { transport: "fcm" }, { transport: "socket", token: "a-token-of-google" }, { transport: "socket", preview: "no" }]) {
 			expect((await put(p, bad)).status).toBe(400);
 		}
-		expect(await put(p, { transport: "fcm", token: fcmToken() })).toMatchObject({ status: 409, data: { error: "push_unsupported", message: expect.any(String), pushTransports: ["socket"] } });
+		expect(await put(p, { transport: "fcm", token: fcmToken() })).toMatchObject({ status: 409, data: { error: "push_unsupported", message: expect.any(String), pushTransports: ["socket", "unified"] } });
 		expect(await device(p)).toMatchObject({ transport: "socket" }); // nothing changed
 		await withFcm(async () => {
 			const token = fcmToken();
-			expect(await put(p, { transport: "fcm", token, preview: false })).toEqual({ status: 200, data: { ok: true, pushTransports: ["socket", "fcm"] } });
+			expect(await put(p, { transport: "fcm", token, preview: false })).toEqual({ status: 200, data: { ok: true, pushTransports: ["socket", "unified", "fcm"] } });
 			expect(await device(p)).toMatchObject({ transport: "fcm", token, preview: 0 });
 			// The same token from a new sign-in is the same phone: one row.
 			const again = phone();

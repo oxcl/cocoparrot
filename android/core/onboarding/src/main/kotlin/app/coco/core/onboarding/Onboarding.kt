@@ -1,0 +1,160 @@
+package app.coco.core.onboarding
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.coco.core.auth.AuthUser
+import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.CloudSync
+import app.coco.core.cloud.SyncScreen
+import app.coco.core.common.SharedPreferencesStore
+import app.coco.core.push.CocoPush
+import app.coco.core.ui.NotificationSetupScreen
+
+/** One thing the app is for: a [picture] that moves in when its page comes up ([SlidePicture], or the app's own), a [title] and a sentence. */
+class Slide(val title: String, val text: String, val picture: @Composable (shown: Boolean) -> Unit)
+
+/**
+ * Something Android lets only the person allow. [names] are asked for together with everyone else's; one that Android has a
+ * page of its own for has [page] instead. Without a [required] one the app has nothing to do.
+ */
+class AppPermission(
+  val icon: ImageVector,
+  val title: String,
+  val why: String,
+  val names: List<String> = emptyList(),
+  val required: Boolean = false,
+  val page: ((Context) -> Intent)? = null,
+  val granted: (Context) -> Boolean = { c -> names.all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
+)
+
+/** A step only this app has, such as becoming the phone's app for SMS. It is left out when it isn't [needed]. */
+class OwnStep(val id: String, val needed: (Context) -> Boolean, val content: @Composable (onNext: () -> Unit) -> Unit)
+
+/**
+ * The first start of an app, the same in all of them: what it is for, what it needs from the phone, then what is optional,
+ * sync and how notifications arrive. What the person settled in another Coco app is offered as it is there ([PhoneSettings]).
+ *
+ * [syncs] is what would be synced ("your birthdays"), null for an app without a server; [afterSignIn] the app's own part of
+ * signing in. [notifications] says what they are about in this app, null when none come from a server.
+ */
+class Onboarding(
+  val appName: String,
+  val slides: List<Slide>,
+  val permissions: List<AppPermission> = emptyList(),
+  val own: List<OwnStep> = emptyList(),
+  val syncs: String? = null,
+  val afterSignIn: suspend (AuthUser) -> Unit = {},
+  val notifications: String? = null,
+)
+
+internal const val SLIDES = "slides"
+internal const val PERMISSIONS = "permissions"
+internal const val TAKE_OVER = "take-over"
+internal const val SYNC = "sync"
+internal const val NOTIFICATIONS = "notifications"
+
+/** The steps in their order. [open] says whether one still has something to ask. */
+internal fun Onboarding.stepsAfter(step: String?, open: (String) -> Boolean): String? {
+  val all = listOf(SLIDES) + own.map { it.id } + listOf(PERMISSIONS, TAKE_OVER, SYNC, NOTIFICATIONS)
+  return all.drop(all.indexOf(step) + 1).firstOrNull(open)
+}
+
+/**
+ * The app itself, behind its first start. Later it still asks once how notifications should arrive, when sync is turned on in
+ * Settings and nobody has said so yet.
+ */
+@Composable
+fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
+  val context = LocalContext.current
+  val store = remember { OnboardingStore(context) }
+  var done by remember { mutableStateOf(store.done) }
+  // Follows sign-ins: the steps are looked at again.
+  CocoAuth.account.state.collectAsStateWithLifecycle().value
+  val choice by CocoPush.choice.collectAsStateWithLifecycle()
+  val asksNotifications = onboarding.notifications != null && choice == null && CocoAuth.account.isSignedIn
+
+  if (!done) {
+    Steps(onboarding) { store.done = true; done = true }
+  } else if (asksNotifications) {
+    NotificationSetupScreen(onboarding.notifications!!, onDone = {})
+  } else {
+    content()
+  }
+}
+
+@Composable
+private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
+  val context = LocalContext.current
+  val account = CocoAuth.account
+  val sync = CloudSync.sharedOrNull.takeIf { onboarding.syncs != null }
+  // Asked for while the person looks at the slides.
+  val elsewhere by produceState<PhoneSettings?>(null) { value = if (sync == null) null else PhoneSettings.find(context) }
+
+  fun open(step: String): Boolean = when (step) {
+    SLIDES -> onboarding.slides.isNotEmpty()
+    PERMISSIONS -> onboarding.permissions.any { !it.granted(context) }
+    TAKE_OVER -> !account.isSignedIn && elsewhere?.let { it.cloud != null || it.account != null } == true
+    SYNC -> sync != null && !account.isSignedIn
+    NOTIFICATIONS -> onboarding.notifications != null && account.isSignedIn && CocoPush.choice.value == null
+    else -> onboarding.own.first { it.id == step }.needed(context)
+  }
+
+  var step by rememberSaveable { mutableStateOf(onboarding.stepsAfter(null, ::open)) }
+  val next: () -> Unit = { step = onboarding.stepsAfter(step, ::open) }
+  val now = step
+  if (now == null) {
+    LaunchedEffect(Unit) { onDone() }
+    return
+  }
+  Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    when (now) {
+      SLIDES -> SlidesPage(onboarding.slides, next)
+      PERMISSIONS -> PermissionsPage(onboarding.permissions, next)
+      TAKE_OVER -> elsewhere?.let { TakeOverPage(it, onboarding, sync!!, onDone = next, onOwn = next) } ?: LaunchedEffect(Unit) { next() }
+      SYNC -> {
+        var wanted by rememberSaveable { mutableStateOf(false) }
+        if (!wanted) SyncPage(onboarding.syncs!!, onWanted = { wanted = true }, onSkip = next)
+        else SyncScreen(account, onboarding.appName, onboarding.syncs!!, sync!!, onBack = { wanted = false }, onDone = next, afterSignIn = onboarding.afterSignIn)
+      }
+      NOTIFICATIONS -> NotificationSetupScreen(onboarding.notifications!!, onDone = next)
+      else -> onboarding.own.first { it.id == now }.content(next)
+    }
+  }
+}
+
+/** Whether this app was started before. An app that was updated to its first version with this page has been. */
+internal class OnboardingStore(context: Context) {
+  private val kv = SharedPreferencesStore(context, "coco_onboarding")
+  private val updated = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).run { lastUpdateTime > firstInstallTime } }.getOrDefault(false)
+  private val new = kv.getString(KEY) == null
+
+  init {
+    // Said once, at the very first start: an update in the middle of the steps doesn't end them.
+    if (new) kv.putString(KEY, if (updated) DONE else "started")
+  }
+
+  var done: Boolean
+    get() = kv.getString(KEY) == DONE
+    set(value) = kv.putString(KEY, if (value) DONE else "started")
+
+  private companion object {
+    const val KEY = "state"
+    const val DONE = "done"
+  }
+}

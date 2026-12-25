@@ -1,0 +1,106 @@
+package app.coco.core.onboarding
+
+import android.app.Application
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cake
+import androidx.compose.material.icons.outlined.Contacts
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import app.coco.core.auth.CocoAuth
+import app.coco.core.auth.CocoAuthConfig
+import app.coco.core.auth.PhoneAccount
+import app.coco.core.cloud.CloudAccess
+import app.coco.core.ui.Accents
+import app.coco.core.ui.CocoBrand
+import app.coco.core.ui.CocoTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp")
+class OnboardingTest {
+  @get:Rule val compose = createComposeRule()
+  private val app = ApplicationProvider.getApplicationContext<Application>()
+  private fun slide(title: String) = Slide(title, "") { SlidePicture(Icons.Outlined.Cake, listOf(Icons.Outlined.Cake), it) }
+  private val contacts = AppPermission(Icons.Outlined.Contacts, "Contacts", "For names.", listOf("android.permission.READ_CONTACTS"), required = true)
+
+  @Before fun account() {
+    CocoAuth.init(app, CocoAuthConfig(app = "test", appName = "Test", defaultAuthUrl = "", defaultServerUrl = "", debug = false))
+  }
+
+  private fun show(onboarding: Onboarding) = compose.setContent {
+    CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { OnboardingGate(onboarding) { Text("The app") } }
+  }
+
+  @Test fun slides_thenTheApp_andNeverAgain() {
+    show(Onboarding("Test", listOf(slide("One"), slide("Two"))))
+    compose.onNodeWithText("One").assertIsDisplayed()
+    compose.onNodeWithText("Next").performClick()
+    compose.onNodeWithText("Two").assertIsDisplayed()
+    compose.onNodeWithText("Get started").performClick()
+    compose.onNodeWithText("The app").assertIsDisplayed()
+    assertTrue(OnboardingStore(app).done)
+  }
+
+  @Test fun aRequiredPermission_comesBeforeTheApp_anOwnStepBeforeIt() {
+    show(Onboarding("Test", emptyList(), listOf(contacts), own = listOf(OwnStep("own", { true }) { next -> TextButton(next) { Text("Own") } })))
+    compose.onNodeWithText("Own").performClick()
+    compose.onNodeWithText("Contacts").assertIsDisplayed()
+    compose.onNodeWithText("Continue").assertIsEnabled()
+    compose.onNodeWithText("The app").assertDoesNotExist()
+  }
+
+  @Test fun whatIsAllowedAlready_isntAsked() {
+    shadowOf(app).grantPermissions("android.permission.READ_CONTACTS")
+    show(Onboarding("Test", emptyList(), listOf(contacts)))
+    compose.onNodeWithText("The app").assertIsDisplayed()
+  }
+
+  @Test fun anAppThatWasUpdated_isNotGreeted() {
+    val info = app.packageManager.getPackageInfo(app.packageName, 0).apply { firstInstallTime = 1; lastUpdateTime = 2 }
+    shadowOf(app.packageManager).installPackage(info)
+    assertTrue(OnboardingStore(app).done)
+  }
+
+  @Test fun anUpdateInTheMiddle_doesntEndTheSteps() {
+    assertFalse(OnboardingStore(app).done)
+    val info = app.packageManager.getPackageInfo(app.packageName, 0).apply { firstInstallTime = 1; lastUpdateTime = 2 }
+    shadowOf(app.packageManager).installPackage(info)
+    assertFalse(OnboardingStore(app).done)
+  }
+
+  @Test fun theSteps_goInOrder_andOnlyThoseThatAreOpen() {
+    val o = Onboarding("Test", emptyList(), own = listOf(OwnStep("own", { true }) {}))
+    val seen = mutableListOf<String>()
+    var step: String? = null
+    while (true) step = o.stepsAfter(step) { it != TAKE_OVER }?.also { seen += it } ?: break
+    assertEquals(listOf(SLIDES, "own", PERMISSIONS, SYNC, NOTIFICATIONS), seen)
+  }
+
+  @Test fun whatOtherAppsSettled_isPutTogether() {
+    val access = CloudAccess("t", "acc", "Mine")
+    val account = PhoneAccount::class.java.declaredConstructors.first { it.parameterCount == 3 }.apply { isAccessible = true }.newInstance("me", "Coco Mail", "a") as PhoneAccount
+    assertNull(PhoneSettings.merge(emptyList(), null))
+    assertNull(PhoneSettings.merge(listOf(PhoneSettings("Coco Dialer")), null))
+    assertEquals(
+      PhoneSettings("Coco Pills", access, null, "unified"),
+      PhoneSettings.merge(listOf(PhoneSettings("Coco Jobs", notifications = "unified"), PhoneSettings("Coco Pills", access)), account),
+    )
+    assertEquals(PhoneSettings("Coco Mail", null, account, null), PhoneSettings.merge(emptyList(), account))
+  }
+}

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The other Coco apps on the phone (PhoneSettings.kt). -->
+    <queries>
+        <intent>
+            <action android:name="app.coco.action.PHONE_SETTINGS" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- Open to every app because the Coco apps can't be named here; it answers only those signed with the same key. -->
+        <provider
+            android:name="app.coco.core.onboarding.PhoneSettingsProvider"
+            android:authorities="${applicationId}.settings"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.coco.action.PHONE_SETTINGS" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>

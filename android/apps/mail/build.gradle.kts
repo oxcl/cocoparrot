@@ -51,6 +51,7 @@ dependencies {
   implementation(project(":core:ai"))
   implementation(project(":core:push"))
   implementation(project(":core:push-socket"))
+  implementation(project(":core:push-unified"))
 
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.browser)

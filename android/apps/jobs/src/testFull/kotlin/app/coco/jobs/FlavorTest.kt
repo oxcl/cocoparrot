@@ -6,7 +6,7 @@ import org.junit.Test
 
 class FlavorTest {
   @Test fun theOwnersBuild_hasGooglePush_andItsOwnServers() {
-    assertEquals(listOf("fcm"), PushTransport.discover().map { it.id })
+    assertEquals(listOf("fcm", "unified"), PushTransport.discover().map { it.id })
     assertEquals("https://jobs.cocoparrot.com", BuildConfig.DEFAULT_SERVER_URL)
     assertEquals("https://auth.cocoparrot.com", BuildConfig.DEFAULT_AUTH_URL)
   }

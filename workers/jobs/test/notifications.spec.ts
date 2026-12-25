@@ -42,7 +42,7 @@ describe("phones", () => {
 	});
 
 	it("hear what the server can do, and can only choose that", async () => {
-		const can = { pushTransports: ["socket"] };
+		const can = { pushTransports: ["socket", "unified"] };
 		expect((await register(signIn(), { push: { transport: "none" } })).data).toMatchObject(can);
 		const unsupported = await register(signIn(), { push: { transport: "fcm", token: "fcm-token-3" } });
 		expect([unsupported.status, unsupported.data]).toEqual([409, { error: "push_unsupported", message: expect.any(String), ...can }]);
@@ -53,7 +53,7 @@ describe("phones", () => {
 		await refused({ push: { transport: "socket" }, installationId: "short" });
 		await refused({ push: { transport: "socket" }, fcmToken: "fcm-token-3" });
 		await capturePushes(async () => {
-			expect((await register(signIn(), { push: { transport: "fcm", token: "fcm-token-3" } })).data.pushTransports).toEqual(["socket", "fcm"]);
+			expect((await register(signIn(), { push: { transport: "fcm", token: "fcm-token-3" } })).data.pushTransports).toEqual(["socket", "unified", "fcm"]);
 			for (const token of [undefined, "short"]) await refused({ push: { transport: "fcm", token } });
 		});
 	});

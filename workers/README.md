@@ -76,6 +76,7 @@ Secrets (`npx wrangler secret put NAME` inside the worker folder; locally in `.d
 | pills | optional `FCM_SERVICE_ACCOUNT` (without it phones only sync when opened or every few hours) |
 | assistant | none (each user connects their ChatGPT plan in the app) |
 | jobs | optional `FCM_SERVICE_ACCOUNT` (without it phones use their own connection) |
+| push | `SEALING_KEY` (32 random bytes, base64: seals the people's own Firebase keys) |
 | ai | `OPENCODE_API_KEY` (OpenCode Go key; without it translation answers 502 `ai_unavailable`) |
 
 Local end-to-end (real Coco Auth + a product), one terminal each, with a shared state dir:
@@ -141,7 +142,7 @@ How a data message gets to a phone ([`docs/messenger/API.md`](../docs/messenger/
   is gone; `report` hears how each send went.
   `endPush(env, device)`: the registration ended, close and forget what is held for it.
   `keepContainers(env, device, containers)`: the user's access changed, forget the held items of every other container.
-- `SENDERS`: one `PushSender` per transport. **Adding a transport** (ntfy, Gotify, …) is one more entry here, with its
+- `SENDERS`: one `PushSender` per transport. **Adding a transport** is one more entry here, with its
   token check and `send`, plus its `PushTransport` in the app.
 - `PushHub` (Durable Object) and `connectSocket(env, device)` for the socket route. A worker that uses them exports the
   class and declares it: `"durable_objects": { "bindings": [{ "name": "PUSH_HUB", "class_name": "PushHub" }] }` and

@@ -29,6 +29,12 @@ class ServerKeysTest {
     ).forEach { (seed, key) -> assertEquals(key, hex(Ed25519.publicKey(hex(seed)))) }
   }
 
+  @Test fun theKeyThatSealsFirebaseKeys_is32Bytes_newEachTime() {
+    val keys = List(2) { ServerKeys.secret("SEALING_KEY", "2026-01-02") }
+    assertEquals(listOf(32, 32), keys.map { Base64.getDecoder().decode(it).size })
+    assertTrue(keys[0] != keys[1])
+  }
+
   @Test fun theSigningKeySignsWhatItsPublicHalfVerifies() {
     val jwk = CocoJson.parseToJsonElement(ServerKeys.secret("AUTH_SIGNING_KEYS", "2026-01-02")).jsonArray.single().jsonObject
     fun part(name: String) = Base64.getUrlDecoder().decode(jwk.getValue(name).jsonPrimitive.content)

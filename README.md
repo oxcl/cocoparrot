@@ -10,9 +10,10 @@ account system, **Coco Auth**.
 | Coco Birthday | `android/apps/birthday` | `workers/birthday` (birthday.cocoparrot.com) | `docs/birthday/` |
 | Coco Pills | `android/apps/pills` | `workers/pills` (pills.cocoparrot.com) | `docs/pills/` |
 | Coco Calendar | `android/apps/calendar` | `workers/calendar` (calendar.cocoparrot.com) | `docs/calendar/` |
-| Coco Assistant | `android/apps/assistant` | `workers/assistant` (assistant.cocoparrot.com) | `docs/assistant/` |
+| Coco Assistant (deprecated, may be deleted) | `android/apps/assistant` | `workers/assistant` (assistant.cocoparrot.com) | `docs/assistant/` |
 | Coco Jobs | `android/apps/jobs` | `workers/jobs` (jobs.cocoparrot.com) | `docs/jobs/` |
 | Coco Dialer (phone and contacts) | `android/apps/dialer` | `workers/dialer` (dialer.cocoparrot.com) | `docs/dialer/` |
+| Coco Push (receives notifications for the others) | `android/apps/push` | `workers/push` (push.cocoparrot.com) | `docs/push/` |
 | Coco AI (translation, no app) | used by Messenger and Mail | `workers/ai` (service binding only, no URL) | `docs/ai/` |
 | Coco Auth (one sign-in for every app) | `android/core/auth` | `workers/auth` (auth.cocoparrot.com) | `docs/auth/` |
 
@@ -32,7 +33,7 @@ search, cache, notifications, sidebar) are described in [`docs/SHARED.md`](docs/
 
 ```
 android/     one Gradle build: core/* modules shared by every app, apps/* one module per app
-workers/     Cloudflare Workers: auth, mail, messenger, birthday, pills, calendar, assistant, jobs, dialer, ai
+workers/     Cloudflare Workers: auth, mail, messenger, birthday, pills, calendar, assistant, jobs, dialer, push, ai
 packages/    TypeScript shared by the workers: @coco/ai-sdk, @coco/auth-sdk, @coco/calendar, @coco/calendar-sdk, @coco/items, @coco/live, @coco/push, @coco/web-ui (the look
              of every web page), @coco/worker-kit
 docs/        architecture and per-product API docs
