@@ -210,6 +210,7 @@ class EventAlarmsTest {
       packageName = EventAlarms.BIRTHDAY_APP
       applicationInfo = ApplicationInfo().apply { packageName = EventAlarms.BIRTHDAY_APP; nonLocalizedLabel = "Coco Birthday"; metaData = Bundle().apply { putInt(RungFor.SMALL_ICON, 7) } }
     })
+    pm.setApplicationIcon(EventAlarms.BIRTHDAY_APP, ColorDrawable(Color.RED))
     val ahead = shown("2027-12-21T09:00").single()
     assertEquals("Coco Birthday", ahead.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
     assertEquals(Icon.TYPE_BITMAP, ahead.smallIcon.type)

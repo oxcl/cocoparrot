@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageInfo
 import android.content.pm.ApplicationInfo
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -127,12 +128,13 @@ class AppRemindersTest {
 
   @Test fun itLooksLikeTheAppItIsFor() = runBlocking {
     val pm = shadowOf(context.packageManager)
-    fun install(icon: Int) = pm.installPackage(PackageInfo().apply {
-      packageName = pills
-      applicationInfo = ApplicationInfo().apply { packageName = pills; nonLocalizedLabel = "Coco Pills"; metaData = Bundle().apply { putInt(RungFor.SMALL_ICON, icon) } }
-    })
+    fun names(icon: Int) = pm.getInternalMutablePackageInfo(pills).applicationInfo!!.run {
+      nonLocalizedLabel = "Coco Pills"
+      metaData = Bundle().apply { putInt(RungFor.SMALL_ICON, icon) }
+    }
     pm.addDrawableResolution(pills, 7, ColorDrawable(Color.WHITE))
-    install(7)
+    pm.setApplicationIcon(pills, ColorDrawable(Color.RED))
+    names(7)
     val s = store()
     s.exchange(pills, list(dose()))
     val a = alarms(s)
@@ -140,11 +142,24 @@ class AppRemindersTest {
     val look = a.content(key)!!.rungFor!!
     assertEquals("Coco Pills", look.name)
     assertNotNull(look.smallIcon)
+    assertNotNull(look.icon)
     // An app that names no icon: Calendar's in the status bar, but still its own name and picture.
-    install(0)
+    names(0)
     val without = a.content(key)!!.rungFor!!
     assertEquals("Coco Pills", without.name)
     assertNull(without.smallIcon)
+    assertNotNull(without.icon)
+    // Pictures that can't be drawn: it is shown all the same.
+    val broken = object : ColorDrawable(Color.RED) {
+      override fun draw(canvas: Canvas) = error("no picture")
+    }
+    pm.addDrawableResolution(pills, 8, broken)
+    pm.setApplicationIcon(pills, broken)
+    names(8)
+    val c = a.content(key)!!
+    assertEquals("Ibuprofen", c.title)
+    assertNull(c.rungFor!!.smallIcon)
+    assertNull(c.rungFor!!.icon)
   }
 
   @Test fun loudOnesAreKnown() {

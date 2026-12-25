@@ -3,13 +3,14 @@ package app.coco.core.alarm
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
 
 /**
  * Another app that something is rung for, so that its notification looks like that app's (docs/SHARED.md §11). [smallIcon]
  * is a white shape, for the status bar; [icon] is the app's own, for the phones that show the ringing app's instead.
  */
-class RungFor(val name: String, val smallIcon: Bitmap?, val icon: Bitmap) {
+class RungFor(val name: String, val smallIcon: Bitmap?, val icon: Bitmap?) {
   companion object {
     /** In the app's manifest, on `<application>`: the drawable for the status bar. */
     const val SMALL_ICON = "app.coco.notification_icon"
@@ -27,9 +28,16 @@ class RungFor(val name: String, val smallIcon: Bitmap?, val icon: Bitmap) {
       val large = res.getDimensionPixelSize(android.R.dimen.notification_large_icon_width).coerceAtLeast(1)
       return RungFor(
         name = pm.getApplicationLabel(app).toString(),
-        smallIcon = app.metaData?.getInt(SMALL_ICON)?.takeIf { it != 0 }?.let { pm.getDrawable(packageName, it, app) }?.toBitmap(small, small),
-        icon = pm.getApplicationIcon(app).toBitmap(large, large),
+        smallIcon = app.metaData?.getInt(SMALL_ICON)?.takeIf { it != 0 }?.let { id -> picture(small) { pm.getDrawable(packageName, id, app) } },
+        icon = picture(large) { pm.getApplicationIcon(app) },
       )
+    }
+
+    /** Null when it can't be drawn (the app is being updated, say): what is due must ring all the same. */
+    private fun picture(size: Int, load: () -> Drawable?): Bitmap? = try {
+      load()?.toBitmap(size, size)
+    } catch (_: Exception) {
+      null
     }
   }
 }
