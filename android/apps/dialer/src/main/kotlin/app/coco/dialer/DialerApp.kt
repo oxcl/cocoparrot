@@ -47,6 +47,7 @@ class DialerApp : Application() {
       ContactSync(phone, DialerApi({ auth.servers.serverUrl }, auth), SyncFile(File(filesDir, "sync.json"))),
       account = { (auth.state.value as? AccountState.SignedIn)?.let { "${it.user.id}@${auth.servers.serverUrl}" } },
       signedIn = auth.state.map { it is AccountState.SignedIn }.stateIn(scope, SharingStarted.Eagerly, auth.isSignedIn),
+      ended = auth.state.map { (it as? AccountState.SignedOut)?.ended?.reason }.stateIn(scope, SharingStarted.Eagerly, (auth.state.value as? AccountState.SignedOut)?.ended?.reason),
       serverUrl = { auth.servers.serverUrl },
     )
   }
@@ -87,7 +88,7 @@ class DialerApp : Application() {
           data.syncContacts()
         } else {
           SyncWorker.stop(this@DialerApp)
-          data.forgetSync()
+          data.clearStatus()
         }
       }
     }
