@@ -31,13 +31,20 @@ class PeopleTest {
   }
 
   @Test fun theKeypad_findsByLettersAndByDigits() {
-    assertEquals(listOf("John Smith"), names(index.byKeys("5646")))
-    assertEquals(listOf("John Smith"), names(index.byKeys("764")))
-    assertEquals(listOf("John Smith"), names(index.byKeys("564676")))
-    assertEquals(listOf("Élodie Brun"), names(index.byKeys("3563")))
-    assertEquals(listOf("John Smith"), names(index.byKeys("0771")))
-    assertEquals(listOf("علی"), names(index.byKeys("3456789")))
-    assertEquals(emptyList<String>(), names(index.byKeys("")))
+    assertEquals(listOf("John Smith"), index.byKeys("5646").map { it.first.title }.distinct())
+    assertEquals(listOf("John Smith"), index.byKeys("764").map { it.first.title }.distinct())
+    assertEquals(listOf("John Smith"), index.byKeys("564676").map { it.first.title }.distinct())
+    assertEquals(listOf("Élodie Brun"), index.byKeys("3563").map { it.first.title }.distinct())
+    assertEquals(listOf("John Smith"), index.byKeys("0771").map { it.first.title }.distinct())
+    assertEquals(listOf("علی"), index.byKeys("3456789").map { it.first.title }.distinct())
+    assertEquals(emptyList<String>(), index.byKeys("").map { it.first.title }.distinct())
+  }
+
+  @Test fun digitsOfANumber_giveOnlyThatNumber_andANameAllOfThem() {
+    val card = Card("Boris", phones = listOf(Entry("091 22 33 44"), Entry("010 555 777")))
+    val boris = PeopleIndex(listOf(Person(1, "k", card, card, setOf(1))))
+    assertEquals(listOf("091 22 33 44"), boris.byKeys("0912").map { it.second.value })
+    assertEquals(2, boris.byKeys("26747").size)
   }
 
   @Test fun theSearch_findsNamesCompaniesAddressesAndNumbers() {

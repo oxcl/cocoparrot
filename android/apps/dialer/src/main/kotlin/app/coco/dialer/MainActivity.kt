@@ -43,6 +43,7 @@ import app.coco.core.ui.PromptScreen
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.dialer.call.CallActivity
+import app.coco.dialer.call.Phase
 import app.coco.dialer.call.Calls
 import app.coco.dialer.call.callerName
 import app.coco.dialer.call.isPhoneApp
@@ -115,7 +116,7 @@ class MainActivity : ComponentActivity() {
             else -> CompositionLocalProvider(LocalData provides app.data, LocalMessages provides rememberMessages()) {
               val calls by Calls.all.collectAsStateWithLifecycle()
               val people by app.data.people.collectAsStateWithLifecycle()
-              val call = calls.main()
+              val call = calls.filter { it.phase != Phase.Ended }.main()
               Column {
                 if (call != null) Surface({ startActivity(CallActivity.intent(this@MainActivity)) }, color = CocoTheme.colors.fill, contentColor = CocoTheme.colors.onFill) {
                   Text("Back to the call with ${callerName(call, people)}", Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.titleSmall)

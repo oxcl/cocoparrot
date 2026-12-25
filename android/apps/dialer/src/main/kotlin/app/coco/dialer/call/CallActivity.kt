@@ -12,12 +12,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import app.coco.core.ui.CocoTheme
 import app.coco.dialer.DialerApp
 import app.coco.dialer.DialerBrand
 import app.coco.dialer.MainActivity
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val ANSWER = "answer"
 
@@ -30,6 +33,8 @@ class CallActivity : ComponentActivity() {
     enableEdgeToEdge()
     if (savedInstanceState == null) answer(intent)
     val data = DialerApp.of(this).data
+    // Out of sight nothing on the screen runs, so the last words below wouldn't close it.
+    lifecycleScope.launch { Calls.all.collect { if (it.isEmpty() && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finishAndRemoveTask() } }
     setContent {
       CocoTheme(DialerBrand) {
         val calls by Calls.all.collectAsStateWithLifecycle()

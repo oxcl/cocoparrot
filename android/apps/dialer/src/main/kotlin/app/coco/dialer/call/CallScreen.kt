@@ -171,13 +171,13 @@ private fun Talking(call: OneCall, calls: List<OneCall>, sound: Sound, control: 
   }
   val active = call.phase == Phase.Active
   Surface(shape = RoundedCornerShape(18.dp), color = CocoTheme.colors.card) {
-    Column(Modifier.fillMaxWidth().padding(6.dp)) {
-      Row {
+    Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Switch("Mute", Icons.Outlined.MicOff, sound.muted) { control.mute(!sound.muted) }
         Switch("Keypad", Icons.Outlined.Dialpad, keypad) { keypad = !keypad }
         Audio(sound, control)
       }
-      if (!keypad) Row {
+      if (!keypad) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (held != null) {
           Switch("Swap", Icons.Outlined.SwapCalls, false, enabled = active) { control.hold(held.id, false) }
           Switch("Merge", Icons.Outlined.CallMerge, false, enabled = call.canMerge) { control.merge(call.id) }

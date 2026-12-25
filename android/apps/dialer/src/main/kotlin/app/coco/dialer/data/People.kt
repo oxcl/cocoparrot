@@ -54,13 +54,14 @@ class PeopleIndex(val people: List<Person>) {
 
   fun byNumber(number: String): Person? = if (number.isEmpty()) null else byNumber[keyOf(number)]
 
-  /** Who [digits] on the keypad mean: a part of a number, or a name spelled with the keys' letters (5653 for "John"). Names first. */
-  fun byKeys(digits: String): List<Person> {
+  /** Whose numbers [digits] on the keypad mean: a name spelled with the keys' letters (5653 for "John") means all of theirs, then the numbers they are a part of. */
+  fun byKeys(digits: String): List<Pair<Person, Entry>> {
     if (digits.isEmpty()) return emptyList()
     val byName = people.indices.filter { i -> digits.all { it in '2'..'9' } && spells(keys[i], digits) }
     val names = byName.toSet()
-    val byPart = people.indices.filter { i -> i !in names && people[i].card.phones.any { has(it.value, digits) } }
-    return (byName + byPart).map { people[it] }
+    val byPart = people.indices.filter { it !in names }
+    return byName.flatMap { i -> people[i].card.phones.map { people[i] to it } } +
+      byPart.flatMap { i -> people[i].card.phones.filter { has(it.value, digits) }.map { people[i] to it } }
   }
 
   /** Every word of [query] starts a word of the name or company, or is in an address; or it is a part of a number. */

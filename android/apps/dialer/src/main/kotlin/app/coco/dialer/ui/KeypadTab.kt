@@ -165,7 +165,7 @@ private fun Recents(rows: List<RecentCall>?, people: PeopleIndex?, selection: Li
 /** Whom the typed digits mean, by number or by the letters on the keys; a tap calls. */
 @Composable
 private fun Matches(typed: String, people: PeopleIndex?, modifier: Modifier, paths: Paths) {
-  val found = remember(typed, people) { people?.byKeys(typed).orEmpty().flatMap { p -> p.card.phones.map { p to it } }.take(50) }
+  val found = remember(typed, people) { people?.byKeys(typed).orEmpty().take(50) }
   CocoPagedList(
     found, key = { (p, phone) -> "${p.key} ${phone.value}" }, modifier = modifier, contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
     header = {

@@ -59,15 +59,18 @@ class CallService : InCallService() {
     if (atEar && !lock.isHeld) lock.acquire(6 * 60 * 60 * 1000L) else if (!atEar && lock.isHeld) lock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
   }
 
-  fun sims(): List<Sim> = runCatching {
+  fun sims(): List<Sim> = try {
     val telecom = getSystemService(TelecomManager::class.java)
     telecom.callCapablePhoneAccounts.map { Sim(it, telecom.getPhoneAccount(it)?.label?.toString().orEmpty().ifEmpty { "SIM" }) }
-  }.getOrDefault(emptyList())
+  } catch (_: SecurityException) {
+    emptyList()
+  }
 
   /** The SIM of a call, when there is more than one. */
   fun simName(handle: PhoneAccountHandle): String? = sims().takeIf { it.size > 1 }?.firstOrNull { it.handle == handle }?.name
 
   override fun onDestroy() {
+    Calls.over()
     shown?.cancel()
     getSystemService(NotificationManager::class.java).run { CallNotifications.IDS.forEach(::cancel) }
     if (nearEar?.isHeld == true) nearEar?.release()

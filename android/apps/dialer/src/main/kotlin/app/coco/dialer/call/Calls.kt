@@ -90,6 +90,14 @@ object Calls : CallControl {
     publish()
   }
 
+  /** The phone let go of the service: whatever it didn't say any more, there is no call left. */
+  fun over() {
+    calls.values.forEach { it.unregisterCallback(callback) }
+    calls.clear()
+    waiting.clear()
+    publish()
+  }
+
   fun soundChanged(state: CallAudioState?) {
     if (state != null) _sound.value = Sound(state.isMuted, state.route, state.supportedRouteMask)
   }
