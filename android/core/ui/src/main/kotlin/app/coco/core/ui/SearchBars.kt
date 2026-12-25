@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,9 +32,9 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun SearchBarFrame(modifier: Modifier = Modifier, atBottom: Boolean = false, content: @Composable RowScope.() -> Unit) {
   Surface(
-    shape = MaterialTheme.shapes.medium,
+    shape = if (CocoTheme.colors.paper) CircleShape else MaterialTheme.shapes.medium,
     color = CocoTheme.colors.card,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    border = BorderStroke(1.dp, if (CocoTheme.colors.paper) CocoTheme.colors.divider else MaterialTheme.colorScheme.outline),
     modifier = modifier
       .then(if (atBottom) Modifier else Modifier.statusBarsPadding())
       .padding(horizontal = 12.dp, vertical = 8.dp)

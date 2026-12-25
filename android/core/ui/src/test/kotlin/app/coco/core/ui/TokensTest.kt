@@ -19,11 +19,11 @@ class TokensTest {
     }
 
   @Test fun theAccentsAreTheSame() {
-    for ((name, a) in Accents.all) assertEquals(name, mapOf("light" to hex(a.light), "dark" to hex(a.dark), "fill" to hex(a.fill)), block(name))
+    for ((name, a) in Accents.all) assertEquals(name, mapOf("light" to hex(a.light), "dark" to hex(a.dark), "fill" to hex(a.fill), "ink" to hex(a.ink)), block(name))
   }
 
   @Test fun theNeutralsAreTheSame() {
-    for ((mode, n) in mapOf("light" to LightNeutrals, "dark" to DarkNeutrals)) {
+    for ((mode, n) in mapOf("light" to LightNeutrals, "dark" to DarkNeutrals, "lightPaper" to LightPaper, "darkPaper" to DarkPaper)) {
       val colours = mapOf(
         "page" to n.page, "surface" to n.card, "sunken" to n.muted, "divider" to n.divider, "border" to n.border,
         "ink" to n.ink, "muted" to n.inkMuted, "danger" to n.error, "danger-tint" to n.errorTint,

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +108,7 @@ fun MessageComposer(value: String, onValueChange: (String) -> Unit, placeholder:
         Box(
           Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .background(CocoTheme.colors.card, RoundedCornerShape(24.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(24.dp))
+            .border(1.dp, if (CocoTheme.colors.paper) CocoTheme.colors.divider else MaterialTheme.colorScheme.outline, RoundedCornerShape(24.dp))
             .padding(horizontal = 18.dp, vertical = 12.dp),
           contentAlignment = Alignment.CenterStart,
         ) {
@@ -116,7 +117,8 @@ fun MessageComposer(value: String, onValueChange: (String) -> Unit, placeholder:
         }
       },
     )
-    FilledIconButton(onClick = onSend, enabled = value.isNotBlank(), modifier = Modifier.padding(start = 8.dp).size(48.dp)) {
+    FilledIconButton(onClick = onSend, enabled = value.isNotBlank(), modifier = Modifier.padding(start = 8.dp).size(48.dp),
+      colors = if (CocoTheme.colors.paper) IconButtonDefaults.filledIconButtonColors(containerColor = CocoTheme.colors.fill, contentColor = CocoTheme.colors.onFill) else IconButtonDefaults.filledIconButtonColors()) {
       Icon(Icons.AutoMirrored.Filled.Send, "Send")
     }
   }

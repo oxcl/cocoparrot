@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import app.coco.core.common.CocoTime
 import app.coco.core.items.FilterContact
-import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoTextField
 import app.coco.core.ui.PrimaryButton
@@ -79,7 +78,6 @@ fun MessageFields(to: String, onTo: (String) -> Unit, body: String, onBody: (Str
       onClick = { chosen = c.value; onTo(c.value) },
       snippet = c.value.takeIf { it != c.name },
       wrap = true,
-      start = { CocoAvatar(c.name) },
     )
   }
   CocoTextField(value = body, onValueChange = onBody, label = { Text("Message") }, minLines = 5, modifier = Modifier.fillMaxWidth())

@@ -102,6 +102,10 @@ data class UploadMessage(
 
 /** The drawer is the shared Coco sidebar (core:model); messenger views carry a phone line. */
 typealias ViewsResponse = SidebarResponse
+
+/** Whether there is more than one phone line: only then is it said which one a conversation is on. */
+val ViewsResponse.hasLines: Boolean get() = (groups.firstOrNull { it.id == "lines" }?.views?.size ?: 0) > 1
+
 typealias ViewLine = SidebarLine
 
 @Serializable

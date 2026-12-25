@@ -99,6 +99,7 @@ fun CocoListRow(
   below: (@Composable () -> Unit)? = null,
 ) {
   val isUnread = unread > 0
+  val paper = CocoTheme.colors.paper
   val lines = if (wrap) Int.MAX_VALUE else 1
   val type = MaterialTheme.typography
   val titleStyle = type.titleMedium.evenLines()
@@ -108,14 +109,15 @@ fun CocoListRow(
     Text(
       time,
       style = smallStyle,
-      color = if (isUnread && !compact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+      color = if (isUnread && !compact && !paper) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = modifier.padding(start = 12.dp),
     )
   }
   Surface(
-    color = CocoTheme.colors.card,
+    color = if (paper) Color.Transparent else CocoTheme.colors.card,
     contentColor = MaterialTheme.colorScheme.onSurface,
     modifier = modifier.fillMaxWidth()
+      .then(if (paper) Modifier.clip(MaterialTheme.shapes.small) else Modifier)
       .then(
         if (onPress == null) Modifier
         // observes only; never consumes the gesture
@@ -124,7 +126,7 @@ fun CocoListRow(
       .then(if (onClick == null) Modifier else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)),
   ) {
     Column {
-      Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+      Row(Modifier.padding(horizontal = 14.dp, vertical = if (paper) 14.dp else 12.dp)) {
         if (selected != null) TickBox(selected, Modifier.padding(end = 12.dp).align(Alignment.CenterVertically))
         if (start != null) {
           Box(Modifier.size(42.dp).align(if (compact) Alignment.CenterVertically else Alignment.Top), contentAlignment = Alignment.Center) { start() }
@@ -136,7 +138,7 @@ fun CocoListRow(
             Row(Modifier.weight(1f).alignByBaseline(), verticalAlignment = Alignment.CenterVertically) {
               if (compact && isUnread) UnreadMark(1, Modifier.padding(end = 7.dp))
               leading?.invoke(this)
-              Text(title, style = titleStyle, fontWeight = if (isUnread) FontWeight.Bold else if (compact) FontWeight.Medium else FontWeight.SemiBold, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.atMostLines(lines, titleStyle))
+              Text(title, style = titleStyle, fontWeight = if (isUnread) (if (paper) FontWeight.SemiBold else FontWeight.Bold) else if (compact || paper) FontWeight.Medium else FontWeight.SemiBold, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.atMostLines(lines, titleStyle))
             }
             if (end != null) Box(Modifier.padding(start = 12.dp)) { end() }
             else if (time.isNotEmpty()) timeText(Modifier.alignByBaseline())
@@ -160,7 +162,7 @@ fun CocoListRow(
                   color = snippetColor ?: if (isUnread && subtitle == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                   maxLines = if (wrap) Int.MAX_VALUE else snippetMaxLines,
                   overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.padding(top = 1.dp).atMostLines(if (wrap) Int.MAX_VALUE else snippetMaxLines, bodyStyle),
+                  modifier = Modifier.padding(top = if (paper) 2.dp else 1.dp).atMostLines(if (wrap) Int.MAX_VALUE else snippetMaxLines, bodyStyle),
                 )
               }
               if (labels.isNotEmpty() && !compact) {

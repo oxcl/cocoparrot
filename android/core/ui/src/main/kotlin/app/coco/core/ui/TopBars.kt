@@ -78,10 +78,13 @@ private fun BarRow(side: Dp, content: @Composable RowScope.() -> Unit) = Surface
 fun BrandTopBar(actions: @Composable RowScope.() -> Unit = {}) =
   TopBar(null, actions) { BrandName() }
 
-/** The bar of a home screen with a sidebar: the menu button that opens it ([onOpen]) and the app's name. */
+/**
+ * The bar of a home screen with a sidebar: the menu button that opens it ([onOpen]) and the app's name. On paper the name
+ * stands in the sidebar only: the page begins with its own large title ([ListHeading]).
+ */
 @Composable
-fun SidebarTopBar(onOpen: () -> Unit) = TopBar({ IconButton(onOpen) { Icon(Icons.Outlined.Menu, "Menu") } }, {}) {
-  Text(CocoTheme.brand.appName, style = MaterialTheme.typography.titleLarge)
+fun SidebarTopBar(onOpen: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) = TopBar({ IconButton(onOpen) { Icon(Icons.Outlined.Menu, "Menu") } }, actions) {
+  if (!CocoTheme.colors.paper) Text(CocoTheme.brand.appName, style = MaterialTheme.typography.titleLarge)
 }
 
 /** The largest size, down to 15 sp, at which no word of a title is broken in two; a word too long even for that is broken. */
@@ -137,9 +140,20 @@ fun CocoTopBar(
   }
 }
 
-/** The name of the list below it and how many of its items are new ("Inbox 3"), at the top of the list. */
+/**
+ * The name of the list below it and how many of its items are new ("Inbox 3"), at the top of the list. On paper it is the
+ * page's large title, and what there is to say stands under it.
+ */
 @Composable
 fun ListHeading(title: String, count: Int = 0, subtitle: String? = null) {
+  if (CocoTheme.colors.paper) {
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 12.dp)) {
+      Text(title, style = MaterialTheme.typography.headlineLarge)
+      val facts = listOfNotNull("${countLabel(count)} unread".takeIf { count > 0 }, subtitle?.takeIf { it.isNotEmpty() })
+      facts.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
+    }
+    return
+  }
   Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
     Row {
       Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.alignByBaseline().weight(1f, fill = false))

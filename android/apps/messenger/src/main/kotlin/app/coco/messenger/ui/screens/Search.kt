@@ -14,8 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +43,6 @@ import app.coco.core.search.AgentState
 import app.coco.core.search.Tier
 import app.coco.core.ui.AgentResults
 import app.coco.core.ui.AiSearchRow
-import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.LoadingFooter
@@ -145,12 +145,9 @@ private val unavailable = MutableStateFlow(false)
 
 private fun Context.findActivity(): Activity? = generateSequence(this) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
 
-/**
- * The top of the Search tab: the query box, which takes the focus and raises the keyboard when someone wants to [type],
- * over the filter chips.
- */
+/** The top of the search: the query box, which takes the focus and raises the keyboard when someone wants to [type], over the filter chips. */
 @Composable
-fun SearchTopBar(type: Boolean, onTyping: () -> Unit) {
+fun SearchTopBar(type: Boolean, onTyping: () -> Unit, onBack: () -> Unit) {
   val context = LocalContext.current
   val model = viewModel<MessageSearchModel>()
   val lines by Cloud.lines.collectAsStateWithLifecycle()
@@ -171,7 +168,7 @@ fun SearchTopBar(type: Boolean, onTyping: () -> Unit) {
       query = model.query,
       onQueryChange = model::type,
       placeholder = "Search messages",
-      leading = { Icon(Icons.Outlined.Search, null, Modifier.padding(horizontal = 12.dp)) },
+      leading = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
       onSubmit = { keyboard?.hide() },
       onClear = {
         model.type("")
@@ -224,7 +221,6 @@ private fun SearchResultRow(hit: CocoItem, words: List<String>, line: String?, o
     time = formatTime(context, hit.date),
     onClick = onClick,
     labels = listOfNotNull(line),
-    start = { CocoAvatar(name) },
     snippet = snippet,
     snippetMaxLines = if (ai != null) 4 else 3,
     snippetIcon = Icons.Outlined.AutoAwesome.takeIf { ai?.written == true },

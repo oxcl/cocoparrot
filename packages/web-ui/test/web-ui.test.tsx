@@ -21,9 +21,9 @@ function contrast(a: string, b: string): number {
 
 describe("colours", () => {
 	for (const [name, accent] of Object.entries(ACCENTS))
-		for (const mode of ["light", "dark"] as const)
-			it(`${name} is readable in ${mode} mode`, () => {
-				const c = palette(accent, mode);
+		for (const [mode, look] of [["light", "blocks"], ["dark", "blocks"], ["light", "paper"], ["dark", "paper"]] as const)
+			it(`${name} is readable in ${mode} mode on ${look}`, () => {
+				const c = palette(accent, mode, look);
 				const pairs = [
 					...["ink", "muted", "danger", "on-selected"].flatMap((fg) => ["page", "surface", "sunken"].map((bg) => [fg, bg])),
 					...["ink", "muted", "on-selected"].map((fg) => [fg, "selected"]),
@@ -52,6 +52,13 @@ describe("colours", () => {
 });
 
 describe("files", () => {
+	it("serves the fonts with the paper look only", async () => {
+		const res = await webAssets(ACCENTS.red, "chat", "paper").request("/newsreader.woff2");
+		expect(res.headers.get("content-type")).toBe("font/woff2");
+		expect(new TextDecoder().decode((await res.arrayBuffer()).slice(0, 4))).toBe("wOF2");
+		expect((await webAssets(ACCENTS.blue, "key").request("/newsreader.woff2")).status).toBe(404);
+	});
+
 	it("carries the parrot of design/", () => {
 		expect(PARROT.trim()).toBe(readFileSync(new URL("../../../design/parrot.svg", import.meta.url), "utf8").trim());
 	});
