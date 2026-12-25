@@ -6,7 +6,8 @@ const ai = (path: string, body?: unknown) => (env.AI as unknown as Fetcher).fetc
 const script = (...turns: object[]) => ai("/script", turns);
 const says = (n: unknown) => ({ toolCalls: [{ name: "keep_with", arguments: { entry: n } }] });
 type Turn = { messages: { content: string }[] };
-const turns = async () => (await (await ai("/steps")).json()) as Turn[];
+/** What the AI was asked, without the proofreading of every bullet the owner writes. */
+const turns = async () => ((await (await ai("/steps")).json()) as Turn[]).filter((s) => !s.messages[0].content.startsWith("You proofread"));
 const brief = (turn: Turn) => JSON.parse(turn.messages[1].content);
 
 beforeEach(async () => {
