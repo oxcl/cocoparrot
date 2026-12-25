@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { parseMessage } from "../src/imap/mime";
 import { buildMime } from "../src/mime";
-import { cidOf, IMAGE, marksOf, outgoing } from "../src/rich";
+import { cidOf, IMAGE, marksOf, outgoing, quoteOf } from "../src/rich";
 
 const PHOTO = { id: "pic", name: 'a "b".png', type: "image/png" };
 const body = (text: string, marks: object[], files = [PHOTO]) => outgoing(text, marksOf(marks, text, files), files).html?.replace(/^.*<body>|<\/body>.*$/g, "");
@@ -27,6 +27,15 @@ describe("formatted text", () => {
 		expect(marksOf(bad, `text${IMAGE}`, [PHOTO])).toEqual([]);
 		expect(marksOf("no", "text", [])).toEqual([]);
 		expect(body("x", [{ type: "link", start: 0, end: 1, href: 'https://x.test/"><script>' }])).toBe('<div dir="auto"><a href="https://x.test/&quot;&gt;&lt;script&gt;">x</a></div>');
+	});
+
+	it("puts what is answered under it as a quote, and what is forwarded as it is", () => {
+		const reply = quoteOf({ kind: "reply", name: "Ann", head: "On Monday, Ann wrote:", text: `Hi${IMAGE}\n\n> old` })!;
+		const out = outgoing("Yes", [], [], reply);
+		expect(out.text).toBe("Yes\n\nOn Monday, Ann wrote:\n> Hi\n>\n> > old");
+		expect(out.html).toMatch(/Ann wrote:<\/div><blockquote[^>]*><div dir="auto">Hi<\/div><div dir="auto"><br><\/div><blockquote[^>]*><div dir="auto">old<\/div><\/blockquote><\/blockquote>/);
+		expect(outgoing("See", [], [], { ...reply, kind: "forward", head: "From: Ann", text: "Hi" }).text).toBe("See\n\n---------- Forwarded message ----------\nFrom: Ann\n\nHi");
+		expect([null, "x", {}, { kind: "other", text: "x" }, { kind: "reply" }].map(quoteOf)).toEqual([null, null, null, null, null]);
 	});
 
 	it("says in the plain text where a link goes and which image was there", () => {

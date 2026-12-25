@@ -17,13 +17,13 @@ class AnswersTest {
   @Test fun anAnswerGoesWhereTheSenderWantsIt_overWhatItAnswers() {
     val d = replyTo(item, mail, all = false, sentAt = "Monday")
     assertEquals(listOf("trips@x.y", "", "Re: Trip", "<1@x>", "<0@x>", "t"), listOf(d.to, d.cc, d.subject, d.inReplyTo, d.references, d.threadId))
-    assertEquals("\n\nOn Monday, Ann <ann@x.y> wrote:\n> Hello\n>\n> Bye", d.text)
+    assertEquals("" to Quote("reply", "Ann", "On Monday, Ann <ann@x.y> wrote:", "Hello\n\nBye"), d.text to d.quote)
     assertEquals("bob@x.y", replyTo(item, mail, all = true, sentAt = "").cc)
     assertEquals("RE: Trip", replyTo(item, mail.copy(subject = "RE: Trip"), all = false, sentAt = "").subject)
   }
 
   @Test fun aMailThatIsOnlyHtmlIsQuotedToo() {
-    assertTrue(replyTo(item, mail.copy(text = null, html = "<p>One</p><p>Two</p>"), all = false, sentAt = "").text.contains("> One"))
+    assertTrue(replyTo(item, mail.copy(text = null, html = "<p>One</p><p>Two</p>"), all = false, sentAt = "").quote!!.text.contains("One"))
   }
 
   @Test fun aForwardedMailTakesItsFilesAlong() {
@@ -31,6 +31,14 @@ class AnswersTest {
     assertEquals("Fwd: Trip", d.subject)
     assertEquals(FileSource(1, "m1", "att"), d.files.single().source)
     assertNull(d.inReplyTo)
+    assertEquals("From: Ann <ann@x.y>\nDate: Monday\nSubject: Trip\nTo: me@x.y, bob@x.y", d.quote!!.head)
+  }
+
+  @Test fun quotesInAQuotedMailAreLevelsAndNotSigns() {
+    assertEquals(
+      listOf(QuotedPart(0, "Yes\n"), QuotedPart(1, "Shall we?\n"), QuotedPart(2, "When > then"), QuotedPart(0, "Ann")),
+      quoteLevels("Yes\n\n> Shall we?\n>\n> > When > then\nAnn"),
+    )
   }
 
   @Test fun mailtoLinks() {

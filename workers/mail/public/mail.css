@@ -103,6 +103,15 @@ dialog.compose{width:min(calc(100% - 24px),34rem);scroll-padding-bottom:9rem}
 .writing img{max-width:100%;height:auto;border-radius:12px;vertical-align:bottom}
 .writing a{color:var(--link)}
 .writing font[size]{font-size:1.4em}
+/* What is answered: a pill, and what is in it when it is opened. */
+.quote{margin-bottom:12px}
+.quote>summary{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:2.5rem;padding:6px 16px;border:1px solid var(--divider);border-radius:20px;background:var(--sunken);cursor:pointer;list-style:none}
+.quote>summary::-webkit-details-marker{display:none}
+.quote>summary .icon{flex:none;color:var(--muted)}
+.quote p{margin:12px 0 8px;white-space:pre-line}
+.quote blockquote{margin:0 0 8px;padding-inline-start:12px;border-inline-start:3px solid var(--border);line-height:1.5}
+.quote blockquote>.wrap{white-space:pre-wrap}
+.quote blockquote blockquote{margin-block:6px;color:var(--muted)}
 /* What can be done stays in sight however long the message is. */
 .compose .foot{position:sticky;bottom:-24px;margin:10px 0 -24px;padding-bottom:24px;background:var(--surface);border-top:1px solid var(--divider)}
 .tools-row{display:flex;gap:2px;padding-top:6px}

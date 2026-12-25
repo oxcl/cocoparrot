@@ -7,7 +7,7 @@ import { recipients } from "./addresses";
 import { announce } from "./hub";
 import { allowedAccount, type AppVars } from "./keys";
 import * as P from "./providers";
-import { cidOf, marksOf, outgoing, type Mark } from "./rich";
+import { cidOf, marksOf, outgoing, quoteOf, type Mark, type Quote } from "./rich";
 import { notifyUser, principals } from "./push";
 import type { Env } from "./types";
 
@@ -25,6 +25,7 @@ interface DraftFile { id: string; name: string; type: string; size: number; sour
 interface Content {
   account: number | null; from: string | null; to: string; cc: string; bcc: string; subject: string; text: string;
   marks?: Mark[]; // none when nothing is formatted
+  quote?: Quote; // what is answered or forwarded
   inReplyTo: string | null; references: string | null; threadId: string | null; files: DraftFile[];
 }
 interface DraftRow { id: string; user_id: number; rev: number; state: "draft" | "queued" | "sending" | "sent" | "discarded"; content: string | null; send_at: number | null; error: string | null; updated_at: number }
@@ -48,9 +49,9 @@ function contentOf(b: any): Content | null {
     id: f.id, name: text(f.name).slice(0, 255) || "attachment", type: text(f.type).slice(0, 200) || "application/octet-stream", size: Number(f.size) || 0,
     ...(f.source ? { source: { account: Number(f.source.account), message: text(f.source.message), attachment: text(f.source.attachment) } } : {}),
   }));
-  const marks = marksOf(b.marks, words, listed);
+  const marks = marksOf(b.marks, words, listed), quote = quoteOf(b.quote);
   return {
-    account: Number.isInteger(b.account) ? b.account : null, from: maybe(b.from), to: text(b.to), cc: text(b.cc), bcc: text(b.bcc), subject: text(b.subject), text: words, ...(marks.length ? { marks } : {}),
+    account: Number.isInteger(b.account) ? b.account : null, from: maybe(b.from), to: text(b.to), cc: text(b.cc), bcc: text(b.bcc), subject: text(b.subject), text: words, ...(marks.length ? { marks } : {}), ...(quote ? { quote } : {}),
     inReplyTo: maybe(b.inReplyTo), references: maybe(b.references), threadId: maybe(b.threadId),
     files: listed,
   };
@@ -246,7 +247,7 @@ async function sendOne(env: Env, row: DraftRow): Promise<number> {
   if (!p || p === "skip" || !p.scopes.has("send") || d.account === null || !allowedAccount(p, d.account)) throw new Error("This login may no longer send from that account.");
   const acc = await env.DB.prepare("SELECT email FROM accounts WHERE id=?").bind(d.account).first<{ email: string }>();
   if (!acc) throw new Error("That account is no longer connected.");
-  const { text, html, inline } = outgoing(d.text, d.marks ?? [], d.files);
+  const { text, html, inline } = outgoing(d.text, d.marks ?? [], d.files, d.quote);
   const attachments = [];
   for (const f of d.files) {
     const o = await env.IMAGES.get(fileKey(row.id, f.id));

@@ -416,14 +416,14 @@ function message(row, key, m) {
 
 /** Reply, Reply all where there is anyone else, and Forward. */
 function answers(row, key, m) {
-	const when = Date.parse(m.date) || row.internal_date;
+	const when = Date.parse(m.date) || row.internal_date, name = senderName(m.from || row.from_addr) || "(no sender)";
 	const words = () => (m.text || plainText(m.html ?? "")).trim();
 	const start = (d) => compose({ account: row.account_id, from: m.alias?.address, ...d });
 	const reply = (to) => () =>
 		start({
 			...to,
 			subject: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject ?? ""}`,
-			text: `\n\nOn ${fullDate(when)}, ${m.from ?? ""} wrote:\n${words().split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n")}`,
+			quote: { kind: "reply", name, head: `On ${fullDate(when)}, ${m.from ?? ""} wrote:`, text: words() },
 			threadId: m.threadId,
 			inReplyTo: m.messageId,
 			references: m.references,
@@ -431,7 +431,7 @@ function answers(row, key, m) {
 	const forward = () =>
 		start({
 			subject: /^fwd?:/i.test(m.subject) ? m.subject : `Fwd: ${m.subject ?? ""}`,
-			text: ["\n\n---------- Forwarded message ----------", `From: ${m.from ?? ""}`, `Date: ${fullDate(when)}`, `Subject: ${m.subject ?? ""}`, `To: ${m.to ?? ""}`, ...(m.cc ? [`Cc: ${m.cc}`] : []), `\n${words()}`].join("\n"),
+			quote: { kind: "forward", name, text: words(), head: [`From: ${m.from ?? ""}`, `Date: ${fullDate(when)}`, `Subject: ${m.subject ?? ""}`, `To: ${m.to ?? ""}`, ...(m.cc ? [`Cc: ${m.cc}`] : [])].join("\n") },
 			files: (m.attachments ?? []).map((a) => ({ id: crypto.randomUUID(), name: a.filename, type: a.mimeType, size: a.size ?? 0, source: { account: row.account_id, message: row.id, attachment: a.attachmentId } })),
 		});
 	return [

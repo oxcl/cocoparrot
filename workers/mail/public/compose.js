@@ -12,8 +12,29 @@ const FIELDS = ["to", "cc", "bcc", "subject"];
 let current = null; // the draft being written
 export const openDraftId = () => current?.id;
 
+/** What is answered or forwarded, folded until it is asked for. */
+function quotePill({ kind, name, head, text }, remove) {
+	return h("details", { class: "quote" },
+		h("summary", {}, icon(kind === "reply" ? "reply" : "forward"), h("span", { class: "wrap", dir: "auto" }, `${kind === "reply" ? "Reply to" : "Forwarded from"} ${name}`)),
+		h("p", { class: "muted small wrap", dir: "auto" }, head),
+		h("blockquote", {}, quoteLevels(text)),
+		h("button", { type: "button", class: "link", onclick: remove }, "Remove from this mail"));
+}
+
+/** A mail's words with what is quoted in them ("> ", once for each level) as quotes inside quotes. */
+export function quoteLevels(text) {
+	const out = [];
+	for (const line of text.split("\n")) {
+		const inner = /^> ?/.exec(line), last = out.at(-1);
+		const words = inner ? line.slice(inner[0].length) : line;
+		if (last && last.inner === !!inner) last.lines.push(words);
+		else out.push({ inner: !!inner, lines: [words] });
+	}
+	return out.map((o) => (o.inner ? h("blockquote", {}, quoteLevels(o.lines.join("\n"))) : h("div", { class: "wrap", dir: "auto" }, o.lines.join("\n"))));
+}
+
 /**
- * d: what is there to begin with: { account, from, to, cc, bcc, subject, text, marks, threadId, inReplyTo, references, files }, all
+ * d: what is there to begin with: { account, from, to, cc, bcc, subject, text, marks, quote, threadId, inReplyTo, references, files }, all
  * optional, and for a draft that was saved its { id, rev, error } too. A file is { id, name, type, size, source | blob }.
  */
 export function compose(d = {}) {
@@ -81,6 +102,13 @@ export function compose(d = {}) {
 		},
 		addFiles: add,
 	});
+	let quote = d.quote ?? null;
+	const pill = quote && quotePill(quote, () => {
+		quote = null;
+		pill.remove();
+		changed();
+		writing.box.focus();
+	});
 	const problem = h("p", { class: "error wrap", role: "alert", hidden: true });
 	const say = (message) => {
 		problem.textContent = message;
@@ -101,6 +129,7 @@ export function compose(d = {}) {
 		copies,
 		input("subject", "Subject"),
 		writing.box,
+		pill,
 		list,
 		problem,
 		h("div", { class: "foot" },
@@ -124,6 +153,7 @@ export function compose(d = {}) {
 			...Object.fromEntries(FIELDS.map((name) => [name, field(name).value])),
 			text,
 			...(marks.length ? { marks } : {}),
+			...(quote ? { quote } : {}),
 			// A conversation belongs to its own mailbox; sent from another, the reply starts one there.
 			threadId: (here && d.threadId) || null,
 			inReplyTo: d.inReplyTo ?? null,
@@ -144,7 +174,7 @@ export function compose(d = {}) {
 	form.addEventListener("input", changed);
 	form.addEventListener("change", changed);
 
-	const isEmpty = () => !content().files.length && FIELDS.every((name) => !field(name).value.trim()) && !writing.read().text.trim();
+	const isEmpty = () => !quote && !content().files.length && FIELDS.every((name) => !field(name).value.trim()) && !writing.read().text.trim();
 	const window_ = coco.modal({
 		title: d.inReplyTo ? "Reply" : "New message",
 		cls: "compose sheet",

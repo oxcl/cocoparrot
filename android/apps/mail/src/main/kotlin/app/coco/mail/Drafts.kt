@@ -43,6 +43,10 @@ import java.util.concurrent.TimeUnit
 @Serializable
 data class DraftFile(val id: String, val name: String, val type: String, val size: Long, val source: FileSource? = null)
 
+/** The mail that is answered ([kind] "reply") or forwarded ("forward"): who wrote it, the lines that introduce it, its words. The server puts it under the text. */
+@Serializable
+data class Quote(val kind: String, val name: String, val head: String, val text: String)
+
 @Serializable
 data class FileSource(val account: Int, val message: String, val attachment: String)
 
@@ -61,6 +65,7 @@ data class Draft(
   val subject: String = "",
   val text: String = "",
   val marks: List<Mark> = emptyList(),
+  val quote: Quote? = null,
   val inReplyTo: String? = null,
   val references: String? = null,
   val threadId: String? = null,
@@ -76,7 +81,7 @@ data class Draft(
   val attached get() = marks.mapNotNullTo(HashSet()) { it.file }.let { shown -> files.filter { it.id !in shown } }
   /** The text on one line of a list. */
   val firstWords get() = text.replace(IMAGE, ' ').trim().lineSequence().first()
-  val isBlank get() = listOf(to, cc, bcc, subject, text).all { it.isBlank() } && files.isEmpty()
+  val isBlank get() = listOf(to, cc, bcc, subject, text).all { it.isBlank() } && files.isEmpty() && quote == null
 }
 
 @Serializable
