@@ -24,6 +24,7 @@ import app.coco.pills.data.LocalDb
 import app.coco.pills.data.PillsRepository
 import app.coco.pills.data.TestPushResult
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +40,11 @@ class ScreensTest {
   @get:Rule val rule = createComposeRule()
 
   private val context: Application = ApplicationProvider.getApplicationContext()
+
+  /** Saving asks for a sync. The tests share one process, which allows this once. */
+  @Before fun workManager() {
+    if (!WorkManager.isInitialized()) WorkManager.initialize(context, Configuration.Builder().build())
+  }
 
   private fun repo(): PillsRepository = PillsRepository(AndroidSqlDb(context, "screens.db", 1, LocalDb.SCHEMA))
 
@@ -67,9 +73,9 @@ class ScreensTest {
     rule.waitForIdle()
   }
 
+  // As tall as a phone: on the small default screen the last row lies under the tabs.
+  @Config(qualifiers = "w411dp-h891dp")
   @Test fun holdingAPillSelectsItToArchiveBringBackOrDelete() {
-    // A change asks for a sync.
-    WorkManager.initialize(context, Configuration.Builder().build())
     val repo = repo()
     val opened = ArrayList<String>()
     repo.createPill(cold(System.currentTimeMillis()), 12.0)
@@ -95,6 +101,8 @@ class ScreensTest {
     rule.waitUntil(30_000) { archived() == listOf("Cold", "Iron") }
     assertEquals(since, repo.state.value.pill("pill-0001")!!.archivedAt)
 
+    // The change is made off the main thread: the rows may move a moment later.
+    rule.waitUntil(30_000) { rule.onAllNodesWithText("You take no pills", substring = true).fetchSemanticsNodes().isNotEmpty() }
     rule.onNodeWithText("Iron").performTouchInput { longClick() }
     rule.onNodeWithText("Bring back").performClick()
     rule.waitUntil(30_000) { archived() == listOf("Cold") }
@@ -116,8 +124,6 @@ class ScreensTest {
   }
 
   @Test fun aRemindersNumbersAreChangedFromTheReview() {
-    // Saving asks for a sync.
-    WorkManager.initialize(context, Configuration.Builder().build())
     val repo = repo()
     repo.createPill(cold(System.currentTimeMillis()), 12.0)
     show(repo) { PillWizardScreen("pill-0001", onBack = {}) }
