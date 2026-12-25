@@ -12,6 +12,8 @@ class FakeCloudflare {
   val workers = mutableMapOf<String, String>()
   val changes = mutableListOf<String>()
   val uploads = mutableMapOf<String, String>()
+  /** The last change of each worker's settings. */
+  val settings = mutableMapOf<String, String>()
   var refuseUpload = false
   var accounts = """{"id":"acc","name":"Mine"}"""
 
@@ -25,6 +27,7 @@ class FakeCloudflare {
       path == "accounts" -> ok("[$accounts]")
       path == "workers/subdomain" -> ok("""{"subdomain":"me"}""")
       path == "workers/scripts" -> ok(workers.keys.joinToString(",", "[", "]") { """{"id":"$it"}""" })
+      path.endsWith("/settings") && req.method == HttpMethod.Patch -> ok("{}").also { settings[path.split("/")[2]] = body }
       path.endsWith("/settings") -> ok("""{"bindings":${workers[path.split("/")[2]] ?: "[]"}}""")
       path == "d1/database" && req.method == HttpMethod.Get -> ok("""[{"uuid":"db","name":"${req.url.parameters["name"]}"}]""")
       path.endsWith("time_travel/bookmark") -> ok("""{"bookmark":"before"}""")
@@ -40,6 +43,7 @@ class FakeCloudflare {
     {"version":$version,"hash":"$worker$version","worker":"$worker","name":"coco-$worker","main":"index.js","compatibilityDate":"2026-12-01",
      "modules":[{"name":"index.js","type":"application/javascript+module","file":"0"}],"vars":{"AT":"{auth} {self}"},
      "secrets":${if (worker == "auth") """["PASSWORD_PEPPER"]""" else "[]"},"services":[$services],
+     ${if (worker == "ai") """"ai":"AI","public":false,""" else ""}
      "database":{"binding":"DB","name":"coco-$worker","migrations":[{"name":"1.sql","file":"0"}]}}"""
 
   private val calls = """{"binding":"AUTH","service":"coco-auth","required":true},{"binding":"CALENDAR","service":"coco-calendar"}"""
@@ -48,6 +52,8 @@ class FakeCloudflare {
     when (path) {
       "auth/manifest.json" -> bundle("auth", version).encodeToByteArray()
       "birthday/manifest.json" -> bundle("birthday", version, calls).encodeToByteArray()
+      "mail/manifest.json" -> bundle("mail", version, """$calls,{"binding":"AI","service":"coco-ai"}""").encodeToByteArray()
+      "ai/manifest.json" -> bundle("ai", version).encodeToByteArray()
       else -> "code".encodeToByteArray()
     }
   }

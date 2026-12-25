@@ -77,7 +77,7 @@ Secrets (`npx wrangler secret put NAME` inside the worker folder; locally in `.d
 | assistant | none (each user connects their ChatGPT plan in the app) |
 | jobs | optional `FCM_SERVICE_ACCOUNT` (without it phones use their own connection) |
 | push | `SEALING_KEY` (32 random bytes, base64: seals the people's own Firebase keys) |
-| ai | `OPENCODE_API_KEY` (OpenCode Go key; without it translation answers 502 `ai_unavailable`) |
+| ai | `OPENCODE_API_KEY` (OpenCode Go key; without it Workers AI answers, or what the app set in `AI_URL`, docs/ai/API.md) |
 
 Local end-to-end (real Coco Auth + a product), one terminal each, with a shared state dir:
 

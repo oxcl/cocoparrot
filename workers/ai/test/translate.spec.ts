@@ -1,7 +1,7 @@
 import { env, SELF } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isAiError } from "@coco/ai-sdk";
-import { devProvider, PROVIDER } from "../src/llm";
+import { devProvider, OPENCODE } from "../src/llm";
 import { translate } from "../src/translate";
 import { answerTokens, cacheKey, normalize, pack, parseTranslation, type Unit } from "../src/translator";
 import { answering, completion, sentTexts } from "./model";
@@ -273,7 +273,7 @@ describe("local development model", () => {
 	});
 	it("any other address changes nothing", async () => {
 		await ok(translate({ ...env, DEV_LLM_URL: "https://evil.example/v1" }, req([unique("dev")])));
-		expect(fetchMock.mock.calls.map(([url]: any[]) => url)).toEqual([PROVIDER.url]);
+		expect(fetchMock.mock.calls.map(([url]: any[]) => url)).toEqual([OPENCODE.url]);
 	});
 });
 

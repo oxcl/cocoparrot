@@ -32,14 +32,14 @@ import app.coco.core.ui.SettingsSection
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** The Settings tab. [onAccount] opens the Coco account's page, [onSync] the way to one. */
+/** The Settings tab. [onAccount] opens the page about the account and sync. */
 @Composable
-fun SettingsScreen(onAccount: () -> Unit, onSync: () -> Unit) {
+fun SettingsScreen(onAccount: () -> Unit) {
   SettingsScaffold(onBack = null, snackbarHost = { LocalMessages.current.Host() }) {
     CalendarBanner(download = BuildConfig.CALENDAR_DOWNLOAD)
     ReminderSettings()
     ContactSettings()
-    SyncRow(CocoAuth.account, "your birthdays", onSetUp = onSync, onAccount = onAccount)
+    SyncRow(CocoAuth.account, "your birthdays", onSetUp = onAccount, onAccount = onAccount)
     AboutSection(BirthdayBrand.appName, BuildConfig.VERSION_NAME)
   }
 }

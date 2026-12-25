@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.AiScreen
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.SyncScreen
 import app.coco.core.common.SharedPreferencesStore
@@ -51,7 +52,7 @@ class OwnStep(val id: String, val needed: (Context) -> Boolean, val content: @Co
  * sync and how notifications arrive. What the person settled in another Coco app is offered as it is there ([PhoneSettings]).
  *
  * [syncs] is what would be synced ("your birthdays"), null for an app without a server; [afterSignIn] the app's own part of
- * signing in. [notifications] says what they are about in this app, null when none come from a server.
+ * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing. [notifications] says what they are about in this app, null when none come from a server.
  */
 class Onboarding(
   val appName: String,
@@ -60,6 +61,7 @@ class Onboarding(
   val own: List<OwnStep> = emptyList(),
   val syncs: String? = null,
   val afterSignIn: suspend (AuthUser) -> Unit = {},
+  val ai: String? = null,
   val notifications: String? = null,
 )
 
@@ -67,11 +69,12 @@ internal const val SLIDES = "slides"
 internal const val PERMISSIONS = "permissions"
 internal const val TAKE_OVER = "take-over"
 internal const val SYNC = "sync"
+internal const val AI = "ai"
 internal const val NOTIFICATIONS = "notifications"
 
 /** The steps in their order. [open] says whether one still has something to ask. */
 internal fun Onboarding.stepsAfter(step: String?, open: (String) -> Boolean): String? {
-  val all = listOf(SLIDES) + own.map { it.id } + listOf(PERMISSIONS, TAKE_OVER, SYNC, NOTIFICATIONS)
+  val all = listOf(SLIDES) + own.map { it.id } + listOf(PERMISSIONS, TAKE_OVER, SYNC, AI, NOTIFICATIONS)
   return all.drop(all.indexOf(step) + 1).firstOrNull(open)
 }
 
@@ -102,6 +105,7 @@ fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
 private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
   val context = LocalContext.current
   val account = CocoAuth.account
+  val store = remember { OnboardingStore(context) }
   val sync = CloudSync.sharedOrNull.takeIf { onboarding.syncs != null }
   // Asked for while the person looks at the slides.
   val elsewhere by produceState<PhoneSettings?>(null) { value = if (sync == null) null else PhoneSettings.find(context) }
@@ -111,6 +115,8 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
     PERMISSIONS -> onboarding.permissions.any { !it.granted(context) }
     TAKE_OVER -> !account.isSignedIn && elsewhere?.let { it.cloud != null || it.account != null } == true
     SYNC -> sync != null && !account.isSignedIn
+    // Set up together with the server, so only for one an app set up; and once for all apps.
+    AI -> onboarding.ai != null && sync?.state?.value?.run { access != null && ai == null } == true && elsewhere?.noAi != true
     NOTIFICATIONS -> onboarding.notifications != null && account.isSignedIn && CocoPush.choice.value == null
     else -> onboarding.own.first { it.id == step }.needed(context)
   }
@@ -132,6 +138,7 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
         if (!wanted) SyncPage(onboarding.syncs!!, onWanted = { wanted = true }, onSkip = next)
         else SyncScreen(account, onboarding.appName, onboarding.syncs!!, sync!!, onBack = { wanted = false }, onDone = next, afterSignIn = onboarding.afterSignIn)
       }
+      AI -> AiScreen(sync!!, onboarding.ai!!, onBack = null, onDone = { store.noAi = sync.state.value.ai == null; next() })
       NOTIFICATIONS -> NotificationSetupScreen(onboarding.notifications!!, onDone = next)
       else -> onboarding.own.first { it.id == now }.content(next)
     }
@@ -153,7 +160,13 @@ internal class OnboardingStore(context: Context) {
     get() = kv.getString(KEY) == DONE
     set(value) = kv.putString(KEY, if (value) DONE else "started")
 
+  /** Asked, and no AI wanted: the other apps don't ask again. */
+  var noAi: Boolean
+    get() = kv.getString(NO_AI) != null
+    set(value) = if (value) kv.putString(NO_AI, "1") else kv.remove(NO_AI)
+
   private companion object {
+    const val NO_AI = "noAi"
     const val KEY = "state"
     const val DONE = "done"
   }

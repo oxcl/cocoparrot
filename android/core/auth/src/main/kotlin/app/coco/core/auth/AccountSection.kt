@@ -63,20 +63,24 @@ fun CocoAccountRow(account: CocoAccount, onClick: () -> Unit) {
  * product's cleanup and then calls [CocoAccount.signOut]. [onBack] leaves the page; it is also called when nobody is
  * signed in any more, so that the page doesn't stay behind. [what] is what the app also has without an account
  * ("birthdays"): signing out then asks whether it stays on the phone, else `remove` is true. [ownServer] is about a server the app set up itself
- * (core:cloud), whose owner has no password.
+ * (core:cloud), whose owner has no password. [more] are further sections. With [signedOut] the page is also there without an
+ * account, and shows that instead.
  */
 @Composable
-fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspend (remove: Boolean) -> Unit, what: String? = null, ownServer: (@Composable ColumnScope.() -> Unit)? = null) {
+fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspend (remove: Boolean) -> Unit, what: String? = null, ownServer: (@Composable ColumnScope.() -> Unit)? = null,
+  title: String = "Coco account", more: @Composable ColumnScope.() -> Unit = {}, signedOut: (@Composable ColumnScope.() -> Unit)? = null) {
   val state by account.state.collectAsStateWithLifecycle()
   val user = (state as? AccountState.SignedIn)?.user
   if (user == null) {
-    LaunchedEffect(Unit) { onBack() }
+    if (signedOut == null) LaunchedEffect(Unit) { onBack() }
+    else FormScaffold(title, onBack) { signedOut(); more() }
     return
   }
-  FormScaffold("Coco account", onBack) {
+  FormScaffold(title, onBack) {
     AccountContents(account, user, onSignOut, what, hasPassword = ownServer == null) { details, devices ->
       PaddedCard(content = details)
       ownServer?.let { SettingsSection("Your server", it) }
+      more()
       SettingsSection("Signed-in devices", devices)
     }
   }

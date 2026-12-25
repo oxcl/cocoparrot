@@ -82,13 +82,16 @@ Every app starts the same way: `core:onboarding`. An app says what is its own (`
    Coco account, and how notifications arrive (`PhoneSettings`: between apps with our signature only). Then a second app only
    asks for its own permissions.
 5. **Sync**, with "Not now". A server of one's own, by Cloudflare for now; another provider would be another choice there.
-6. **AI**, in apps that use it, with "Not now": Cloudflare's own models, or a provider with one's own key. It is a setting of the
-   server, so all apps on it have the same. *Not built yet.*
+6. **AI**, in apps that use it (`Onboarding.ai` says for what): Cloudflare's own models, any service that speaks OpenAI's protocol
+   with one's own key, or none. The app sets up Coco AI on the person's account and tells it whom to ask, so all apps on that
+   server have the same and only the first one asks (`CloudSync.setAi`; [`docs/ai/API.md`](ai/API.md), "Provider"). `coco.server`
+   packs Coco AI by itself when the app's worker calls it.
 7. **Notifications**, once there is a server they come from: Coco Push (with a button to get it; its `full` build also does
    one's own Firebase), another UnifiedPush app, a connection of the app's own, or none.
 
 There is no app for accounts: Android lets no app install another without asking, so this is shared code in every app. All of it can
-be changed in Settings. An app that was only updated doesn't greet; it goes on as before.
+be changed on one page, `AccountPage(onboarding, …)`, the same in every app and opened from `SyncRow` in Settings: the account, the
+server and its updates, AI, notifications. An app that was only updated doesn't greet; it goes on as before.
 
 ## 6. One build
 
@@ -115,7 +118,7 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | Local first, set-up, reminders without an account: Birthday | done, the example to follow |
 | Coco Push, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)); Calendar still needs the `unified` transport |
 | Jobs, Mail: open without a wall | their sessions, after the set-up screens |
-| First start (`core:onboarding`): Birthday | done |
+| First start and account page (`core:onboarding`): Birthday | done |
 | First start: the others | their sessions |
-| AI as a choice (`workers/ai`, the page, the settings) | Master Chief |
+| AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |
 | One build, reproducible, F-Droid | last |

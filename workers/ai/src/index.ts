@@ -2,25 +2,28 @@
 // AiService RPC entrypoint over a service binding (packages/ai-sdk, docs/ai/API.md). Only /health answers HTTP.
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { AiError, AiServiceMethods, StepRequest, StepResult, TranslateDocumentRequest, TranslateDocumentResult, TranslateRequest, TranslateResult } from "@coco/ai-sdk";
+import { providerOf } from "./llm";
 import { step } from "./step";
 import { translate, translateDocument } from "./translate";
 import type { TranslateEnv } from "./translator";
 
 export class AiService extends WorkerEntrypoint<TranslateEnv> implements AiServiceMethods {
 	translate(req: TranslateRequest): Promise<TranslateResult | AiError> {
-		return this.finish(translate(this.env, req));
+		return this.finish(() => translate(this.env, req));
 	}
 
 	translateDocument(req: TranslateDocumentRequest): Promise<TranslateDocumentResult | AiError> {
-		return this.finish(translateDocument(this.env, req));
+		return this.finish(() => translateDocument(this.env, req));
 	}
 
 	step(req: StepRequest): Promise<StepResult | AiError> {
-		return this.finish(step(this.env, req));
+		return this.finish(() => step(this.env, req));
 	}
 
 	/** An answer that is already paid for is stored even when the user has left the screen that asked. */
-	private finish<T>(work: Promise<T>): Promise<T> {
+	private async finish<T>(start: () => Promise<T>): Promise<T | AiError> {
+		if (!providerOf(this.env)) return { error: "ai_off", status: 501, message: "AI is turned off" };
+		const work = start();
 		this.ctx.waitUntil(work.catch(() => {}));
 		return work;
 	}

@@ -89,7 +89,7 @@ class OnboardingTest {
     val seen = mutableListOf<String>()
     var step: String? = null
     while (true) step = o.stepsAfter(step) { it != TAKE_OVER }?.also { seen += it } ?: break
-    assertEquals(listOf(SLIDES, "own", PERMISSIONS, SYNC, NOTIFICATIONS), seen)
+    assertEquals(listOf(SLIDES, "own", PERMISSIONS, SYNC, AI, NOTIFICATIONS), seen)
   }
 
   @Test fun whatOtherAppsSettled_isPutTogether() {

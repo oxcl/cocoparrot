@@ -71,11 +71,12 @@ export interface TranslateDocumentResult {
 export type AiErrorCode =
 	| "invalid_request" // 400: bad target / texts / document
 	| "too_large" // 413: over a per-request cap
+	| "ai_off" // 501: the person turned AI off
 	| "ai_unavailable"; // 502: the provider failed
 
 export interface AiError {
 	error: AiErrorCode;
-	status: 400 | 413 | 502;
+	status: 400 | 413 | 501 | 502;
 	/** Safe to show to the caller (never provider output or keys). */
 	message?: string;
 }

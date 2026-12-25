@@ -38,6 +38,8 @@ data class CloudState(
   val error: String? = null,
   /** The server is older than the app. */
   val outdated: Boolean = false,
+  /** What answers the AI features, as far as it was looked at. Null: not chosen yet. */
+  val ai: AiChoice? = null,
 ) {
   val busy get() = step != null
 }
@@ -55,6 +57,7 @@ class CloudSync internal constructor(
   private val scope: CoroutineScope,
   private val api: (String) -> CloudflareApi,
   private val answers: suspend (String) -> Boolean,
+  private val checkAi: suspend (AiChoice.Own, String) -> Unit,
 ) {
   private val _state = MutableStateFlow(CloudState(access = store.read(KEY, CloudAccess.serializer())))
   val state: StateFlow<CloudState> = _state.asStateFlow()
@@ -101,8 +104,9 @@ class CloudSync internal constructor(
     account.servers = ServerUrls(at.auth, at.server)
     val user = account.signInWithSession(setup.signIn(worker, clientName))
     keep(CloudAccess(token, chosen.id, chosen.name))
+    val ai = setup.ai()
     afterSignIn(user)
-    _state.update { it.copy(choices = emptyList(), outdated = false) }
+    _state.update { it.copy(choices = emptyList(), outdated = false, ai = ai) }
   }
 
   /** At the app's start: looks whether the server is older than the app, and brings it up to date if the person lets it. */
@@ -110,8 +114,10 @@ class CloudSync internal constructor(
     val access = _state.value.access ?: return
     scope.launch {
       try {
-        val outdated = setup(access.token, access.accountId).isOutdated(worker) ?: return@launch
-        _state.update { it.copy(outdated = outdated) }
+        val setup = setup(access.token, access.accountId)
+        val outdated = setup.isOutdated(worker) ?: return@launch
+        val ai = setup.ai()
+        _state.update { it.copy(outdated = outdated, ai = ai) }
         if (outdated && access.updatesItself) update()
       } catch (e: CancellationException) {
         throw e
@@ -126,6 +132,16 @@ class CloudSync internal constructor(
     run("Updating your server") {
       setup(access.token, access.accountId).setUp(worker, ::say)
       _state.update { it.copy(outdated = false) }
+    }
+  }
+
+  /** Chooses what answers the AI features, for every app on this server. The [key] goes to the server and isn't kept here. */
+  fun setAi(choice: AiChoice, key: String = "") {
+    val access = _state.value.access ?: return
+    run(if (choice is AiChoice.Own) "Asking the AI service" else "Setting up AI") {
+      if (choice is AiChoice.Own) checkAi(choice, key)
+      setup(access.token, access.accountId).setAi(worker, choice, key, ::say)
+      _state.update { it.copy(ai = choice, outdated = false) }
     }
   }
 
@@ -196,6 +212,7 @@ class CloudSync internal constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
         api = { token -> CloudflareApi({ token }, engine) },
         answers = { url -> runCatching { CocoHttp.client(url, engine).get("health") }.isSuccess },
+        checkAi = { own, key -> checkAi(own, key, engine) },
       ).also { instance = it }
     }
   }

@@ -256,6 +256,17 @@ provider bodies and the key are never returned or logged (only the provider name
 OpenCode Go is meant for coding-agent traffic. This use is the owner's own low volume (translations are
 cached hard, a search has a token limit) and the client identifies itself honestly.
 
+### Whom it asks
+
+`providerOf` in `workers/ai/src/llm.ts`, the first that is set:
+
+1. `AI_URL` = `off`: nobody. Every call answers `501 ai_off`.
+2. `AI_URL` (`https://openrouter.ai/api/v1`), `AI_MODEL` and the secret `AI_KEY`: any service that speaks OpenAI's chat completions. The
+   app sets them for the person (`CloudSync.setAi`), after asking the service one word.
+3. `OPENCODE_API_KEY`: OpenCode Go, as above.
+4. Workers AI (binding `AI`) with `@cf/google/gemma-4-26b-a4b-it`, on the account the worker runs on. Cloudflare's Free plan includes 10,000
+   neurons a day, some hundred short translations; after that calls fail with `ai_unavailable` until 00:00 UTC.
+
 Secret: `OPENCODE_API_KEY` (`npx wrangler secret put OPENCODE_API_KEY` in `workers/ai`).
 
 ## Prompt safety

@@ -35,9 +35,9 @@ data class PhoneSettings(
   val account: PhoneAccount? = null,
   /** The id of a push transport (docs/SHARED.md §5). */
   val notifications: String? = null,
+  /** AI was offered there, and turned down. */
+  val noAi: Boolean = false,
 ) {
-  val isEmpty get() = cloud == null && account == null && notifications == null
-
   companion object {
     // Its own scope: a call into another app can't be cancelled, and one that hangs must not hold up the first page.
     private val calls = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -61,7 +61,7 @@ data class PhoneSettings(
       val cloud = others.firstOrNull { it.cloud != null }
       val push = others.firstOrNull { it.notifications != null }
       val from = cloud?.appName ?: account?.appName ?: push?.appName ?: return null
-      return PhoneSettings(from, cloud?.cloud, account.takeIf { cloud == null }, push?.notifications)
+      return PhoneSettings(from, cloud?.cloud, account.takeIf { cloud == null }, push?.notifications, others.any { it.noAi })
     }
 
     private fun ask(context: Context, authority: String): PhoneSettings? =
@@ -70,6 +70,7 @@ data class PhoneSettings(
           b.getString(APP_NAME) ?: return null,
           b.getString(CLOUD)?.let { CocoJson.decodeFromString(CloudAccess.serializer(), it) },
           notifications = b.getString(NOTIFICATIONS),
+          noAi = b.getBoolean(NO_AI),
         )
       }
 
@@ -78,6 +79,7 @@ data class PhoneSettings(
     internal const val APP_NAME = "appName"
     internal const val CLOUD = "cloud"
     internal const val NOTIFICATIONS = "notifications"
+    internal const val NO_AI = "noAi"
   }
 }
 
@@ -98,6 +100,7 @@ class PhoneSettingsProvider : ContentProvider() {
     return Bundle().apply {
       putString(PhoneSettings.APP_NAME, CocoAuth.config.appName)
       CloudSync.sharedOrNull?.state?.value?.access?.let { putString(PhoneSettings.CLOUD, CocoJson.encodeToString(CloudAccess.serializer(), it)) }
+      putBoolean(PhoneSettings.NO_AI, OnboardingStore(context).noAi)
       // Coco Push's own way is about itself.
       if (CocoAuth.config.app != "push") putString(PhoneSettings.NOTIFICATIONS, CocoPush.choice.value)
     }

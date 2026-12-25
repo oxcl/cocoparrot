@@ -128,8 +128,8 @@ Example: Coco Docs.
    - `DocsApi(serverUrl = { CocoAuth.account.servers.serverUrl }, auth = CocoAuth.account)` built on
      `CocoHttp.client(...)`. Every call then carries a fresh token.
    - `MainActivity`: `CocoTheme(DocsBrand) { if signed out CocoSignInScreen(...) else NavDisplay(...) }`. Settings is
-     a `SettingsScaffold` with your sections + `CocoAccountRow` + `AboutSection`; the row opens a destination with
-     `CocoAccountScreen`, whose `onSignOut` does the app's cleanup and then calls `CocoAuth.account.signOut()`.
+     a `SettingsScaffold` with your sections + `SyncRow` + `AboutSection`; the row opens a destination with
+     `AccountPage` (core:onboarding), whose `onSignOut` does the app's cleanup and then calls `CocoAuth.account.signOut()`.
    - Manifest: `android:name=".DocsApp"`, `android:theme="@style/Theme.Coco"`. INTERNET, notifications, the
      messaging service, backup exclusions and network security come from `core`.
 6. Server side: Coco Auth must know the app id (`docs`) and grant it to users. See ARCHITECTURE.md §3/§4.
