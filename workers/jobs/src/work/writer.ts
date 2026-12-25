@@ -5,34 +5,43 @@ import { WRITER } from "../caller";
 import { settleApplications } from "../jobs/settle";
 import { priorityOf } from "../jobs/known";
 import { ANSWERABLE } from "../jobs/answers";
-import { HttpError, type AppEnv } from "../lib";
+import { HttpError, now, type AppEnv } from "../lib";
 import type { Profile } from "../profile/overview";
 import { tell } from "../push";
-import { claimWork, completeWork, listWork, releaseWork } from "./claims";
-import { AT_ONCE, WRITES_FROM } from "./lifecycle";
+import { claimWork, completeWork, freshnessOf, releaseWork } from "./claims";
+import { AT_ONCE, expireClaims, WRITES_FROM } from "./lifecycle";
 import { overlap, unheardOf } from "./overlap";
 import { write } from "./write";
 
 /** A cron run ends after 15 minutes, whatever it is doing. */
 const RUN_MS = 10 * 60_000;
 const CLAIM_MS = 15 * 60_000;
-const UNAVAILABLE = "The AI wasn't available.";
+/** How long the AI is left alone when it couldn't be reached: twice as long after every failure in a row. */
+const FIRST_WAIT_MS = 60_000;
+const LONGEST_WAIT_MS = 4 * 60 * 60_000;
 
 /** The work to do now: an application the owner has answered questions for, then a new one for the best job, while few wait for the owner. */
-async function nextWork(env: AppEnv): Promise<string | null> {
-	// It reads the list first, which ends claims that ran out.
-	const waiting = await listWork(env, WRITER);
-	if (!waiting.length || (await env.DB.prepare("SELECT 1 FROM work WHERE status = 'claimed' AND agent_id = ?").bind(WRITER.id).first())) return null;
-	const { results } = await env.DB.prepare(
+async function nextWork(env: AppEnv, at: number): Promise<string | null> {
+	await expireClaims(env);
+	// Whatever makes something to write, or makes room for it, writes activity: until there is new activity, a look that found nothing holds.
+	const { paused, idle, latest } = (await env.DB.prepare(
+		"SELECT paused_until > ? AS paused, idle_as_of IS latest AS idle, latest FROM writer, (SELECT COALESCE(MAX(id), 0) AS latest FROM activity)",
+	).bind(at).first<{ paused: number; idle: number; latest: number }>())!;
+	if (paused || idle) return null;
+	if (await env.DB.prepare("SELECT 1 FROM work WHERE status = 'claimed' AND agent_id = ?").bind(WRITER.id).first()) return null;
+	const best = await env.DB.prepare(
 		`SELECT work.id, cvs.job_id IS NOT NULL AS begun FROM work JOIN jobs ON jobs.id = work.job_id LEFT JOIN cvs ON cvs.job_id = jobs.id
-		 WHERE work.kind = 'write' AND work.status = 'waiting' AND (cvs.job_id IS NOT NULL OR ${priorityOf()} >= ${WRITES_FROM})`,
-	).all<{ id: string; begun: number }>();
-	const among = (begun: number) => waiting.find((w) => results.some((r) => r.id === w.id && r.begun === begun))?.id ?? null;
-	const again = among(1);
-	if (again) return again;
-	const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM cvs JOIN jobs ON jobs.id = cvs.job_id WHERE jobs.status IN ('preparing', 'ready')").first<number>("n");
-	return open! < AT_ONCE ? among(0) : null;
+		 WHERE work.kind = 'write' AND work.status = 'waiting' AND (cvs.job_id IS NOT NULL OR ${priorityOf()} >= ${WRITES_FROM})
+		 ORDER BY begun DESC, ${priorityOf()} DESC, ${freshnessOf("jobs")} DESC, work.created_at, work.id LIMIT 1`,
+	).first<{ id: string; begun: number }>();
+	if (best && (best.begun || (await openApplications(env)) < AT_ONCE)) return best.id;
+	await env.DB.prepare("UPDATE writer SET idle_as_of = ?").bind(latest).run();
+	return null;
 }
+
+/** How many applications are with the owner. */
+const openApplications = async (env: AppEnv): Promise<number> =>
+	(await env.DB.prepare("SELECT COUNT(*) AS n FROM cvs JOIN jobs ON jobs.id = cvs.job_id WHERE jobs.status IN ('preparing', 'ready')").first<number>("n"))!;
 
 /** Ids as the model sees them: short, so that it copies them right. */
 export function shortIds() {
@@ -118,11 +127,17 @@ function worthAsking(questions: unknown, asked: { question: string }[]): unknown
 	return questions.filter((q) => typeof q?.question !== "string" || !(OWNERS_BUSINESS.test(q.question) || asked.some((a) => overlap(a.question, q.question) >= 0.5)));
 }
 
-/** Back to waiting as it was: that the AI can't be reached is no failed attempt. The owner is told once. */
+/**
+ * Back to waiting as it was: that the AI can't be reached is no failed attempt. What a run had used by then is lost, so
+ * every failure in a row doubles the wait before the next one. The owner is told once.
+ */
 async function putBack(env: AppEnv, id: string, claim: string): Promise<void> {
-	const before = await env.DB.prepare("SELECT last_problem FROM work WHERE id = ?").bind(id).first<string>("last_problem");
-	await env.DB.prepare("UPDATE work SET status = 'waiting', claim = NULL, expires_at = NULL, last_problem = ? WHERE id = ? AND status = 'claimed' AND claim = ?").bind(UNAVAILABLE, id, claim).run();
-	if (before !== UNAVAILABLE) await tell(env, "failed", "The AI that writes your applications can't be reached. It is tried again every minute.");
+	const [, paused] = await env.DB.batch<{ failures: number }>([
+		env.DB.prepare("UPDATE work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ?").bind(id, claim),
+		// Shifting by more than the longest wait needs would overflow one day.
+		env.DB.prepare("UPDATE writer SET failures = failures + 1, paused_until = ? + MIN(? << MIN(failures, 10), ?) RETURNING failures").bind(now(), FIRST_WAIT_MS, LONGEST_WAIT_MS),
+	]);
+	if (paused.results[0].failures === 1) await tell(env, "failed", `The AI that writes your applications can't be reached. It is tried again by itself, at first after a minute, then less and less often, but at least every ${LONGEST_WAIT_MS / 3_600_000} hours.`);
 }
 
 async function writeOne(env: AppEnv, ai: NonNullable<AppEnv["AI"]>, id: string): Promise<void> {
@@ -174,15 +189,17 @@ async function writeOne(env: AppEnv, ai: NonNullable<AppEnv["AI"]>, id: string):
 		timeoutMs: RUN_MS,
 		signal: over.signal,
 	});
-	if (over.signal.aborted) return;
-	if (!result.ok && result.error === "ai_unavailable") return putBack(env, id, claim);
+	const handedIn = over.signal.aborted;
+	if (!handedIn && !result.ok && result.error === "ai_unavailable") return putBack(env, id, claim);
+	if (handedIn || result.ok) await env.DB.prepare("UPDATE writer SET failures = 0 WHERE failures > 0").run();
+	if (handedIn) return;
 	await releaseWork(env, WRITER, id, { claim, problem: result.ok ? `It gave up: ${result.value || "it didn't say why"}` : "It didn't come to a result that could be used." }, null);
 }
 
 /** Every minute: writes one application, if there is one to write. */
-export async function writeNext(env: AppEnv): Promise<void> {
+export async function writeNext(env: AppEnv, at = now()): Promise<void> {
 	if (!env.AI) return;
-	const id = await nextWork(env);
+	const id = await nextWork(env, at);
 	if (!id) return;
 	await writeOne(env, env.AI, id);
 	await settleApplications(env);

@@ -284,8 +284,11 @@ what they refuse goes back to the model to fix.
 - The model gets what a claim gives, without contacts, the owner's name, email, phone and links, and with short ids (`#12`).
 - A draft that names something (a tool, a number) no text of the owner has is refused, so that it becomes a question.
 - Questions about visa, relocation, dates, salary and years, and those asked before in other words, are left out.
-- Coco AI out of reach: the work waits as before, without a failed attempt, and one notice says so. No usable result: a
-  failed attempt like any other.
+- Coco AI out of reach: the work waits as before, without a failed attempt, and one notice says so. The writer pauses for a
+  minute, twice as long after every failure in a row, up to 4 hours; a run that the AI answers ends that. No usable result:
+  a failed attempt like any other.
+- It looks every minute, but a look that found nothing to write holds until there is new activity (`writer.idle_as_of`). So
+  whatever makes Write work, or makes room for it, has to write activity in the same batch.
 - Without the `AI` binding (a server of someone else's), agents with the right `write` do it. They may anyway.
 
 ## Writing rules (enforced)
