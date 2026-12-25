@@ -67,10 +67,10 @@ describe("sign-in", () => {
 			known.push(await time(OWNER.username));
 			unknown.push(await time(`ghost-${i}`));
 		}
-		const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+		// The fastest of each: a busy machine only ever adds time.
 		// Both paths run argon2id (tens of ms); without the dummy hash the unknown path would take ~1 ms.
-		expect(avg(unknown)).toBeGreaterThan(avg(known) * 0.5);
-		expect(avg(unknown)).toBeGreaterThan(10);
+		expect(Math.min(...unknown)).toBeGreaterThan(Math.min(...known) * 0.5);
+		expect(Math.min(...unknown)).toBeGreaterThan(10);
 	});
 
 	it("throttles per IP", async () => {
