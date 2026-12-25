@@ -87,7 +87,6 @@ import app.coco.messenger.data.contactName
 import app.coco.messenger.notify.MessengerItems
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -95,8 +94,8 @@ import kotlinx.coroutines.withContext
  * One conversation (a contact on one line), from the cloud: the chat screen. (Peek, from a notification, shows the
  * end of it with the shared core:ui Peek card: see PeekActivity.)
  *
- * It draws immediately from the cache / this phone's SMS, then refreshes from the server every few seconds and
- * whenever something changes (push, upload, action).
+ * It draws immediately from the cache / this phone's SMS, then loads the server's copy, again
+ * whenever something changes, here or on another device.
  */
 @Composable
 fun ConversationView(
@@ -121,7 +120,8 @@ fun ConversationView(
   var loadedDraft by rememberSaveable(lineId, addressKey) { mutableStateOf<String?>(null) }
   var marking by remember(lineId, addressKey) { mutableStateOf(false) }
 
-  suspend fun reload() {
+  /** Throws when it failed. */
+  suspend fun load() {
     runCatching { Cloud.thread(context, lineId, addressKey, trash) }
       .onSuccess { fresh ->
         thread = withContext(Dispatchers.IO) { if (trash) fresh else Cloud.mergeLocal(context, fresh, lineId, addressKey, address) }
@@ -135,13 +135,14 @@ fun ConversationView(
       .onFailure {
         if (it is CancellationException) throw it // the screen closed mid-load: not an error
         error = it.message ?: "Offline"
+        throw it
       }
   }
 
   fun act(label: String, closeAfter: Boolean, block: suspend () -> Unit) {
     scope.launch {
       runCatching { block() }
-        .onSuccess { if (closeAfter) onClose() else reload() }
+        .onSuccess { if (closeAfter) onClose() }
         .onFailure {
           if (it is CancellationException) throw it
           Toast.makeText(context, "$label failed: ${it.message}", Toast.LENGTH_LONG).show()
@@ -154,17 +155,13 @@ fun ConversationView(
       // Don't replace a server copy that raced in first.
       if (thread == null || thread?.messages.orEmpty().size < snap.messages.size) thread = snap
     }
-    // Only while on screen: a chat left in the back stack doesn't keep polling (or reading new messages).
+    // Only while on screen: a chat left in the back stack doesn't keep loading (or reading new messages).
     lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
       MessengerItems.onScreen = addressKey
       // Clear this conversation's notifications as soon as it's on screen.
       withContext(Dispatchers.IO) { Cloud.markLocalRead(context, lineId, addressKey, Long.MAX_VALUE) }
-      launch { Cloud.changed.collect { reload() } }
       try {
-        while (true) {
-          reload()
-          delay(8_000)
-        }
+        Cloud.screens.whileShown { load() }
       } finally {
         if (MessengerItems.onScreen == addressKey) MessengerItems.onScreen = null
       }
@@ -180,7 +177,6 @@ fun ConversationView(
     ) {
       marking = true
       runCatching { Cloud.setState(context, lineId, addressKey, StateRequest(read = true)) }
-      reload()
       marking = false
     }
   }
@@ -220,10 +216,7 @@ fun ConversationView(
     if (text.trim() == typed) text = "" // not what was written while it was being translated
     scope.launch {
       runCatching { Cloud.send(context, lineId, number, body) }
-        .onSuccess {
-          loadedDraft = "" // sending cleared the draft on the server
-          reload()
-        }
+        .onSuccess { loadedDraft = "" } // sending cleared the draft on the server
         .onFailure {
           if (text.isBlank()) text = typed
           Toast.makeText(context, "Couldn't send: ${it.message}", Toast.LENGTH_LONG).show()

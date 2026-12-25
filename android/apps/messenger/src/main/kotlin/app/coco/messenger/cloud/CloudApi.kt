@@ -4,6 +4,7 @@ import app.coco.core.ai.TranslateClient
 import app.coco.core.ai.TranslationMemory
 import app.coco.core.network.BearerTokenProvider
 import app.coco.core.network.CocoHttp
+import app.coco.core.network.LiveUpdates
 import app.coco.core.network.pathSegment
 import app.coco.core.push.PushRegistration
 import app.coco.core.search.AgentSearchClient
@@ -24,7 +25,7 @@ import io.ktor.client.request.setBody
  * [serverUrl] is read per request, so changing it in settings needs no new client.
  */
 class CloudApi(
-  serverUrl: () -> String,
+  private val serverUrl: () -> String,
   auth: BearerTokenProvider?,
   translations: TranslationMemory = TranslationMemory(),
   engine: HttpClientEngine = OkHttp.create(),
@@ -36,6 +37,7 @@ class CloudApi(
     baseUrl = { serverUrl().trimEnd('/') + "/api/" },
     engine = engine,
     auth = auth,
+    websockets = true,
     requestTimeoutMs = 30_000,
   )
 
@@ -73,6 +75,9 @@ class CloudApi(
   }
 
   // ---------- v1 ----------
+
+  /** What this user changes anywhere, as it happens (docs/SHARED.md §13). */
+  fun live(onConnected: () -> Unit) = LiveUpdates(http, { serverUrl().trimEnd('/') + "/api/v1/live" }) { if (it) onConnected() }
 
   suspend fun me(): MeResponse = http.get("v1/me").body()
 

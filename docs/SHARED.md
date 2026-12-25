@@ -336,5 +336,5 @@ that is lost or comes twice does no harm.
   that calls `connectLive` after `cocoAuth`, and a test that goes through every write (Messenger: `test/live.spec.ts`).
 - What only time changes (a phone counts as offline after half an hour) shows at the next change or load.
 
-Messenger's server and web use it. Mail has a hub of its own until it moves here; Pills, Calendar, Jobs, Birthday and Messenger's
-Android app come after.
+Messenger uses it everywhere. Mail has a hub of its own until it moves here; Pills, Calendar, Jobs and Birthday come after.
+On a phone, a screen that couldn't load tries again when the socket is back (Messenger: `ShownScreens`).
