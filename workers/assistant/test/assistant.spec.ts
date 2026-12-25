@@ -64,7 +64,7 @@ function start() {
 }
 afterEach(async () => {
 	await api("/chatgpt", "DELETE");
-	openai.restore();
+	await openai.restore();
 });
 
 describe("access and the ChatGPT login", () => {
