@@ -1,5 +1,6 @@
 package app.coco.messenger
 
+import app.coco.messenger.data.PHONE
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,14 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.coco.core.items.CocoItem
-import app.coco.core.items.ItemAction
 import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoPeekActivity
-import app.coco.core.ui.PeekActions
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.ThreadResponse
 import app.coco.messenger.cloud.canReceive
-import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.notify.SmsRef
 import app.coco.messenger.ui.screens.Bubble
 import kotlinx.coroutines.Dispatchers
@@ -36,10 +34,6 @@ import kotlinx.coroutines.withContext
 class PeekActivity : CocoPeekActivity() {
   override val brand: CocoBrand = MessengerBrand
 
-  /** Archive is a cloud state: not for a conversation only this phone has (signed out). */
-  override fun actions(item: CocoItem): List<ItemAction> =
-    if (inCloud(SmsRef.of(this, item))) PeekActions.DEFAULT else PeekActions.DEFAULT - ItemAction.Archive
-
   override fun canReply(item: CocoItem) = canReceive(SmsRef.of(this, item).address)
 
   @Composable
@@ -49,8 +43,6 @@ class PeekActivity : CocoPeekActivity() {
     ConversationTail(ref, item)
   }
 }
-
-private fun inCloud(r: SmsRef) = r.lineId >= 0 && Cloud.registered.value
 
 /** One bubble of the tail. */
 private data class TailMessage(val id: String, val body: String, val date: Long, val fromMe: Boolean)
@@ -69,18 +61,13 @@ private fun ConversationTail(r: SmsRef, item: CocoItem) {
   fun fromCloud(t: ThreadResponse?) = t?.messages?.map { TailMessage(it.id, it.body, it.date, it.fromMe) }
 
   var messages by remember(item) {
-    mutableStateOf(withNotified(if (inCloud(r)) fromCloud(Cloud.memorySnapshot(r.lineId, r.addressKey)).orEmpty() else emptyList()))
+    mutableStateOf(withNotified(fromCloud(Cloud.memorySnapshot(r.line, r.addressKey)).orEmpty()))
   }
   LaunchedEffect(item) {
-    if (inCloud(r)) {
-      withContext(Dispatchers.IO) { fromCloud(Cloud.localSnapshot(context, r.lineId, r.addressKey, r.address)) }?.let { messages = withNotified(it) }
-      runCatching { Cloud.thread(context, r.lineId, r.addressKey) }.getOrNull()?.let { fresh ->
-        withContext(Dispatchers.IO) { fromCloud(Cloud.mergeLocal(context, fresh, r.lineId, r.addressKey, r.address)) }?.let { messages = withNotified(it) }
-      }
-    } else if (r.threadId >= 0) {
-      SmsRepository(context).observeThread(r.threadId).collect { list ->
-        messages = withNotified(list.map { TailMessage(item.id.substringBefore(':') + ":" + it.id, it.body, it.date, !it.isIncoming) })
-      }
+    if (r.line != PHONE) withContext(Dispatchers.IO) { fromCloud(Cloud.localSnapshot(context, r.line, r.addressKey, r.address)) }?.let { messages = withNotified(it) }
+    Cloud.screens.whileShown {
+      val fresh = Cloud.thread(context, r.line, r.addressKey, r.address)
+      withContext(Dispatchers.IO) { fromCloud(Cloud.mergeLocal(context, fresh, r.line, r.addressKey, r.address)) }?.let { messages = withNotified(it) }
     }
   }
 

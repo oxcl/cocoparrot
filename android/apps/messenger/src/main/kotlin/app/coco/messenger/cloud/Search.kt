@@ -7,11 +7,15 @@ import app.coco.core.items.CocoQuery
 import app.coco.core.items.ItemText
 import app.coco.core.items.matchesIn
 import app.coco.core.search.CocoSearch
+import app.coco.core.search.SearchTier
 import app.coco.core.search.SearchTiers
+import app.coco.core.search.Tier
+import app.coco.core.search.TierPage
 import app.coco.core.store.CocoStore
+import app.coco.messenger.data.PHONE
+import app.coco.messenger.data.PhoneState
 import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
-import app.coco.messenger.notify.MessengerItems
 import app.coco.messenger.notify.SMS_APP
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -26,10 +30,13 @@ import kotlinx.serialization.json.put
  * editing the query keeps those that still match. Server hits are kept on the phone.
  */
 fun messageSearch(context: Context, scope: CoroutineScope, remote: Boolean): CocoSearch {
+  // Without an account only this phone's SMS: what an ended session left in the store can't be opened.
+  if (!remote) return CocoSearch(scope, listOf(SearchTier(Tier.Device, auto = true, delayMs = 0, errorMessage = "Couldn't search this phone") { r ->
+    TierPage(PhoneSmsIndex.search(context, r.query, r.container))
+  }))
   val store = CocoStore.get(context)
   val device = SearchTiers.device(store, SMS_APP, extra = { q, container -> PhoneSmsIndex.search(context, q, container) })
-  val tiers = if (!remote) listOf(device)
-  else listOf(device, SearchTiers.index(Cloud.api(context).search, store, errorMessage = "Can't reach the server: showing this phone's messages only"))
+  val tiers = listOf(device, SearchTiers.index(Cloud.api(context).search, store, errorMessage = "Can't reach the server: showing this phone's messages only"))
   return CocoSearch(scope, tiers)
 }
 
@@ -39,9 +46,9 @@ fun phoneSmsItem(m: SmsMessage, deviceId: String?, lineId: Int, lineName: String
   return CocoItem(
     app = SMS_APP,
     id = "${deviceId ?: "local"}:${m.id}",
-    container = if (lineId >= 0) lineId.toString() else "",
+    container = if (lineId != PHONE) lineId.toString() else "",
     containerName = lineName,
-    thread = if (lineId >= 0) conversationId(lineId, key) else MessengerItems.localThread(m.threadId),
+    thread = conversationId(lineId, key),
     date = m.date,
     title = m.address,
     who = m.address,
@@ -53,7 +60,6 @@ fun phoneSmsItem(m: SmsMessage, deviceId: String?, lineId: Int, lineName: String
       put("addressKey", key)
       put("address", m.address)
       put("localId", m.id)
-      put("threadId", m.threadId)
       put("subId", m.subId)
       if (deviceId != null) put("deviceId", deviceId)
     },
@@ -95,8 +101,9 @@ object PhoneSmsIndex {
     val deviceId = config.deviceId.takeIf { registered }
     val names = Cloud.lines.value.associate { it.id to it.name }
     val lineOf = HashMap<Int, Int>()
-    return SmsRepository(context).allForSearch().map { m ->
-      val lineId = if (registered) lineOf.getOrPut(m.subId) { SimLines.lineFor(context, m.subId) ?: -1 } else -1
+    val hidden = PhoneState.get(context).hidden() // spam and trash aren't found
+    return SmsRepository(context).all().filter { m -> hidden[m.id]?.date != m.date }.map { m ->
+      val lineId = if (registered) lineOf.getOrPut(m.subId) { SimLines.lineFor(context, m.subId) ?: PHONE } else PHONE
       val item = phoneSmsItem(m, deviceId, lineId, names[lineId].orEmpty())
       Entry(item, ItemText.haystack(item))
     }

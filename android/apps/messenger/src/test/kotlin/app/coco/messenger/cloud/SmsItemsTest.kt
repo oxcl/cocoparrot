@@ -79,9 +79,10 @@ class SmsItemsTest {
     assertFalse(registered.fromMe)
 
     val sent = SmsMessage(id = 8, threadId = 12, address = "5559876543", body = "ok", date = 31, type = 2, read = true)
-    val local = phoneSmsItem(sent, deviceId = null, lineId = -1, lineName = "")
+    val local = phoneSmsItem(sent, deviceId = null, lineId = 0, lineName = "")
     assertEquals("local:8", local.id)
-    assertEquals("thread:12", local.thread)
+    assertEquals("0:5559876543", local.thread)
+    assertEquals("", local.container)
     assertTrue(local.fromMe)
     assertFalse(local.unread)
 

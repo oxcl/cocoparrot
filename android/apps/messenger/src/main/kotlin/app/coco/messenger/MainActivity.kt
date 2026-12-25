@@ -24,11 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.NotificationSetupScreen
 import app.coco.core.ui.UnseenCrashDialog
+import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.data.Contacts
 import app.coco.messenger.sms.HeadlessSmsSendService
@@ -65,6 +67,7 @@ class MainActivity : ComponentActivity() {
           val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             isDefault = isDefaultSmsApp()
           }
+          val registered by Cloud.registered.collectAsStateWithLifecycle()
           var notificationsChosen by remember { mutableStateOf(CocoPush.choice.value != null) }
           UnseenCrashDialog(MessengerBrand.appName)
           // Optional: the contacts, for names instead of numbers, and SIM details, so each SIM becomes its own line. Asked
@@ -99,7 +102,7 @@ class MainActivity : ComponentActivity() {
                 )
               },
             )
-          } else if (!notificationsChosen) {
+          } else if (registered && !notificationsChosen) { // it is about what comes from the server
             NotificationSetupScreen(NOTIFICATIONS_ABOUT, onDone = { notificationsChosen = true })
           } else {
             LaunchedEffect(Unit) {
@@ -129,10 +132,8 @@ class MainActivity : ComponentActivity() {
     intent ?: return null
     val lineId = intent.getIntExtra(EXTRA_LINE_ID, -1)
     if (lineId >= 0) {
-      return CloudThread(lineId, intent.getStringExtra(EXTRA_ADDRESS_KEY).orEmpty(), intent.getStringExtra(EXTRA_ADDRESS).orEmpty())
+      return Chat(lineId, intent.getStringExtra(EXTRA_ADDRESS_KEY).orEmpty(), intent.getStringExtra(EXTRA_ADDRESS).orEmpty())
     }
-    val threadId = intent.getLongExtra(EXTRA_THREAD_ID, -1)
-    if (threadId >= 0) return Thread(threadId, intent.getStringExtra(EXTRA_ADDRESS) ?: "")
     if (intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_SEND) {
       val address = intent.data?.let(HeadlessSmsSendService::addressFromUri) ?: ""
       val body = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
@@ -152,7 +153,6 @@ class MainActivity : ComponentActivity() {
       Manifest.permission.READ_PHONE_STATE,
       Manifest.permission.READ_PHONE_NUMBERS,
     )
-    private const val EXTRA_THREAD_ID = "threadId"
     private const val EXTRA_ADDRESS = "address"
     private const val EXTRA_LINE_ID = "lineId"
     private const val EXTRA_ADDRESS_KEY = "addressKey"
@@ -163,11 +163,5 @@ class MainActivity : ComponentActivity() {
         .putExtra(EXTRA_ADDRESS_KEY, addressKey)
         .putExtra(EXTRA_ADDRESS, address)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-
-    fun openThreadIntent(context: Context, threadId: Long, address: String): Intent =
-      Intent(context, MainActivity::class.java)
-        .putExtra(EXTRA_THREAD_ID, threadId)
-        .putExtra(EXTRA_ADDRESS, address)
-        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
   }
 }

@@ -1,5 +1,16 @@
 package app.coco.messenger.ui.screens
 
+import androidx.compose.material3.AlertDialog
+import app.coco.core.ui.PaddedCard
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,8 +40,8 @@ import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.cloud.SimLines
 import kotlinx.coroutines.delay
 
-/** What the choice of notifications is about here, in the first-start screen and in Settings. */
-const val NOTIFICATIONS_ABOUT = "Texts that arrive on this phone always notify you. This is about the rest, once you are signed in: " +
+/** What the choice of notifications is about here, in the question after signing in and in Settings. */
+const val NOTIFICATIONS_ABOUT = "Texts that arrive on this phone always notify you. This is about the rest: " +
   "texts on your other phones, and texts you send from the web through this phone."
 
 /** Shared settings scaffold (core:ui) with this phone's sync status and the row that opens the Coco account's page (core:auth). */
@@ -73,15 +84,26 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onAccount: () -> Un
       }
       CocoAccountRow(CocoAuth.account, onClick = onAccount)
     } else {
-      SettingsSection("Coco account") {
-        Text(
-          "Sign in with your Coco account to upload this phone's SMS and get one inbox across every phone you're " +
-            "allowed to see. Without signing in, Coco works as a plain SMS app.",
-        )
-        PrimaryButton(onClick = onSignIn) { Text("Sign in") }
+      PaddedCard(onClick = onSignIn) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Sync", style = MaterialTheme.typography.bodyLarge)
+            SettingsNote("Off. Everything stays on this phone.")
+          }
+          Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
-      NotificationSettingsSection(NOTIFICATIONS_ABOUT)
     }
     AboutSection(MessengerBrand.appName, BuildConfig.VERSION_NAME)
   }
 }
+
+/** Another account signs in than the one this phone belonged to: does what was done here go along? */
+@Composable
+fun BringAlongDialog(onAnswer: (Boolean) -> Unit) = AlertDialog(
+  onDismissRequest = {},
+  title = { Text("Take these along?") },
+  text = { Text("The stars, pins, archive and drafts on this phone are from another account. They can move to this one, or be removed. Your messages stay on the phone either way.") },
+  confirmButton = { PrimaryButton(onClick = { onAnswer(true) }) { Text("Take along") } },
+  dismissButton = { SecondaryButton(onClick = { onAnswer(false) }) { Text("Remove") } },
+)
