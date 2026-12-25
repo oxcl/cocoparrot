@@ -43,6 +43,11 @@ that fails, after which the database is put back.
 - **Access to Cloudflare**: "Sign in with Cloudflare" (OAuth with PKCE, no secret in the app), once the owner has registered
   the app there. Until then, and as the way for people who don't want that, Cloudflare's own page to make a token, opened
   with the right permissions filled in.
+- **In an app**: `alias(libs.plugins.coco.server)` packs the bundle (it needs `npm ci` in the root; the worker has the app's folder name);
+  `CloudSync.init(this, account, "<app>").check()` after `CocoAuth.init`; `SyncRow` in Settings instead of `CocoAccountRow`; `SyncScreen` as a
+  page of its own; `CocoAccountScreen(…, what = "birthdays", ownServer = ownServer(CloudSync.shared))`, whose `onSignOut(remove)` ends with
+  `CloudSync.shared.forget()`; `OtherAccountsData` when the data on the phone is another account's. CI then also releases the app when
+  its worker changes.
 - What it can't set up yet: queues and mail sending (Coco Mail), so Mail keeps the guide in `DEPLOY.md`. Jobs needs R2 turned on,
   and Workers Paid for CVs.
 
@@ -80,11 +85,12 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | | |
 |---|---|
 | Server addresses kept; no wipe for an ended session (core:auth) | done |
-| Setting up and updating a server (core:cloud) | done, without its screens |
-| Screens: Sync, set-up, update | Master Chief |
-| Local first: Pills | done |
-| Local first: Calendar, Messenger, Dialer | their sessions |
-| Local first: Birthday | Master Chief (it has no session) |
+| Setting up and updating a server (core:cloud) | done |
+| Screens: Sync, set-up, server update | done, with the token page; "Sign in with Cloudflare" waits for its registration |
+| The app says when there is a newer one | Master Chief |
+| Local first: Pills, Dialer | done |
+| Local first: Calendar, Messenger | their sessions |
+| Local first, set-up, reminders without an account: Birthday | done, the example to follow |
 | Coco Push, UnifiedPush | Master Chief |
 | Jobs, Mail, Assistant: open without a wall | their sessions, after the set-up screens |
 | One build, reproducible, F-Droid | last |

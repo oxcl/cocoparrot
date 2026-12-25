@@ -77,15 +77,8 @@ fun EditPersonScreen(personId: String?, startStarred: Boolean, onBack: () -> Uni
     }
     busy = true
     data.scope.launch {
-      try {
-        data.birthdays.save(person)
-        withContext(Dispatchers.Main) { onBack() }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        messages.tell("Not saved. ${data.reason(e)}", problem = true)
-        busy = false
-      }
+      data.birthdays.save(person)
+      withContext(Dispatchers.Main) { onBack() }
     }
   }
 

@@ -24,41 +24,38 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
 import app.coco.birthday.BirthdayBrand
 import app.coco.birthday.MainNavigation
 import app.coco.birthday.data.ANNIVERSARY
 import app.coco.birthday.data.AppData
 import app.coco.birthday.data.BIRTHDAY
-import app.coco.birthday.data.BirthdayApi
 import app.coco.birthday.data.Birthdays
 import app.coco.birthday.data.EventDto
-import app.coco.birthday.data.PeopleResponse
+import app.coco.birthday.data.LocalDb
 import app.coco.birthday.data.PersonDto
-import app.coco.birthday.data.SettingsDto
-import app.coco.birthday.data.Token
+import app.coco.birthday.data.ReminderTimes
 import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
-import app.coco.core.auth.PhoneAppState
 import app.coco.core.auth.SecureTokenStore
 import app.coco.core.auth.ServerUrls
 import app.coco.core.auth.StoredSession
 import app.coco.core.auth.TokenCipher
 import app.coco.core.common.MemoryKeyValueStore
-import app.coco.core.network.CocoJson
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.breakable
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
-import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import java.util.concurrent.CopyOnWriteArrayList
+import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -70,50 +67,31 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val LONG = "Maximiliane Alexandra von Hohenstein-Wittgenstein zu Schwarzenberg"
 
-/** The screens on a simulated Android, with large text (1.3×) and made-up people from a server in memory. */
+/** The screens on a simulated Android, with large text (1.3×) and made-up people. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp")
 class ScreensTest {
   @get:Rule val rule = createComposeRule()
 
-  private fun event(kind: String, days: Int, turning: Int) = EventDto(kind, month = 7, day = 14, year = 1990, next = "2027-07-14", nextDate = "2027-07-14", daysAway = days, turning = turning)
-  private val people = CopyOnWriteArrayList(
-    listOf(
-      PersonDto("p1", "Mia Thompson", events = listOf(event(BIRTHDAY, 0, 34), event(ANNIVERSARY, 160, 10)), notes = "Likes maps"),
-      PersonDto("p2", LONG, starred = true, events = listOf(event(BIRTHDAY, 5, 65))),
-      PersonDto("p3", "Ravi Singh", events = listOf(event(BIRTHDAY, 90, 42))),
-    ),
-  )
-  private var refuse = false
-  private var calendar = PhoneAppState.READY
-  private var settings = SettingsDto("Europe/Berlin", listOf(8, 18), 3)
-  private val json = headersOf(HttpHeaders.ContentType, "application/json")
-  private val engine = MockEngine { req ->
-    val body = String(req.body.toByteArray())
-    val id = req.url.segments.last()
-    when {
-      refuse && req.method != HttpMethod.Get -> respond("""{"error":"The server is having a day off"}""", HttpStatusCode.InternalServerError, json)
-      id == "settings" -> {
-        if (req.method == HttpMethod.Put) settings = CocoJson.decodeFromString(body)
-        respond(CocoJson.encodeToString(SettingsDto.serializer(), settings), headers = json)
-      }
-      req.method == HttpMethod.Get -> respond(CocoJson.encodeToString(PeopleResponse.serializer(), PeopleResponse("2026-12-23", people)), headers = json)
-      req.method == HttpMethod.Delete -> {
-        people.removeAll { it.id == id }
-        respond("{}", headers = json)
-      }
-      else -> {
-        val sent = CocoJson.decodeFromString<PersonDto>(body)
-        val saved = if (req.method == HttpMethod.Post) sent.copy(id = "new") else sent.copy(id = id)
-        people.removeAll { it.id == saved.id }
-        people += saved
-        respond(CocoJson.encodeToString(PersonDto.serializer(), saved), headers = json)
-      }
-    }
+  private fun event(kind: String, days: Int, turning: Int): EventDto {
+    val day = LocalDate.now().plusDays(days.toLong())
+    return EventDto(kind, month = day.monthValue, day = day.dayOfMonth, year = day.year - turning)
   }
-  private val api = BirthdayApi({ "https://b.test" }, Token(), engine)
-  private val data = AppData(Birthdays(MemoryKeyValueStore()) { api }, api, CoroutineScope(SupervisorJob() + Dispatchers.IO), { "https://b.test" }) { calendar }
+  private val birthdays = Birthdays({ LocalDb.open(ApplicationProvider.getApplicationContext()) }, MemoryKeyValueStore())
+  private val people get() = birthdays.people.value!!
+  private var offline = false
+  private val json = headersOf(HttpHeaders.ContentType, "application/json")
+  private val data = AppData(birthdays, CoroutineScope(SupervisorJob() + Dispatchers.IO), { "https://b.test" }, null, { if (offline) throw IOException("connect failed") }, {})
+
+  @Before fun fill() = runBlocking {
+    birthdays.setTimes(ReminderTimes(listOf(8, 18), 3))
+    birthdays.save(PersonDto("p1", "Mia Thompson", events = listOf(event(BIRTHDAY, 0, 34), event(ANNIVERSARY, 160, 10)), notes = "Likes maps"))
+    birthdays.save(PersonDto("p2", LONG, starred = true, events = listOf(event(BIRTHDAY, 5, 65))))
+    birthdays.save(PersonDto("p3", "Ravi Singh", events = listOf(event(BIRTHDAY, 90, 42))))
+    account(null)
+  }
+
   private val restoring = StateRestorationTester(rule)
 
   private fun open(content: @androidx.compose.runtime.Composable () -> Unit = { MainNavigation() }) = restoring.setContent {
@@ -173,15 +151,13 @@ class ScreensTest {
     waitFor("Settings")
   }
 
-  @Test fun aStar_isPutBack_whenTheServerRefuses() {
+  @Test fun offline_theListIsThere_andAStarIsKept() {
+    offline = true
     open()
-    waitFor("Mia Thompson")
+    waitFor("Couldn't reach b.test")
+    assertTrue(there("Mia Thompson"))
     rule.onAllNodes(hasContentDescription("Star")).onFirst().performClick()
     rule.waitUntil(5_000) { people.first { it.id == "p1" }.starred }
-    refuse = true
-    rule.onAllNodes(hasContentDescription("Unstar")).onFirst().performClick()
-    waitFor("Not saved. The server is having a day off")
-    assertTrue(data.birthdays.people.value!!.first { it.id == "p1" }.starred)
   }
 
   @Test fun aPersonsPage() {
@@ -189,7 +165,7 @@ class ScreensTest {
     waitFor("Mia Thompson")
     rule.onAllNodes(hasText("Mia Thompson")).onFirst().performClick()
     waitFor("Likes maps")
-    listOf("Turns\u00A034", "Born 14\u00A0July\u00A01990", "On the day, at 08:00 and 18:00.").forEach(::waitFor)
+    listOf("Turns\u00A034", "On the day, at 08:00 and 18:00.").forEach(::waitFor)
     click("Edit")
     waitFor("Edit person")
     click("Save")
@@ -205,7 +181,7 @@ class ScreensTest {
   /** The dialog that plans and changes one isn't opened here: a text field in a dialog never comes to rest on the simulated Android. */
   @Test fun aPlannedPresent_isInTheList_andKeptWhenTheFormIsSaved() {
     fun planned() = people.first { it.id == "p1" }.presents
-    people[0] = people[0].copy(presents = listOf("A blue scarf"))
+    runBlocking { birthdays.save(people.first { it.id == "p1" }.copy(presents = listOf("A blue scarf"))) }
     open()
     waitFor("Present: A blue scarf")
     assertEquals(2, rule.onAllNodes(hasText("Present: A blue scarf", substring = true)).fetchSemanticsNodes().size)
@@ -234,14 +210,14 @@ class ScreensTest {
     click("15")
     click("OK")
     click("Save")
-    rule.waitUntil(5_000) { people.any { it.id == "new" } }
-    val saved = people.first { it.id == "new" }
+    rule.waitUntil(5_000) { people.size == 4 }
+    val saved = people.first { it.name == "Lena Maria" }
     assertEquals("Lena Maria" to true, saved.name to saved.starred)
     assertEquals(BIRTHDAY to 15, saved.events.single().let { it.kind to it.day })
   }
 
   @Test fun theAccount_isOneRowInSettings_andEverythingElseOnItsOwnPage() {
-    signedIn(LONG)
+    account(LONG)
     open()
     waitFor("Upcoming")
     click("Settings")
@@ -260,14 +236,14 @@ class ScreensTest {
     gone("Change password")
   }
 
-  /** The app's account, signed in as [name] on two devices, against an auth server in memory. */
-  private fun signedIn(name: String) {
+  /** The app's account, signed in as [name] on two devices, against an auth server in memory; or nobody's. */
+  private fun account(name: String?) {
     val cipher = object : TokenCipher {
       override fun encrypt(plain: ByteArray) = plain
       override fun decrypt(sealed: ByteArray) = sealed
     }
     val store = SecureTokenStore(MemoryKeyValueStore(), cipher, ServerUrls("https://auth.test", "https://b.test"))
-    store.session = StoredSession("a", "r", Long.MAX_VALUE, "s1", AuthUser(id = 1, username = name, kind = "owner", apps = listOf("birthday"), mfa = true))
+    if (name != null) store.session = StoredSession("a", "r", Long.MAX_VALUE, "s1", AuthUser(id = 1, username = name, kind = "owner", apps = listOf("birthday"), mfa = true))
     val server = MockEngine {
       respond("""{"sessions":[{"id":"s1","clientName":"Pixel 9","current":true},{"id":"s2","clientName":"Old tablet"}]}""", headers = json)
     }
@@ -276,29 +252,33 @@ class ScreensTest {
       .set(CocoAuth, CocoAccount(store, "birthday", "Test phone", engine = server))
   }
 
-  @Test fun withoutCalendar_theListSaysThatNobodyIsRemindedOf() {
-    calendar = PhoneAppState.MISSING
+  @Test fun signingOut_asksWhatHappensToTheBirthdays() {
+    account("mia")
     open()
-    waitFor("You won't be reminded on this phone")
-    waitFor("Install it and sign in")
-    assertTrue(there("Mia Thompson"))
+    waitFor("Upcoming")
+    click("Settings")
+    waitFor("Signed in as mia")
+    rule.onNodeWithText("Signed in as mia").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+    waitFor("Sign out")
+    rule.onAllNodes(hasText("Sign out")).onFirst().performScrollTo().performClick()
+    waitFor("Your birthdays stop syncing with this phone")
+    listOf("Keep", "Remove", "Cancel").forEach { assertTrue(it, there(it)) }
   }
 
-  @Test fun withCalendar_nothingIsSaid() {
+  @Test fun withoutAnAccount_syncIsOneRowInSettings() {
     open()
     waitFor("Mia Thompson")
-    assertTrue(!there("You won't be reminded"))
+    click("Settings")
+    waitFor("Off. Have your birthdays on your other phones and in the browser.")
+    assertTrue(!there("Signed in"))
   }
 
   @Test fun reminderHours_areSavedAtOnce_andTheLastOneStays() {
     open { androidx.compose.foundation.layout.Column { ReminderSettings() } }
     waitFor("08:00")
     click("09:00")
-    rule.waitUntil(5_000) { settings.notifyHours == listOf(8, 9, 18) }
+    rule.waitUntil(5_000) { birthdays.times.value.notifyHours == listOf(8, 9, 18) }
     listOf("08:00", "09:00", "18:00").forEach(::click)
-    rule.waitUntil(5_000) { settings.notifyHours == listOf(18) }
-    refuse = true
-    click("20:00")
-    waitFor("Not saved. The server is having a day off")
+    rule.waitUntil(5_000) { birthdays.times.value.notifyHours == listOf(18) }
   }
 }

@@ -20,8 +20,10 @@ Remembers the dates of the people you care about (birthdays, anniversaries, the 
 - Every date is an event of Calendar's **Birthdays** calendar with these times as its alerts, and a notification of its own:
   "Ali · turns 30", "In 3 days · 14 July · 23 Tir · Planned present: a scarf" (presents with birthdays and anniversaries only).
   Snoozing, and other alerts for one date, are Calendar's. It rings without internet, also while that calendar is hidden.
-- So the phone needs Coco Calendar, signed in with the same account; the app looks each time it is opened and says so when not.
-- `timeZone` only says what "today" is; the app sets it to the phone's at every start.
+- So the phone needs Coco Calendar. Signed in with the same account in both apps, the dates reach it through the servers. In every
+  other case (no account in one of them, or in both) Birthday hands its reminders over on the phone (`DateReminders`,
+  docs/SHARED.md §12), at the same times and in the same words.
+- `timeZone` only says what "today" is for the web and assistants; the phone sends its own with every sync.
 
 ## Data
 
@@ -54,7 +56,22 @@ All errors are `{ error }`.
 | `GET /people` | `{ today, people: [person] }` by name; each event also has `next` (date), `daysAway`, `turning`, the soonest first |
 | `POST /people` | a person → `201` person. `409` if `contactKey` is already added |
 | `GET /people/:id`, `PUT /people/:id`, `DELETE /people/:id` | PUT replaces the person and all their events |
-| `POST /people/import` | `{ people: [person…] }`, at most 100; people whose `contactKey` exists are skipped → `{ created, skipped }` |
+| `POST /sync` | what a phone changed → everything there is, see below |
+
+### Sync
+
+The phone writes to its own database first and works without an account. `POST /sync` takes `{ changes, settings: { timeZone,
+notifyHours?, daysBefore? } }` and answers `{ people, settings }`: **everyone** the server has. The lists are short, so there
+are no cursors and no tombstones on the server.
+
+- A **change** (at most 100 at a time) is `{ id, updatedAt, known, deleted, person }`: the id is a UUID the phone made, `known` says that
+  the phone had this person from the server before, `person` is left out when `deleted`.
+- The newer `updatedAt` wins. A time in the future counts as now.
+- `known` and no longer there: someone deleted them elsewhere, and they stay deleted.
+- New, but the server has the same person (the same `contactKey`, or the same name with a date in common): the two become one,
+  the server's, with the notes, presents and dates of both. That is what happens when two phones sync for the first time.
+- `notifyHours` and `daysBefore` are sent only when they were changed on that phone.
+- After the answer the phone has what the server has, except what was changed meanwhile, which goes with the next sync.
 
 ## For Coco Calendar (service binding)
 
@@ -83,11 +100,11 @@ reads and which can lose something. There are no sessions and no streams (`worke
 Reuses `core:*` (theme, sign-in, account section, settings scaffold, crash dialog). Specific to the app:
 
 - **Two builds**: `full` (the owner's: `birthday.cocoparrot.com` by default, and it knows where to get Coco Calendar)
-  and `foss` (F-Droid and GitHub: no servers or addresses of the owner's, checked by `android/release.sh`, so it asks for them
-  before the sign-in). Neither has Google code. Both can use other servers from the sign-in screen.
-- **First run**: sign in, answer the contacts (read and write) permission question, then the offer to import contacts.
-- **Coco Calendar missing**: a red card on top of the lists and the settings says that nobody will be reminded of, with the button to get
-  or open it. It asks the Calendar app itself (`PhoneApps.state`, `core:auth`): not there, or not signed in with this account.
+  and `foss` (F-Droid and GitHub: no servers or addresses of the owner's, checked by `android/release.sh`). Neither has Google code.
+- **No account needed**: everything is in `birthday.db` on the phone (`Birthdays`). **Sync** in Settings sets up a server on the person's
+  own Cloudflare account, which the app carries (`coco.server`, `core:cloud`, docs/OPEN.md), or signs in to one there is.
+- **First run**: the contacts (read and write) permission question, then the offer to import contacts.
+- **Coco Calendar missing**, silent or without a permission: `CalendarBanner` on top of the lists and the settings.
 - **Tabs** (`TabbedHome`, `core:ui`): Upcoming (everyone; a dot on a day that is somebody's), Starred, Settings. Settings are saved as they are changed.
 - **List**: grouped by how soon (Today, Next 7 days, Next 30 days, Later), with a search over names, notes and dates.
   Every date is a row of its own, in both calendars, with the icon of what it is (cake, heart, flower for the day someone
@@ -98,7 +115,7 @@ Reuses `core:*` (theme, sign-in, account section, settings scaffold, crash dialo
 - **Contacts**: typing a new person's name searches the contacts and offers matches (not people already added) in a list
   under the field; tapping one fills the name, links the contact and takes its birthday and anniversary. "Import from
   contacts" adds every contact that has one (one person per contact, never twice): offered in a dialog on the first
-  start of an account, and always in Settings.
+  start, and always in Settings.
 - **Dates**: each date is one tappable row ("14 July 1990 · 23 Tir 1369") that opens the shared calendar dialog
   (`CalendarPickerDialog`, `core:ui`): tabs for Gregorian and Shamsi, a month grid, the year list behind the month
   title, and a switch for "I don't know the year".

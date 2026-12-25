@@ -1,9 +1,7 @@
 package app.coco.core.auth
 
 import app.coco.core.common.KeyValueStore
-import app.coco.core.network.CocoJson
 import kotlinx.serialization.Serializable
-import java.util.Base64
 
 /** What a signed-in app keeps: the token pair, when the access token expires, the session and the user. */
 @Serializable
@@ -35,10 +33,12 @@ data class ServerUrls(val authUrl: String, val serverUrl: String) {
  * (e.g. restored onto another phone) counts as signed out.
  */
 class SecureTokenStore(
-  private val kv: KeyValueStore,
-  private val cipher: TokenCipher,
+  kv: KeyValueStore,
+  cipher: TokenCipher,
   val defaults: ServerUrls,
 ) {
+  private val sealed = SealedStore(kv, cipher)
+
   @Volatile private var cachedSession: StoredSession? = null
   @Volatile private var sessionLoaded = false
   @Volatile private var cachedServers: ServerUrls? = null
@@ -47,14 +47,14 @@ class SecureTokenStore(
   var session: StoredSession?
     get() {
       if (!sessionLoaded) {
-        cachedSession = read(KEY_SESSION, StoredSession.serializer())
+        cachedSession = sealed.read(KEY_SESSION, StoredSession.serializer())
         sessionLoaded = true
         if (cachedSession != null) keepServers()
       }
       return cachedSession
     }
     set(value) {
-      write(KEY_SESSION, value, StoredSession.serializer())
+      sealed.write(KEY_SESSION, value, StoredSession.serializer())
       cachedSession = value
       sessionLoaded = true
       if (value != null) {
@@ -66,12 +66,12 @@ class SecureTokenStore(
   /** Set while the last session is one the server ended; signing in or out clears it. */
   @get:Synchronized @set:Synchronized
   var ended: EndedSession?
-    get() = read(KEY_ENDED, EndedSession.serializer())
-    set(value) = write(KEY_ENDED, value, EndedSession.serializer())
+    get() = sealed.read(KEY_ENDED, EndedSession.serializer())
+    set(value) = sealed.write(KEY_ENDED, value, EndedSession.serializer())
 
   /** A session belongs to the servers it was opened at, whatever [defaults] a later version of the app comes with. */
   private fun keepServers() {
-    if (kv.getString(KEY_SERVERS) == null && servers.isComplete) servers = servers
+    if (KEY_SERVERS !in sealed && servers.isComplete) servers = servers
   }
 
   /** Reads the session from storage again (another refresh may have stored a newer pair). */
@@ -83,9 +83,9 @@ class SecureTokenStore(
 
   @get:Synchronized @set:Synchronized
   var servers: ServerUrls
-    get() = cachedServers ?: (read(KEY_SERVERS, ServerUrls.serializer()) ?: defaults).also { cachedServers = it }
+    get() = cachedServers ?: (sealed.read(KEY_SERVERS, ServerUrls.serializer()) ?: defaults).also { cachedServers = it }
     set(value) {
-      write(KEY_SERVERS, value, ServerUrls.serializer())
+      sealed.write(KEY_SERVERS, value, ServerUrls.serializer())
       cachedServers = value
     }
 
@@ -93,25 +93,6 @@ class SecureTokenStore(
   fun clearSession(ended: EndedSession? = null) {
     session = null
     this.ended = ended
-  }
-
-  private fun <T> read(key: String, serializer: kotlinx.serialization.KSerializer<T>): T? {
-    val sealed = kv.getString(key) ?: return null
-    return runCatching {
-      CocoJson.decodeFromString(serializer, cipher.decrypt(Base64.getDecoder().decode(sealed)).decodeToString())
-    }.getOrElse {
-      kv.remove(key) // undecryptable (restored backup, lost key) or corrupt: forget it
-      null
-    }
-  }
-
-  private fun <T> write(key: String, value: T?, serializer: kotlinx.serialization.KSerializer<T>) {
-    if (value == null) {
-      kv.remove(key)
-      return
-    }
-    val sealed = cipher.encrypt(CocoJson.encodeToString(serializer, value).encodeToByteArray())
-    kv.edit(commit = true) { putString(key, Base64.getEncoder().encodeToString(sealed)) }
   }
 
   companion object {

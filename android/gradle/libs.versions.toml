@@ -75,3 +75,4 @@ coco-android-application = { id = "coco.android.application" }
 coco-android-library = { id = "coco.android.library" }
 coco-android-compose = { id = "coco.android.compose" }
 coco-firebase = { id = "coco.firebase" }
+coco-server = { id = "coco.server" }
