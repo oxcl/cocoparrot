@@ -5,6 +5,7 @@
 //   4. POST the packages to /mail/v4/messages/{draft}.
 import { base64, fromBase64 } from "@coco/worker-kit";
 import * as openpgp from "openpgp";
+import type { OutAttachment } from "../mime";
 import type { Env } from "../types";
 import { pm, pmForm, loadState } from "./api";
 import { fetchOne } from "./mailbox";
@@ -41,7 +42,7 @@ export async function buildPackages(opts: { body: string; mime: string; signer: 
   return set;
 }
 
-export async function protonSend(env: Env, id: number, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; inReplyTo?: string; attachments?: { filename: string; mimeType: string; data: string }[] }) {
+export async function protonSend(env: Env, id: number, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; html?: string; inReplyTo?: string; attachments?: OutAttachment[] }) {
   const acc = await env.DB.prepare("SELECT email FROM accounts WHERE id=?").bind(id).first<{ email: string }>();
   const st = await loadState(env, id);
   const addrs = (await pm<{ Addresses: any[] }>(env, id, "/core/v4/addresses")).Addresses;
@@ -54,8 +55,9 @@ export async function protonSend(env: Env, id: number, b: { to: string; cc?: str
   if (!signer) throw new Error("sender key not available (reconnect the Proton account)");
 
   const all = everyone(b), [to, cc, bcc] = [all.to, all.cc, all.bcc].map((l) => l.map((a) => ({ Name: a.name || a.address, Address: a.address })));
+  const body = b.html ?? b.text, mime = b.html ? "text/html" : "text/plain";
   const draft = (extra: object) => ({
-    ToList: to, CCList: cc, BCCList: bcc, Subject: b.subject, AddressID: me.ID, MIMEType: "text/plain",
+    ToList: to, CCList: cc, BCCList: bcc, Subject: b.subject, AddressID: me.ID, MIMEType: mime,
     Sender: { Address: me.Email, Name: me.DisplayName || me.Email }, ...extra,
   });
   const selfEncrypted = async (text: string) => (await openpgp.encrypt({
@@ -84,11 +86,12 @@ export async function protonSend(env: Env, id: number, b: { to: string; cc?: str
     const sig = (await openpgp.sign({ message: await openpgp.createMessage({ binary: bytes }), signingKeys: signer, detached: true, format: "binary" })) as Uint8Array;
     const fd = new FormData();
     fd.set("Filename", a.filename); fd.set("MessageID", created.ID); fd.set("MIMEType", a.mimeType || "application/octet-stream");
+    if (a.cid) { fd.set("ContentID", a.cid); fd.set("Disposition", "inline"); }
     fd.set("KeyPackets", new Blob([keyPackets]), "KeyPackets.pgp"); fd.set("DataPacket", new Blob([dataPacket]), "DataPacket.pgp"); fd.set("Signature", new Blob([sig]), "Signature.pgp");
     const att = await pmForm(env, id, "/mail/v4/attachments", fd);
     uploaded.push({ id: att.Attachment.ID, key });
   }
-  await pm(env, id, `/mail/v4/messages/${created.ID}`, { method: "PUT", json: { Message: draft({ Body: await selfEncrypted(b.text) }) } });
+  await pm(env, id, `/mail/v4/messages/${created.ID}`, { method: "PUT", json: { Message: draft({ Body: await selfEncrypted(body) }) } });
 
   const recipients = [] as { address: string; publicKey?: openpgp.PublicKey }[];
   for (const r of [...to, ...cc, ...bcc]) {
@@ -96,7 +99,7 @@ export async function protonSend(env: Env, id: number, b: { to: string; cc?: str
     const usable = (k.Keys ?? []).find((x) => x.Flags === undefined || (x.Flags & 2)) ?? k.Keys?.[0]; // flag 2 = may be used to encrypt
     recipients.push({ address: r.Address, publicKey: usable ? await openpgp.readKey({ armoredKey: usable.PublicKey }) : undefined });
   }
-  const pkg = await buildPackages({ body: b.text, mime: "text/plain", signer, recipients, attachments: uploaded });
+  const pkg = await buildPackages({ body, mime, signer, recipients, attachments: uploaded });
   const sent = await pm<{ Sent: { ID: string } }>(env, id, `/mail/v4/messages/${created.ID}`, { method: "POST", json: { Packages: [pkg] } });
   await fetchOne(env, id, sent.Sent.ID).catch(() => {});
   return { id: sent.Sent.ID };

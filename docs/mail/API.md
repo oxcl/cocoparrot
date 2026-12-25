@@ -160,9 +160,11 @@ It answers `{ ok, undo: { id, add, remove } | null }`. **Undo** is another `modi
 ### Drafts, the outbox and undo send
 Everything a person writes is a draft on the server from the first words on, the same on every device. These are Coco's own drafts; they don't show in Gmail's or Outlook's Drafts folder. All of it needs `send`.
 
-- `GET /api/drafts` → `{ items: [{ id, rev, state, sendAt, error, updatedAt, account, from, to, cc, bcc, subject, text, inReplyTo, references, threadId, files }] }`. `state`: `draft`, `queued` (goes out at `sendAt`), `sending`. `error`: why the last try wasn't sent; the draft is still there.
+- `GET /api/drafts` → `{ items: [{ id, rev, state, sendAt, error, updatedAt, account, from, to, cc, bcc, subject, text, marks, inReplyTo, references, threadId, files }] }`. `state`: `draft`, `queued` (goes out at `sendAt`), `sending`. `error`: why the last try wasn't sent; the draft is still there.
 - `PUT /api/drafts/:uuid` with the content and the `rev` it is based on (0: new; the client makes the id) → `{ rev }`. `409 {code:"conflict"}`: it was changed elsewhere, sent or discarded. The client then keeps its version as another draft, with `copyOf` naming the old one so that its files come along; nothing written is thrown away.
 - `files: [{ id, name, type, size, source? }]`. A new file is uploaded first, `PUT /api/drafts/:id/files/:fileId` (raw bytes), and then named in the draft. A forwarded one has `source: { account, message, attachment }` instead and is fetched when the mail goes. 25 MB in all.
+- `marks` (absent when nothing is formatted): `[{ type, start, end }]` over `text`, in UTF-16 units. `type`: `bold`, `italic`, `underline`, `strike`, `large`; `link` with `href` (http, https, mailto, tel); `image` with `file` (one of `files`) and `width` in pixels, on a single U+FFFC character. Lists and quotes are plain text (`• `, `1. `, `> `). With marks the mail goes out as HTML beside the text, built by the server; clients never send HTML. Without, it is plain text.
+- `GET /api/drafts/:id/files/:fileId` → the bytes, for the images in the text.
 - `DELETE /api/drafts/:id` discards it.
 - `POST /api/drafts/:id/send` → `{ state:"queued", sendAt }`: it goes out after 10 seconds, also when the client is gone. Asking again is harmless, so a client that got no answer asks again. `400`/`413` with `code:"refused"`: it can't be sent like this.
 - `POST /api/drafts/:id/cancel` (undo send) → the draft, or `409` when it is too late.

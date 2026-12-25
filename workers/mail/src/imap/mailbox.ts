@@ -255,11 +255,11 @@ export async function imapModify(env: Env, id: number, mid: string, add: string[
   } finally { await im.logout(); }
 }
 
-export async function imapSend(env: Env, id: number, acc: { email: string }, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; inReplyTo?: string; references?: string; attachments?: OutAttachment[]; calendar?: CalendarOut }) {
+export async function imapSend(env: Env, id: number, acc: { email: string }, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; html?: string; inReplyTo?: string; references?: string; attachments?: OutAttachment[]; calendar?: CalendarOut }) {
   const cfg = await loadCfg(env, id);
   const domain = acc.email.split("@")[1] ?? "localhost";
   const messageId = `<${crypto.randomUUID()}@${domain}>`;
-  const raw = buildMime({ from: acc.email, to: b.to, cc: b.cc, subject: b.subject, text: b.text, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments, calendar: b.calendar, messageId, date: new Date().toUTCString().replace("GMT", "+0000") });
+  const raw = buildMime({ from: acc.email, to: b.to, cc: b.cc, subject: b.subject, text: b.text, html: b.html, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments, calendar: b.calendar, messageId, date: new Date().toUTCString().replace("GMT", "+0000") });
   const { to, cc, bcc } = recipients(b);
   const rcpt = [...new Set([...to, ...cc, ...bcc].map((a) => a.address))];
   await smtpSend(cfg.smtp, acc.email, rcpt, raw);

@@ -18,7 +18,7 @@ class WrapHtmlTest {
   /** A filter on the root element leaves its background as it is: light text would stand on a light page. */
   @Test fun theDarkPageIsDarkItself_andOnlyTheBodyIsInverted() {
     val css = wrapHtml("x", dark = true)
-    assertTrue(css.contains("background:#3c3836!important}body{color:#5c4f2e;filter:invert(1)"))
+    assertTrue(css.contains("background:#2a2926!important}body{color:#5c4f2e;filter:invert(1)"))
     assertFalse(Regex("html\\{[^}]*filter").containsMatchIn(css))
   }
 
