@@ -361,7 +361,7 @@ class JobScreensTest : ScreenTest() {
     click("Add")
     rule.onNodeWithText("Name").performTextInput("Writer")
     rule.onNodeWithText("Manage").performScrollTo().performClick()
-    rule.onNodeWithText("Add jobs").performScrollTo().assertIsNotEnabled()
+    rule.onNodeWithText("Find jobs").performScrollTo().assertIsNotEnabled()
     rule.onNodeWithText("Make the agent").performScrollTo().performClick()
     waitFor("Copy the message")
     rule.onNodeWithText("Done").performScrollTo().performClick()
