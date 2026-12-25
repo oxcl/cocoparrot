@@ -41,6 +41,7 @@ dependencies {
   implementation(project(":core:network"))
   implementation(project(":core:auth"))
   implementation(project(":core:ui"))
+  implementation(project(":core:update"))
 
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)

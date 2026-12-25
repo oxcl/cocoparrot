@@ -22,7 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
-import app.coco.core.ui.AboutSection
+import app.coco.core.update.AboutSection
 import app.coco.core.ui.IconTile
 import app.coco.core.ui.ItemCard
 import app.coco.core.ui.NotificationSettingsSection

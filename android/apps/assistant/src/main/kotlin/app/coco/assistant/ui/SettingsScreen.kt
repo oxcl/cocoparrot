@@ -24,7 +24,7 @@ import app.coco.assistant.screen.Screen
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
 import app.coco.core.common.Xiaomi
-import app.coco.core.ui.AboutSection
+import app.coco.core.update.AboutSection
 import app.coco.core.ui.NoticeCard
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote

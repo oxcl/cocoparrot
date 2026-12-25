@@ -27,7 +27,7 @@ import app.coco.core.ai.TranslationSettingsSection
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.calendar.Calendar
 import app.coco.core.push.CocoNotifier
-import app.coco.core.ui.AboutSection
+import app.coco.core.update.AboutSection
 import app.coco.core.ui.ConfirmDelete
 import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.SecondaryButton

@@ -42,6 +42,7 @@ import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.PromptScreen
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.UnseenCrashDialog
+import app.coco.core.update.NewVersionDialog
 import app.coco.dialer.call.CallActivity
 import app.coco.dialer.call.Phase
 import app.coco.dialer.call.Calls
@@ -72,6 +73,7 @@ class MainActivity : ComponentActivity() {
       CocoTheme(DialerBrand) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           UnseenCrashDialog(DialerBrand.appName)
+          NewVersionDialog(DialerBrand.appName)
           var phoneApp by remember { mutableStateOf(isPhoneApp(this)) }
           var allowed by remember { mutableStateOf(app.data.phone.run { canReadContacts && canReadCalls }) }
           // Another phone app may stay the default one: this is asked once, and in Settings.

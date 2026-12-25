@@ -24,6 +24,7 @@ import app.coco.birthday.ui.OtherAccountsPeople
 import app.coco.birthday.ui.rememberMessages
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
+import app.coco.core.update.NewVersionDialog
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
       CocoTheme(BirthdayBrand) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           UnseenCrashDialog(BirthdayBrand.appName)
+          NewVersionDialog(BirthdayBrand.appName)
           CompositionLocalProvider(LocalData provides app.data, LocalMessages provides rememberMessages()) {
               var asked by rememberSaveable { mutableStateOf(false) }
               val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { asked = true }
