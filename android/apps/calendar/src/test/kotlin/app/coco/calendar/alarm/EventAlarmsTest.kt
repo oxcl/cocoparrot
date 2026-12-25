@@ -6,6 +6,12 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Icon
+import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import app.coco.calendar.at
 import app.coco.calendar.birthdays
@@ -25,6 +31,7 @@ import app.coco.calendar.reminder
 import app.coco.calendar.rows
 import app.coco.core.alarm.AlarmStyle
 import app.coco.core.alarm.CocoAlarms
+import app.coco.core.alarm.RungFor
 import app.coco.core.store.AndroidSqlDb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -192,10 +199,22 @@ class EventAlarmsTest {
     assertEquals(at("2026-12-24T09:00"), wakeAt())
     val n = shown("09:00").single()
     assertEquals("Sara · turns 36", n.extras.getString(Notification.EXTRA_TITLE))
+    assertEquals("without Coco Birthday here it is Calendar's", Icon.TYPE_RESOURCE, n.smallIcon.type)
+    assertNull(n.getLargeIcon())
     assertEquals("Today · 24 December · 3 Dey · Planned present: a scarf", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     assertEquals(emptyList<Any>(), runBlocking { repo.agenda() }.between(at("2026-12-24T00:00"), at("2026-12-25T00:00")))
     // The next year, some days ahead.
+    val pm = shadowOf(context.packageManager)
+    pm.addDrawableResolution(EventAlarms.BIRTHDAY_APP, 7, ColorDrawable(Color.WHITE))
+    pm.installPackage(PackageInfo().apply {
+      packageName = EventAlarms.BIRTHDAY_APP
+      applicationInfo = ApplicationInfo().apply { packageName = EventAlarms.BIRTHDAY_APP; nonLocalizedLabel = "Coco Birthday"; metaData = Bundle().apply { putInt(RungFor.SMALL_ICON, 7) } }
+    })
+    pm.setApplicationIcon(EventAlarms.BIRTHDAY_APP, ColorDrawable(Color.RED))
     val ahead = shown("2027-12-21T09:00").single()
+    assertEquals("Coco Birthday", ahead.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+    assertEquals(Icon.TYPE_BITMAP, ahead.smallIcon.type)
+    assertNotNull(ahead.getLargeIcon())
     assertEquals("Sara · turns 37", ahead.extras.getString(Notification.EXTRA_TITLE))
     assertEquals("In 3 days · 24 December · 3 Dey · Planned present: a scarf", ahead.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
   }

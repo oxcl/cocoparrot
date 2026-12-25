@@ -1,8 +1,8 @@
 package app.coco.messenger.ui.screens
 
 import android.widget.Toast
-import androidx.compose.foundation.layout.Box
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
@@ -55,6 +55,8 @@ import app.coco.core.ui.showUndo
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.ConversationItem
 import app.coco.messenger.cloud.StateRequest
+import app.coco.messenger.data.Contacts
+import app.coco.messenger.data.contactName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -167,7 +169,7 @@ fun HomeScreen(
           val spam = selected
           selection.clear()
           Cloud.spamWithUndo(context, spam)
-          snackbar.showUndo(scope, (spam.singleOrNull()?.address ?: "${spam.size} conversations") + " marked as spam") { Cloud.undoSpam() }
+          snackbar.showUndo(scope, (spam.singleOrNull()?.let { Contacts.nameOf(context, it.address) } ?: "${spam.size} conversations") + " marked as spam") { Cloud.undoSpam() }
         }
       })
       add(SelectionAction("Delete", Icons.Outlined.Delete) { forSelected("Delete") { Cloud.setTrashed(context, it.lineId, it.addressKey, true) } })
@@ -239,7 +241,7 @@ fun HomeScreen(
         ) { c ->
           val toggle = { selection.toggle(c.id) }
           ConversationRow(
-            title = c.address,
+            title = contactName(c.address),
             snippet = when {
               view == "drafts" -> c.snippet
               c.draft != null -> c.draft

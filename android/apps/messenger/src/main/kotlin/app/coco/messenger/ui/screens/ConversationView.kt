@@ -1,7 +1,10 @@
 package app.coco.messenger.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import android.telephony.SmsMessage
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -25,8 +28,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +69,7 @@ import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.MessageComposer
+import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SelectionAction
 import app.coco.core.ui.SelectionBar
 import app.coco.core.ui.SelectionTopBar
@@ -72,10 +78,13 @@ import app.coco.core.ui.TickBox
 import app.coco.core.ui.colors
 import app.coco.core.ui.rememberListSelection
 import app.coco.messenger.CocoApp
-import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudMessage
 import app.coco.messenger.cloud.StateRequest
+import app.coco.messenger.cloud.canReceive
+import app.coco.messenger.cloud.withoutResent
+import app.coco.messenger.data.contactName
+import app.coco.messenger.notify.MessengerItems
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -147,12 +156,17 @@ fun ConversationView(
     }
     // Only while on screen: a chat left in the back stack doesn't keep polling (or reading new messages).
     lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+      MessengerItems.onScreen = addressKey
       // Clear this conversation's notifications as soon as it's on screen.
       withContext(Dispatchers.IO) { Cloud.markLocalRead(context, lineId, addressKey, Long.MAX_VALUE) }
       launch { Cloud.changed.collect { reload() } }
-      while (true) {
-        reload()
-        delay(8_000)
+      try {
+        while (true) {
+          reload()
+          delay(8_000)
+        }
+      } finally {
+        if (MessengerItems.onScreen == addressKey) MessengerItems.onScreen = null
       }
     }
   }
@@ -181,25 +195,31 @@ fun ConversationView(
     }
   }
 
-  val title = conv?.address ?: address
-  val subtitle = conv?.let { it.line + if (it.lineOnline) "" else " · offline" }.orEmpty()
-  val messages = thread?.messages.orEmpty()
+  val number = conv?.address ?: address
+  val title = contactName(number)
+  val subtitle = listOfNotNull(number.takeIf { it != title }, conv?.let { it.line + if (it.lineOnline) "" else " · offline" }).joinToString("\n")
+  val current = remember(thread) { thread?.let(::withoutResent) }
+  val messages = current?.messages.orEmpty()
   // Chrome-style translation of what the other side wrote (core:ai): the bar asks, the bubbles show the answer.
   val received = remember(messages) { messages.filter { !it.fromMe }.map { it.body } }
   val translation = rememberConversationTranslation(Cloud.api(context).translate, Cloud.translation, Cloud.sentTranslations, "sms:$addressKey", received)
   val list = rememberLazyListState()
   TranslateWhatShows(translation, list, remember(messages) { messages.asReversed().map { m -> TranslatableRow(m.id, m.body.takeIf { !m.fromMe }) } })
-  val pending = thread?.pending.orEmpty()
+  val pending = current?.pending.orEmpty()
   ShowNewest(list, pending.lastOrNull()?.let { "p" + it.id } ?: messages.lastOrNull()?.id, mine = pending.isNotEmpty() || messages.lastOrNull()?.fromMe == true)
   // Selection mode, like the chat list: long-press selects a message, taps add or remove, the actions replace the composer.
   val selection = rememberListSelection(remember(messages) { messages.map { it.id } })
   val selecting = selection.active
   val shown: (CloudMessage) -> String = { m -> (if (m.fromMe) translation.typedFor(m.body) else translation.translated(m.body)) ?: m.body }
 
+  /** Sends a text that failed again, as it was: it takes the failed one's place (see [withoutResent]). */
+  fun resend(body: String) = act("Sending", false) { Cloud.send(context, lineId, number, body) }
+  val canResend = !trash && !selecting && canReceive(number) && conv?.canSend != false
+
   fun deliver(typed: String, body: String) {
     if (text.trim() == typed) text = "" // not what was written while it was being translated
     scope.launch {
-      runCatching { Cloud.send(context, lineId, conv?.address ?: address, body) }
+      runCatching { Cloud.send(context, lineId, number, body) }
         .onSuccess {
           loadedDraft = "" // sending cleared the draft on the server
           reload()
@@ -230,11 +250,15 @@ fun ConversationView(
         items(pending.asReversed(), key = { "p" + it.id }) { p ->
           val typed = translation.typedFor(p.body)
           Bubble(typed ?: p.body, p.createdAt, fromMe = true, sent = p.body.takeIf { typed != null }, failed = p.status == "failed",
-            status = if (p.status == "failed") "Failed: ${p.error ?: "unknown"}" else if (conv?.lineOnline == false) "Waiting for the phone…" else "Sending…")
+            status = if (p.status == "failed") "Failed: ${p.error ?: "unknown"}" else if (conv?.lineOnline == false) "Waiting for the phone…" else "Sending…",
+            links = !selecting,
+            onResend = if (canResend && p.status == "failed") ({ resend(p.body) }) else null)
         }
         items(messages.asReversed(), key = { it.id }) { m ->
           Bubble(shown(m), m.date, m.fromMe, sent = m.body.takeIf { m.fromMe && it != shown(m) }, failed = m.status == "failed",
             status = when (m.status) { "sending" -> "Sending…"; "failed" -> "Failed"; else -> null },
+            links = !selecting,
+            onResend = if (canResend && m.status == "failed") ({ resend(m.body) }) else null,
             selected = selection.tick(m.id),
             onClick = if (selecting) ({ selection.toggle(m.id) }) else null,
             // A selected message leaves the long-press to its text (the selection handles); tap deselects.
@@ -244,7 +268,7 @@ fun ConversationView(
       TranslatingPill(translation.busy || translation.outgoing?.asks == false, Modifier.fillMaxWidth())
       }
       if (trash || selecting) return@Column
-      if (!canReceive(title)) NoReplies(title)
+      if (!canReceive(number)) NoReplies(title)
       else if (conv?.canSend == false) {
         Text("You can read this line but not send from it.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else {
@@ -271,6 +295,7 @@ fun ConversationView(
         subtitle = subtitle,
         avatar = { CocoAvatar(title, size = 38.dp) },
         actions = {
+          CallButton(number)
           StarButton(conv?.starred == true, starAction)
           var menu by remember { mutableStateOf(false) }
           IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
@@ -327,6 +352,20 @@ fun ShowNewest(list: LazyListState, newest: Any?, mine: Boolean) {
   }
 }
 
+/** Calls the contact: opens the phone's dialer with the number. Not for a sender name. */
+@Composable
+fun CallButton(number: String) {
+  if (!canReceive(number)) return
+  val context = LocalContext.current
+  IconButton(onClick = {
+    try {
+      context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+    } catch (e: ActivityNotFoundException) {
+      Toast.makeText(context, "This phone can't call", Toast.LENGTH_LONG).show()
+    }
+  }) { Icon(Icons.Outlined.Call, "Call") }
+}
+
 /** In place of the composer, where the other side is a sender name. */
 @Composable
 fun NoReplies(name: String) =
@@ -337,7 +376,7 @@ fun smsNote(text: String): String? = SmsMessage.calculateLength(text, false)[0].
 
 /**
  * One message: theirs white at the left, yours on a tint of the accent at the right, one that couldn't be sent outlined in the
- * error colour. [sent] is what really went out, when [body] is what was typed before translating. In selection mode [selected] is true or false (a tick circle at the row's start), otherwise null.
+ * error colour, with a button to send it again ([onResend]). [links] can be opened and copied. [sent] is what really went out, when [body] is what was typed before translating. In selection mode [selected] is true or false (a tick circle at the row's start), otherwise null.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -348,6 +387,8 @@ fun Bubble(
   sent: String? = null,
   failed: Boolean = false,
   status: String? = null,
+  links: Boolean = true,
+  onResend: (() -> Unit)? = null,
   selected: Boolean? = null,
   onClick: (() -> Unit)? = null,
   onLongClick: (() -> Unit)? = null,
@@ -370,7 +411,7 @@ fun Bubble(
     if (selected != null) TickBox(selected, Modifier.padding(start = 4.dp, end = 10.dp))
     Box(Modifier.weight(1f), contentAlignment = if (fromMe) Alignment.CenterEnd else Alignment.CenterStart) {
       Column(Modifier.widthIn(max = 310.dp).background(fill, shape).border(1.dp, edge, shape).padding(horizontal = 14.dp, vertical = 9.dp)) {
-        if (selected == true) SelectionContainer { Text(body, color = scheme.onSurface) } else Text(body, color = scheme.onSurface)
+        if (selected == true) SelectionContainer { Text(body, color = scheme.onSurface) } else LinkText(body, active = links)
         if (sent != null) Text(sent, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
         Text(
           formatTime(context, date) + (status?.let { " · $it" } ?: ""),
@@ -378,6 +419,7 @@ fun Bubble(
           style = MaterialTheme.typography.labelSmall,
           modifier = Modifier.padding(top = 3.dp).align(if (fromMe) Alignment.End else Alignment.Start),
         )
+        if (onResend != null) SecondaryButton(onClick = onResend, modifier = Modifier.padding(top = 6.dp).align(Alignment.End), icon = Icons.Outlined.Refresh) { Text("Send again") }
       }
     }
   }

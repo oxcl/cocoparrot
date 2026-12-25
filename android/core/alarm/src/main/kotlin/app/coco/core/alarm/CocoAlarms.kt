@@ -11,6 +11,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import app.coco.core.common.CrashReporter
 import app.coco.core.push.CocoNotifier
 import app.coco.core.ui.CocoBrand
@@ -288,7 +289,9 @@ object CocoAlarms {
     if (!CocoNotifier.canPost(context)) return
     val loud = due.rule.style == AlarmStyle.ALARM
     val builder = NotificationCompat.Builder(context, if (loud) CHANNEL_ALARM else CHANNEL_REMINDER)
-      .setSmallIcon(i.app.smallIcon)
+      .setSmallIcon(smallIcon(context, c.rungFor))
+      .setLargeIcon(c.rungFor?.icon)
+      .setSubText(c.rungFor?.name)
       .setColor(c.color)
       .setContentTitle(listOfNotNull(c.emoji, c.title).joinToString(" "))
       .setContentText(c.text)
@@ -318,6 +321,10 @@ object CocoAlarms {
     }
     NotificationManagerCompat.from(context).notify(tag(due.key), NOTIFICATION_ID, builder.build())
   }
+
+  /** The icon in the status bar: that of the app it is rung for, else the ringing app's. */
+  internal fun smallIcon(context: Context, rungFor: RungFor?): IconCompat =
+    rungFor?.smallIcon?.let { IconCompat.createWithBitmap(it) } ?: IconCompat.createWithResource(context, app.smallIcon)
 
   /** The app's main button, Snooze, then the others. */
   internal fun buttons(actions: List<AlarmAction>, due: DueAlarm): List<AlarmAction> =
