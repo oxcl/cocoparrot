@@ -15,7 +15,6 @@ import app.coco.assistant.call.CallState.Turn
 import app.coco.assistant.call.Levels
 import app.coco.assistant.call.Phase
 import app.coco.assistant.call.Problem
-import app.coco.assistant.call.Simple
 import app.coco.assistant.data.Role
 import app.coco.assistant.ui.AssistCard
 import app.coco.core.ui.CocoTheme
@@ -37,7 +36,7 @@ import java.time.ZoneId
 class AssistCardTest {
   @get:Rule val rule = createComposeRule()
 
-  @Test fun listensWhileConnecting_showsTheChat_andKeepsItsButtonsInSight() {
+  @Test fun listensAtOnce_showsTheChat_andKeepsItsButtonsInSight() {
     var state by mutableStateOf(CallState())
     val pressed = mutableListOf<String>()
     rule.setContent {
@@ -47,7 +46,7 @@ class AssistCardTest {
         }
       }
     }
-    rule.onNodeWithText("Listening while I connect").assertIsDisplayed()
+    rule.onNodeWithText("Listening").assertIsDisplayed()
     rule.onNodeWithText("How can I help?").assertIsDisplayed()
 
     // A long talk: the newest words are in sight, and so are the buttons.
@@ -58,13 +57,17 @@ class AssistCardTest {
     rule.onNodeWithText("Mute").assertIsDisplayed().performClick()
     rule.onNodeWithText("Answer now").assertIsDisplayed().performClick()
 
-    state = state.copy(simple = Simple(step = Simple.Step.Speaking))
+    state = state.copy(asked = 1)
+    rule.onNodeWithText("Thinking").assertIsDisplayed()
+    rule.onNodeWithText("Mute").assertIsDisplayed()
+    state = state.copy(speaking = true, note = CallState.Note.Again)
+    rule.onNodeWithText("I missed that, please say it again").assertIsDisplayed()
     rule.onNodeWithText("Coco is speaking").assertIsDisplayed()
     rule.onNodeWithText("Stop").assertIsDisplayed().performClick()
 
     // The problem and its button stay whole under the long talk.
-    state = state.ended(Problem.Lost)
-    rule.onNodeWithText("The connection was lost").assertIsDisplayed()
+    state = state.ended(Problem.Offline)
+    rule.onNodeWithText("Can't connect").assertIsDisplayed()
     rule.onNodeWithText("Try again").assertIsDisplayed().performClick()
 
     state = CallState().ended(Problem.ChatGpt)

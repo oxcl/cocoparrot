@@ -1,18 +1,17 @@
 import { DurableObject } from "cloudflare:workers";
-import { Agent, message, type Channel } from "./agent";
+import { Agent, message } from "./agent";
 import { appsOf, offeredBy, recorded, type Offered } from "./apps";
 import { ChatGpt } from "./chatgpt";
-import { History, type Conversation, type Message, type Step } from "./history";
-import { memoryTools, recent } from "./memory";
+import { elementFor, judge, type Verdict } from "./decide";
+import { History, type Conversation, type Message, type Step, type Turn } from "./history";
+import { memoryTools } from "./memory";
+import { transcribe } from "./models";
 import { pageOf } from "./report";
 import { notesFrom, NOTES_INSTRUCTIONS, transcript } from "./notes";
-import { CHATGPT, OpenAiError, ORIGINATOR, type AppEnv } from "./lib";
-import { asksUser, phoneTools, plain, unlockedFirst, quickAction, type Action, type Outcome } from "./phone";
-import { dictate, type Turn } from "./simple";
-import { agentInstructions, chatInstructions, sessionFor, type Choices } from "./voice";
+import { OpenAiError, type AppEnv } from "./lib";
+import { asksUser, phoneTools, plain, quickAction, unlockedFirst, wantsStop, type Action, type Outcome } from "./phone";
+import { chatInstructions, spoken, voiceInstructions, type Choices } from "./voice";
 
-/** The largest text OpenAI takes in one context message (CONTEXT_APPEND_MAX_BYTES in Codex). */
-const MAX_CONTEXT_BYTES = 500;
 const HEARTBEAT_MS = 10_000;
 /** How long a phone may take to say what came of an action. */
 const OUTCOME_MS = 8000;
@@ -20,56 +19,84 @@ const OUTCOME_MS = 8000;
 const ASKING_MS = 50_000;
 /** A longer sentence isn't said the same way again. */
 const MAX_LEARNED_WORDS = 7;
-/** Nobody waits longer for one step of the text model on a call. */
-const CALL_MS = 50_000;
+/** Nobody who talks waits longer for one step of the text model. */
+const VOICE_MS = 50_000;
 /** In writing it may take its time. */
 const CHAT_MS = 180_000;
+/** After this long without a word a conversation by voice is read again from the history. */
+const TALK_MS = 10 * 60_000;
+/** What is said just before counts for what is meant now; what is said later isn't an answer to it. */
+const JUST_BEFORE_MS = 2 * 60_000;
+/** The rest of a sentence comes within this. */
+const REST_MS = 15_000;
+/** This much of what was heard is what Coco itself is saying: the loudspeaker was heard. */
+const ECHO = 0.6;
 /** A conversation gets its title and summary once nothing was said for this long. */
 const NOTE_AFTER_MS = 60_000;
 const NOTE_MS = 60_000;
 const MAX_NOTED_AT_ONCE = 5;
-/** How much of a long conversation the text model and the voice still know when it goes on; the text model can look up the rest. */
+/** How much of a long conversation the text model still knows when it goes on; it can look up the rest. */
 const MAX_BEFORE_CHARS = 100_000;
-const MAX_BEFORE_CALL_CHARS = 6000;
 const encoder = new TextEncoder();
+const JSON_LINES = { "content-type": "application/x-ndjson", "cache-control": "no-store, no-transform" };
 
-/** What the phone asks for: the `conversation` this belongs to (a UUID that the phone makes for a new one), its WebRTC offer, how the voice should be, and whether it is locked. */
-export type CallRequest = Choices & { conversation: string; sdp: string; locked?: unknown };
+/** What comes with a recording: the `conversation` it belongs to (a UUID that the phone makes for a new one) and what the phone knows of the moment. */
+export type HearRequest = Choices & {
+	conversation: string;
+	/** A phone that doesn't say counts as locked. */
+	locked?: unknown;
+	/** Another app is in front. */
+	away?: unknown;
+	/** Coco was speaking while this was recorded. */
+	speaking?: unknown;
+	/** The codes of the languages the phone is set to. */
+	languages: string[];
+	/** The names of the apps on the phone. */
+	apps: string[];
+	/** What the phone has already done at this sentence by itself. */
+	did: string[];
+};
 /** `userId`: whose apps the assistant uses. Said by the worker that has signed them in, never by the phone. */
-export type OwnedCall = CallRequest & { userId: number };
+export type OwnedHearing = HearRequest & { userId: number };
 /** What the user writes. The chat is a screen of the app, which the phone never shows while it is locked. */
 export type ChatRequest = Choices & { conversation: string; text: string };
 export type OwnedChat = ChatRequest & { userId: number };
 
-/** One running call: the stream to the phone, OpenAI's control socket and the text model behind the voice. The audio itself goes phone ↔ OpenAI. */
-interface Call {
+type Tell = (message: object) => void;
+/** A sentence that the text model has to think about, with the `screen` if that was read for it, and what was `tried` in vain. */
+type Thought = { text: string; screen?: string; tried?: string };
+/** Does what was decided, and gives what is left to think about. */
+type Rest = () => Promise<Thought | undefined>;
+
+/** The conversation by voice that goes on right now, and the text model that remembers it. */
+interface Talk {
+	/** With another one of these it is another talk. */
+	key: string;
 	conversation: string;
-	phone: ReadableStreamDefaultController<Uint8Array>;
-	control?: WebSocket;
-	agent?: Agent;
-	/** Said since the last hand-over. */
-	transcript: string[];
-	/** What the user is saying right now, as far as it was heard. */
-	hearing: string;
-	/** When that began. What it led to was done after it. */
-	since?: number;
-	/** The command of the user's latest sentence that was carried out at once. */
-	quick?: Promise<Outcome>;
-	/** The one sentence that the text model is working on; undefined if there were more. */
+	agent: Agent;
+	/** The stream of the sentence that the text model is working on. */
+	tell: Tell;
+	/** That sentence if it is short enough to be learned. */
 	sentence?: string;
-	/** What the voice says isn't heard: it would only confirm or announce something. Until the user speaks again, or there is an answer. */
-	quiet: boolean;
-	/** Requests that the text model is working on. */
-	working: number;
-	heartbeat: ReturnType<typeof setInterval>;
-	ended: boolean;
+	/** What was done since without the text model. */
+	done: string[];
+	/** Has the phone unlocked, once for a sentence. */
+	unlocking?: Promise<Outcome>;
+	unlocked: boolean;
+	/** What Coco said last. */
+	answer: string;
+	usedAt: number;
 }
 
-/** A user's assistant: their ChatGPT login, what was said until now, and at most one call and one answer in writing at a time. */
+/** A user's assistant: their ChatGPT login, what was said until now, and at most one answer by voice and one in writing at a time. */
 export class Assistant extends DurableObject<AppEnv> {
 	#chatgpt = new ChatGpt(this.ctx.storage);
 	#history = new History(this.ctx.storage.sql);
-	#call: Call | undefined;
+	#talk: Talk | undefined;
+	/** The beginning of a sentence whose rest is still to come. */
+	#begun: { conversation: string; text: string; at: number } | undefined;
+	/** Until the last sentence was decided about: a recording that is written down sooner waits for the one before. */
+	#deciding: Promise<unknown> = Promise.resolve();
 	/** Ends the answer that is being written. */
 	#writing: { conversation: string; end: () => void } | undefined;
 	/** Actions that the phone hasn't reported on yet. */
@@ -85,7 +112,7 @@ export class Assistant extends DurableObject<AppEnv> {
 		return this.#chatgpt.poll();
 	}
 	async disconnect(): Promise<void> {
-		this.#end(this.#call);
+		this.#forgetTalk();
 		await this.#chatgpt.disconnect();
 	}
 
@@ -109,18 +136,8 @@ export class Assistant extends DurableObject<AppEnv> {
 	}
 	async forget(id: string): Promise<void> {
 		if (this.#writing?.conversation === id) this.#writing.end();
-		if (this.#call?.conversation === id) this.#end(this.#call);
+		if (this.#talk?.conversation === id) this.#forgetTalk();
 		this.#history.delete(id);
-	}
-
-	/** The simple voice has heard something: keeps it, and gives what Coco has to know to answer. */
-	async heard(conversation: string, text: string, { locked, timeZone }: { locked: boolean; timeZone?: unknown }): Promise<{ before: Turn[]; memory?: string }> {
-		const before = this.#history.messages(conversation);
-		this.#keep(conversation, "user", text);
-		return { before, memory: locked ? undefined : recent(this.#history, conversation, timeZone) };
-	}
-	async answered(conversation: string, text: string): Promise<void> {
-		this.#keep(conversation, "assistant", text);
 	}
 
 	/** Keeps what was said, and has the conversation summed up when it has come to rest. */
@@ -165,24 +182,226 @@ export class Assistant extends DurableObject<AppEnv> {
 		this.#acting.get(id)?.(outcome);
 	}
 
-	/** Writes down a recording; undefined when that fails, for whatever reason. */
-	async dictate(recording: ArrayBuffer): Promise<string | undefined> {
+	/** A recording or a written message. The answer is a stream of JSON lines. */
+	override async fetch(request: Request): Promise<Response> {
+		if (new URL(request.url).pathname === "/chat") return this.#chat(await request.json());
+		const form = await request.formData();
+		return this.#hear(await (form.get("file") as unknown as File).arrayBuffer(), JSON.parse(form.get("request") as string));
+	}
+
+	/** Does what was said, if it was said to Coco. Closing the stream stops it. */
+	#hear(recording: ArrayBuffer, wanted: OwnedHearing): Response {
+		const writing = transcribe(this.env, recording, wanted.languages);
+		writing.catch(() => {}); // told below
+		const began = Date.now();
+		let left = false;
+		let stop: (() => void) | undefined;
+		return stream(
+			async (tell) => {
+				let rest: Rest | undefined;
+				const decided = this.#deciding.then(async () => {
+					let heard: string;
+					try {
+						heard = await writing;
+					} catch (e) {
+						console.error("transcriber", e);
+						return tell({ type: "error", reason: "unheard" });
+					}
+					if (left) return;
+					rest = await this.#decide(heard, Date.now() - began, wanted, tell);
+				});
+				this.#deciding = decided.catch(() => {});
+				await decided;
+				const think = await rest?.();
+				if (think && !left) await this.#think(think, wanted, tell, (s) => (stop = s));
+			},
+			() => {
+				left = true;
+				stop?.();
+			},
+		);
+	}
+
+	/** Finds out what to do about a sentence. */
+	async #decide(heard: string, ms: number, { conversation, away: beside, speaking, apps, did }: OwnedHearing, tell: Tell): Promise<Rest | undefined> {
+		const away = beside === true;
+		if (!heard || (speaking === true && this.#isEcho(conversation, heard))) return void tell({ type: "ignored" });
+		const begun = this.#begun?.conversation === conversation && Date.now() - this.#begun.at < REST_MS ? this.#begun.text : "";
+		this.#begun = undefined;
+		const text = begun && !quickAction(heard) && !wantsStop(heard) ? `${begun} ${heard}` : heard;
+		const act = async (action: Action, learn?: string) => {
+			const outcome = await this.#act(conversation, action, tell, learn);
+			if (outcome.ok && this.#talk?.conversation === conversation) this.#talk.done.push(outcome.text);
+			return outcome.ok ? undefined : { text, tried: `${action.type}: ${outcome.text}` };
+		};
+		const user = () => {
+			this.#keep(conversation, "user", text);
+			tell({ type: "said", role: "user", text });
+		};
+		const halt = () => {
+			this.#talk?.agent.stop();
+			tell({ type: "stop" });
+		};
+		if (wantsStop(text)) {
+			user();
+			return void halt();
+		}
+		const command = quickAction(text);
+		// "Open Sara's chat" sounds like an app, and "Open Insta" isn't quite the name of one.
+		if (command && (command.type !== "open_app" || !apps.length || apps.some((name) => plain(name) === command.name))) {
+			user();
+			return () => act(command);
+		}
+
+		const before = this.#history.messages(conversation).filter((m) => m.at > Date.now() - JUST_BEFORE_MS);
+		const id = crypto.randomUUID();
+		const asked = Date.now();
+		let verdict: Verdict = { type: "think" };
+		let said: string;
 		try {
-			return await dictate(await this.#chatgpt.headers(), new Blob([recording]));
+			({ verdict, said } = await judge(this.env, text, { before, away, apps, did: did.length > 0 }));
 		} catch (e) {
-			console.error("dictation", e);
-			return undefined;
+			// Slower without it, but it goes on.
+			console.error("decider", e);
+			said = "no decision";
+		}
+		// What others say begins no conversation.
+		const step = (ok = true) => this.#history.has(conversation) && this.#history.begin(conversation, id, `voice__${verdict.type}`, { heard: text })(ok, `Written down in ${ms} ms, decided in ${Date.now() - asked} ms: ${said}`);
+		if (verdict.type === "ignore") {
+			step();
+			return void tell({ type: "ignored" });
+		}
+		if (verdict.type === "unfinished") {
+			this.#begun = { conversation, text, at: Date.now() };
+			step();
+			return void tell({ type: "unfinished", text });
+		}
+		user();
+		step();
+		if (this.#talk?.conversation === conversation) this.#talk.done.push(...did);
+		if (verdict.type === "done") return;
+		if (verdict.type === "stop") return void halt();
+		if (verdict.type === "act") {
+			const { action, learn } = verdict;
+			return () => act(action, learn ? learnable(text) : undefined);
+		}
+		if (verdict.type === "think") return async () => ({ text });
+		return async () => {
+			const seen = await this.#act(conversation, { type: "see", picture: false }, tell);
+			if (!seen.ok) return { text };
+			const done = this.#history.begin(conversation, crypto.randomUUID(), "voice__choose", { heard: text });
+			const { element, said: which } = await elementFor(this.env, text, seen.text).catch((e: unknown) => {
+				console.error("decider", e);
+				return { element: undefined, said: "no decision" };
+			});
+			done(element !== undefined, which);
+			if (element === undefined) return { text, screen: seen.text };
+			return act({ type: "tap", element, long: false, confirm: "" });
+		};
+	}
+
+	/** Has the text model do or answer it, and tells the phone what to say, sentence by sentence. */
+	async #think({ text, screen, tried }: Thought, wanted: OwnedHearing, tell: Tell, onStop: (stop: () => void) => void): Promise<void> {
+		const talk = this.#talkFor(wanted);
+		const done = talk.done.splice(0);
+		talk.usedAt = Date.now();
+		talk.tell = tell;
+		talk.sentence = learnable(text);
+		talk.unlocking = undefined;
+		talk.answer = "";
+		let answer = "";
+		let language: string | undefined;
+		tell({ type: "working" });
+		const running = talk.agent.run(JSON.stringify({ said: text, ...(done.length && { already_done: done }), ...(tried && { tried }), ...(screen && { screen_now: screen }) }), (piece, channel) => {
+			if (channel !== "speakable") return;
+			const sentence = spoken(piece);
+			language = sentence.language ?? language;
+			if (!sentence.text) return;
+			answer = `${answer} ${sentence.text}`.trim();
+			talk.answer = answer;
+			tell({ type: "speaking", role: "assistant", text: sentence.text, language });
+		});
+		onStop(() => {
+			if (talk.tell === tell) talk.agent.stop();
+		});
+		try {
+			await running;
+		} catch (e) {
+			console.error("agent", e);
+			tell(OpenAiError.event(e));
+		} finally {
+			this.#keep(wanted.conversation, "assistant", answer);
+			talk.usedAt = Date.now();
+			if (answer) tell({ type: "said", role: "assistant", text: answer });
+			// What it has read since must not be known on the locked phone.
+			if (talk.unlocked && this.#talk === talk) this.#talk = undefined;
 		}
 	}
 
-	/** A call or a written message. The answer is a stream of JSON lines. */
-	override async fetch(request: Request): Promise<Response> {
-		return new URL(request.url).pathname === "/chat" ? this.#chat(await request.json()) : this.#dial(await request.json());
+	/** The talk that goes on, or a new one that knows what was said before. */
+	#talkFor({ conversation, userId, locked: said, prompt, timeZone }: OwnedHearing): Talk {
+		const locked = said !== false;
+		const key = JSON.stringify([conversation, locked, prompt, timeZone]);
+		if (this.#talk?.key === key && Date.now() - this.#talk.usedAt < TALK_MS) return this.#talk;
+		this.#forgetTalk();
+		const unlock = async () => {
+			const outcome = await (talk.unlocking ??= this.#act(conversation, { type: "unlock" }, talk.tell));
+			if (outcome.ok) talk.unlocked = true;
+			else talk.unlocking = undefined;
+			return outcome;
+		};
+		const guarded = (app: Offered) => recorded(locked ? unlockedFirst(app, unlock) : app, (name, input) => this.#history.begin(conversation, crypto.randomUUID(), name, input));
+		// The sentence that begins it is kept already, and comes as the request.
+		const before = locked ? [] : this.#history.messages(conversation).slice(0, -1);
+		const talk: Talk = {
+			key,
+			conversation,
+			tell: () => {},
+			done: [],
+			unlocked: false,
+			answer: "",
+			usedAt: Date.now(),
+			agent: new Agent({
+				model: this.env.AGENT_MODEL,
+				id: crypto.randomUUID(),
+				headers: () => this.#chatgpt.headers(),
+				apps: Promise.all([
+					phoneTools((action, always) => this.#act(conversation, action, talk.tell, always ? talk.sentence : undefined)),
+					guarded(memoryTools(this.#history, conversation, timeZone, locked)),
+					...appsOf(this.env).map(async (a) => guarded(await offeredBy(a, userId))),
+				]),
+				instructions: (apps) => voiceInstructions({ prompt, timeZone }, apps, locked),
+				history: lately(before, MAX_BEFORE_CHARS).map((m) => message(m.role, m.text)),
+				maxMs: VOICE_MS,
+			}),
+		};
+		return (this.#talk = talk);
+	}
+
+	#forgetTalk(): void {
+		this.#talk?.agent.stop();
+		this.#talk = undefined;
+	}
+
+	/** Whether this is Coco's own voice, out of the loudspeaker. */
+	#isEcho(conversation: string, heard: string): boolean {
+		const own = new Set(plain(this.#talk?.conversation === conversation ? this.#talk.answer : "").split(" "));
+		const words = plain(heard).split(" ").filter(Boolean);
+		return words.filter((w) => own.has(w)).length >= words.length * ECHO;
+	}
+
+	/** Tells the phone to do something, and to do it by itself whenever it hears the sentence `learn`. */
+	#act(conversation: string, action: Action, tell: Tell, learn?: string): Promise<Outcome> {
+		const id = crypto.randomUUID();
+		const outcome = this.outcome(conversation, id, action);
+		tell({ type: "do", id, action, learn });
+		return outcome;
 	}
 
 	/** Answers what the user wrote. Closing the stream stops the answer; what was written until then is kept. */
 	#chat({ conversation, text, userId, ...choices }: OwnedChat): Response {
 		this.#writing?.end();
+		if (this.#talk?.conversation === conversation) this.#forgetTalk(); // it doesn't know what is written now
 		const before = this.#history.messages(conversation);
 		const question = this.#keep(conversation, "user", text)!;
 		let phone!: ReadableStreamDefaultController<Uint8Array>;
@@ -260,221 +479,7 @@ export class Assistant extends DurableObject<AppEnv> {
 				},
 			),
 		);
-		return new Response(body, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store, no-transform" } });
-	}
-
-	/** Starts a call. Its stream lasts as long as the call; closing it hangs up. */
-	#dial(wanted: OwnedCall): Response {
-		this.#end(this.#call); // another phone, or the same one again
-		let call!: Call;
-		const body = new ReadableStream<Uint8Array>({
-			start: (phone) => {
-				// The empty line finds out about a phone that left without saying so.
-				call = { conversation: wanted.conversation, phone, ended: false, transcript: [], hearing: "", quiet: false, working: 0, heartbeat: setInterval(() => this.#send(call, "\n"), HEARTBEAT_MS) };
-			},
-			cancel: () => this.#end(call),
-		});
-		this.#call = call;
-		this.ctx.waitUntil(this.#start(call, wanted).catch((e: unknown) => this.#fail(call, e)));
-		return new Response(body, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store, no-transform" } });
-	}
-
-	async #start(call: Call, { sdp: offer, userId, locked: said, conversation, ...choices }: OwnedCall): Promise<void> {
-		const id = crypto.randomUUID();
-		const locked = said !== false; // a phone that doesn't say counts as locked
-		const apps = appsOf(this.env);
-		// Once is enough: the call ends when the screen goes dark.
-		let unlocking: Promise<Outcome> | undefined;
-		const unlock = async () => {
-			const outcome = await (unlocking ??= this.#act(call, { type: "unlock" }));
-			if (!outcome.ok) unlocking = undefined;
-			return outcome;
-		};
-		const guarded = (app: Offered) => recorded(locked ? unlockedFirst(app, unlock) : app, (name, input) => this.#history.begin(conversation, crypto.randomUUID(), name, input));
-		// The apps are asked now, so that the first hand-over needn't wait for them.
-		const before = locked ? [] : this.#history.messages(conversation);
-		call.agent = new Agent({
-			model: this.env.AGENT_MODEL,
-			id,
-			headers: () => this.#chatgpt.headers(),
-			apps: Promise.all([
-				phoneTools((action, always) => this.#act(call, action, always ? call.sentence : undefined)),
-				guarded(memoryTools(this.#history, conversation, choices.timeZone, locked)),
-				...apps.map(async (a) => guarded(await offeredBy(a, userId))),
-			]),
-			instructions: (abouts) => agentInstructions(abouts, choices.timeZone),
-			history: lately(before, MAX_BEFORE_CHARS).map((m) => message(m.role, m.text)),
-			maxMs: CALL_MS,
-		});
-		const memory = [
-			!locked && recent(this.#history, conversation, choices.timeZone),
-			before.length > 0 && `This conversation began before the call. Go on from there, without greeting. Until now:\n${lately(before, MAX_BEFORE_CALL_CHARS).map((m) => `${m.role}: ${m.text}`).join("\n")}`,
-		].filter(Boolean).join("\n\n");
-		const headers = {
-			...(await this.#chatgpt.headers()),
-			originator: ORIGINATOR,
-			"openai-alpha": "quicksilver=v2",
-			"session-id": id,
-			"thread-id": id,
-			"x-session-id": id,
-			"voice-session-id": crypto.randomUUID(),
-		};
-		const r = await fetch(`${CHATGPT}/realtime/calls?intent=quicksilver&architecture=avas`, {
-			method: "POST",
-			headers: { ...headers, "content-type": "application/json" },
-			body: JSON.stringify({ sdp: offer, session: sessionFor(this.env.VOICE_MODEL, choices, { apps: apps.map((a) => a.title), locked, memory }) }),
-		});
-		const sdp = await r.text();
-		if (!r.ok) throw OpenAiError.refused("the call", r.status, sdp);
-		const callId = r.headers.get("location")?.split("?")[0]?.split("/").pop();
-		if (!callId) throw new Error("OpenAI's answer has no call id");
-		this.#tell(call, { type: "answer", sdp }); // at once: the phone connects while we join
-		const control = await joinCall(callId, headers);
-		control.accept();
-		call.control = control;
-		if (call.ended) return hangUp(call); // meanwhile
-		control.addEventListener("message", (m) => this.#onEvent(call, JSON.parse(String(m.data))));
-		control.addEventListener("close", () => this.#end(call));
-	}
-
-	#onEvent(call: Call, e: any): void {
-		switch (e.type) {
-			case "input_transcript.added":
-			case "output_transcript.added":
-				if (!e.item?.text) break;
-				if (e.type === "input_transcript.added") {
-					if (!call.hearing) {
-						// a new sentence
-						call.quick = undefined;
-						call.since = Date.now();
-						this.#mood(call, { quiet: false });
-					}
-					call.hearing += e.item.text;
-					this.#quickly(call, call.hearing, false);
-				}
-				if (call.quiet && e.type === "output_transcript.added") break;
-				this.#tell(call, { type: "speaking", role: e.type.startsWith("input") ? "user" : "assistant", text: e.item.text });
-				break;
-			case "turn.done":
-				if (call.quiet && e.turn?.role !== "user") break;
-				if (e.turn?.transcript) this.#keep(call.conversation, e.turn.role === "user" ? "user" : "assistant", e.turn.transcript, e.turn.role === "user" ? call.since : undefined);
-				if (e.turn?.role === "user") call.since = undefined;
-				if (e.turn?.transcript) call.transcript.push(`${e.turn.role}: ${e.turn.transcript}`);
-				if (e.turn?.role === "user") {
-					const said = e.turn.transcript ?? "";
-					// It began like a command and went on: the rest is for the models.
-					if (call.quick && said && !quickAction(said, true)) {
-						call.quick = undefined;
-						this.#mood(call, { quiet: false });
-					} else this.#quickly(call, said, true);
-					call.hearing = "";
-				}
-				if (e.turn) this.#tell(call, { type: "said", role: e.turn.role === "user" ? "user" : "assistant", text: e.turn.transcript ?? "" });
-				break;
-			case "delegation.created":
-				if (e.item?.target !== "client") break;
-				this.ctx.waitUntil(this.#work(call, e.item));
-				break;
-			case "error":
-				this.#fail(call, new Error(`The voice service failed: ${JSON.stringify(e.error)}`));
-		}
-	}
-
-	/** Tells the phone to do something, and to do it by itself whenever it hears the sentence `learn`. */
-	#act(call: Call, action: Action, learn?: string): Promise<Outcome> {
-		const id = crypto.randomUUID();
-		const outcome = this.outcome(call.conversation, id, action);
-		this.#tell(call, { type: "do", id, action, learn });
-		return outcome;
-	}
-
-	/** What the phone has to know beside the words: whether the voice is to be heard, and whether something is being done. */
-	#mood(call: Call, change: { quiet?: boolean; working?: number }): void {
-		const before = [call.quiet, call.working > 0].join();
-		Object.assign(call, change);
-		if ([call.quiet, call.working > 0].join() !== before) this.#tell(call, { type: "mood", quiet: call.quiet, working: call.working > 0 });
-	}
-
-	/** Does what the user says at once if it is a plain command, before any model has thought about it. */
-	#quickly(call: Call, text: string, finished: boolean): void {
-		if (call.quick) return;
-		const action = quickAction(text, finished);
-		if (!action) return;
-		this.#mood(call, { quiet: true });
-		const quick = (call.quick = this.#act(call, action));
-		this.ctx.waitUntil(
-			quick.then((o) => {
-				if (o.ok) call.transcript.push(`(the phone has done this: ${o.text})`);
-				else if (call.quick === quick) this.#mood(call, { quiet: false });
-			}),
-		);
-	}
-
-	/** Gives the agent what the voice handed over, and the voice what the agent answers. */
-	async #work(call: Call, item: any): Promise<void> {
-		const wanted = (item.content ?? []).filter((c: any) => c.type === "input_text").map((c: any) => c.text).join("");
-		const send = (text: string, channel: Channel) => {
-			if (call.control?.readyState !== WebSocket.OPEN) return;
-			for (const part of split(text)) call.control.send(JSON.stringify({ type: "delegation.context.append", delegation_item_id: item.id, channel, content: [{ type: "input_text", text: part }] }));
-		};
-		this.#quickly(call, wanted, true);
-		const quick = await call.quick;
-		call.quick = undefined;
-		if (quick?.ok) return send(`Done, and the user sees it: ${quick.text}. Say nothing.`, "commentary");
-		const users = call.transcript.filter((l) => l.startsWith("user: ")).map((l) => plain(l.slice(6)));
-		call.sentence = users.length === 1 && users[0]!.split(" ").length <= MAX_LEARNED_WORDS && users[0] ? users[0] : undefined;
-		const said = call.transcript.splice(0).join("\n");
-		const done = this.#history.begin(call.conversation, crypto.randomUUID(), "request", { request: wanted });
-		let answer = "";
-		const say = (text: string, channel: Channel) => {
-			if (channel === "speakable") {
-				answer += text;
-				this.#mood(call, { quiet: false });
-			}
-			send(text, channel);
-		};
-		// "One moment", which the voice likes to say now, tells the user nothing.
-		this.#mood(call, { quiet: true, working: call.working + 1 });
-		try {
-			const finished = await call.agent!.run(JSON.stringify({ request: wanted, conversation: said }), say);
-			if (finished && !answer) send("Done, and the user sees it. Say nothing.", "commentary");
-			done(finished, finished ? answer : `${answer}\nStopped: something else was asked for`.trim());
-		} catch (e) {
-			console.error("agent", e);
-			done(false, `${answer}\n${(e as Error).message}`.trim());
-			say("This failed because of a technical problem, or took too long.", "speakable");
-		} finally {
-			this.#mood(call, { working: call.working - 1 });
-		}
-	}
-
-	#tell(call: Call, message: object): void {
-		this.#send(call, `${JSON.stringify(message)}\n`);
-	}
-
-	#send(call: Call, text: string): void {
-		if (!call.ended) call.phone.enqueue(encoder.encode(text));
-	}
-
-	#fail(call: Call, e: unknown): void {
-		console.error("call", e);
-		this.#tell(call, OpenAiError.event(e));
-		this.#end(call);
-	}
-
-	#end(call: Call | undefined): void {
-		if (!call || call.ended) return;
-		call.ended = true;
-		if (this.#call === call) this.#call = undefined;
-		clearInterval(call.heartbeat);
-		if (call.hearing) this.#keep(call.conversation, "user", call.hearing, call.since); // it ended the call, or was cut off
-		call.agent?.stop();
-		hangUp(call);
-		try {
-			call.phone.close();
-		} catch {
-			// The phone left first.
-		}
+		return new Response(body, { headers: JSON_LINES });
 	}
 }
 
@@ -485,39 +490,43 @@ function lately(messages: Message[], maxChars: number): Message[] {
 	return messages.slice(Math.min(from + 1, messages.length - 1));
 }
 
-function hangUp({ control }: Call): void {
-	if (control?.readyState !== WebSocket.OPEN) return;
-	control.send(JSON.stringify({ type: "session.close" }));
-	control.close(1000);
+/** The sentence as the phone may learn it, if it is short enough. */
+function learnable(text: string): string | undefined {
+	const said = plain(text);
+	return said && said.split(" ").length <= MAX_LEARNED_WORDS ? said : undefined;
 }
 
-/** Joins a call's control socket. It can take a moment to exist. */
-async function joinCall(callId: string, headers: Record<string, string>): Promise<WebSocket> {
-	let refused = "";
-	for (let attempt = 0; attempt < 7; attempt++) {
-		if (attempt) await scheduler.wait(100 * 2 ** attempt);
-		const r = await fetch(`https://api.openai.com/v1/live/${encodeURIComponent(callId)}`, { headers: { ...headers, upgrade: "websocket" } });
-		if (r.webSocket) return r.webSocket;
-		refused = `HTTP ${r.status} ${(await r.text()).slice(0, 200)}`;
-	}
-	throw new Error(`Couldn't join the call: ${refused}`);
-}
-
-/** Cuts a text into parts OpenAI takes, never inside a character. */
-export function split(text: string, max = MAX_CONTEXT_BYTES): string[] {
-	const encoder = new TextEncoder();
-	const parts: string[] = [];
-	let part = "";
-	let size = 0;
-	for (const ch of text) {
-		const bytes = encoder.encode(ch).length;
-		if (size + bytes > max) {
-			parts.push(part);
-			part = "";
-			size = 0;
-		}
-		part += ch;
-		size += bytes;
-	}
-	return part ? [...parts, part] : parts;
+/** An answer of JSON lines, as `work` tells them. `onLeave`: the phone has closed it. */
+function stream(work: (tell: Tell) => Promise<void>, onLeave: () => void): Response {
+	let phone!: ReadableStreamDefaultController<Uint8Array>;
+	let ended = false;
+	const send = (line: string) => {
+		if (!ended) phone.enqueue(encoder.encode(`${line}\n`));
+	};
+	// The empty line keeps the connection, and finds out about a phone that left without saying so.
+	const heartbeat = setInterval(() => send(""), HEARTBEAT_MS);
+	const end = () => {
+		ended = true;
+		clearInterval(heartbeat);
+	};
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) {
+			phone = controller;
+			void work((message) => send(JSON.stringify(message)))
+				.catch((e: unknown) => {
+					console.error("voice", e);
+					send(JSON.stringify(OpenAiError.event(e)));
+				})
+				.finally(() => {
+					if (ended) return;
+					end();
+					controller.close();
+				});
+		},
+		cancel() {
+			end();
+			onLeave();
+		},
+	});
+	return new Response(body, { headers: JSON_LINES });
 }

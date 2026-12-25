@@ -51,11 +51,22 @@ import java.io.OutputStream
 /** What the user wrote in a [conversation]: a UUID, which the phone makes up for a new one. */
 @Serializable data class Written(val conversation: String, val text: String, val timeZone: String, val prompt: String? = null)
 
-/** What goes to the simple voice: who Coco should be, and the [text] if there is no recording. While the phone is [locked], Coco doesn't tell of earlier conversations. */
-@Serializable data class Question(val conversation: String, val timeZone: String, val locked: Boolean, val prompt: String? = null, val text: String? = null, val languages: List<String> = emptyList())
-
-/** Asks for a call. Without [voice] or [prompt] (who Coco should be) the server's own are used; while the phone is [locked], Coco can't use the user's apps or earlier conversations. */
-@Serializable data class Offer(val conversation: String, val sdp: String, val timeZone: String, val locked: Boolean, val voice: String? = null, val prompt: String? = null, val languages: List<String> = emptyList())
+/**
+ * What goes with a recording: who Coco should be ([prompt]) and what the phone knows of the moment. While it is [locked], Coco can't use
+ * the user's apps or earlier conversations. [away]: another app is in front. [speaking]: Coco was speaking meanwhile, which may be
+ * all that was heard. [apps]: the names of those on the phone. [did]: what the phone has done at this sentence by itself.
+ */
+@Serializable data class Hearing(
+  val conversation: String,
+  val timeZone: String,
+  val locked: Boolean,
+  val away: Boolean,
+  val speaking: Boolean,
+  val prompt: String? = null,
+  val languages: List<String> = emptyList(),
+  val apps: List<String> = emptyList(),
+  val did: List<String> = emptyList(),
+)
 
 @Serializable
 enum class Role {
@@ -104,35 +115,40 @@ sealed interface Action {
 
 @Serializable private data class Done(val id: String, val ok: Boolean, val text: String, val picture: String?)
 
-/** What the server tells during a call (docs/assistant/API.md). */
+/** What the server tells about something that was said or written (docs/assistant/API.md). */
 @Serializable
 sealed interface CallEvent {
-  /** The other side of the audio connection. */
-  @Serializable @SerialName("answer") data class Answer(val sdp: String) : CallEvent
+  /** The next piece of an answer. By voice it is a sentence, to be read aloud in its [language] (a code like "en"). */
+  @Serializable @SerialName("speaking") data class Speaking(val role: Role, val text: String, val language: String? = null) : CallEvent
 
-  /** The next piece of what is being said. */
-  @Serializable @SerialName("speaking") data class Speaking(val role: Role, val text: String) : CallEvent
+  /** The whole of what was said. */
+  @Serializable @SerialName("said") data class Said(val role: Role, val text: String) : CallEvent
 
-  /** The whole of what was said; with its [language] (a code like "en") when the phone is to read it aloud. */
-  @Serializable @SerialName("said") data class Said(val role: Role, val text: String, val language: String? = null) : CallEvent
+  /** It wasn't said to Coco, or it was nothing. */
+  @Serializable @SerialName("ignored") data object Ignored : CallEvent
+
+  /** The sentence isn't whole; the next one is taken for its rest. */
+  @Serializable @SerialName("unfinished") data class Unfinished(val text: String) : CallEvent
 
   /** The phone is to do something, and say with [AssistantApi.done] what came of it. From now on it does it by itself when it hears [learn]. */
   @Serializable @SerialName("do") data class Do(val id: String, val action: Action, val learn: String? = null) : CallEvent
 
-  /** While [quiet], what the voice says isn't to be heard. [working]: the text model is busy with something. */
-  @Serializable @SerialName("mood") data class Mood(val quiet: Boolean, val working: Boolean) : CallEvent
+  /** The text model has to think about it. */
+  @Serializable @SerialName("working") data object Working : CallEvent
 
-  /** The call can't go on; the server ends it. */
+  /** The user wants Coco to be quiet. */
+  @Serializable @SerialName("stop") data object Stop : CallEvent
+
   @Serializable @SerialName("error") data class Failed(val reason: Reason, val until: Long? = null) : CallEvent
 
   @Serializable
   enum class Reason {
-    /** The ChatGPT plan's voice time is used up, until [Failed.until] if that is known. */
+    /** The ChatGPT plan is used up, until [Failed.until] if that is known. */
     @SerialName("limit") Limit,
     /** ChatGPT must be connected, or connected again. */
     @SerialName("login") Login,
     /** The recording couldn't be written down. */
-    @SerialName("dictation") Dictation,
+    @SerialName("unheard") Unheard,
     @SerialName("failed") Failed,
   }
 }
@@ -176,15 +192,27 @@ class AssistantApi(private val serverUrl: () -> String, private val auth: Bearer
   /** Sends what the user wrote and hands [onEvent] the answer as it comes. Cancel to stop it. */
   suspend fun chat(written: Written, onEvent: suspend (CallEvent) -> Unit) = stream("chat", written, onEvent)
 
-  /** Opens the connection to the server and renews the access token if it is old, so that [call] needn't wait for either. */
+  /** Opens the connection to the server and renews the access token if it is old, so that [hear] needn't wait for either. */
   suspend fun warmUp() = coroutineScope {
     launch { quietly { http.get("/health") { attributes.put(SkipAuth, true) } } }
     launch { quietly { auth.accessToken() } }
     Unit
   }
 
-  /** Opens a call and hands [onEvent] what happens until the server hangs up. Cancel to hang up. */
-  suspend fun call(offer: Offer, onEvent: suspend (CallEvent) -> Unit) = stream("call", offer, onEvent)
+  /** Sends a [recording] (WAV) and hands [onEvent] what it leads to. Cancel to stop that. */
+  suspend fun hear(recording: ByteArray, about: Hearing, onEvent: suspend (CallEvent) -> Unit) = stream(
+    "hear",
+    MultiPartFormDataContent(
+      formData {
+        append("request", CocoJson.encodeToString(Hearing.serializer(), about))
+        append("file", recording, Headers.build {
+          append(HttpHeaders.ContentType, "audio/wav")
+          append(HttpHeaders.ContentDisposition, "filename=\"audio.wav\"")
+        })
+      },
+    ),
+    onEvent,
+  )
 
   private suspend inline fun <reified T> stream(path: String, body: T, noinline onEvent: suspend (CallEvent) -> Unit) {
     val request = http.preparePost(path) {
@@ -195,18 +223,6 @@ class AssistantApi(private val serverUrl: () -> String, private val auth: Bearer
       }
     }
     request.execute { it.events(onEvent) }
-  }
-
-  /** Sends a [recording] (WAV), or the question's text, and hands [onEvent] what was said in it and the answer. */
-  suspend fun ask(recording: ByteArray?, question: Question, onEvent: suspend (CallEvent) -> Unit) {
-    val body = formData {
-      append("request", CocoJson.encodeToString(Question.serializer(), question))
-      if (recording != null) append("file", recording, Headers.build {
-        append(HttpHeaders.ContentType, "audio/wav")
-        append(HttpHeaders.ContentDisposition, "filename=\"audio.wav\"")
-      })
-    }
-    http.preparePost("ask") { setBody(MultiPartFormDataContent(body)) }.execute { it.events(onEvent) }
   }
 
   /** Says what came of a [CallEvent.Do]. [picture]: of the screen, a JPEG in base64. */
@@ -230,7 +246,7 @@ class AssistantApi(private val serverUrl: () -> String, private val auth: Bearer
     }
   }
 
-  /** What fails here fails again, and is told, in the call itself. */
+  /** What fails here fails again, and is told, with the first sentence. */
   private suspend fun quietly(block: suspend () -> Unit) = try {
     block()
   } catch (e: CancellationException) {

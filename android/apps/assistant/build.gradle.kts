@@ -9,7 +9,7 @@ android {
     applicationId = "com.cocoparrot.assistant"
     minSdk = 29
     buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://assistant.cocoparrot.com\"")
-    // WebRTC is native code, about 10 MB for each kind of processor: phones only…
+    // Vosk is native code, for each kind of processor: phones only…
     ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")
   }
   // Compressed, as the APK's host takes at most 25 MB a file.
@@ -30,7 +30,6 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
-  implementation(libs.webrtc)
   // Recognises commands on the phone itself (instant/).
   implementation(libs.vosk)
 

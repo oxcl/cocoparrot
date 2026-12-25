@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- WebRTC follows the network and crashes without it. -->
+    <!-- Whether fetching the speech models costs money. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -11,7 +11,7 @@
     <!-- "Set a timer", done by the phone's clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
-    <!-- The phone's own voice and speech recognition, for the simple voice, and the apps that Coco can open. -->
+    <!-- The phone's own voice, and the apps that Coco can open. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -19,9 +19,6 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
         </intent>
         <!-- To know which app the phone's settings are. -->
         <intent>

@@ -30,7 +30,7 @@ class Once(private val now: () -> Long) {
   private fun same(a: Action, b: Action) = if (a is Action.OpenApp && b is Action.OpenApp) a.name.equals(b.name, ignoreCase = true) else a == b
 
   private companion object {
-    /** The server hears the first sentence only once the call is connected. */
+    /** The server needs the whole sentence, and some seconds. */
     const val SAME_SENTENCE_MS = 10_000L
   }
 }

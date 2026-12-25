@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 
-/** The user's own ways of saying something, which the text model has found to always mean the same. */
+/** The user's own ways of saying something, which the server has found to always mean the same. */
 class Learned(kv: KeyValueStore) {
   private var kept by kv.string("learned")
   private val _all = MutableStateFlow(kept?.let { CocoJson.decodeFromString(FORMAT, it) } ?: emptyMap())

@@ -29,7 +29,7 @@ ${[...said, ...done].sort((a, b) => a.at - b.at).map((e) => e.html).join("\n")}
 `);
 }
 
-function base64(bytes: ArrayBuffer): string {
+export function base64(bytes: ArrayBuffer): string {
 	let text = "";
 	const all = new Uint8Array(bytes);
 	for (let i = 0; i < all.length; i += 0x8000) text += String.fromCharCode(...all.subarray(i, i + 0x8000));

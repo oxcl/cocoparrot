@@ -1,6 +1,5 @@
 // Everything the user and Coco said to each other, by voice or in writing, and what Coco did for it. It stays in the user's own object.
 import { normalize } from "@coco/items";
-import type { Turn } from "./simple";
 
 const PAGE = 50;
 const MAX_FOUND = 8;
@@ -16,8 +15,9 @@ export interface Conversation {
 	summary: string;
 	updatedAt: number;
 }
+export type Turn = { role: "user" | "assistant"; text: string };
 export type Message = Turn & { at: number };
-/** Something Coco did: a tool it used, or a request that the voice handed to the text model. */
+/** Something Coco did: a tool it used, or a decision about what it heard. */
 export interface Step {
 	id: string;
 	at: number;

@@ -43,7 +43,7 @@ Read it before changing anything that crosses a folder boundary.
 │   ├── birthday/            Coco Birthday backend (people, dates, presents; Coco Calendar reminds of them)
 │   ├── pills/               Coco Pills backend (pills, doses, stock; syncs the phone, web app)
 │   ├── calendar/            Coco Calendar backend (events, Google/Outlook copies, birthdays, pills; syncs the phone, web app)
-│   ├── assistant/           Coco Assistant backend (voice calls and a chat with OpenAI; conversations in a Durable Object, no D1)
+│   ├── assistant/           Coco Assistant backend (talking and a chat: Workers AI and OpenAI; conversations in a Durable Object, no D1)
 │   ├── jobs/                Coco Jobs backend (the owner's profile, jobs, CVs; agents work through its API, web app)
 │   └── ai/                  Coco AI: LLM features (translation first), cached in D1; RPC only, no public URL
 ├── packages/                TypeScript shared by the workers (npm workspaces)

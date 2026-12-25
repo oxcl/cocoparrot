@@ -3,8 +3,8 @@ package app.coco.assistant.call
 import kotlin.math.log10
 
 /**
- * Lets only the voice close to the phone through and makes the rest silence. The voice model answers when it hears a pause,
- * and in a crowd there is none; it also mixes up what others say with what the user does.
+ * Lets only the voice close to the phone through and makes the rest silence. A sentence ends at a pause, and in a crowd there
+ * is none; what others say would also be mixed up with what the user does.
  *
  * It goes by loudness: someone who talks into the phone stands out from the room. It can't tell apart voices that are equally
  * loud. Tuned with recorded voices in a made-up crowd (`docs/assistant/API.md`). Works on 10 ms pieces, which it delays by

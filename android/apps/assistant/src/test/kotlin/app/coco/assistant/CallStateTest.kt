@@ -17,11 +17,19 @@ class CallStateTest {
   private fun CallState.speaking(role: String, text: String) = hear("""{"type":"speaking","role":"$role","text":"$text"}""")
   private fun CallState.said(role: String, text: String) = hear("""{"type":"said","role":"$role","text":"$text"}""")
 
-  @Test fun `turns grow while someone speaks and become the whole sentence, also when both speak`() {
-    var s = CallState(phase = Phase.Live).speaking("user", " What").speaking("user", " time")
+  @Test fun `turns grow while someone speaks and become the whole, also when both speak`() {
+    var s = CallState().hear("""{"type":"unfinished","text":"What time"}""").hear("""{"type":"ignored"}""")
     assertEquals(listOf(Turn(Role.User, "What time", live = true)), s.turns)
-    s = s.speaking("assistant", "It").said("user", "What time is it?").speaking("assistant", " is noon").said("assistant", "It is noon.").speaking("user", "Thanks")
-    assertEquals(listOf(Turn(Role.User, "What time is it?"), Turn(Role.Assistant, "It is noon."), Turn(Role.User, "Thanks", live = true)), s.turns)
+    s = s.speaking("assistant", "One.").said("user", "What time is it?").speaking("assistant", "Two.").said("assistant", "One. Two.").said("user", "Thanks")
+    assertEquals(listOf(Turn(Role.User, "What time is it?"), Turn(Role.Assistant, "One. Two."), Turn(Role.User, "Thanks")), s.turns)
+  }
+
+  @Test fun `it works until it speaks, and one lost sentence doesn't end it`() {
+    var s = CallState().hear("""{"type":"working"}""")
+    assertTrue(s.working)
+    s = s.speaking("assistant", "Yes.").hear("""{"type":"error","reason":"unheard"}""")
+    assertEquals(listOf(false, CallState.Note.Again, Phase.Live), listOf(s.working, s.note, s.phase))
+    assertEquals(null, s.said("user", "Again").note)
   }
 
   @Test fun `over another app it listens on only while it is being talked with`() {
@@ -43,10 +51,8 @@ class CallStateTest {
     assertEquals(true, attention.isOver())
   }
 
-  @Test fun `an empty turn leaves nothing behind`() = assertTrue(CallState().said("user", " ").turns.isEmpty())
-
-  @Test fun `an error ends the call and the first one stays`() {
-    val ended = CallState(phase = Phase.Live).speaking("user", "Hi").hear("""{"type":"error","reason":"limit","until":5}""").ended(Problem.Lost)
+  @Test fun `a used-up plan ends it, and the first one stays`() {
+    val ended = CallState().hear("""{"type":"unfinished","text":"Hi"}""").hear("""{"type":"error","reason":"limit","until":5}""").ended(Problem.Offline)
     assertEquals(Phase.Ended, ended.phase)
     assertEquals(Problem.Limit(5), ended.problem)
     assertEquals(listOf(Turn(Role.User, "Hi")), ended.turns)

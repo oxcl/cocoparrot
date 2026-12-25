@@ -2,7 +2,7 @@ import type { Offered, ToolOutput } from "./apps";
 import { CHATGPT, OpenAiError, ORIGINATOR } from "./lib";
 import { events } from "./sse";
 
-/** How the voice treats a text: `speakable` is said, `commentary` is background it may mention. */
+/** `speakable` is the answer, `commentary` what the model says to itself. */
 export type Channel = "speakable" | "commentary";
 export type Say = (text: string, channel: Channel) => void;
 type Item = { type: string; [key: string]: unknown };
@@ -25,11 +25,11 @@ interface Job {
 	history?: Item[];
 	/** How long the model may take for one step. */
 	maxMs: number;
-	/** Texts come as they are written, letter by letter; otherwise in whole sentences, for a voice. */
+	/** Texts come as they are written, letter by letter; otherwise in whole sentences, to be read aloud. */
 	flowing?: true;
 }
 
-/** The text model: a tool loop on the user's ChatGPT plan. It does what the voice hands over, and answers in the chat. It remembers what it did before. */
+/** The text model: a tool loop on the user's ChatGPT plan. It answers what is said and written. It remembers what it did before. */
 export class Agent {
 	#history: Item[];
 	#stop = new AbortController();
@@ -135,7 +135,7 @@ export class Agent {
 				if (flowing && this.#spoke && channel === "speakable") text = "\n\n";
 			} else if (e.type === "response.output_text.delta") {
 				text += e.delta;
-				// Whole sentences go out at once, so the voice can start before the answer is complete.
+				// Whole sentences go out at once, so that the phone can start before the answer is complete.
 				if (flowing || (text.length > 40 && /[.!?؟։]\s*$/.test(text))) flush();
 			} else if (e.type === "response.output_item.done") {
 				flush();

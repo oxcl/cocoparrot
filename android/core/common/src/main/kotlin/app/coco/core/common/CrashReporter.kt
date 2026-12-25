@@ -31,7 +31,7 @@ object CrashReporter {
     }
   }
 
-  /** A crash in native code (WebRTC, SQLite) kills the process before anything here runs: Android tells about it afterwards. */
+  /** A crash in native code (SQLite) kills the process before anything here runs: Android tells about it afterwards. */
   @RequiresApi(30)
   private fun saveNativeCrash(context: Context) {
     val prefs = SharedPreferencesStore(context, "crash")

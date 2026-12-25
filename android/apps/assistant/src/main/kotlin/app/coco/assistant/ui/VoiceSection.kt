@@ -10,27 +10,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.coco.assistant.data.AssistantSettings
 import app.coco.core.ui.CocoTextField
-import app.coco.core.ui.MenuField
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsSection
 import app.coco.core.ui.SwitchRow
 
-/** How Coco sounds and who it is. Every change is kept at once. */
+/** What Coco hears and who it is. Every change is kept at once. */
 @Composable
 fun VoiceSection(settings: AssistantSettings) {
-  var voice by remember { mutableStateOf(settings.voice) }
   var prompt by remember { mutableStateOf(settings.prompt) }
-  var simple by remember { mutableStateOf(settings.alwaysSimple) }
   var near by remember { mutableStateOf(settings.onlyNear) }
   SettingsSection("Voice and character") {
-    MenuField(
-      listOf(null) + AssistantSettings.VOICES,
-      voice,
-      { voice = it; settings.voice = it },
-      name = { it?.replaceFirstChar(Char::uppercase) ?: USUAL },
-      placeholder = USUAL,
-      label = "Voice",
-    )
     CocoTextField(
       prompt,
       { prompt = it.take(AssistantSettings.MAX_PROMPT); settings.prompt = prompt },
@@ -45,14 +34,6 @@ fun VoiceSection(settings: AssistantSettings) {
       { near = it; settings.onlyNear = it },
       note = "Coco hears only who talks close to the phone. Turn it off if it misses your words, for example when you talk from across the room.",
     )
-    SwitchRow(
-      "Always use the simple voice",
-      simple,
-      { simple = it; settings.alwaysSimple = it },
-      note = "Saves your ChatGPT voice time: slower, takes turns, and speaks with this phone's own voice. Coco also switches to it by itself when the voice limit is reached.",
-    )
-    SettingsNote("Used from the next conversation on. Leave the text empty for the usual Coco.")
+    SettingsNote("Leave the text empty for the usual Coco. It speaks with this phone's own voice, which you choose in the phone's settings under \"Text-to-speech\".")
   }
 }
-
-private const val USUAL = "Usual voice"
