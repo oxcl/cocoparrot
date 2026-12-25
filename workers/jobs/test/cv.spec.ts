@@ -92,41 +92,44 @@ describe("what stands on a CV", () => {
 });
 
 describe("the file", () => {
-	const ENOUGH = { title: "Projects", entries: [{ title: "T", dates: "", about: [], text: [], bullets: [] }] };
+	const ENOUGH = { of: "projects" as const, title: "Projects", entries: [{ title: "T", dates: "", about: [], text: [], bullets: [] }] };
 	const long = (count: number, lines: number) => ({
 		...cvContent(select({}), profile, SITE, 1),
-		parts: ["Experience", "Projects"].map((title) => ({
+		parts: (["experience", "projects"] as const).map((of) => [of, of === "projects" ? "Projects" : "Experience"] as const).map(([of, title]) => ({
+			of,
 			title,
 			entries: Array.from({ length: count }, (_, i) => ({ title: `${title} entry ${i}`, dates: "Jan 2020 – May 2021", about: [{ text: "Somewhere" }], text: [], bullets: Array.from({ length: (i % 4) + 1 }, (_, b) => `Start${i}x${b} ${"word ".repeat(lines * 17)}`.trim()) })),
 		})),
 	});
 
-	it("goes on over the pages without a heading, an entry or a single line left alone at the foot", async () => {
-		for (const [count, lines] of [[6, 2], [7, 3], [9, 1], [5, 4]]) {
-			const { printed, pages } = await draw(long(count, lines));
-			expect(pages).toBeGreaterThan(1);
-			for (let page = 0; page < pages; page++) {
-				const own = printed.filter((p) => p.page === page);
-				expect(own.at(-1)!.text).toBe(`Mika Beispiel, page ${page + 1} of ${pages}`);
-				const body = own.slice(0, -1);
-				expect(Math.min(...body.map((p) => p.y))).toBeGreaterThan(50);
-				if (page === pages - 1) continue;
-				// Never the first line of a paragraph alone, a title, the place under it, or a heading.
-				const last = body.at(-1)!.text;
-				expect(last).toMatch(lines === 1 ? /word$/ : /^word/);
-				// Nor the last line of a paragraph alone at the top.
-				const next = printed.filter((p) => p.page === page + 1);
-				if (next[0].text.startsWith("word")) expect(next[1].text).toMatch(/^word/);
-			}
+	it("is one page, however much is chosen, and says what had no room", async () => {
+		for (const [count, lines] of [[2, 1], [6, 2], [7, 3], [9, 1], [30, 4]]) {
+			const cv = long(count, lines);
+			const { printed, pages, text } = await draw(cv);
+			expect(pages).toBe(1);
+			expect(Math.min(...printed.map((p) => p.y))).toBeGreaterThan(38);
+			const drawn = await renderCv(cv);
+			const { leftOut } = drawn as Extract<typeof drawn, { file: unknown }>;
+			// What comes first matters most, and nothing is cut in the middle.
+			expect(text).toContain("Start0x0");
+			expect(leftOut.length > 0).toBe(count > 2);
+			const printedText = text.replace(/\s+/g, " ");
+			const bullets = cv.parts.flatMap((p) => p.entries.flatMap((e) => e.bullets));
+			for (const b of bullets.filter((x) => printedText.includes(`${x.split(" ")[0]} `))) expect(b.split(" ").length).toBe(lines * 17 + 1);
 		}
 	});
 
-	it("isn't a page longer for a few lines", async () => {
-		const pages = async (bullets: number) =>
-			(await draw({ ...long(0, 0), parts: [{ title: "Experience", entries: [{ title: "T", dates: "", about: [], text: [], bullets: Array.from({ length: bullets }, () => "One line.") }] }] })).pages;
-		const counts = await Promise.all(Array.from({ length: 16 }, (_, i) => pages(34 + i)));
-		expect(counts[0]).toBe(1);
-		expect(counts.at(-1)).toBe(2);
+	it("leaves out the last things first, and of the longest lists", async () => {
+		const bullets = (n: number, name: string) => Array.from({ length: n }, (_, i) => `${name}${i} ${"word ".repeat(60)}`.trim());
+		const entry = (title: string, n: number) => ({ title, dates: "", about: [], text: [], bullets: bullets(n, title) });
+		const drawn = await renderCv({ ...long(0, 0), parts: [{ of: "experience", title: "Experience", entries: [entry("New", 12), entry("Old", 6)] }, { of: "projects", title: "Projects", entries: [entry("P0", 1), entry("P1", 1), entry("P2", 1), entry("P3", 1)] }] });
+		const { leftOut } = drawn as Extract<typeof drawn, { file: unknown }>;
+		expect(leftOut.slice(0, 6).map((l) => l.text.split(" ")[0])).toEqual(["New11", "New10", "New9", "New8", "New7", "New6"]);
+		expect(leftOut.map((l) => l.text)).not.toContain("P0");
+	});
+
+	it("isn't made when even the least is too much", async () => {
+		expect(await renderCv({ ...long(0, 0), parts: [{ of: "intro", title: "", paragraphs: ["word ".repeat(1500).trim()] }, ENOUGH] })).toEqual({ problem: expect.stringContaining("doesn't fit on one page") });
 	});
 
 	it("is the same file for the same CV", async () => {
@@ -136,7 +139,7 @@ describe("the file", () => {
 
 	it("has Latin with diacritics, Greek, Cyrillic and Armenian, as they were typed", async () => {
 		const words = "Żółć čeština Türkçe ığüşöç Tiếng Việt office fluffy €5 → ≥ „so“ Σχεδιασμός Αθήνα Разработчик Київ Երևանից։ և";
-		const { text } = await draw({ ...long(0, 0), name: "Արմեն Օրինակյան", parts: [{ title: "", paragraphs: [words] }, ENOUGH] });
+		const { text } = await draw({ ...long(0, 0), name: "Արմեն Օրինակյան", parts: [{ of: "intro", title: "", paragraphs: [words] }, ENOUGH] });
 		expect(text).toContain("Արմեն Օրինակյան");
 		expect(text.replaceAll("\n", " ")).toContain(words);
 	});
@@ -148,7 +151,7 @@ describe("the file", () => {
 	});
 
 	it("isn't made when a character is missing in the font, and says which and where", async () => {
-		const r = await renderCv({ ...long(0, 0), parts: [{ title: "", paragraphs: ["Worked in 漢字 and 🎉"] }, ENOUGH] });
+		const r = await renderCv({ ...long(0, 0), parts: [{ of: "intro", title: "", paragraphs: ["Worked in 漢字 and 🎉"] }, ENOUGH] });
 		expect(r).toEqual({ problem: "The font of the CV has no character for “漢” (U+6F22, in “Worked in 漢字 and 🎉”), “字” (U+5B57, in “Worked in 漢字 and 🎉”), “🎉” (U+1F389, in “Worked in 漢字 and 🎉”). Write it another way" });
 	});
 });

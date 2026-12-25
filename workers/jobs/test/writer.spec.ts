@@ -145,7 +145,7 @@ describe("Coco's writer", () => {
 		expect(idle.seen.join()).not.toMatch(/JOIN cvs|COUNT/);
 
 		const asked = (await env.DB.prepare("SELECT id, job_id FROM items WHERE type = 'answer' AND state = 'open'").first<{ id: string; job_id: string }>())!;
-		expect((await act(asked.id, "answer", { text: "Ten", entryId: null })).status).toBe(200);
+		expect((await act(asked.id, "answer", { text: "Ten" })).status).toBe(200);
 		expect(await waiting()).toBe(2);
 		await writeOne();
 		expect((await workFor("write", asked.job_id)).status).toBe("done");

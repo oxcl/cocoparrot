@@ -63,8 +63,7 @@ describe("a result of Write", () => {
 		});
 		expect(await a.item("rewrite", "Because")).toMatchObject({ title: "Check the answer to: Why us?", data: { kind: "answer", draft: "Because of maps", question: "Why us?", sources: [{ id: a.material.id }] } });
 		const asked = await a.item("answer");
-		expect(asked).toMatchObject({ title: "How many users?", why: "They ask for scale", data: { question: "How many users?", reason: "They ask for scale", entryId: a.entry.id } });
-		expect(asked.data.entries).toContainEqual({ id: a.entry.id, title: "Engineer, Acme GmbH" });
+		expect(asked).toMatchObject({ title: "How many users?", why: "They ask for scale", data: { question: "How many users?", reason: "They ask for scale" } });
 		expect((await call(t, "POST", "/jobs/status", { ids: [a.job.id], status: "ready" })).data.error).toContain("its CV has bullets the owner hasn't rewritten; it has form answers the owner hasn't accepted; questions are waiting for the owner's answer");
 		expect(await pdf(a.job.id)).toMatchObject({ status: 409, text: expect.stringContaining("hasn't rewritten") });
 		expect(job.activity.slice(0, 2).map((x: { action: string }) => x.action)).toEqual(["job.write", "bullet.add"]);
@@ -409,15 +408,31 @@ describe("before it is sent", () => {
 	});
 });
 
+describe("the one page of a CV", () => {
+	it("refuses more than fits, says what has no room, and takes less", async () => {
+		const a = await application();
+		const say = (i: number) => `Built part ${"abcdefghijklmnopqrstuvwxyz"[i].repeat(6)} ${Array.from({ length: 30 }, (_, k) => `w${i}x${k}`).join(" ")}`;
+		const drafts = Array.from({ length: 24 }, (_, i) => a.draft(`d${i}`, { text: say(i) }));
+		const refused = await a.complete({ cv: a.cv(...drafts.map((d) => d.key)), drafts });
+		expect(refused.status).toBe(400);
+		expect(refused.data.error).toContain("The CV is longer than one page. There is no room for: ");
+		expect(refused.data.error).toContain(say(23));
+		expect(refused.data.error).not.toContain(a.bullet.text);
+		const { id, claim } = await workFor("write", a.job.id);
+		expect(claim).not.toBeNull();
+		const few = drafts.slice(0, 5);
+		expect((await call(a.key, "POST", `/work/${id}/complete`, { claim, cv: a.cv(...few.map((d) => d.key)), drafts: few })).status).toBe(200);
+	});
+});
+
 describe("a second round", () => {
 	it("follows when all questions are closed and one was answered, and gives the answers", async () => {
 		const a = await application();
 		const w = await a.claim();
 		expect(w).toMatchObject({ previousCv: null, previousAnswers: [], asked: [] });
-		await a.complete({ cv: a.cv(), questions: [{ question: "How many users?", why: "Scale" }, { question: "Which database?", why: "Stack" }, { question: "Salary?", why: "Form" }] });
-		const off = await entry({ onCv: false });
-		await act((await a.item("answer", "How many")).id, "answer", { text: "About 300", entryId: a.entry.id });
-		await act((await a.item("answer", "Salary")).id, "answer", { text: "50,000", entryId: off.id });
+		await a.complete({ cv: a.cv(), questions: [{ question: "How many users?", why: "Scale", entryId: a.entry.id }, { question: "Which database?", why: "Stack" }, { question: "Salary?", why: "Form" }] });
+		await act((await a.item("answer", "How many")).id, "answer", { text: "About 300" });
+		await act((await a.item("answer", "Salary")).id, "answer", { text: "50,000" });
 		expect((await workFor("write", a.job.id)).status).toBe("done");
 		await act((await a.item("answer", "database")).id, "dismiss");
 		expect((await workFor("write", a.job.id)).status).toBe("waiting");
@@ -455,7 +470,7 @@ describe("a second round", () => {
 		const w = await a.claim();
 		await env.DB.prepare("UPDATE items SET state = 'open' WHERE id = ?").bind(q.id).run();
 		await new Promise((r) => setTimeout(r, 5));
-		await act(q.id, "answer", { text: "Yes", entryId: null });
+		await act(q.id, "answer", { text: "Yes" });
 		await call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, cv: a.cv() });
 		expect((await workFor("write", a.job.id)).status).toBe("waiting");
 		expect((await a.claim()).asked).toMatchObject([{ question: "Q1", answer: "Q1\n\nYes" }]);
@@ -465,10 +480,10 @@ describe("a second round", () => {
 		const a = await application();
 		await a.complete({ cv: a.cv(), questions: [{ question: "Q1", why: "W" }] });
 		const q = await a.item("answer");
-		await act(q.id, "answer", { text: "Wrong", entryId: null });
+		await act(q.id, "answer", { text: "Wrong" });
 		expect((await undo((await lastActivity()).id)).status).toBe(200);
 		expect((await a.get()).items).toMatchObject([{ id: q.id, type: "answer" }]);
-		expect((await act(q.id, "answer", { text: "Right", entryId: null })).status).toBe(200);
+		expect((await act(q.id, "answer", { text: "Right" })).status).toBe(200);
 		expect((await a.claim()).asked).toEqual([{ question: "Q1", answer: "Q1\n\nRight" }]);
 	});
 

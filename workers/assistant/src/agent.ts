@@ -1,4 +1,4 @@
-import type { Offered } from "./apps";
+import type { Offered, ToolOutput } from "./apps";
 import { CHATGPT, OpenAiError, ORIGINATOR } from "./lib";
 import { events } from "./sse";
 
@@ -7,7 +7,9 @@ export type Channel = "speakable" | "commentary";
 export type Say = (text: string, channel: Channel) => void;
 type Item = { type: string; [key: string]: unknown };
 
-const MAX_STEPS = 12;
+/** Using an app takes a step for every tap. */
+const MAX_STEPS = 50;
+const MAX_MS = 300_000;
 
 /** One message, as the model takes it. */
 export const message = (role: "user" | "assistant", text: string): Item => ({ type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] });
@@ -21,7 +23,7 @@ interface Job {
 	instructions: (apps: string[]) => string;
 	/** What was said before. */
 	history?: Item[];
-	/** How long one request may take. */
+	/** How long the model may take for one step. */
 	maxMs: number;
 	/** Texts come as they are written, letter by letter; otherwise in whole sentences, for a voice. */
 	flowing?: true;
@@ -47,7 +49,7 @@ export class Agent {
 		this.#last = this.#last.catch(() => {}).then(async () => {
 			this.#history.push(message("user", request));
 			try {
-				await this.#work((text, channel) => stop.signal.aborted || say(text, channel), AbortSignal.any([stop.signal, AbortSignal.timeout(this.job.maxMs)]));
+				await this.#work((text, channel) => stop.signal.aborted || say(text, channel), AbortSignal.any([stop.signal, AbortSignal.timeout(MAX_MS)]));
 			} catch (e) {
 				if (!stop.signal.aborted) throw e;
 			}
@@ -69,7 +71,7 @@ export class Agent {
 			this.#history.push(...items);
 			// Every call gets its output, whatever happens: the model must know what was done, and OpenAI refuses a call without one.
 			const outputs = items.filter((i) => i.type === "function_call").map(async ({ call_id, name, arguments: args }) => {
-				let output: string;
+				let output: ToolOutput;
 				try {
 					const tool = tools.get(String(name));
 					if (signal.aborted) output = "Not done: stopped before it began";
@@ -80,13 +82,21 @@ export class Agent {
 				return { type: "function_call_output", call_id, output };
 			});
 			if (!outputs.length) return;
-			this.#history.push(...(await Promise.all(outputs)));
+			const done = await Promise.all(outputs);
+			if (done.some((o) => typeof o.output !== "string")) this.#forgetPictures();
+			this.#history.push(...done);
 		}
 		throw new Error("Too many steps");
 	}
 
+	/** Only the newest picture of the screen is worth its size. */
+	#forgetPictures(): void {
+		for (const item of this.#history) if (item.type === "function_call_output" && Array.isArray(item.output)) item.output = (item.output as Exclude<ToolOutput, string>).map((c) => (c.type === "input_text" ? c.text : "(an earlier picture)")).join("\n");
+	}
+
 	async #respond(instructions: string, tools: Offered["tools"], say: Say, signal: AbortSignal): Promise<Item[]> {
-		const { model, id, headers, flowing } = this.job;
+		const { model, id, headers, flowing, maxMs } = this.job;
+		signal = AbortSignal.any([signal, AbortSignal.timeout(maxMs)]);
 		const r = await fetch(`${CHATGPT}/responses`, {
 			method: "POST",
 			signal,

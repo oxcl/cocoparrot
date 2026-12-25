@@ -11,6 +11,7 @@ import { startNextRound } from "../work/lifecycle";
 import { entryExists, partExists } from "../visible";
 import { getEntry } from "./entries";
 import { entryTitle } from "./entry-data";
+import { whereItBelongs } from "./filing";
 import { requestedId, usedId } from "./ids";
 import { parentIsThere } from "./parent";
 
@@ -165,10 +166,11 @@ export async function addMaterial(env: AppEnv, caller: Caller, body: Fields, run
 }
 
 /** What makes the owner's answer to a question material, for a batch that does more. The question stays with it: "about 300" alone says nothing. */
-export async function answering(env: AppEnv, owner: Owner, question: string, body: Fields, jobId: string | null, at: number): Promise<{ id: string; statements: D1PreparedStatement[] }> {
+export async function answering(env: AppEnv, owner: Owner, asked: { question: string; reason: string; entryId?: string }, body: Fields, jobId: string | null, at: number): Promise<{ id: string; statements: D1PreparedStatement[] }> {
 	const id = newId();
-	const words = `${question}\n\n${requiredText(body.text, "text", TEXT_MAX)}`;
-	const { entryId } = await readEntryId(env, owner, body.entryId);
+	const answer = requiredText(body.text, "text", TEXT_MAX);
+	const words = `${asked.question}\n\n${answer}`;
+	const { entryId, where } = await readEntryId(env, owner, await whereItBelongs(env, owner, asked, answer));
 	const row = insert(
 		env,
 		"material",
@@ -176,7 +178,7 @@ export async function answering(env: AppEnv, owner: Owner, question: string, bod
 		entryId === null ? "1" : entryExists(),
 		...(entryId === null ? [] : [entryId]),
 	);
-	return { id, statements: adding(env, owner, materialTarget, id, row, { text: words, entryId }, { summary: `Answered: ${question}`, jobId }, at) };
+	return { id, statements: adding(env, owner, materialTarget, id, row, { text: words, entryId }, { summary: `Answered, kept with ${where}: ${asked.question}`, jobId }, at) };
 }
 
 export async function updateMaterial(env: AppEnv, caller: Caller, id: string, body: Fields): Promise<Material> {

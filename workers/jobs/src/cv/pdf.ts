@@ -1,14 +1,14 @@
 // Draws a CV: A4, one column, real text in reading order. Everything is first broken into rows (one line of text each,
-// with what is drawn on it); then the rows are laid on pages, and rows that belong together stay together.
+// with what is drawn on it); then the rows are laid on the page. It is one page, always: what doesn't fit is left out.
 import PDFDocument from "pdfkit";
 import regular from "../../fonts/NotoSans-Regular.ttf";
 import semiBold from "../../fonts/NotoSans-SemiBold.ttf";
 import type { CvContent, CvEntry, Linked, Part } from "./content";
 
 /** Part of the name of every file: raise it when the drawing changes, so that CVs that aren't sent yet are drawn anew with the next change of the profile. */
-export const LAYOUT = 3;
+export const LAYOUT = 4;
 
-const PAGE = { width: 595.28, height: 841.89, left: 58, right: 58, top: 50, bottom: 52 };
+const PAGE = { width: 595.28, height: 841.89, left: 58, right: 58, top: 44, bottom: 40 };
 const WIDTH = PAGE.width - PAGE.left - PAGE.right;
 const FLOOR = PAGE.height - PAGE.bottom;
 
@@ -31,7 +31,6 @@ const HEADING: Style = { font: "semiBold", size: 11.5, color: ACCENT, leading: 1
 const TITLE: Style = { font: "semiBold", size: 10, color: INK, leading: 14.5 };
 const ABOUT: Style = { font: "regular", size: 9.25, color: GREY, leading: 13.5 };
 const TEXT: Style = { font: "regular", size: 9.75, color: INK, leading: 14.25 };
-const FOOTER: Style = { font: "regular", size: 8, color: GREY, leading: 11 };
 
 /** Of the fonts: from the top of a line to its baseline, for size 1. */
 const ASCENT = 1.069;
@@ -46,10 +45,8 @@ interface Piece extends Linked {
 }
 interface Row {
 	height: number;
-	/** Space above, dropped at the top of a page. */
+	/** Space above. */
 	gap: number;
-	/** No page ends between this row and the next. */
-	keep: boolean;
 	pieces: Piece[];
 	/** A thin line below, the width of the page. */
 	rule?: true;
@@ -93,13 +90,12 @@ function wrap(widthOf: Ruler, text: string, style: Style, width: number): string
 	return line ? [...lines, line] : lines;
 }
 
-/** A text as rows. No page ends after its first line or before its last. */
+/** A text as rows. */
 function paragraph(widthOf: Ruler, text: string, style: Style, { indent = 0, gap = 0, narrower = 0 } = {}): Row[] {
 	const lines = wrap(widthOf, text, style, WIDTH - indent - narrower);
 	return lines.map((l, i) => ({
 		height: style.leading,
 		gap: i ? 0 : gap,
-		keep: i < lines.length - 1 && (i === 0 || i === lines.length - 2),
 		pieces: [{ text: l, x: indent, style }],
 	}));
 }
@@ -115,7 +111,7 @@ function inline(widthOf: Ruler, items: readonly Linked[], style: Style, gap: num
 		for (const [i, text] of parts.entries()) {
 			const width = widthOf(text, style);
 			if (!rows.length || i || x + dot + width > WIDTH) {
-				rows.push({ height: style.leading, gap: rows.length ? 0 : gap, keep: true, pieces: [] });
+				rows.push({ height: style.leading, gap: rows.length ? 0 : gap, pieces: [] });
 				x = 0;
 			} else {
 				add({ text: SEPARATOR, x });
@@ -138,8 +134,6 @@ function entryRows(widthOf: Ruler, entry: CvEntry, first: boolean): Row[] {
 		rows[0].pieces.unshift({ text: "•", x: 1.5, style: TEXT });
 		return rows;
 	});
-	// An entry never starts at the foot of a page without what it is about.
-	for (const [i, row] of head.entries()) row.keep = i < head.length - 1 || text.length + bullets.length > 0;
 	return [...head, ...text, ...bullets];
 }
 
@@ -153,7 +147,6 @@ function skillRows(widthOf: Ruler, skills: NonNullable<Part["skills"]>): Row[] {
 		return Array.from({ length: height }, (_, l) => ({
 			height: TEXT.leading,
 			gap: l ? 0 : 3,
-			keep: l < height - 1,
 			pieces: [...(names[i][l] ? [{ text: names[i][l], x: 0, style: TITLE }] : []), ...(items[l] ? [{ text: items[l], x: indent, style: TEXT }] : [])],
 		}));
 	});
@@ -169,7 +162,7 @@ function rowsOf(widthOf: Ruler, cv: CvContent): Row[] {
 		];
 		if (!title || !rows.length) return rows;
 		rows[0].gap = 7;
-		return [{ height: HEADING.leading, gap: 17, keep: true, rule: true, pieces: [{ text: title, x: 0, style: HEADING }] }, ...rows];
+		return [{ height: HEADING.leading, gap: 17, rule: true, pieces: [{ text: title, x: 0, style: HEADING }] }, ...rows];
 	};
 	return [
 		...paragraph(widthOf, cv.name, NAME),
@@ -179,37 +172,93 @@ function rowsOf(widthOf: Ruler, cv: CvContent): Row[] {
 	];
 }
 
-/** Where each row goes. `squeeze` makes lines and even more so the space between them smaller (1 = as designed). */
-function paginate(rows: readonly Row[], squeeze: number): { row: Row; y: number }[][] {
-	const height = (r: Row) => r.height * squeeze;
-	const gap = (r: Row) => r.gap * (2 * squeeze - 1);
-	const pages: { row: Row; y: number }[][] = [[]];
+/** Where each row goes, or null when they don't fit. `squeeze` makes lines and even more so the space between them smaller (1 = as designed). */
+function place(rows: readonly Row[], squeeze: number): { row: Row; y: number }[] | null {
 	let y = PAGE.top;
-	const turn = () => {
-		if (pages.at(-1)!.length) pages.push([]);
-		y = PAGE.top;
-	};
-	for (let i = 0; i < rows.length; ) {
-		let end = i;
-		while (rows[end].keep && end < rows.length - 1) end++;
-		const together = rows.slice(i, end + 1);
-		if (y + together.reduce((sum, r) => sum + gap(r) + height(r), 0) > FLOOR) turn();
-		for (const row of together) {
-			// Only when more belongs together than a page can hold.
-			if (y + gap(row) + height(row) > FLOOR) turn();
-			if (pages.at(-1)!.length) y += gap(row);
-			pages.at(-1)!.push({ row, y });
-			y += height(row);
-		}
-		i = end + 1;
-	}
-	return pages;
+	const placed = rows.map((row, i) => {
+		y += i ? row.gap * (2 * squeeze - 1) : 0;
+		const at = { row, y };
+		y += row.height * squeeze;
+		return at;
+	});
+	return y > FLOOR ? null : placed;
 }
 
-/** On as few pages as a little less space makes possible: a last page with two lines on it is no way to end a CV. */
-function layOut(rows: readonly Row[]): { row: Row; y: number }[][] {
-	const designed = paginate(rows, 1);
-	return [0.97, 0.94, 0.91, 0.88].map((squeeze) => paginate(rows, squeeze)).find((pages) => pages.length < designed.length) ?? designed;
+/** Space as designed, and as little of it as still reads well. */
+const SQUEEZES = [1, 0.97, 0.94, 0.91, 0.88];
+
+/** Something that had no room: a bullet, a project (or volunteering, or writing), a group of skills, a detail of an education, a job. */
+export interface LeftOut {
+	of: "bullets" | "extras" | "skills" | "details" | "jobs";
+	/** The bullet or detail itself, else its name. */
+	text: string;
+}
+
+/** What is left out of a CV that doesn't fit, one after the other: at first what is there in plenty, at last what matters. `keep`: how many of them stay for now. */
+const LEAST_FIRST: { of: LeftOut["of"]; keep: number }[] = [
+	{ of: "bullets", keep: 5 },
+	{ of: "extras", keep: 3 },
+	{ of: "skills", keep: 6 },
+	{ of: "details", keep: 0 },
+	{ of: "bullets", keep: 4 },
+	{ of: "skills", keep: 5 },
+	{ of: "extras", keep: 2 },
+	{ of: "bullets", keep: 3 },
+	{ of: "skills", keep: 3 },
+	{ of: "extras", keep: 1 },
+	{ of: "bullets", keep: 2 },
+	{ of: "jobs", keep: 2 },
+	{ of: "extras", keep: 0 },
+	{ of: "bullets", keep: 1 },
+	{ of: "skills", keep: 1 },
+	{ of: "jobs", keep: 1 },
+];
+
+/** The last item of the longest list, when that has more than `keep`: the first ones matter most, and of equal lists the first. */
+function dropLast<T>(lists: readonly T[][], keep: number): T | null {
+	const longest = lists.reduce<T[]>((a, b) => (b.length >= a.length ? b : a), []);
+	return longest.length > keep ? longest.pop()! : null;
+}
+
+/** Leaves one thing out of `cv`, the least important one, and says which. Null when there is nothing left to leave out. */
+function shorten(cv: CvContent): LeftOut | null {
+	const entries = (of: Part["of"][]) => cv.parts.filter((p) => of.includes(p.of)).map((p) => p.entries ?? []);
+	const all = cv.parts.flatMap((p) => p.entries ?? []);
+	const take = (of: LeftOut["of"], keep: number): string | undefined | null => {
+		switch (of) {
+			case "bullets":
+				return dropLast(all.map((e) => e.bullets), keep);
+			case "extras":
+				return dropLast(entries(["projects", "volunteering", "writing"]), keep)?.title;
+			case "skills":
+				return dropLast(cv.parts.map((p) => p.skills ?? []), keep)?.name;
+			case "details":
+				return dropLast(entries(["education"]).flat().map((e) => e.text), keep);
+			case "jobs":
+				return dropLast(entries(["experience"]), keep)?.title;
+		}
+	};
+	for (const { of, keep } of LEAST_FIRST) {
+		const text = take(of, keep);
+		if (text != null) return { of, text };
+	}
+	return null;
+}
+
+/** The CV on its one page. What doesn't fit there, even with the least space, is left out; null when nothing helps. */
+function onePage(widthOf: Ruler, whole: CvContent): { page: { row: Row; y: number }[]; leftOut: LeftOut[] } | null {
+	const cv = structuredClone(whole);
+	const leftOut: LeftOut[] = [];
+	for (;;) {
+		const rows = rowsOf(widthOf, cv);
+		for (const squeeze of SQUEEZES) {
+			const page = place(rows, squeeze);
+			if (page) return { page, leftOut };
+		}
+		const next = shorten(cv);
+		if (!next) return null;
+		leftOut.push(next);
+	}
 }
 
 function draw(doc: Doc, widthOf: Ruler, row: Row, y: number): void {
@@ -234,8 +283,8 @@ function missing(doc: Doc, rows: readonly Row[]): Map<string, string> {
 	return found;
 }
 
-/** The CV as a PDF file, or in plain words why there can't be one. The same content always gives the same bytes. */
-export async function renderCv(cv: CvContent): Promise<{ file: Uint8Array<ArrayBuffer> } | { problem: string }> {
+/** The CV as a PDF file of exactly one page, or in plain words why there can't be one. The same content always gives the same bytes. */
+export async function renderCv(cv: CvContent): Promise<{ file: Uint8Array<ArrayBuffer>; leftOut: LeftOut[] } | { problem: string }> {
 	const title = `${cv.name} – CV`;
 	const doc = new PDFDocument({
 		size: [PAGE.width, PAGE.height],
@@ -265,15 +314,10 @@ export async function renderCv(cv: CvContent): Promise<{ file: Uint8Array<ArrayB
 		return { problem: `The font of the CV has no character for ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}. Write it another way` };
 	}
 
-	const pages = layOut(rows);
-	for (const [i, page] of pages.entries()) {
-		if (i) doc.addPage();
-		for (const { row, y } of page) draw(doc, widthOf, row, y);
-		if (pages.length === 1) continue;
-		const text = `${cv.name}, page ${i + 1} of ${pages.length}`;
-		draw(doc, widthOf, { height: FOOTER.leading, gap: 0, keep: false, pieces: [{ text, x: WIDTH - widthOf(text, FOOTER), style: FOOTER }] }, PAGE.height - 36);
-	}
+	const fitted = onePage(widthOf, cv);
+	if (!fitted) return { problem: "It doesn't fit on one page, however much is left out. Make the intro or the texts of its entries shorter" };
+	for (const { row, y } of fitted.page) draw(doc, widthOf, row, y);
 	doc.end();
 	await done;
-	return { file: new Uint8Array(await new Blob(chunks).arrayBuffer()) };
+	return { file: new Uint8Array(await new Blob(chunks).arrayBuffer()), leftOut: fitted.leftOut };
 }

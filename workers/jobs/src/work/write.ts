@@ -3,9 +3,11 @@
 import { normalize } from "@coco/items";
 import { record, type Entered } from "../activity";
 import type { Agent } from "../caller";
+import { cvContent } from "../cv/content";
 import { emailOf, nameFor } from "../cv/names";
-import { generalResume, listResumes } from "../cv/resumes";
-import { onlyOnce, readCoursework, readHeadline, readIntroId, readSections, readSkillGroups, SECTIONS, type ChosenEntry } from "../cv/selection";
+import { renderCv } from "../cv/pdf";
+import { generalResume, listResumes, publicSource } from "../cv/resumes";
+import { onlyOnce, readCoursework, readHeadline, readIntroId, readSections, readSkillGroups, SECTIONS, type ChosenEntry, type Selection } from "../cv/selection";
 import { getResearch } from "../companies";
 import { must } from "../db";
 import { ANSWER_MAX, ANSWERABLE, WELL_FOUNDED } from "../jobs/answers";
@@ -15,7 +17,7 @@ import { jobName } from "../jobs/known";
 import { openItems, syncRewrites } from "../items";
 import { HttpError, newId, type AppEnv } from "../lib";
 import { getBasics } from "../profile/basics";
-import { listBullets, readAngle, readDraft, readSkills, readSources } from "../profile/bullets";
+import { listBullets, readAngle, readDraft, readSkills, readSources, type Bullet } from "../profile/bullets";
 import { listEntries } from "../profile/entries";
 import { getProfile } from "../profile/overview";
 import { tell } from "../push";
@@ -149,6 +151,17 @@ async function readCv(env: AppEnv, agent: Agent, jobId: string, v: unknown, draf
 	return { ...rest, selection };
 }
 
+/** Refuses a CV that is longer than its page: what to leave out for this job is the agent's to choose, not the drawing's. */
+async function onOnePage(env: AppEnv, selection: Selection, drafts: readonly { id: string; entryId: string; text: string }[], at: number): Promise<void> {
+	const source = await publicSource(env);
+	// As it will be once the owner has rewritten the drafts, of this round and earlier ones.
+	const bullets = [...source.bullets, ...drafts.map((d) => ({ ...d }) as Bullet)].map((b) => ({ ...b, author: "owner" as const }));
+	const drawn = await renderCv(cvContent(selection, { ...source, bullets }, { email: "someone@example.com", website: "https://example.com/some-page" }, at));
+	// What else keeps it from being drawn is the owner's to see to (jobs/settle.ts). A detail of an education isn't chosen here.
+	const tooMuch = "leftOut" in drawn ? drawn.leftOut.filter((l) => l.of !== "details") : [];
+	if (tooMuch.length) throw new HttpError(400, `The CV is longer than one page. There is no room for: ${tooMuch.map((l) => `${l.of === "skills" ? "the skills " : ""}"${l.text}"`).join("; ")}. Leave these out, or other things as long as they are`);
+}
+
 /** The address this application shows, which goes with its name from now on. */
 async function emailFor(env: AppEnv, jobId: string): Promise<string> {
 	await nameFor(env, "job_id", jobId);
@@ -223,6 +236,7 @@ export const write: Kind = {
 		"A draft that only rewords a bullet of the owner is refused, and so is a CV that says the same thing twice, in two versions of a bullet for example.",
 		"Every draft names the material it rests on, of the same entry or general. Without a source it is refused.",
 		"A draft never goes out as it is: the owner rewrites it in their own words first.",
+		"The CV is one page, always: about 8 to 12 bullets in all, the most of them under the entries that matter most for this job, two or three projects, and the skills the job asks for. One that is longer is refused.",
 		"What the material doesn't say is a question, never an invention. Don't ask again what is in asked.",
 	],
 
@@ -246,6 +260,7 @@ export const write: Kind = {
 		const jobId = work.job_id!;
 		const drafts = await readDrafts(env, agent, body.drafts);
 		const [{ headline, introId, sections, skillGroups, selection }, answers, questions] = [await readCv(env, agent, jobId, body.cv, drafts), await readAnswers(env, jobId, body.answers), await readQuestions(env, agent, body.questions)];
+		await onOnePage(env, { headline, introId, sections, skillGroups, entries: selection }, drafts, at);
 		const job = await jobRow(env, jobId);
 		const name = jobName(job);
 

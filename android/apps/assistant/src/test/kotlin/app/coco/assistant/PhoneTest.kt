@@ -14,6 +14,7 @@ import android.provider.MediaStore
 import app.coco.assistant.data.Action
 import app.coco.assistant.data.Action.Camera.Mode
 import app.coco.assistant.data.CallEvent
+import app.coco.assistant.screen.Screen
 import app.coco.core.network.CocoJson
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -32,7 +33,8 @@ import org.robolectric.shadows.ShadowCameraCharacteristics
 @Config(sdk = [34])
 class PhoneTest {
   private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-  private val phone = Phone(activity)
+  private val screen = Screen(activity)
+  private val phone = Phone(activity, screen).apply { front = activity }
   private fun run(action: Action) = runBlocking { phone.run(action) }
   private fun started(): Intent = shadowOf(activity).nextStartedActivity
 
@@ -51,11 +53,10 @@ class PhoneTest {
     assertTrue(shadowOf(cameras).getTorchMode("back"))
     run(Action.Flashlight(false))
     assertEquals(false, shadowOf(cameras).getTorchMode("back"))
-    assertTrue(run(Action.Close).left)
   }
 
   @Test fun `opens the camera, the safe one over the lock screen`() {
-    assertTrue(run(Action.Camera(Mode.Photo)).left)
+    assertTrue(run(Action.Camera(Mode.Photo)).ok)
     assertEquals(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, started().action)
     run(Action.Camera(Mode.Video))
     assertEquals(MediaStore.INTENT_ACTION_VIDEO_CAMERA, started().action)
@@ -72,23 +73,30 @@ class PhoneTest {
       addOrUpdateActivity(main)
       addIntentFilterForActivity(name, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
     }
-    assertEquals(Phone.Outcome(true, "WhatsApp is open", left = true), run(Action.OpenApp("whatsapp", exact = true)))
+    assertEquals(Phone.Outcome(true, "WhatsApp is open"), run(Action.OpenApp("whatsapp", exact = true)))
     assertEquals(name.packageName, started().component?.packageName)
     assertEquals(Phone.Outcome(false, "There is no app called door on this phone"), run(Action.OpenApp("door", exact = false)))
   }
 
-  @Test fun `sets timers, alarms and the volume`() {
+  @Test fun `sets timers and the volume`() {
     assertTrue(run(Action.Timer(90, "Tea")).ok)
     started().run {
       assertEquals(AlarmClock.ACTION_SET_TIMER, action)
       assertEquals(90, getIntExtra(AlarmClock.EXTRA_LENGTH, 0))
       assertEquals("Tea", getStringExtra(AlarmClock.EXTRA_MESSAGE))
     }
-    assertEquals("The alarm is set for 07:05", run(Action.Alarm(7, 5, "")).text)
-    assertEquals(5, started().getIntExtra(AlarmClock.EXTRA_MINUTES, 0))
     val audio = activity.getSystemService(AudioManager::class.java)
     run(Action.Volume(100))
     assertEquals(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+  }
+
+  @Test fun `says that it may not see the screen, and unlocks only from a screen of its own`() {
+    assertEquals(Phone.Outcome(false, Screen.OFF), run(Action.See(false)))
+    assertEquals(Phone.Outcome(true, "The phone is unlocked"), run(Action.Unlock))
+    shadowOf(activity.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+    phone.front = null
+    assertEquals(Phone.Outcome(false, "The phone is still locked"), run(Action.Unlock))
+    assertEquals(Phone.Outcome(false, "The phone is still locked"), run(Action.See(false)))
   }
 
   @Test fun `finds the app that is meant`() {
@@ -107,9 +115,14 @@ class PhoneTest {
     assertEquals(Action.Camera(Mode.Selfie), read("""{"type":"camera","mode":"selfie"}"""))
     assertEquals(Action.OpenApp("x", true), read("""{"type":"open_app","name":"x","exact":true}"""))
     assertEquals(Action.Timer(5, ""), read("""{"type":"timer","seconds":5,"label":""}"""))
-    assertEquals(Action.Alarm(7, 5, ""), read("""{"type":"alarm","hour":7,"minute":5,"label":""}"""))
     assertEquals(Action.ToggleFlashlight, read("""{"type":"toggle_flashlight"}"""))
     assertEquals(Action.Close, read("""{"type":"close"}"""))
     assertEquals(Action.Volume(50), read("""{"type":"volume","percent":50}"""))
+    assertEquals(Action.Unlock, read("""{"type":"unlock"}"""))
+    assertEquals(Action.See(true), read("""{"type":"see","picture":true}"""))
+    assertEquals(Action.Tap(x = 3, y = 4, long = false, confirm = "Send"), read("""{"type":"tap","x":3,"y":4,"long":false,"confirm":"Send"}"""))
+    assertEquals(Action.Type(9, "Hi", false, ""), read("""{"type":"type","element":9,"text":"Hi","enter":false,"confirm":""}"""))
+    assertEquals(Action.Scroll(direction = Action.Scroll.Direction.Down), read("""{"type":"scroll","direction":"down"}"""))
+    assertEquals(Action.Key(Action.Key.Which.Back), read("""{"type":"key","key":"back"}"""))
   }
 }

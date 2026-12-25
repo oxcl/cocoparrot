@@ -74,13 +74,29 @@ sealed interface Action {
   /** [exact]: only an app with exactly this name. */
   @Serializable @SerialName("open_app") data class OpenApp(val name: String, val exact: Boolean) : Action
   @Serializable @SerialName("timer") data class Timer(val seconds: Int, val label: String) : Action
-  @Serializable @SerialName("alarm") data class Alarm(val hour: Int, val minute: Int, val label: String) : Action
   @Serializable @SerialName("volume") data class Volume(val percent: Int) : Action
+
+  /** The user is to unlock the phone. */
+  @Serializable @SerialName("unlock") data object Unlock : Action
+
+  /** What reads or uses the app on the screen (screen/Screen.kt). [confirm]: what the user is asked first, if not empty. */
+  @Serializable sealed interface OnScreen : Action
+
+  @Serializable @SerialName("see") data class See(val picture: Boolean) : OnScreen
+  @Serializable @SerialName("tap") data class Tap(val element: Int? = null, val x: Int? = null, val y: Int? = null, val long: Boolean, val confirm: String) : OnScreen
+  @Serializable @SerialName("type") data class Type(val element: Int, val text: String, val enter: Boolean, val confirm: String) : OnScreen
+  @Serializable @SerialName("scroll") data class Scroll(val element: Int? = null, val direction: Direction) : OnScreen {
+    @Serializable enum class Direction { @SerialName("up") Up, @SerialName("down") Down, @SerialName("left") Left, @SerialName("right") Right }
+  }
+
+  @Serializable @SerialName("key") data class Key(val key: Which) : OnScreen {
+    @Serializable enum class Which { @SerialName("back") Back, @SerialName("home") Home, @SerialName("notifications") Notifications }
+  }
 }
 
 @Serializable private data class Conversations(val conversations: List<Conversation>)
 
-@Serializable private data class Done(val id: String, val ok: Boolean, val text: String)
+@Serializable private data class Done(val id: String, val ok: Boolean, val text: String, val picture: String?)
 
 /** What the server tells during a call (docs/assistant/API.md). */
 @Serializable
@@ -170,9 +186,9 @@ class AssistantApi(private val serverUrl: () -> String, private val auth: Bearer
     http.preparePost("ask") { setBody(MultiPartFormDataContent(body)) }.execute { it.events(onEvent) }
   }
 
-  /** Says what came of a [CallEvent.Do]. */
-  suspend fun done(id: String, ok: Boolean, text: String) {
-    http.post("done") { setBody(Done(id, ok, text)) }
+  /** Says what came of a [CallEvent.Do]. [picture]: of the screen, a JPEG in base64. */
+  suspend fun done(id: String, ok: Boolean, text: String, picture: String? = null) {
+    http.post("done") { setBody(Done(id, ok, text, picture)) }
   }
 
   /** Writes a model for recognising commands to [to]. */

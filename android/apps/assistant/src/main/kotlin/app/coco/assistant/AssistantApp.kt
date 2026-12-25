@@ -2,16 +2,25 @@ package app.coco.assistant
 
 import android.app.Application
 import android.content.Context
+import app.coco.assistant.call.CallModel
 import app.coco.assistant.data.AssistantApi
 import app.coco.assistant.data.AssistantSettings
 import app.coco.assistant.instant.Learned
 import app.coco.assistant.instant.SpeechModels
+import app.coco.assistant.screen.Floating
+import app.coco.assistant.screen.Screen
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.SharedPreferencesStore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import java.io.File
 
 class AssistantApp : Application() {
@@ -20,6 +29,18 @@ class AssistantApp : Application() {
   val settings: AssistantSettings by lazy { AssistantSettings(store) }
   val learned: Learned by lazy { Learned(store) }
   val speech: SpeechModels by lazy { SpeechModels(File(noBackupFilesDir, "speech"), CoroutineScope(SupervisorJob()), api::speechModel) }
+
+  val screen by lazy { Screen(this) }
+  val phone by lazy { Phone(this, screen) }
+
+  /** The one conversation by voice. It lasts beyond the card that began it. */
+  val call by lazy { CallModel(this) }
+
+  /** The bar of an answer in writing that works on while the app isn't in sight. */
+  val writing = MutableStateFlow<Floating?>(null)
+
+  /** What to show over other apps. */
+  val floating: StateFlow<Floating?> by lazy { combine(call.floating, writing) { voice, chat -> voice ?: chat }.stateIn(MainScope(), SharingStarted.Eagerly, null) }
 
   override fun attachBaseContext(base: Context) {
     super.attachBaseContext(base)

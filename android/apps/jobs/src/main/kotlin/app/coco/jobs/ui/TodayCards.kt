@@ -60,7 +60,7 @@ private const val WHOLE = 800
 @Composable
 fun TodoCard(item: TodayItem, open: Boolean, onToggle: () -> Unit, go: (NavKey) -> Unit) {
   val writes = item.type == REWRITE || item.type == ANSWER
-  val begun = writes && LocalDrafts.current.forItem(item.id, item.data.entryId).collectState().unsaved
+  val begun = writes && LocalDrafts.current.forItem(item.id).collectState().unsaved
   ItemCard(
     title = item.title,
     onClick = onToggle,
@@ -158,18 +158,9 @@ private fun ColumnScope.Rewriting(item: TodayItem, go: (NavKey) -> Unit) {
 @Composable
 private fun ColumnScope.Answering(item: TodayItem, go: (NavKey) -> Unit) {
   val repo = LocalData.current.today
-  val draft = LocalDrafts.current.forItem(item.id, item.data.entryId)
-  val state = draft.collectState()
-  val entries = item.data.entries
-  // An entry that was deleted meanwhile isn't offered any more.
-  val kept = entries.firstOrNull { it.id == state.written.entryId }
-  val where = @Composable {
-    BelongsTo(kept?.id, entries.map { EntryOption(it.id, it.title, "") }, enabled = !state.sending, label = "Kept as material about", onSelect = draft::keepWith)
-    Hint("Agents read it there, so nobody asks again.")
-  }
   OwnWords(
-    item, "Your answer", "Save the answer", "Answer saved", send = { repo.answer(item, it, kept?.id) }, below = where,
-    also = { NotNeeded(item) },
+    item, "Your answer", "Save the answer", "Answer saved", send = { repo.answer(item, it) },
+    below = { Hint("It is kept in your profile where it belongs, so nobody asks again.") }, also = { NotNeeded(item) },
   ) { OpenItsJob(item, go) }
 }
 
@@ -222,9 +213,9 @@ private fun ColumnScope.OwnWords(
   links: @Composable () -> Unit,
 ) {
   val undo = LocalUndo.current
-  val draft = LocalDrafts.current.forItem(item.id, item.data.entryId)
+  val draft = LocalDrafts.current.forItem(item.id)
   val state = draft.collectState()
-  LongText(state.written.text, draft::edit, label, enabled = !state.sending)
+  LongText(state.text, draft::edit, label, enabled = !state.sending)
   Column { below() }
   PrimaryButton(
     modifier = Modifier.fillMaxWidth(),

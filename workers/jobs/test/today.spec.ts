@@ -102,7 +102,7 @@ describe("the batch", () => {
 		await clear();
 		await questions(6);
 		const before = await today();
-		await act(before.todo[2].id, "answer", { text: "Yes", entryId: null });
+		await act(before.todo[2].id, "answer", { text: "Yes" });
 		expect((await today()).todo).toHaveLength(4);
 		await undo((await lastActivity()).id);
 		expect(ids((await today()).todo)).toEqual(ids(before.todo));
@@ -134,7 +134,8 @@ describe("actions", () => {
 		const twice = async (id: string, action: string, body: object, other: [string, object][]) => {
 			const count = async () => (await env.DB.prepare("SELECT (SELECT COUNT(*) FROM activity) + (SELECT COUNT(*) FROM material) AS n").first<number>("n"))!;
 			const both = await Promise.all([act(id, action, body), act(id, action, body)]);
-			expect(both).toEqual([{ status: 200, data: { ok: true } }, { status: 200, data: { ok: true } }]);
+			const data = { ok: true, ...(action === "answer" && { entryId: null }) };
+			expect(both).toEqual([{ status: 200, data }, { status: 200, data }]);
 			const written = await count();
 			expect((await act(id, action, body)).status).toBe(200);
 			for (const [otherAction, otherBody] of other) expect((await act(id, otherAction, otherBody)).status, otherAction).toBe(409);
@@ -142,8 +143,8 @@ describe("actions", () => {
 		};
 		await twice(x.id, "rewrite", { text: "Mine" }, [["rewrite", { text: "Something else" }], ["drop", {}]]);
 		await twice(y.id, "drop", {}, [["rewrite", { text: "Mine" }]]);
-		await twice(q1.id, "answer", { text: "Yes", entryId: null }, [["answer", { text: "No", entryId: null }], ["dismiss", {}]]);
-		await twice(q2.id, "dismiss", {}, [["answer", { text: "Yes", entryId: null }]]);
+		await twice(q1.id, "answer", { text: "Yes" }, [["answer", { text: "No" }], ["dismiss", {}]]);
+		await twice(q2.id, "dismiss", {}, [["answer", { text: "Yes" }]]);
 		const { general } = await ok(t, "GET", "/profile");
 		expect(general.filter((m: { text: string }) => m.text === "Q1\n\nYes")).toHaveLength(1);
 		expect((await a.get()).cv.entries[0].bullets.map((b: { text: string }) => b.text)).toEqual([a.bullet.text, "Mine"]);
@@ -159,7 +160,8 @@ describe("actions", () => {
 		for (const text of ["Draft x", " Draft  x ", ""]) expect((await act(x.id, "rewrite", { text })).status, text).toBe(400);
 		expect((await act(x.id, "rewrite", {})).status).toBe(400);
 		expect((await act(q.id, "answer", { text: "" })).status).toBe(400);
-		expect((await act(q.id, "answer", { text: "x", entryId: uuid() })).status).toBeGreaterThanOrEqual(400);
+		// Where it is kept isn't the owner's to say.
+		expect((await act(q.id, "answer", { text: "x", entryId: a.entry.id })).status).toBe(400);
 		expect((await a.get()).items).toHaveLength(2);
 	});
 

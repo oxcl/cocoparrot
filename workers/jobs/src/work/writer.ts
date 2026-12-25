@@ -71,7 +71,6 @@ ${bullets(Object.entries(write.fields).map(([name, means]) => `${name}: ${means}
 Keep to this:
 ${bullets([
 	...write.rules,
-	"The CV has to fit on one page: about 10 to 14 bullets in all, the most of them under the entries that matter most for this job. Leave out what doesn't help.",
 	"A draft is one line of at most 25 words. It begins with a verb and says what the owner did and what came of it, with the numbers the material has. Use plain words, no praise and no marks like **.",
 	"Answers are only for questions the posting itself puts to applicants. Most postings have none: then the list is empty.",
 	"Most jobs need no draft or only one or two: something the posting asks for that the material says and no bullet of the owner does.",
