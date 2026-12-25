@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.coco.calendar.ui.LocalRefresh
 import app.coco.calendar.ui.LocalRepository
 import app.coco.core.alarm.AskAlarmPermissions
 import app.coco.core.alarm.CocoAlarms
@@ -54,7 +55,7 @@ class MainActivity : ComponentActivity() {
                 runCatching { app.sync.sync() }
               }
             }
-            CompositionLocalProvider(LocalRepository provides app.repo) { MainNavigation(app.incoming) }
+            CompositionLocalProvider(LocalRepository provides app.repo, LocalRefresh provides app::refresh) { MainNavigation(app.incoming) }
           } else {
             CocoSignInScreen(CocoAuth.account, CalendarBrand.appName, onSignedIn = {})
           }

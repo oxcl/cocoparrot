@@ -4,8 +4,12 @@ import android.content.Context
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -13,13 +17,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +65,7 @@ import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.FormDialog
 import app.coco.core.ui.PickedDate
 import app.coco.core.ui.SecondaryButton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -68,6 +76,45 @@ val LocalRepository = staticCompositionLocalOf<CalendarRepository> { error("No r
 
 @Composable
 fun rememberRepo(): CalendarRepository = LocalRepository.current
+
+/** Reads everything again and returns what went wrong, if anything: the app's ([CalendarApp.refresh]), or another in tests. */
+val LocalRefresh = staticCompositionLocalOf<suspend () -> String?> { error("No refresh provided") }
+
+/** A view's refresh: whether it is going on, and [start]. */
+class Refresher(private val scope: CoroutineScope, private val refresh: suspend () -> String?, private val say: (String) -> Unit) {
+  var refreshing by mutableStateOf(false)
+    private set
+
+  fun start() {
+    if (refreshing) return
+    refreshing = true
+    scope.launch {
+      try {
+        refresh()?.let(say)
+      } finally {
+        refreshing = false
+      }
+    }
+  }
+}
+
+@Composable
+fun rememberRefresher(): Refresher {
+  val refresh = LocalRefresh.current
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  return remember { Refresher(scope, refresh, context::say) }
+}
+
+/** Pulling [content] down refreshes, also where it doesn't scroll (the month, the days above the hours). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Refreshable(modifier: Modifier = Modifier, refresher: Refresher = rememberRefresher(), content: @Composable () -> Unit) {
+  PullToRefreshBox(refresher.refreshing, refresher::start, modifier) {
+    // Takes no movement itself, only passes it on to the box around it.
+    Box(Modifier.fillMaxSize().scrollable(rememberScrollableState { 0f }, Orientation.Vertical)) { content() }
+  }
+}
 
 /** What happens when, kept current; null until the phone's data has been read. */
 @Composable
@@ -187,10 +234,14 @@ fun RingBanner() {
 @Composable
 fun NothingPlanned() = Text("Nothing planned", Modifier.padding(horizontal = 14.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-/** The top of the calendar views: the period in both calendars (tap to jump to a date), Today, Search and the settings. */
+/**
+ * The top of the calendar views: the period in both calendars (tap to jump to a date), Today, Search and the settings.
+ * [onRefresh] is for a view that can't be pulled down.
+ */
 @Composable
-fun CalendarTopBar(title: String, subtitle: String, onTitle: () -> Unit, onToday: () -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) =
+fun CalendarTopBar(title: String, subtitle: String, onTitle: () -> Unit, onToday: () -> Unit, onSearch: () -> Unit, onSettings: () -> Unit, onRefresh: (() -> Unit)? = null) =
   CocoTopBar(title, subtitle = subtitle, onTitle = onTitle, titleAction = "Jump to a date") {
+    if (onRefresh != null) IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, "Refresh") }
     IconButton(onClick = onToday) { Icon(Icons.Outlined.Today, "Today") }
     IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "Search") }
     IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings") }

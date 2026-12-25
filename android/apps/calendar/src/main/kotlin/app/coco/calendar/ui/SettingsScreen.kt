@@ -84,13 +84,7 @@ fun SettingsScreen(onBack: () -> Unit, onCalendar: (String) -> Unit) {
         SecondaryButton(onClick = { adding = true }) { Text("Add a calendar") }
         SecondaryButton(onClick = {
           note = "Reading your other calendars…"
-          scope.launch {
-            note = runCatching {
-              val failed = app.api.refresh().count { it.error != null }
-              app.sync.sync()
-              if (failed == 0) "Up to date" else "$failed calendar(s) could not be read; see above."
-            }.getOrElse { it.message ?: "Couldn't reach the server" }
-          }
+          scope.launch { note = app.refresh() ?: "Up to date" }
         }) { Text("Refresh now") }
       }
       note?.let { SettingsNote(it) }

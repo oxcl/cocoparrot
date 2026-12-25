@@ -12,6 +12,7 @@ import app.coco.calendar.data.Registration
 import app.coco.calendar.data.SyncEngine
 import app.coco.calendar.data.SyncWorker
 import app.coco.calendar.data.WakeWorker
+import app.coco.calendar.data.refreshAll
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
@@ -28,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -49,6 +51,9 @@ class CalendarApp : Application() {
   /** Everything the screens and the alarms read, on this phone. */
   val repo: CalendarRepository by lazy { CalendarRepository(db) }
   val sync: SyncEngine by lazy { SyncEngine(repo, onBadRow = { CrashReporter.record(this, it) }) { api } }
+
+  /** [refreshAll], which goes on when the screen that asked is left. */
+  suspend fun refresh(): String? = scope.async { refreshAll(api::refresh, sync::sync) }.await()
 
   /** What other Coco apps want rung. */
   val appReminders: AppReminders by lazy { AppReminders(this) }

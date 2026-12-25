@@ -146,6 +146,8 @@ holding a row select it.
 
 - The main sections are **tabs at the bottom** (`TabbedHome`), settings included when there is a free place. Back goes to
   the first tab, then leaves.
+- **Pulling a list down refreshes it**, and in the calendar the month, week and day, wherever they are touched. The agenda goes
+  back into the past that way, so it has a button at the top.
 - **A sideways swipe goes to the tab beside it**, in every app. So no row, card or button may use that gesture; only a
   screen that is itself turned like a page (the calendar's months, weeks and days) switches it off.
 - The button in the middle of the tabs (Compose, Add) is not a tab: a swipe passes it by, and only a tap opens it.
