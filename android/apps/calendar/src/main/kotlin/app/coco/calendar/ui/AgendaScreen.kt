@@ -82,6 +82,7 @@ fun AgendaScreen(
       if (last > l.rows.size - 5 && future < FUTURE_LIMIT) future += STEP
     }
   }
+  val refresher = rememberRefresher()
   val g = gregorian(focus)
   val j = shamsi(focus)
   CocoScaffold(
@@ -94,16 +95,20 @@ fun AgendaScreen(
           onFocus(today)
         },
         onSearch = onSearch, onSettings = onSettings,
+        // Pulling its list down leads into the past, not to a refresh.
+        onRefresh = refresher::start,
       )
     },
   ) { padding ->
-    Column(Modifier.padding(padding).fillMaxSize()) {
-      RingBanner()
-      LazyColumn(state = state, contentPadding = aboveBar(PaddingValues(top = 4.dp))) {
-        val rows = list?.rows ?: return@LazyColumn
-        rowBlocks(rows, key = { it.key }, group = { dayTitle(it.day, today) }) { row ->
-          val o = row.occurrence
-          if (o == null) NothingPlanned() else EventRow(o, agenda!!.zone, { onOpen(o) })
+    Refreshable(Modifier.padding(padding), refresher) {
+      Column(Modifier.fillMaxSize()) {
+        RingBanner()
+        LazyColumn(state = state, contentPadding = aboveBar(PaddingValues(top = 4.dp))) {
+          val rows = list?.rows ?: return@LazyColumn
+          rowBlocks(rows, key = { it.key }, group = { dayTitle(it.day, today) }) { row ->
+            val o = row.occurrence
+            if (o == null) NothingPlanned() else EventRow(o, agenda!!.zone, { onOpen(o) })
+          }
         }
       }
     }
