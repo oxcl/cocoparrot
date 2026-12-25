@@ -16,6 +16,7 @@ import app.coco.calendar.data.WakeWorker
 import app.coco.calendar.data.refreshAll
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.AccountState
+import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
 import app.coco.core.cloud.CloudSync
@@ -27,6 +28,8 @@ import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.ItemApp
 import app.coco.core.push.NoItemActions
+import app.coco.core.push.NoPush
+import app.coco.core.push.socket.SocketTransport
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +94,7 @@ class CalendarApp : Application() {
   /** What other Coco apps want rung. */
   val appReminders: AppReminders by lazy { AppReminders(this) }
 
-  val registration: Registration by lazy { Registration({ api }, kv, { InstallationId.of(this) }, { CocoPush.token() }, { CocoAuth.account.isSignedIn }) }
+  val registration: Registration by lazy { Registration(this, { api }, kv, { InstallationId.of(this) }, { CocoAuth.account.isSignedIn }) }
 
   /** A link, notification or file waiting to be shown. Whoever shows it sets it to null. Outlives a sign-in and a rotation. */
   val incoming = MutableStateFlow<Incoming?>(null)
@@ -132,7 +135,7 @@ class CalendarApp : Application() {
         color = CalendarBrand.notificationColor,
       ),
     )
-    CocoPush.init(this, CalendarPush, safeMode = safeMode)
+    CocoPush.init(this, CalendarPush, own = pushTransports(account), safeMode = safeMode)
     SyncWorker.schedulePeriodic(this)
 
     CloudSync.init(this, account, APP_ID).check()
@@ -142,7 +145,7 @@ class CalendarApp : Application() {
         when (it) {
           // At every start without an account too: the data stays (only signing out can remove it, [signOut]).
           is AccountState.SignedOut -> registration.forget()
-          // Every start (and every sign-in): the server gets this phone's push token and zone, and the data is synced.
+          // Every start (and every sign-in): the server hears how to reach this phone and its zone, and the data is synced.
           is AccountState.SignedIn -> {
             runCatching { registration.register() }
             runCatching { sync.sync() }
@@ -159,4 +162,21 @@ class CalendarApp : Application() {
       }
     }
   }
+
+  /** The ways of the app itself; Google push and other apps that receive (Coco Push) are modules. */
+  private fun pushTransports(account: CocoAccount) = listOf(
+    SocketTransport(
+      appName = CalendarBrand.appName,
+      smallIcon = R.drawable.ic_stat_calendar,
+      serverUrl = { account.servers.serverUrl },
+      path = "/api/v1/push/socket",
+      auth = account,
+      signedIn = { account.isSignedIn },
+      news = "changes",
+    ),
+    NoPush(
+      "Nothing stays running. The phone syncs when you open the app and every hour; until then, what you changed elsewhere isn't here.",
+      now = "Checking every hour",
+    ),
+  )
 }

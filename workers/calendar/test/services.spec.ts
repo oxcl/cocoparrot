@@ -6,7 +6,7 @@ import { importEvents, readIcs } from "../src/ics";
 import { refreshProducts } from "../src/products";
 import { refreshNow } from "../src/refresh";
 import { CalendarService } from "../src/rpc";
-import { alert, appEnv, byId, capturePushes, MALLORY, phone, sync, userPool, v1 } from "./helpers";
+import { alert, appEnv, byId, capturePushes, MALLORY, phone, registerFcm, sync, userPool, v1 } from "./helpers";
 
 const newUser = userPool(260);
 
@@ -75,7 +75,7 @@ describe("birthdays", () => {
 		expect(await shown()).toEqual([[[alert(3 * 1440 - 18 * 60), alert(-540)], "Planned present: a scarf"]]);
 		// Not a minute later, as a sync would.
 		await env.BIRTHDAY.setDates(user, [date("d1", { presents: ["a scarf", "tea"] })]);
-		await v1(p.token, "/devices", { body: { installationId: `inst-${user}-0123456789`, fcmToken: `fcm-token-${user}` } });
+		await registerFcm(p.token, `fcm-token-${user}`, { installationId: `inst-${user}-0123456789` });
 		await capturePushes(async (pushes) => {
 			const ctx = createExecutionContext();
 			await new CalendarService(ctx, appEnv).birthdaysChanged(user);

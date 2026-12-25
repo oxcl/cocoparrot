@@ -8,7 +8,7 @@ export type AppEnv = Omit<Env, "AUTH" | "MAIL" | "BIRTHDAY" | "PILLS"> & {
 	MAIL?: MailAccountsMethods;
 	BIRTHDAY?: BirthdayServiceMethods;
 	PILLS?: PillsServiceMethods;
-	/** Firebase service-account JSON; unset = no phone is told to sync. */
+	/** Firebase service-account JSON; unset = this server has no "fcm" push. */
 	FCM_SERVICE_ACCOUNT?: string;
 };
 

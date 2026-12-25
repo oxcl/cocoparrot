@@ -60,4 +60,5 @@ val CalendarOnboarding = Onboarding(
     ),
   ),
   syncs = "your events",
+  notifications = "Your reminders ring from this phone whichever you choose. This only tells it at once when something changes on your other phones or the web.",
 )

@@ -7,6 +7,7 @@ import app.coco.calendar.core.WeekStart
 import app.coco.core.network.BearerTokenProvider
 import app.coco.core.network.CocoHttp
 import app.coco.core.network.pathSegment
+import app.coco.core.push.PushRegistration
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
@@ -48,8 +49,11 @@ class CalendarApi(
   /** Reads the external calendars and the birthdays now; a calendar that failed has `error`. */
   suspend fun refresh(): List<EventCalendar> = http.post("refresh") { setBody(emptyMap<String, String>()) }.body<CalendarList>().calendars
 
-  /** This phone, signed in: keeps its push token, time zone and session known to the server. */
+  /** This phone, signed in: keeps how to reach it, its time zone and session known to the server. */
   suspend fun registerDevice(request: DeviceRequest): DeviceResponse = http.post("devices") { setBody(request) }.body()
+
+  /** How the server reaches this phone from now on; "409 push_unsupported" if it can't deliver that. Answers what it can. */
+  suspend fun setPush(push: PushRegistration): List<String> = http.put("push") { setBody(push) }.body<PushResponse>().pushTransports
 
   suspend fun removeDevice(id: String) {
     http.delete("devices/${pathSegment(id)}")
@@ -87,8 +91,12 @@ class CalendarApi(
 
 @Serializable data class CalendarList(val calendars: List<EventCalendar> = emptyList())
 
-@Serializable data class DeviceRequest(val installationId: String, val name: String, val fcmToken: String? = null, val timeZone: String)
+/** [push] left out: the server keeps how it reached this phone before. */
+@Serializable data class DeviceRequest(val installationId: String, val name: String, val timeZone: String, val push: PushRegistration? = null)
 
-@Serializable data class DeviceResponse(val deviceId: String)
+/** [pushTransports]: the ids of the push transports this server can deliver. */
+@Serializable data class DeviceResponse(val deviceId: String, val pushTransports: List<String>)
 
-@Serializable data class TestPushResult(val devices: Int, val delivered: Int)
+@Serializable data class PushResponse(val pushTransports: List<String>)
+
+@Serializable data class TestPushResult(val devices: Int, val delivered: Int, val waiting: Int)

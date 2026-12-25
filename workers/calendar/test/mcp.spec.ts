@@ -3,7 +3,7 @@ import { exports } from "cloudflare:workers";
 import { fakeApiKey } from "@coco/auth-sdk/testing";
 import type { McpServiceMethods } from "@coco/worker-kit";
 import { describe, expect, it } from "vitest";
-import { appEnv, alert, BASE, byId, calendar, capturePushes, event, MALLORY, phone, sync, userPool, v1 } from "./helpers";
+import { appEnv, alert, BASE, byId, calendar, capturePushes, event, MALLORY, phone, registerFcm, sync, userPool, v1 } from "./helpers";
 
 const nextUser = userPool(385);
 const service = exports.McpService as unknown as McpServiceMethods;
@@ -13,7 +13,7 @@ const ask = async (userId: number, method: string, params: object = {}): Promise
 async function someone() {
 	const userId = nextUser();
 	const p = await phone(userId);
-	await v1(p.token, "/devices", { body: { installationId: `mcp-installation-${userId}`, name: "Phone", fcmToken: `fcm-token-${userId}`, timeZone: "Europe/Berlin" } });
+	await registerFcm(p.token, `fcm-token-${userId}`, { installationId: `mcp-installation-${userId}`, name: "Phone", timeZone: "Europe/Berlin" });
 	const use = async (name: string, args: object = {}): Promise<any> => {
 		const { result } = await ask(userId, "tools/call", { name, arguments: args });
 		const { text } = result.content[0];

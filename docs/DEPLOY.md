@@ -290,7 +290,8 @@ Later deploys are ordinary ones, in either order unless the RPC contract changed
 Then give users the app in the console. The calendar APIs must be on for the OAuth clients Mail uses: enable the
 **Google Calendar API** in the Google Cloud project, and add the Graph permissions `Calendars.ReadWrite` and
 `Calendars.ReadWrite.Shared` to the Azure app. An account connected before its sign-in covered calendars has to be
-connected again in Mail. Firebase: add an Android app with the id `com.cocoparrot.calendar`, put its
+connected again in Mail. Phones are told to sync over Coco Push, over their own connection (the `PushHub` Durable Object,
+created by the deploy) or, with the Firebase key, over Google's push. Firebase: add an Android app with the id `com.cocoparrot.calendar`, put its
 `google-services.json` into the repo secret `GOOGLE_SERVICES_CALENDAR`.
 
 ## 9. Coco Dialer

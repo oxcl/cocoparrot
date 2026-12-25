@@ -30,7 +30,7 @@ export default defineConfig(async () => {
 								{ id: 1, username: "owner", kind: "owner" },
 								{ id: 5, username: "mallory", kind: "member", apps: [] },
 								// Tests take one each, so that they don't see each other's data.
-								...Array.from({ length: 300 }, (_, i) => ({ id: 100 + i, username: `user${100 + i}`, kind: "member" as const, apps: ["calendar"] })),
+								...Array.from({ length: 320 }, (_, i) => ({ id: 100 + i, username: `user${100 + i}`, kind: "member" as const, apps: ["calendar"] })),
 							],
 						}),
 						fakeService("cocomail"),
