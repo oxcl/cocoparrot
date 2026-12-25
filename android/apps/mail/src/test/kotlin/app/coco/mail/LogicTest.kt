@@ -15,6 +15,20 @@ class LogicTest {
         assertNull(parseLive("garbage{"))
     }
 
+    @Test fun aRefreshKeepsTheOlderMailAndTheOneBeingRead() {
+        fun mail(id: String, date: Long, unread: Int = 1) = MailItem(account_id = 1, id = id, internal_date = date, unread = unread)
+        fun ids(l: List<MailItem>) = l.map { it.id }
+        val shown = listOf(mail("e", 50), mail("d", 40), mail("c", 30), mail("b", 20), mail("a", 10))
+        // f arrived, e was read elsewhere, d is gone; c ends the page.
+        val page = InboxPage(listOf(mail("f", 60), mail("e", 50, unread = 0), mail("c", 30)), hasMore = true)
+        assertEquals(listOf("f", "e", "c", "b", "a"), ids(joinPage(shown, page, open = null)))
+        assertEquals(0, joinPage(shown, page, open = null)[1].unread)
+        assertEquals(listOf("f", "e", "d", "c", "b", "a"), ids(joinPage(shown, page, open = "1/d")))
+        // Everything there is fits on the page: nothing older is left.
+        assertEquals(listOf("f"), ids(joinPage(shown, InboxPage(listOf(mail("f", 60))), open = null)))
+        assertEquals(emptyList<String>(), ids(joinPage(shown, InboxPage(), open = null)))
+    }
+
     @Test fun inboxPageDecodes() {
         val p = CocoJson.decodeFromString<InboxPage>(
             """{"items":[{"account_id":1,"account_email":"a@b.c","id":"abc/+=","thread_id":"t","internal_date":1700000000000,
@@ -33,11 +47,9 @@ class LogicTest {
         assertEquals("att/1", m.attachments[0].attachmentId)
     }
 
-    @Test fun accountsAndTiers() {
+    @Test fun accounts() {
         val a = CocoJson.decodeFromString(ListSerializer(Account.serializer()), """[{"id":1,"email":"e","watch_expiration":null,"status":"needs_reconnect","provider":"proton","tier":null}]""")
         assertEquals("needs_reconnect", a[0].status)
-        val t = CocoJson.decodeFromString(ListSerializer(TierCount.serializer()), """[{"tier":"all","total":5,"unread":2}]""")
-        assertEquals(2, t[0].unread)
     }
 
     @Test fun idsAreFullyEncoded() {

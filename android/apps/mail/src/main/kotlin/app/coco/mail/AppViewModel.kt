@@ -35,6 +35,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -118,9 +119,21 @@ class MailList(val view: View) {
   var offline by mutableStateOf(false)
   /** [items] holds what the server or the phone's copy had; until then the copy is looked for first. */
   var loaded by mutableStateOf(false)
+  /** The first page came from the server, so a refresh may join what is shown to the new one. */
+  var fetched = false
   /** Where the next page of a provider's own folder starts. */
   var cursor: String? = null
   var job: Job? = null
+}
+
+/**
+ * What a list shows once its first page has been asked for again: the page is the truth down to its last mail, so what it
+ * no longer has is gone, except the mail being read ([open], its key); the older mail loaded by scrolling stays.
+ */
+fun joinPage(shown: List<MailItem>, page: InboxPage, open: String?): List<MailItem> {
+  val fresh = page.items.map { it.key() }.toSet()
+  val end = if (page.hasMore) page.items.lastOrNull()?.internal_date ?: Long.MIN_VALUE else Long.MIN_VALUE
+  return (page.items + shown.filter { it.key() !in fresh && (it.internal_date < end || it.key() == open) }).sortedByDescending { it.internal_date }
 }
 
 class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
@@ -272,7 +285,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   }
 
   private var liveJob: Job? = null
-  private var refreshDebounce: Job? = null
+  private var update: Job? = null
+  private var updateAgain = false
 
   init {
     if (signedIn) startSession()
@@ -325,9 +339,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
   private fun clearSignedInState() {
     stopLive()
+    update?.cancel()
     signedIn = false
     me = null; message = null; messageKey = null; accounts = emptyList(); accountsLoaded = false; Mail.sidebar.clear()
-    mailbox.job?.cancel(); allMail.job?.cancel(); mailbox = MailList(DEFAULT_VIEW); allMail.items.clear(); allMail.loaded = false; allMail.offline = false
+    mailbox.job?.cancel(); allMail.job?.cancel(); mailbox = MailList(DEFAULT_VIEW); allMail.items.clear(); allMail.loaded = false; allMail.fetched = false; allMail.offline = false
     translation?.dismiss(); translation = null
     query = ""; filters = SearchFilters(); search.clear(); agent.forget(); inFlight.clear()
     viewModelScope.launch { cache.clear() }
@@ -362,21 +377,37 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
   fun loadMoreSearch() = search.loadMore()
 
-  /** Reload page 1 of both lists, and the sidebar counts. */
-  fun refresh() {
-    viewModelScope.launch { runCatching { Mail.sidebar.refresh() } }
-    reload(mailbox)
-    reload(allMail)
+  /** Page 1 of both lists again, and the sidebar counts. */
+  fun refresh(): List<Job> = listOf(viewModelScope.launch { runCatching { Mail.sidebar.refresh() } }, reload(mailbox), reload(allMail))
+
+  /**
+   * Something changed on the server: one refresh at a time, so an older answer never comes after a newer one; what
+   * changes meanwhile (several mails archived at once) gets the next.
+   */
+  private fun changed() {
+    updateAgain = true
+    if (update?.isActive == true) return
+    update = viewModelScope.launch {
+      while (updateAgain) {
+        delay(80)
+        updateAgain = false
+        refresh().joinAll()
+      }
+    }
   }
 
   /**
    * A list just opened shows its cached copy first (instant, and all there is offline); the items on screen stay until the
-   * network answers.
+   * network answers. One that has been answered before is brought up to date in place, without a spinner and without
+   * losing the older mail scrolled to; a provider's own folder, browsed page by page, is left as it is.
    */
-  private fun reload(list: MailList) {
-    list.job?.cancel(); list.loadingMore = false
-    list.job = viewModelScope.launch {
-      list.refreshing = true
+  private fun reload(list: MailList): Job {
+    if (list.fetched && list.view.folderId != null) return Job().apply { complete() }
+    val older = list.job?.takeIf { list.loadingMore } // a next page on its way is still wanted
+    if (older == null) list.job?.cancel()
+    return viewModelScope.launch {
+      older?.join()
+      list.refreshing = !list.fetched
       if (!list.loaded) {
         val kept = cache.list(list.view)
         list.items.clear(); list.items.addAll(kept); list.hasMore = false
@@ -384,19 +415,27 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
       }
       load(list) {
         val page = fetchPage(list, null)
-        list.items.clear(); list.items.addAll(page.items); list.hasMore = page.hasMore
-        cache.putList(list.view, page.items, append = false)
+        val open = messageKey.takeIf { backStack.last() is Route.Detail }
+        val items = if (list.fetched) joinPage(list.items, page, open) else page.items
+        // The end is where it was, unless nothing older than the page is shown.
+        if (!list.fetched || !page.hasMore || items.lastOrNull()?.key() == page.items.lastOrNull()?.key()) list.hasMore = page.hasMore
+        list.fetched = true
+        if (items != list.items.toList()) { list.items.clear(); list.items.addAll(items) }
+        cache.putList(list.view, items, append = false)
       }
-    }
+    }.also { list.job = it }
   }
 
   fun loadMore(list: MailList) {
     if (!list.hasMore || list.refreshing) return
-    val last = list.items.lastOrNull() ?: return
-    list.job?.cancel()
+    if (list.items.isEmpty()) return
+    val before = list.job // a quiet refresh finishes first
+    list.refreshing = true; list.loadingMore = true
     list.job = viewModelScope.launch {
+      before?.join()
       list.refreshing = true; list.loadingMore = true
       load(list) {
+        val last = list.items.lastOrNull() ?: return@load
         val page = fetchPage(list, last.internal_date)
         val seen = list.items.map { it.key() }.toSet()
         list.items.addAll(page.items.filter { it.key() !in seen }); list.hasMore = page.hasMore
@@ -421,6 +460,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   }
 
   fun syncAll() = viewModelScope.launch {
+    // Pulled down: from the start again, with the spinner.
+    listOf(mailbox, allMail).forEach { it.fetched = false; it.refreshing = true }
     try { accounts.forEach { runCatching { api.sync(it.id) } }; refresh() } catch (e: Exception) { fail(e) }
   }
 
@@ -432,17 +473,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   fun startLive() {
     if (liveJob?.isActive == true || !signedIn) return
     liveJob = viewModelScope.launch {
-      liveEvents(api) { live = it }.collect { ev ->
-        when (ev) {
-          is LiveEvent.Accounts -> loadAccounts()
-          is LiveEvent.Mailbox -> {
-            refreshDebounce?.cancel()
-            refreshDebounce = launch { delay(400); refresh() }
-          }
-        }
+      // Whatever happened while there was no connection is asked for when there is one again.
+      liveEvents(api) { live = it; if (it) changed() }.collect { ev ->
+        if (ev is LiveEvent.Accounts) loadAccounts()
+        changed()
       }
     }
-    refresh() // catch up on anything missed while in the background
+    changed() // also when there is no connection to be had
   }
 
   fun stopLive() { liveJob?.cancel(); liveJob = null; live = false }

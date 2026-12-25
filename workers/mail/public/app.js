@@ -13,28 +13,6 @@ import { can, isOwner, st } from "./state.js";
 
 const { h } = coco;
 
-/** What the server doesn't announce (a mail read on another device, a notice) is asked for this often, by a tab on screen. */
-const CHECK_MS = 5 * 60_000;
-/** A tab shown again sooner than this after the last check, with nothing announced meanwhile, is still up to date. */
-const FRESH_MS = 60_000;
-let checkedAt = 0;
-let missed = false; // something was announced while the tab was hidden
-
-/** Everything again: the accounts, the counts, the list and the notices. */
-function check() {
-	checkedAt = Date.now();
-	missed = false;
-	accountsChanged().catch(() => {});
-	loadNotices();
-}
-
-/** Runs `update` for a tab on screen. A hidden one only keeps the count in its title right and checks when it is shown. */
-function changed(update) {
-	if (!document.hidden) return update();
-	missed = true;
-	loadViews();
-}
-
 /** Accounts again; a list of another account is opened anew, else it only takes over what changed. */
 async function accountsChanged() {
 	const before = st.accounts.map((a) => a.id).join();
@@ -43,31 +21,75 @@ async function accountsChanged() {
 	await loadList(before !== st.accounts.map((a) => a.id).join());
 }
 
-/** Server events: something changed in a mailbox or in the accounts. */
+// ---------- staying up to date: the server says when something changed, so nothing is asked for in between ----------
+
+/** Events this close together (several mails archived at once) are answered with one refresh. */
+const GATHER_MS = 80;
+/** A tab shown again checks everything, unless it did so this recently. */
+const FRESH_MS = 60_000;
+const BEAT_MS = 30_000;
+
+let checkedAt = 0;
+let missed = false; // something changed while the tab was hidden
+let updating = false;
+const changed = new Set(); // what the next refresh is for: "all", or the ids of accounts
+
+/** One refresh at a time, so an older answer never comes after a newer one; what changes meanwhile gets the next. */
+async function update(what) {
+	changed.add(what);
+	if (updating) return;
+	updating = true;
+	while (changed.size) {
+		await new Promise((r) => setTimeout(r, GATHER_MS));
+		const now = new Set(changed);
+		changed.clear();
+		try {
+			if (document.hidden) {
+				missed = true;
+				await loadViews(); // the count in the tab's title
+			} else if (now.has("all")) {
+				checkedAt = Date.now();
+				missed = false;
+				await Promise.all([accountsChanged(), loadNotices()]);
+			} else if (st.tier || now.has(st.account)) await refresh();
+			else await loadViews();
+		} catch {
+			// offline: the socket closes too, and everything is asked for when it opens again
+		}
+	}
+	updating = false;
+}
+
+/** The server's events. A connection that has died without a word (a laptop that slept) is noticed by its missing "pong". */
 function connect() {
 	const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-	const beat = setInterval(() => ws.readyState === 1 && ws.send("ping"), 30_000);
+	let waiting = false, over = false;
+	const beat = setInterval(() => {
+		if (ws.readyState !== 1) return;
+		if (waiting) return end();
+		waiting = true;
+		ws.send("ping");
+	}, BEAT_MS);
+	const end = () => {
+		if (over) return;
+		over = true;
+		clearInterval(beat);
+		ws.close();
+		st.live = false;
+		renderNav();
+		setTimeout(connect, 3000);
+	};
 	ws.onopen = () => {
 		st.live = true;
 		renderNav();
+		update("all"); // what happened before it was open
 	};
-	ws.onclose = () => {
-		clearInterval(beat);
-		st.live = false;
-		renderNav();
-		setTimeout(() => {
-			connect();
-			changed(refresh); // catch up with what the gap held
-		}, 3000);
-	};
+	ws.onclose = end;
 	ws.onmessage = (e) => {
-		if (e.data === "pong") return;
+		waiting = false;
+		if (e.data === "pong" || over) return;
 		const m = JSON.parse(e.data);
-		changed(() => {
-			if (m.type === "accounts") accountsChanged().catch(() => {});
-			else if (st.tier || m.accountId === st.account) refresh();
-			else loadViews();
-		});
+		update(m.type === "accounts" ? "all" : m.accountId);
 	};
 }
 
@@ -114,9 +136,8 @@ async function start() {
 	connect();
 	loadNotices();
 	checkedAt = Date.now();
-	setInterval(() => document.hidden || check(), CHECK_MS);
 	document.addEventListener("visibilitychange", () => {
-		if (!document.hidden && (missed || Date.now() - checkedAt > FRESH_MS)) check();
+		if (!document.hidden && (missed || Date.now() - checkedAt > FRESH_MS)) update("all");
 	});
 }
 

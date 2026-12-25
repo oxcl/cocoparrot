@@ -1,3 +1,4 @@
+import { needsReconnect } from "../hub";
 import type { Env, NativeFolder, FolderPage } from "../types";
 import { upsertRows, type Row } from "../rows";
 import { encryptString, decryptString, base64url, hex, sha256 } from "@coco/worker-kit";
@@ -98,7 +99,7 @@ export async function imapSync(env: Env, id: number, opts: { force?: boolean } =
   const st = await loadState(env, id);
   let im: Imap;
   try { im = await open(cfg); } catch (e) {
-    if (/login failed|AUTHENTICATIONFAILED|authentication/i.test(String((e as Error).message))) await env.DB.prepare("UPDATE accounts SET status='needs_reconnect', last_error=? WHERE id=?").bind(String((e as Error).message).slice(0, 300), id).run();
+    if (/login failed|AUTHENTICATIONFAILED|authentication/i.test(String((e as Error).message))) await needsReconnect(env, id, String((e as Error).message).slice(0, 300));
     throw e;
   }
   let changed = 0, deleted = 0;

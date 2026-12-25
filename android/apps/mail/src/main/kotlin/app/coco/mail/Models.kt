@@ -54,9 +54,6 @@ data class Folder(
 data class FolderList(val folders: List<Folder> = emptyList())
 
 @Serializable
-data class TierCount(val tier: String, val total: Int = 0, val unread: Int = 0)
-
-@Serializable
 data class Attachment(
     val filename: String = "attachment",
     val mimeType: String = "application/octet-stream",

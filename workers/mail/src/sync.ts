@@ -1,6 +1,6 @@
 import type { Env } from "./types";
 import { gmail } from "./google";
-import { announceFresh, type Row } from "./rows";
+import { announceFresh, labelsOf, type Row } from "./rows";
 import type { NativeFolder, FolderPage } from "./types";
 import type { CocoQuery, DateRange } from "@coco/items";
 import { gmailQuery } from "./providerquery";
@@ -30,12 +30,13 @@ export function upsert(env: Env, accountId: number, m: GMessage) {
   );
 }
 
-async function knownIds(env: Env, accountId: number, ids: string[]): Promise<Set<string>> {
-  const known = new Set<string>();
+/** The stored ones of these messages, each with its labels. */
+async function knownLabels(env: Env, accountId: number, ids: string[]): Promise<Map<string, string>> {
+  const known = new Map<string, string>();
   for (let i = 0; i < ids.length; i += 80) {
     const part = ids.slice(i, i + 80);
-    const q = await env.DB.prepare(`SELECT id FROM messages WHERE account_id=? AND id IN (${part.map(() => "?").join(",")})`).bind(accountId, ...part).all<{ id: string }>();
-    q.results.forEach((r) => known.add(r.id));
+    const q = await env.DB.prepare(`SELECT id, labels FROM messages WHERE account_id=? AND id IN (${part.map(() => "?").join(",")})`).bind(accountId, ...part).all<{ id: string; labels: string }>();
+    q.results.forEach((r) => known.set(r.id, r.labels));
   }
   return known;
 }
@@ -73,6 +74,8 @@ async function fullSync(env: Env, accountId: number, limit = 30) {
   return { changed: msgs.length, deleted: 0 };
 }
 
+const sameLabels = (a: string[], b: string[]) => a.length === b.length && a.every((l) => b.includes(l));
+
 /** Pull everything that changed since the stored historyId. Returns counts so callers can decide whether to notify. */
 export async function syncAccount(env: Env, accountId: number): Promise<{ changed: number; deleted: number }> {
   const acc = await env.DB.prepare("SELECT history_id FROM accounts WHERE id=?").bind(accountId).first<{ history_id: string | null }>();
@@ -103,14 +106,16 @@ export async function syncAccount(env: Env, accountId: number): Promise<{ change
 
   const ids = [...changed].filter((id) => !deleted.has(id));
   const msgs = (await inChunks(ids, 10, (id) => fetchMeta(env, accountId, id))).filter(Boolean) as GMessage[];
-  const known = await knownIds(env, accountId, msgs.map((m) => m.id));
-  const stmts = msgs.map((m) => upsert(env, accountId, m));
+  const known = await knownLabels(env, accountId, msgs.map((m) => m.id));
+  // What was changed from here comes back in the history: it is stored already.
+  const news = msgs.filter((m) => !known.has(m.id) || !sameLabels(labelsOf(known.get(m.id)!), m.labelIds ?? []));
+  const stmts = news.map((m) => upsert(env, accountId, m));
   for (const id of deleted) stmts.push(env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(accountId, id));
   stmts.push(env.DB.prepare("UPDATE accounts SET history_id=? WHERE id=?").bind(latest, accountId));
   await env.DB.batch(stmts);
   // genuinely new mail (not stored before): image prefetch + push, same as every other provider
   await announceFresh(env, accountId, msgs.filter((m) => !known.has(m.id)).map((m) => toRow(accountId, m))).catch((e) => console.error("announce failed", e));
-  return { changed: msgs.length, deleted: deleted.size };
+  return { changed: news.length, deleted: deleted.size };
 }
 
 /** Pull up to `n` messages with this label that are older than `beforeMs` from Gmail into D1. Returns how many Gmail returned. */

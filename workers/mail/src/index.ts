@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Env } from "./types";
 import { base64, clampLimit, cocoSecureHeaders, decryptString, encryptString, jsonErrorHandler, noStore, randomToken, signToken, timingSafeEqual, verifyToken } from "@coco/worker-kit";
@@ -17,6 +17,7 @@ import { APP, SCOPES, needs, allowedAccount, accountClause, unreadExpr, principa
 import { prefetchHtml, renderHtml, processQueue } from "./images";
 import { group, searchRoute, sidebar, view } from "@coco/items";
 
+import { announce } from "./hub";
 export { Hub } from "./hub";
 export { MailAccounts } from "./calendar-rpc";
 export { PushHub } from "@coco/push";
@@ -42,11 +43,6 @@ app.route("/", webAssets(ACCENTS.orange, "mail"));
 
 const esc = (x: string) => x.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const secure = (env: Env) => env.BASE_URL.startsWith("https://");
-
-async function notify(env: Env, payload: unknown) {
-  const hub = env.HUB.get(env.HUB.idFromName("main"));
-  await hub.fetch("https://hub/notify", { method: "POST", body: JSON.stringify(payload) });
-}
 
 // The web UI and the Android app show these messages (provider errors such as "token revoked"), so they stay exposed.
 app.onError(jsonErrorHandler({ exposeInternalErrors: true }));
@@ -196,7 +192,7 @@ app.get("/auth/callback", async (c) => {
       (async () => {
         await P.sync(c.env, acc!.id);
         if (await P.canWatch(c.env, acc!.id)) await P.watch(c.env, acc!.id);
-        await notify(c.env, { type: "accounts" });
+        await announce(c.env, { type: "accounts" });
       })().catch((er) => console.error("post-connect setup failed", er)),
     );
     return done(c, e.app, email);
@@ -229,7 +225,7 @@ app.get("/auth/microsoft/callback", async (c) => {
     c.executionCtx.waitUntil((async () => {
       await P.sync(c.env, acc!.id);
       await P.watch(c.env, acc!.id);
-      await notify(c.env, { type: "accounts" });
+      await announce(c.env, { type: "accounts" });
     })().catch((er) => console.error("post-connect setup failed (microsoft)", er)));
     return done(c, e.app, email);
   } catch (er) { console.error("microsoft connect failed", er); return fail(String((er as Error).message ?? er).slice(0, 200)); }
@@ -253,7 +249,7 @@ app.post("/ms/notify", async (c) => {
       : msFetchOne(c.env, acc.id, msgId));
   }
   // Graph wants a 2xx within ~3s; do the work after responding
-  c.executionCtx.waitUntil(Promise.all(work).then(() => Promise.all([...touched].map((id) => notify(c.env, { type: "mailbox", accountId: id })))).then(() => processQueue(c.env))
+  c.executionCtx.waitUntil(Promise.all(work).then(() => Promise.all([...touched].map((id) => announce(c.env, { type: "mailbox", accountId: id })))).then(() => processQueue(c.env))
     .catch((e) => console.error("ms notify failed", e)));
   return c.body(null, 202);
 });
@@ -267,7 +263,7 @@ app.post("/pubsub", async (c) => {
   const acc = await c.env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(emailAddress.toLowerCase()).first<{ id: number }>();
   if (!acc) return c.body(null, 204); // ack events for accounts we no longer track
   const r = await P.sync(c.env, acc.id); // throws -> 500 -> Pub/Sub retries
-  if (r.changed || r.deleted) await notify(c.env, { type: "mailbox", accountId: acc.id, ...r });
+  if (r.changed || r.deleted) await announce(c.env, { type: "mailbox", accountId: acc.id, ...r });
   c.executionCtx.waitUntil(processQueue(c.env).catch((e) => console.error("prefetch queue", e))); // fetch the new mail's images now, at delivery
   return c.body(null, 204);
 });
@@ -343,14 +339,14 @@ app.post("/api/proton/login", async (c) => {
   const b = await c.req.json<{ email?: string; password?: string; id?: string; code?: string }>();
   const r = await protonLogin(c.env, c.executionCtx, b, async (id) => {
     await P.sync(c.env, id);
-    await notify(c.env, { type: "accounts" });
+    await announce(c.env, { type: "accounts" });
   });
   if (r.status === "ok") await grantAccess(c.env, c.get("p"), r.accountId);
   return c.json(r);
 });
 
 app.post("/api/imap/connect", async (c) => {
-  const r = await imapConnect(c.env, await c.req.json(), async (id) => { await P.sync(c.env, id); await notify(c.env, { type: "accounts" }); }, c.executionCtx);
+  const r = await imapConnect(c.env, await c.req.json(), async (id) => { await P.sync(c.env, id); await announce(c.env, { type: "accounts" }); }, c.executionCtx);
   if (r.status === "ok") await grantAccess(c.env, c.get("p"), r.accountId);
   return c.json(r);
 });
@@ -370,34 +366,28 @@ const ARCHIVE = `(m.labels LIKE '%"ARCHIVE"%' OR (a.provider='google' AND ${NOT_
 /** The sidebar, described by the server so clients don't hard-code it. Render groups in order, views in order.
  *  A view's `id` is what you pass to GET /api/inbox?view=. `tiers` is the list a "move to…" menu offers. */
 app.get("/api/views", async (c) => {
-  const p = c.get("p"), U = unreadExpr(p);
-  const { results } = await c.env.DB.prepare(
-    `SELECT ${EFF} AS tier, COUNT(*) AS total, SUM(${U}) AS unread FROM messages m JOIN accounts a ON a.id=m.account_id
-     WHERE m.labels LIKE '%"INBOX"%'${accountClause(p, "m.account_id")} GROUP BY 1`).all<{ tier: string; total: number; unread: number }>();
-  const more = await c.env.DB.prepare(
-    `SELECT SUM(CASE WHEN m.labels LIKE '%"STARRED"%' THEN ${U} ELSE 0 END) AS starred, SUM(CASE WHEN ${NOT_JUNK} THEN ${U} ELSE 0 END) AS unread
-     FROM messages m WHERE 1=1${accountClause(p, "m.account_id")}`).first<{ starred: number; unread: number }>();
-  const unread = results.reduce((n, r) => n + (r.unread ?? 0), 0);
+  const n = await unreadCounts(c.env, c.get("p"));
   return c.json(sidebar([
-    group("attention", "", [view("inbox", "Inbox", unread), view("unread", "Unread", more?.unread ?? 0), view("STARRED", "Starred", more?.starred ?? 0),
+    group("attention", "", [view("inbox", "Inbox", n.inbox), view("unread", "Unread", n.anywhere), view("STARRED", "Starred", n.starred),
       view("all", "All mail"), view("archive", "Archive")]),
-    group("importance", "Importance", TIER_DEFS.map((t) => view(t.id, t.name, results.find((r) => r.tier === t.id)?.unread ?? 0, { tier: true }))),
+    group("importance", "Importance", TIER_DEFS.map((t) => view(t.id, t.name, n.tiers.get(t.id) ?? 0, { tier: true }))),
     group("mailbox", "Mailbox", [view("SENT", "Sent"), view("DRAFT", "Drafts"), view("SPAM", "Spam"), view("TRASH", "Trash")]),
   ], { tiers: TIER_DEFS }));
 });
 
-/** Flat per-tier counts (the Android app's tier list). */
-app.get("/api/tiers", async (c) => {
-  const p = c.get("p"), U = unreadExpr(p);
-  const { results } = await c.env.DB.prepare(
-    `SELECT ${EFF} AS tier, COUNT(*) AS total, SUM(${U}) AS unread FROM messages m JOIN accounts a ON a.id=m.account_id
-     WHERE m.labels LIKE '%"INBOX"%'${accountClause(p, "m.account_id")} GROUP BY 1`).all<{ tier: string; total: number; unread: number }>();
-  const sum = (k: "total" | "unread") => results.reduce((n, r) => n + (r[k] ?? 0), 0);
-  return c.json([
-    { tier: "inbox", total: sum("unread"), unread: sum("unread") },
-    ...TIER_DEFS.map((t) => ({ tier: t.id, name: t.name, total: results.find((r) => r.tier === t.id)?.total ?? 0, unread: results.find((r) => r.tier === t.id)?.unread ?? 0 })),
-  ]);
-});
+/** Unread mail from the caller's point of view: in the inboxes (also by tier), starred, and anywhere but spam and trash. */
+async function unreadCounts(env: Env, p: Principal) {
+  // People's counts are kept by the database (migration 0024). An agent's own are counted: its unread mail starts with its grant.
+  const counts = p.perspective === "agent" && p.personId
+    ? `(SELECT m.account_id, COALESCE(m.tier,'') AS tier, SUM(m.labels LIKE '%"INBOX"%') AS inbox, SUM(m.labels LIKE '%"STARRED"%') AS starred, SUM(${NOT_JUNK}) AS anywhere
+       FROM messages m WHERE m.internal_date>=${Number(p.since)} AND ${unreadExpr(p)}=1 GROUP BY 1, 2)`
+    : "unread_counts";
+  const { results } = await env.DB.prepare(
+    `SELECT COALESCE(NULLIF(n.tier,''), a.tier) AS tier, SUM(n.inbox) AS inbox, SUM(n.starred) AS starred, SUM(n.anywhere) AS anywhere
+     FROM ${counts} n JOIN accounts a ON a.id=n.account_id WHERE 1=1${accountClause(p, "n.account_id")} GROUP BY 1`).all<{ tier: string; inbox: number; starred: number; anywhere: number }>();
+  const sum = (k: "inbox" | "starred" | "anywhere") => results.reduce((n, r) => n + r[k], 0);
+  return { inbox: sum("inbox"), starred: sum("starred"), anywhere: sum("anywhere"), tiers: new Map(results.map((r) => [r.tier, r.inbox])) };
+}
 
 /** One list across every account. view = a tier id, "inbox" (unread inbox mail, from the caller's point of view), "unread" (unread mail anywhere
  *  but spam/trash), "all" (everything except spam/trash), "archive", or a folder label (STARRED, SENT, DRAFT, SPAM, TRASH...). See GET /api/views. */
@@ -415,7 +405,7 @@ app.get("/api/inbox", async (c) => {
   const binds = isTier ? [view] : special ? [1, 1] : [`%"${view}"%`];
   const { results } = await c.env.DB.prepare(
     `SELECT m.account_id,a.email AS account_email,m.id,m.thread_id,m.internal_date,m.subject,m.from_addr,m.to_addr,m.snippet,m.delivery,${U} AS unread,${EFF} AS tier,m.labels
-     FROM messages m JOIN accounts a ON a.id=m.account_id
+     FROM messages m CROSS JOIN accounts a ON a.id=m.account_id -- in this order: newest first, until the page is full
      WHERE ${where}${accountClause(p, "m.account_id")} AND m.internal_date<? ORDER BY m.internal_date DESC LIMIT ?`).bind(...binds, before, limit).all();
   return c.json({ items: await listRows(c.env, results as any[]), hasMore: results.length >= limit });
 });
@@ -430,14 +420,19 @@ app.post("/api/accounts/:id/tier", async (c) => {
   const { tier } = await c.req.json<{ tier: string }>();
   if (!TIERS.includes(tier)) return c.json({ error: "bad tier" }, 400);
   await c.env.DB.prepare("UPDATE accounts SET tier=? WHERE id=?").bind(tier, Number(c.req.param("id"))).run();
+  c.executionCtx.waitUntil(announce(c.env, { type: "accounts" }));
   return c.json({ ok: true });
 });
+
+/** Announced beside the answer, which doesn't wait for it. */
+const mailboxChanged = (c: Context<{ Bindings: Env; Variables: AppVars }>, accountId: number) => c.executionCtx.waitUntil(announce(c.env, { type: "mailbox", accountId }));
 
 /** tier: one of TIERS, or null to go back to the address's own tier. */
 app.post("/api/messages/:account/:id/tier", async (c) => {
   const { tier } = await c.req.json<{ tier: string | null }>();
   if (tier !== null && !TIERS.includes(tier)) return c.json({ error: "bad tier" }, 400);
   await c.env.DB.prepare("UPDATE messages SET tier=? WHERE account_id=? AND id=?").bind(tier, Number(c.req.param("account")), c.req.param("id")).run();
+  mailboxChanged(c, Number(c.req.param("account")));
   return c.json({ ok: true });
 });
 
@@ -549,7 +544,10 @@ app.post("/api/messages/:account/:id/modify", async (c) => {
     if (add.includes("UNREAD")) await setSeen(c.env, pr.personId, acc, id, false);
     add = add.filter((l) => l !== "UNREAD"); remove = remove.filter((l) => l !== "UNREAD");
   }
-  if (add.length || remove.length) await P.modify(c.env, acc, id, add, remove);
+  if (add.length || remove.length) {
+    await P.modify(c.env, acc, id, add, remove);
+    mailboxChanged(c, acc);
+  }
   return c.json({ ok: true });
 });
 
@@ -562,7 +560,10 @@ app.post("/api/messages/:account/:id/seen", async (c) => {
   const { seen = true } = await c.req.json<{ seen?: boolean }>().catch(() => ({} as { seen?: boolean }));
   const pr = c.get("p"), acct = Number(c.req.param("account")), id = c.req.param("id");
   if (pr.perspective === "agent" && pr.personId) await setSeen(c.env, pr.personId, acct, id, seen);
-  else await P.modify(c.env, acct, id, seen ? [] : ["UNREAD"], seen ? ["UNREAD"] : []);
+  else {
+    await P.modify(c.env, acct, id, seen ? [] : ["UNREAD"], seen ? ["UNREAD"] : []);
+    mailboxChanged(c, acct);
+  }
   return c.json({ ok: true });
 });
 
@@ -571,7 +572,9 @@ app.post("/api/send", async (c) => {
   if ((b.attachments ?? []).reduce((n, a) => n + a.data.length, 0) > 34_000_000) return c.json({ error: "attachments too large (25 MB max in total)" }, 413);
   const acc = await c.env.DB.prepare("SELECT email FROM accounts WHERE id=?").bind(b.account).first<{ email: string }>();
   if (!acc) return c.json({ error: "unknown account" }, 404);
-  return c.json(await P.send(c.env, { id: b.account, email: acc.email }, b));
+  const sent = await P.send(c.env, { id: b.account, email: acc.email }, b);
+  mailboxChanged(c, b.account);
+  return c.json(sent);
 });
 
 app.delete("/api/accounts/:id", async (c) => {
@@ -588,7 +591,7 @@ app.delete("/api/accounts/:id", async (c) => {
     c.env.DB.prepare("DELETE FROM accounts WHERE id=?").bind(id),
   ]);
   await trimPush(c.env); // nothing of this account stays waiting for a phone
-  await notify(c.env, { type: "accounts" });
+  await announce(c.env, { type: "accounts" });
   return c.json({ ok: true });
 });
 
@@ -756,6 +759,7 @@ app.post("/api/accounts/:id/refresh", async (c) => {
 
 app.post("/api/accounts/:id/sync", async (c) => {
   const r = await P.sync(c.env, Number(c.req.param("id")));
+  if (r.changed || r.deleted) mailboxChanged(c, Number(c.req.param("id")));
   c.executionCtx.waitUntil(processQueue(c.env).catch((e) => console.error("prefetch queue", e)));
   return c.json(r);
 });
@@ -769,7 +773,7 @@ app.post("/api/domains", async (c) => {
   if (old) return c.json({ error: "an account with that name already exists" }, 409);
   const r = await c.env.DB.prepare("INSERT INTO accounts (email, refresh_token_enc, provider, tier, catch_all) VALUES (?,?,?,?,?)")
     .bind(domain, "-", "domain", b.tier ?? "disposable", b.catchAll === false ? 0 : 1).run();
-  await notify(c.env, { type: "accounts" });
+  await announce(c.env, { type: "accounts" });
   return c.json({ ok: true, accountId: r.meta.last_row_id });
 });
 
@@ -815,6 +819,7 @@ app.patch("/api/accounts/:id/aliases/:address", async (c) => {
     st.push(c.env.DB.prepare("UPDATE messages SET tier=? WHERE account_id=? AND to_addr=? AND (tier IS NULL OR tier IS ?)").bind(b.tier, a.id, address, cur.tier));
   }
   if (st.length) await c.env.DB.batch(st);
+  if (b.tier !== undefined) mailboxChanged(c, a.id);
   return c.json({ ok: true });
 });
 
@@ -860,7 +865,7 @@ export default {
   /** Cloudflare Email Sending events (delivered / deferred / bounced …) for mail sent from our domains. */
   async queue(batch: MessageBatch<any>, env: Env) { await handleDeliveryEvents(batch, env); },
   async email(msg: ForwardableEmailMessage, env: Env, ctx: ExecutionContext) {
-    await receiveDomainMail(msg, env, (p) => notify(env, p));
+    await receiveDomainMail(msg, env);
   },
   /** Cron: renew Gmail watches (they expire after 7 days) and catch up on anything push may have missed. */
   async scheduled(evt: ScheduledController, env: Env, ctx: ExecutionContext) {
@@ -870,7 +875,7 @@ export default {
         for (const a of results) {
           try {
             const r = await P.sync(env, a.id);
-            if (r.changed || r.deleted) await notify(env, { type: "mailbox", accountId: a.id, ...r });
+            if (r.changed || r.deleted) await announce(env, { type: "mailbox", accountId: a.id, ...r });
           } catch (e) { console.error("poll failed for account", a.id, e); }
         }
         await processQueue(env).catch((e) => console.error("prefetch queue", e));
@@ -886,7 +891,7 @@ export default {
           await P.keepAlive(env, a.id); // keep-alive: Google drops refresh tokens unused for 6 months, Microsoft after 90 days
           if ((await P.canWatch(env, a.id)) && (!a.watch_expiration || a.watch_expiration < soon)) await P.watch(env, a.id);
           const r = await P.sync(env, a.id);
-          if (r.changed || r.deleted) await notify(env, { type: "mailbox", accountId: a.id, ...r });
+          if (r.changed || r.deleted) await announce(env, { type: "mailbox", accountId: a.id, ...r });
         } catch (e) { console.error("cron failed for account", a.id, e); }
       }
       await processQueue(env, 10).catch((e) => console.error("prefetch queue", e));

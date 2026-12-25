@@ -1,3 +1,4 @@
+import { announce } from "./hub";
 import type { AgentSearchAdapter, Person } from "@coco/ai-sdk";
 import { dateRange, decodeCursor, encodeCursor, normalize, parse, type CocoItem, type CocoQuery, type DateRange } from "@coco/items";
 import { HttpError } from "@coco/worker-kit";
@@ -230,6 +231,7 @@ export async function initialLoad(env: Env, accounts = 3, rounds = 6, target = 1
         if ((s?.n ?? 0) >= target) { await env.DB.prepare("UPDATE accounts SET bf_done=1 WHERE id=?").bind(a.id).run(); break; }
         const got = await P.backfill(env, a.id, "INBOX", s?.old ?? Date.now(), 25);
         const after = await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages WHERE account_id=? AND labels LIKE '%"INBOX"%'`).bind(a.id).first<{ n: number }>();
+        if ((after?.n ?? 0) > (s?.n ?? 0)) await announce(env, { type: "mailbox", accountId: a.id });
         if (got === 0) { await env.DB.prepare("UPDATE accounts SET bf_done=1 WHERE id=?").bind(a.id).run(); break; } // mailbox exhausted
         if ((after?.n ?? 0) <= (s?.n ?? 0)) { // no progress
           const f = await env.DB.prepare("UPDATE accounts SET bf_fail=bf_fail+1 WHERE id=? RETURNING bf_fail").bind(a.id).first<{ bf_fail: number }>();

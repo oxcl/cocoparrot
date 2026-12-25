@@ -74,7 +74,7 @@ export async function loadPerson(env: Env, id: number): Promise<PersonRow | null
 export function needs(method: string, path: string): { scope: Scope | null; acct?: "path" | "query" | "body" | "filter"; login?: true } | null {
   const get = method === "GET" || method === "HEAD";
   if (get && path === "/api/me") return { scope: null };
-  if (get && (path === "/api/accounts" || path === "/api/tiers" || path === "/api/views" || path === "/api/inbox")) return { scope: "read", acct: "filter" };
+  if (get && (path === "/api/accounts" || path === "/api/views" || path === "/api/inbox")) return { scope: "read", acct: "filter" };
   if (get && path === "/api/search") return { scope: "read", acct: "filter" };
   if (get && path === "/api/messages") return { scope: "read", acct: "query" };
   if (get && /^\/api\/messages\/\d+\/[^/]+(\/attachments\/[^/]+)?$/.test(path)) return { scope: "read", acct: "path" };

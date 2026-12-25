@@ -1,6 +1,7 @@
 // Thin Proton API client with transparent session refresh.
 // Identity matters: Proton answers the web client's identity (web-mail appversion + browser UA) normally,
 // but treats "unknown client" identities as suspicious (CAPTCHA loops, 2028 lockouts, bogus WrongPassword).
+import { needsReconnect } from "../hub";
 import type { Env } from "../types";
 import { decryptString, encryptString, randomHex } from "@coco/worker-kit";
 
@@ -87,7 +88,7 @@ export async function refresh(env: Env, id: number, stale: PState, variant = REF
         const diag = JSON.stringify({ at: new Date().toISOString(), status, code: body.Code, error: body.Error, details: body.Details, sessionAgeMin: fresh.born ? Math.round((Date.now() - fresh.born) / 60000) : null, refreshesBefore: fresh.n ?? null, minSinceLastOk: fresh.lastOk ? Math.round((Date.now() - fresh.lastOk) / 60000) : null });
         console.error("proton refresh rejected", id, diag);
         if (!probe && status >= 400 && status < 500 && status !== 429)
-          await env.DB.prepare("UPDATE accounts SET status='needs_reconnect', last_error=? WHERE id=?").bind(`proton refresh: ${diag}`.slice(0, 600), id).run();
+          await needsReconnect(env, id, `proton refresh: ${diag}`.slice(0, 600));
         throw new PmError(status, body.Code, `proton refresh failed: ${body.Error}`);
       }
       const next = { ...fresh, at: body.AccessToken, rt: body.RefreshToken, n: (fresh.n ?? 0) + 1, lastOk: Date.now() };

@@ -1,4 +1,5 @@
 // Own domains: Cloudflare Email Routing -> this Worker's email() handler. One account per domain; every address is an "alias" inside it.
+import { announce } from "./hub";
 import { EmailMessage } from "cloudflare:email";
 import { randomHex } from "@coco/worker-kit";
 import type { Env, NativeFolder, FolderPage } from "./types";
@@ -34,7 +35,7 @@ export const NOT_TEXT = /<(style|script|title)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?--
 export const opensWith = (prefix: string | null, local: string) =>
   !!prefix && local.length <= 40 && local.startsWith(prefix) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(local.slice(prefix.length));
 
-export async function receive(msg: ForwardableEmailMessage, env: Env, notify: (p: unknown) => Promise<void>) {
+export async function receive(msg: ForwardableEmailMessage, env: Env) {
   const to = msg.to.toLowerCase(), [local, domain = ""] = to.split("@");
   const acc = await env.DB.prepare("SELECT id,catch_all,open_prefix FROM accounts WHERE provider='domain' AND email=? AND status='ok'").bind(domain)
     .first<{ id: number; catch_all: number; open_prefix: string | null }>();
@@ -66,7 +67,7 @@ export async function receive(msg: ForwardableEmailMessage, env: Env, notify: (p
     env.DB.prepare("UPDATE messages SET tier=? WHERE account_id=? AND id=?").bind(al.tier, acc.id, id),
     env.DB.prepare("UPDATE aliases SET last_at=?, count=count+1 WHERE account_id=? AND address=?").bind(Date.now(), acc.id, to),
   ]);
-  await notify({ type: "mailbox", accountId: acc.id, changed: 1, deleted: 0 }).catch(() => {});
+  await announce(env, { type: "mailbox", accountId: acc.id, changed: 1, deleted: 0 });
 }
 
 async function load(env: Env, acct: number, id: string): Promise<Uint8Array> {
@@ -187,6 +188,7 @@ export async function handleDeliveryEvents(batch: MessageBatch<any>, env: Env) {
     const worst = all.reduce((a, b) => ((RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a), "sent");
     const summary = all.every((s) => s === "delivered") ? "delivered" : RANK[worst] >= 2 ? worst : all.some((s) => s === "delivered") ? "sent" : "sent";
     await env.DB.prepare("UPDATE messages SET delivery=? WHERE account_id=? AND id=?").bind(summary, row.account_id, row.id).run();
+    await announce(env, { type: "mailbox", accountId: row.account_id });
     msg.ack();
   }
 }

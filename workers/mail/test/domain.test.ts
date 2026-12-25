@@ -15,7 +15,7 @@ describe("the addresses a domain accepts", () => {
 	async function mail(to: string): Promise<string | null> {
 		let refused: string | null = null;
 		const msg = { from: "robin@example.org", to, raw: new Response(raw).body, rawSize: raw.length, setReject: (why: string) => { refused = why; } };
-		await receive(msg as unknown as ForwardableEmailMessage, env as never, async () => {});
+		await receive(msg as unknown as ForwardableEmailMessage, env as never);
 		const { n } = (await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE to_addr=? AND labels LIKE '%INBOX%'").bind(to.toLowerCase()).first<{ n: number }>())!;
 		expect(n > 0).toBe(refused === null);
 		return refused;

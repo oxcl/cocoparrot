@@ -46,7 +46,6 @@ class MailApi(
   // ---- reading ----
   suspend fun accounts(): List<Account> = http.get("api/accounts").body()
   suspend fun views(): ViewsResponse = http.get("api/views").body()
-  suspend fun tiers(): List<TierCount> = http.get("api/tiers").body()
 
   suspend fun inbox(view: String, before: Long? = null, limit: Int = 30): InboxPage =
     http.get("api/inbox") { query("view" to view, "before" to before, "limit" to limit) }.body()

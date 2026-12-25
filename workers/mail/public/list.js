@@ -113,8 +113,7 @@ async function loadMore() {
 
 /** After something changed on the server: the counts and page 1. */
 export function refresh() {
-	loadViews().then(renderHead);
-	return loadList(false);
+	return Promise.all([loadViews().then(renderHead), loadList(false)]);
 }
 
 // ---------- drawing ----------

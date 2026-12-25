@@ -1,3 +1,4 @@
+import { needsReconnect } from "./hub";
 import type { NativeFolder, FolderPage } from "./types";
 import { cachedToken, storeToken } from "./tokencache";
 import type { Env } from "./types";
@@ -80,7 +81,7 @@ export async function msAccessToken(env: Env, id: number): Promise<string> {
     j = await tokenRequest(env, { grant_type: "refresh_token", refresh_token: await decryptString(env.TOKEN_ENC_KEY, row.refresh_token_enc) });
   } catch (e: any) {
     if (String(e.body ?? "").includes("invalid_grant"))
-      await env.DB.prepare("UPDATE accounts SET status='needs_reconnect', last_error=? WHERE id=?").bind(String(e.body).slice(0, 300), id).run();
+      await needsReconnect(env, id, String(e.body).slice(0, 300));
     throw e;
   }
   if (j.refresh_token) // persist the rotated token BEFORE using the access token

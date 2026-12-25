@@ -51,7 +51,7 @@ const button = (text, scope = document) => [...scope.querySelectorAll("button")]
 
 beforeAll(() => {
 	new Function(`${script}\nglobalThis.coco = coco;`)();
-	vi.stubGlobal("WebSocket", class { constructor() { socket = this; } send() {} });
+	vi.stubGlobal("WebSocket", class { constructor() { socket = this; } send() {} close() { this.closed = true; } });
 	vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
 	vi.stubGlobal("ResizeObserver", class { observe() {} });
 	vi.stubGlobal("matchMedia", (query) => ({ matches: phone && query.includes("max-width"), addEventListener() {} }));
@@ -124,62 +124,80 @@ describe("the open message", () => {
 });
 
 describe("staying up to date", () => {
-	let hidden, page, now;
+	let hidden, shown, now, beat;
 	const show = (visible) => {
 		hidden = !visible;
-		page.forEach((listener) => listener());
+		shown.forEach((listener) => listener());
 	};
-	const minutes = (n) => (now += n * 60_000);
+	const says = (event) => socket.onmessage({ data: JSON.stringify(event) });
+	const quiet = () => new Promise((r) => setTimeout(r, 150));
+	const ALL = ["/api/accounts", "/api/inbox", "/api/notices", "/api/views"];
+	const askedFor = (paths) => until(() => expect([...asked].sort()).toEqual(paths));
 
-	// The page once more, with its timer and its visibility in the test's hands.
-	let tick;
+	// The page once more, with its clock, its visibility and its heartbeat in the test's hands.
 	beforeEach(async () => {
 		hidden = false;
-		page = [];
+		shown = [];
 		now = 1_000_000;
 		vi.spyOn(Date, "now").mockImplementation(() => now);
 		vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
 		const listen = document.addEventListener.bind(document);
-		vi.spyOn(document, "addEventListener").mockImplementation((type, listener, options) => (type === "visibilitychange" ? void page.push(listener) : listen(type, listener, options)));
-		const every = globalThis.setInterval;
-		vi.spyOn(globalThis, "setInterval").mockImplementation((run, ms) => (ms === 300_000 ? void (tick = run) : every(run, ms)));
+		vi.spyOn(document, "addEventListener").mockImplementation((type, listener, options) => (type === "visibilitychange" ? void shown.push(listener) : listen(type, listener, options)));
+		vi.spyOn(globalThis, "setInterval").mockImplementation((run) => void (beat = run));
 		document.body.innerHTML = '<div id="app"></div>';
 		vi.resetModules();
 		await import("../../public/app.js");
-		await until(() => expect(page).toHaveLength(1));
-		await until(() => expect(asked.filter((p) => p === "/api/notices").length).toBeGreaterThan(0));
-		await new Promise((r) => setTimeout(r, 20));
+		await until(() => expect(shown).toHaveLength(1));
+		await quiet();
 		asked = [];
 	});
 	afterEach(() => vi.restoreAllMocks());
 
-	const everything = () => until(() => expect(asked).toEqual(expect.arrayContaining(["/api/accounts", "/api/views", "/api/inbox", "/api/notices"])));
+	it("shows at once what was read elsewhere, asking for the counts and the list only", async () => {
+		expect($(".row.unread")).toBeNull();
+		messages[0].unread = 1;
+		says({ type: "mailbox", accountId: 1 });
+		await until(() => expect($(".row.unread")).not.toBeNull());
+		expect(asked.sort()).toEqual(["/api/inbox", "/api/views"]);
+	});
 
-	it("checks now and then on screen, and asks for nothing while hidden", async () => {
+	it("answers a burst of events with one refresh", async () => {
+		for (let i = 0; i < 20; i++) says({ type: "mailbox", accountId: 1 });
+		await quiet();
+		expect(asked.sort()).toEqual(["/api/inbox", "/api/views"]);
+	});
+
+	it("hidden, keeps only the count in its title, and has everything once it is shown", async () => {
 		show(false);
-		minutes(5);
-		tick();
-		expect(asked).toEqual([]);
-		show(true);
-		await everything();
+		says({ type: "mailbox", accountId: 1 });
+		await askedFor(["/api/views"]);
 		asked = [];
-		tick();
-		await everything();
+		show(true);
+		await askedFor(ALL);
 	});
 
-	it("doesn't check again when it was hidden only for a moment", () => {
+	it("asks for nothing when it was away for a moment and nothing changed", async () => {
 		show(false);
 		show(true);
+		await quiet();
 		expect(asked).toEqual([]);
+		now += 61_000;
+		show(true);
+		await askedFor(ALL);
 	});
 
-	it("hidden, new mail only updates the count, and the list once it is shown", async () => {
-		show(false);
-		socket.onmessage({ data: '{"type":"mailbox","accountId":1}' });
-		await new Promise((r) => setTimeout(r, 20));
-		expect(asked).toEqual(["/api/views"]);
-		show(true);
-		await everything();
+	it("gives up a connection that no longer answers, and catches up on the next", async () => {
+		const first = socket;
+		first.readyState = 1;
+		beat();
+		first.onmessage({ data: "pong" });
+		beat();
+		expect(first.closed).toBeUndefined();
+		beat(); // no pong since the last one
+		expect(first.closed).toBe(true);
+		await vi.waitFor(() => expect(socket).not.toBe(first), { timeout: 4000 });
+		socket.onopen();
+		await askedFor(ALL);
 	});
 });
 

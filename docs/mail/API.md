@@ -81,7 +81,7 @@ groups: [ { id, name, views: [ { id, name, unread, tier? } ] } ]   // in display
 tiers:  [ { id, name } ]                                    // for "move to…" menus and the account tier picker
 ```
 Today: **(no title)** Inbox · Unread · Starred · All mail · Archive; **Importance** Urgent · Important · Normal · Updates · Noise · Disposable; **Mailbox** Sent · Drafts · Spam · Trash.
-`view.id` is what you pass to `/api/inbox?view=`. `unread` is **per viewer**: for an agent key it counts what *that agent* hasn't seen; for a human login, the mailbox's real unread state. It is `null` for views with no count (Archive, Mailbox). `GET /api/tiers` gives the same counts as a flat list (used by the Android app).
+`view.id` is what you pass to `/api/inbox?view=`. `unread` is **per viewer**: for an agent key it counts what *that agent* hasn't seen; for a human login, the mailbox's real unread state. It is `null` for views with no count (Archive, Mailbox).
 
 ### `GET /api/inbox?view=VIEW&before=MS&limit=N` — one list across accounts
 `VIEW` is one of
@@ -156,10 +156,19 @@ Plain text only. Attachments total ≤ ~25 MB (413 above). Reply = pass `inReply
 ## 5. Live updates (WebSocket)
 
 `GET /ws` (WebSocket upgrade; the `coco_at` cookie or `Authorization: Bearer <access token | ck_ key>`). Server messages are JSON:
-- `{ "type": "mailbox", "accountId": 3, "changed": 2, "deleted": 0 }` – something changed in that account: refetch the list.
-- `{ "type": "accounts" }` – accounts were added/removed/changed: refetch `/api/accounts`.
+- `{ "type": "mailbox", "accountId": 3 }` – something changed in that account: refetch the list and `/api/views`. Every change is
+  told, whoever made it and wherever: new mail, read, starred, moved, deleted, another importance, a delivery status. (`changed` and
+  `deleted`, how many, come along when a sync found the change.)
+- `{ "type": "accounts" }` – accounts were added, removed or changed, or one needs connecting again: refetch `/api/accounts` too.
 
-Send the text `ping` every ~30 s; the server answers `pong`. Reconnect with backoff. Phones don't use `/ws`; their pushes are §6b.
+**Nothing polls.** The web page and the app while it is on screen refetch on an event (several within 80 ms are one refetch, and
+one refetch runs at a time), when the socket opens, and when they are shown again. So whatever changes what a list, a count or an
+account shows must call `announce` (`src/hub.ts`). An agent's own read marks are private and not told. Refetching is cheap
+however much mail there is: unread counts are kept by triggers (`unread_counts`, migration 0024), and the inbox, unread and all-mail
+lists are read from the top of an index (`test/live.test.ts` holds the number of rows down).
+
+Send the text `ping` every ~30 s; the runtime answers `pong` without waking the server's object. No `pong` by the next ping: the
+connection is dead, open another. Reconnect with backoff. A phone in the background doesn't use `/ws`; its pushes are §6b.
 
 ## 6. Connecting accounts (needs the `connect` permission; the owner always has it)
 

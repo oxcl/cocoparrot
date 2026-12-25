@@ -85,8 +85,8 @@ export async function modify(env: Env, id: number, msgId: string, add: string[],
   if ((await providerOf(env, id)) === "imap") return imapModify(env, id, msgId, add, remove);
   if ((await providerOf(env, id)) === "proton") return protonModify(env, id, msgId, add, remove);
   if ((await providerOf(env, id)) === "microsoft") return msModify(env, id, msgId, add, remove);
-  await gmail(env, id, `messages/${msgId}/modify`, { method: "POST", json: { addLabelIds: add, removeLabelIds: remove } });
-  await gSync(env, id);
+  const { labelIds = [] } = await gmail<{ labelIds?: string[] }>(env, id, `messages/${msgId}/modify`, { method: "POST", json: { addLabelIds: add, removeLabelIds: remove } });
+  await env.DB.prepare("UPDATE messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(JSON.stringify(labelIds), labelIds.includes("UNREAD") ? 1 : 0, id, msgId).run();
 }
 
 export async function send(env: Env, acc: { id: number; email: string }, b: { from?: string; references?: string; to: string; cc?: string; bcc?: string; subject: string; text: string; threadId?: string; inReplyTo?: string; attachments?: OutAttachment[] }) {

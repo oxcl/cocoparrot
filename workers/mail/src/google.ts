@@ -1,3 +1,4 @@
+import { announce, needsReconnect } from "./hub";
 import { cachedToken, storeToken } from "./tokencache";
 import type { Env } from "./types";
 import { decryptString, fromBase64url, utf8Decode } from "@coco/worker-kit";
@@ -88,11 +89,12 @@ export async function accessToken(env: Env, accountId: number): Promise<string> 
   if (!r.ok) {
     const body = await r.text();
     // invalid_grant = Google revoked this one token (password change, manual revoke, ...). Flag only this account; nothing else is affected.
-    if (body.includes("invalid_grant")) await env.DB.prepare("UPDATE accounts SET status='needs_reconnect', last_error=? WHERE id=?").bind(body.slice(0, 300), accountId).run();
+    if (body.includes("invalid_grant")) await needsReconnect(env, accountId, body.slice(0, 300));
     throw new Error(`refresh failed: ${r.status} ${body}`);
   }
   const j = (await r.json()) as { access_token: string; expires_in: number };
-  await env.DB.prepare("UPDATE accounts SET status='ok', last_error=NULL WHERE id=? AND status!='ok'").bind(accountId).run();
+  const back = await env.DB.prepare("UPDATE accounts SET status='ok', last_error=NULL WHERE id=? AND status!='ok'").bind(accountId).run();
+  if (back.meta.changes) await announce(env, { type: "accounts" });
   const exp = Date.now() + j.expires_in * 1000;
   accessCache.set(accountId, { token: j.access_token, exp });
   await storeToken(env, accountId, j.access_token, exp).catch(() => {});
