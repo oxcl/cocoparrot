@@ -61,6 +61,15 @@ beforeEach(async () => {
 });
 
 describe("Coco's writer", () => {
+	it("doesn't give up over what can be put right", async () => {
+		const a = await wanted();
+		const r = await peek(a);
+		const giveUp = { toolCalls: [{ name: "give_up", arguments: { problem: "It doesn't fit" } }] };
+		await script(handIn({ cv: { entries: [] } }), giveUp, handIn({ cv: { entries: [{ id: r.entry, bullets: [r.bullet] }] } }));
+		await writeNext(e);
+		expect((await a.get()).cv.letter).toContain("I like what you do.");
+	});
+
 	it("writes a cover letter each time, and only with what the owner said", async () => {
 		const a = await wanted();
 		const r = await peek(a);
