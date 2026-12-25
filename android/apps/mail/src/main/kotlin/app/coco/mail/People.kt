@@ -37,6 +37,53 @@ class AddressBook(private val file: File, private val api: () -> MailApi) {
   fun clear() { people = emptyList(); askedAt = 0; file.delete() }
 }
 
+@Serializable
+data class Sending(val accounts: List<Account> = emptyList(), val own: Map<Int, List<String>> = emptyMap())
+
+/** What a mail can be sent from: the accounts, and the addresses in use at each own domain. Kept on the phone, to write offline too. */
+class Senders(private val file: File, private val api: () -> MailApi) {
+  @Volatile private var known: Sending = runCatching { CocoJson.decodeFromString(Sending.serializer(), file.readText()) }.getOrDefault(Sending())
+  val accounts get() = known.accounts
+  /** The addresses of [account], the last used first. */
+  fun own(account: Int): List<String> = known.own[account].orEmpty()
+
+  suspend fun refresh(): List<Account> {
+    val accounts = api().accounts()
+    keep { s -> Sending(accounts, s.own.filterKeys { id -> accounts.any { it.id == id } }) }
+    return accounts
+  }
+
+  suspend fun refreshOwn(account: Int): List<String> {
+    val list = api().aliases(account).aliases.filter { it.enabled }.map { it.address }
+    keep { it.copy(own = it.own + (account to list)) }
+    return list
+  }
+
+  @Synchronized private fun keep(change: (Sending) -> Sending) {
+    known = change(known)
+    file.writeText(CocoJson.encodeToString(Sending.serializer(), known))
+  }
+
+  @Synchronized fun clear() { known = Sending(); file.delete() }
+}
+
+private val LOCAL_PART = Regex("[a-z0-9][a-z0-9._+-]{0,63}")
+
+/** What stands before the @ of an address at [domain], from what was typed: that part, or the whole address. */
+fun localPart(typed: String, domain: String): String = typed.trim().lowercase().removeSuffix("@$domain")
+
+/** Why [draft] can't be sent as it is, or null. [domain]: it goes from this own domain, which needs to know the address there. */
+fun missing(draft: Draft, domain: String?): String? {
+  val wrong = listOf(draft.to, draft.cc, draft.bcc).flatMap(::splitAddresses).firstOrNull { !isRecipient(it) }
+  return when {
+    wrong != null -> "“$wrong” is not an email address."
+    domain == null -> null
+    draft.from == null -> "Which address @$domain should it come from?"
+    !draft.from.endsWith("@$domain") || !LOCAL_PART.matches(localPart(draft.from, domain)) -> "“${draft.from}” can't be an address: use letters, digits, dots and hyphens."
+    else -> null
+  }
+}
+
 /** Everyone with a word or an address that begins with [typed], the likeliest first, but nobody in [taken] (addresses). */
 fun suggest(people: List<Person>, typed: String, taken: Collection<String>, limit: Int = 5): List<Person> {
   val wanted = TextFold.normalize(typed.trim())

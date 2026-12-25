@@ -170,7 +170,7 @@ fun ListScreen(vm: AppViewModel) {
             tabs(vm.live), vm.tab, vm::showTab,
             selectionActions = if (selection.active) selectionActions(vm, selection, shown) else null,
             action = TabAction("Compose", Icons.Outlined.Edit) {
-                if (vm.sendable.isEmpty()) vm.error = "None of your accounts can send mail."
+                if (vm.accountsLoaded && vm.accounts.isEmpty()) vm.push(Route.AddAccount) // there is nothing to send from yet
                 else vm.write(Draft(id = newDraftId()))
             },
             onTap = { tab ->

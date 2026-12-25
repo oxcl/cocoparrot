@@ -24,7 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,7 +100,11 @@ fun ComposeScreen(vm: AppViewModel, start: Draft) {
         if (draft.rev == 0 && draft.text.isBlank() || draft.inReplyTo != null) first.requestFocus()
     }
 
-    val from = draft.from ?: vm.accounts.firstOrNull { it.id == draft.account }?.email ?: "choose account"
+    val account = vm.accounts.firstOrNull { it.id == draft.account }
+    val domain = account?.takeIf { it.provider == "domain" }?.email
+    // An own domain sends from any address there, so it is asked for. An answer goes from the one the mail came to.
+    var asksAddress by remember { mutableStateOf(start.from == null || start.inReplyTo == null) }
+    val from = draft.from?.takeUnless { asksAddress && domain != null } ?: account?.senderName() ?: draft.from ?: "choose account"
     val people = listOf(draft.to, draft.cc, draft.bcc).flatMap(::splitAddresses)
 
     if (discarding) ConfirmDelete("Discard this mail?", "What you have written is deleted.", onDismiss = { discarding = false }, action = "Discard") { vm.discardDraft(draft) }
@@ -108,9 +114,8 @@ fun ComposeScreen(vm: AppViewModel, start: Draft) {
             SecondaryButton({ picker.launch(arrayOf("*/*")) }, Modifier.weight(1f), icon = Icons.Default.AttachFile) { Text("Attach") }
             PrimaryButton(
                 {
-                    val wrong = people.firstOrNull { !isRecipient(it) }
-                    if (wrong != null) problem = "“$wrong” is not an email address."
-                    else vm.send(draft)
+                    problem = missing(draft, domain)
+                    if (problem == null) vm.send(draft)
                 },
                 Modifier.weight(1f),
                 enabled = draft.account != null && people.isNotEmpty(),
@@ -119,7 +124,7 @@ fun ComposeScreen(vm: AppViewModel, start: Draft) {
         },
     ) {
         problem?.let { SettingsNote(it, error = true) }
-        if (vm.accountsLoaded && vm.sendable.isEmpty() && draft.from == null) SettingsNote("None of your accounts can send mail.", error = true)
+        if (vm.accountsLoaded && vm.accounts.isEmpty()) SettingsNote("Connect a mail account first.", error = true)
         Box {
             SecondaryButton({ menu = true }, Modifier.fillMaxWidth()) {
                 Text("From: $from", Modifier.weight(1f, fill = false))
@@ -128,11 +133,14 @@ fun ComposeScreen(vm: AppViewModel, start: Draft) {
             }
             DropdownMenu(menu, { menu = false }) {
                 // What was answered or forwarded came to this address, or in this thread; another account sends without either.
-                start.from?.let { DropdownMenuItem(text = { Text(it) }, onClick = { edit(draft.copy(account = start.account, from = it, threadId = start.threadId)); menu = false }) }
-                vm.sendable.forEach { a ->
-                    DropdownMenuItem(text = { Text(a.email) }, onClick = { edit(draft.copy(account = a.id, from = null, threadId = start.threadId.takeIf { a.id == start.account })); menu = false })
+                start.from?.let { DropdownMenuItem(text = { Text(it) }, onClick = { edit(draft.copy(account = start.account, from = it, threadId = start.threadId)); asksAddress = start.inReplyTo == null; menu = false }) }
+                vm.accounts.forEach { a ->
+                    DropdownMenuItem(text = { Text(a.senderName()) }, onClick = { asksAddress = true; edit(draft.copy(account = a.id, from = null, threadId = start.threadId.takeIf { a.id == start.account })); menu = false })
                 }
             }
+        }
+        if (domain != null && asksAddress) key(account.id) {
+            OwnAddressField(vm, account, draft.from) { edit(draft.copy(from = it)) }
         }
         AddressField("To", draft.to, vm.people, if (answers) Modifier else Modifier.focusRequester(first)) { edit(draft.copy(to = it)) }
         if (copies) {
@@ -152,6 +160,30 @@ fun ComposeScreen(vm: AppViewModel, start: Draft) {
             Text("Discard")
         }
     }
+}
+
+/** How an account shows as the sender: an own domain is every address there. */
+private fun Account.senderName() = if (provider == "domain") "an address @$email" else email
+
+/** Which address at the own domain [account] the mail comes from: any can be typed, the ones in use are offered. */
+@Composable
+private fun OwnAddressField(vm: AppViewModel, account: Account, from: String?, onChange: (String?) -> Unit) {
+    val domain = account.email
+    var typed by remember { mutableStateOf(from?.removeSuffix("@$domain").orEmpty()) }
+    var choosing by remember { mutableStateOf(false) }
+    val inUse by remember { vm.ownAddresses(account.id) }.collectAsState(emptyList())
+    fun set(text: String) {
+        typed = text
+        onChange(localPart(text, domain).ifEmpty { null }?.let { "$it@$domain" })
+    }
+    SearchSuggestField(
+        typed, { choosing = true; set(it) },
+        suggestions = if (choosing) inUse.filter { localPart(typed, domain) in localPart(it, domain) }.take(5) else emptyList(),
+        onSelect = { choosing = false; set(localPart(it, domain)) },
+        title = { it },
+        label = "Address before @$domain",
+        modifier = Modifier.onFocusChanged { choosing = it.hasFocus && typed.isEmpty() },
+    )
 }
 
 /** Recipients: each one entered is a chip under the field, and what is typed suggests [people]. [value] is the whole To line. */
