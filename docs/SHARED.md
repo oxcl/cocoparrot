@@ -315,7 +315,7 @@ that is lost or comes twice does no harm.
 |---|---|
 | `LiveHub`, one Durable Object per user and app; `connectLive`, `changed`, `endLive` | `@coco/live` |
 | Browser: `coco.live(path, since, update)`; server-rendered pages: `data-live` regions and `Page`'s `live` | `@coco/web-ui` |
-| Phone: `LiveUpdates(http, url).run { topics -> … }` | `core:network` |
+| Phone: `LiveUpdates(http, url).run { topics -> … }`, and `ShownScreens` for the screens in sight | `core:network` |
 
 - **On the wire**: `{"rev":N}` on connecting, `{"rev":N,"after":M,"topics":[…]}` for a change, "ping" → `pong:N`. `rev` is the time (ms) of
   the user's latest change and always grows, `after` the one before. A screen that knows less than `after` missed something
@@ -337,4 +337,4 @@ that is lost or comes twice does no harm.
 - What only time changes (a phone counts as offline after half an hour) shows at the next change or load.
 
 Messenger uses it everywhere. Mail has a hub of its own until it moves here; Pills, Calendar, Jobs and Birthday come after.
-On a phone, a screen that couldn't load tries again when the socket is back (Messenger: `ShownScreens`).
+On a phone, a screen that couldn't load tries again when the socket is back (`ShownScreens`).

@@ -1,4 +1,4 @@
-package app.coco.messenger.cloud
+package app.coco.core.network
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelAndJoin

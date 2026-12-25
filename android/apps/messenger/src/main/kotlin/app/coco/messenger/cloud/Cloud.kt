@@ -13,6 +13,7 @@ import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.network.ApiException
 import app.coco.core.network.CocoJson
 import app.coco.core.network.LiveUpdates
+import app.coco.core.network.ShownScreens
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.PushRegistrar
