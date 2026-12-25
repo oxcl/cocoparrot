@@ -41,7 +41,7 @@ fun MainNavigation() {
         )
       }
       entry<Account> {
-        AccountPage(BirthdayOnboarding, onBack = back, onSignOut = data.signOut, what = "birthdays")
+        AccountPage(BirthdayOnboarding, onBack = back, onSignOut = data.signOut, what = "birthdays", unsent = data.birthdays::unsent)
       }
       entry<Person> { key -> PersonScreen(key.personId, onEdit = { backStack.add(EditPerson(key.personId)) }, onBack = back) }
       entry<EditPerson> { key -> EditPersonScreen(key.personId, key.starred, onBack = back) }

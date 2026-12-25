@@ -4,7 +4,8 @@ import type { CalendarServiceMethods } from "@coco/calendar-sdk";
 /** Bindings: wrangler.jsonc (worker-configuration.d.ts) with the RPC bindings typed, plus the secret. */
 export type AppEnv = Omit<Env, "AUTH" | "CALENDAR"> & {
 	AUTH: AuthBinding;
-	CALENDAR: Pick<CalendarServiceMethods, "pillsChanged">;
+	/** Missing on a server without Coco Calendar. */
+	CALENDAR?: Pick<CalendarServiceMethods, "pillsChanged">;
 	/** Firebase service-account JSON; unset = this server has no "fcm" push. */
 	FCM_SERVICE_ACCOUNT?: string;
 };
