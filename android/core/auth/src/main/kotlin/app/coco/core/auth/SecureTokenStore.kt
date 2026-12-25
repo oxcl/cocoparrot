@@ -16,6 +16,10 @@ data class StoredSession(
   val user: AuthUser,
 )
 
+/** A session the server ended ([reason] is a sentence): whose it was, so that what this phone keeps for them is still theirs. */
+@Serializable
+data class EndedSession(val user: AuthUser, val reason: String)
+
 /**
  * Where the app signs in (Coco Auth) and which product server it talks to. Changeable on the sign-in screen; empty in a
  * build without servers of its own, until the person entered theirs.
@@ -45,6 +49,7 @@ class SecureTokenStore(
       if (!sessionLoaded) {
         cachedSession = read(KEY_SESSION, StoredSession.serializer())
         sessionLoaded = true
+        if (cachedSession != null) keepServers()
       }
       return cachedSession
     }
@@ -52,7 +57,22 @@ class SecureTokenStore(
       write(KEY_SESSION, value, StoredSession.serializer())
       cachedSession = value
       sessionLoaded = true
+      if (value != null) {
+        ended = null
+        keepServers()
+      }
     }
+
+  /** Set while the last session is one the server ended; signing in or out clears it. */
+  @get:Synchronized @set:Synchronized
+  var ended: EndedSession?
+    get() = read(KEY_ENDED, EndedSession.serializer())
+    set(value) = write(KEY_ENDED, value, EndedSession.serializer())
+
+  /** A session belongs to the servers it was opened at, whatever [defaults] a later version of the app comes with. */
+  private fun keepServers() {
+    if (kv.getString(KEY_SERVERS) == null && servers.isComplete) servers = servers
+  }
 
   /** Reads the session from storage again (another refresh may have stored a newer pair). */
   @Synchronized
@@ -70,8 +90,9 @@ class SecureTokenStore(
     }
 
   @Synchronized
-  fun clearSession() {
+  fun clearSession(ended: EndedSession? = null) {
     session = null
+    this.ended = ended
   }
 
   private fun <T> read(key: String, serializer: kotlinx.serialization.KSerializer<T>): T? {
@@ -97,6 +118,7 @@ class SecureTokenStore(
     /** The SharedPreferences file name; the backup rules exclude it. */
     const val PREFS_FILE = "coco_auth"
     private const val KEY_SESSION = "session"
+    private const val KEY_ENDED = "ended"
     private const val KEY_SERVERS = "servers"
   }
 }

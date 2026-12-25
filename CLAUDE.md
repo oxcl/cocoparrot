@@ -2,22 +2,21 @@
 
 Read these before changing anything in this repository. They apply to the whole monorepo.
 
-## A personal project with public source
+## The owner's apps, open to everyone
 
-- Coco (Mail, Messenger, Auth and the apps that come later) is built for the owner's own use. It is **not a public
-  product**: no customers, no sign-ups, no third-party users to keep happy. The owner's servers serve the owner only.
-- The code is **public** (GNU GPL v3) so that it shows what was built and anyone can run it on their own accounts. Whoever
-  does brings their own Cloudflare, Firebase and AI (`docs/DEPLOY.md`, "Your own server"); don't add providers, options
-  or setup tooling for them. The apps also go on F-Droid as their `foss` builds: keep those free of Google code and of
-  the owner's addresses; `android/release.sh` checks it.
+- Coco (Mail, Messenger, Auth and the apps that come later) is built for the owner's own use, and since December 2026 also
+  for anyone who installs it from F-Droid or GitHub (GNU GPL v3). **Read [`docs/OPEN.md`](docs/OPEN.md)**: every app works
+  without an account, sync runs on the person's *own* Cloudflare account, which the app sets up for them, and nobody
+  uses the owner's servers.
+- Whoever runs it brings their own Cloudflare, Firebase and AI. Don't add other providers.
+- Keep the `foss` builds free of Google code and of the owner's addresses; `android/release.sh` checks it.
 - **Nothing secret is ever committed**: no keys, passwords, tokens, `google-services.json`, personal addresses or test
   accounts. The release key and the Firebase settings are GitHub secrets of this repo, which only CI can read
   (`android/README.md`, "Secrets"); the rest the owner gives when asked. Everything pushed here is public at once and for
   good.
 - The backends run on the public internet (Cloudflare), and now their code is public too. That is why security matters
   here: treat every endpoint as exposed, and never weaken Coco Auth for convenience.
-- Don't add things that only a public product needs: marketing pages, analytics, multi-tenant
-  features, public API stability promises, contributor guides.
+- Don't add marketing pages, analytics, servers for other people, public API stability promises or contributor guides.
 
 ## Claude is the sole developer
 
@@ -35,7 +34,8 @@ Read these before changing anything in this repository. They apply to the whole 
 - Don't write compatibility layers, shims, fallbacks for old formats, deprecated aliases, "old clients still work"
   paths, or feature flags that keep an old behaviour alive.
 - API, database and storage changes may break old clients and old data. Ship the server and the apps together, and
-  change data with a migration (or start fresh) instead of teaching the code to read both the old and the new shape.
+  change data with a migration instead of teaching the code to read both the old and the new shape. Never start a phone's
+  own data over: it may be the only copy (`docs/OPEN.md`).
 - Dead code, unused columns and commented-out code get removed, not kept "just in case". Git history is the archive.
 
 ## Design

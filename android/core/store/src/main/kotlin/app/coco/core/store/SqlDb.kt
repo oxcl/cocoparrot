@@ -26,15 +26,29 @@ interface SqlDb {
   fun <T> transaction(block: () -> T): T
 }
 
-/** Android's SQLite (with FTS4, always compiled in), in WAL mode. A new [version] starts the cache over. */
-class AndroidSqlDb(context: Context, name: String, version: Int, private val schema: List<String>) : SqlDb {
+/**
+ * Android's SQLite (with FTS4, always compiled in), in WAL mode. Without [upgrades] it is a cache: a new [version] starts
+ * it over. With them it is the person's data and is never dropped: `upgrades[3]` are the statements from version 2 to 3.
+ */
+class AndroidSqlDb(
+  context: Context,
+  name: String,
+  version: Int,
+  private val schema: List<String>,
+  private val upgrades: Map<Int, List<String>>? = null,
+) : SqlDb {
   private val helper = object : SQLiteOpenHelper(context.applicationContext, name, null, version) {
     override fun onCreate(db: SQLiteDatabase) = schema.forEach(db::execSQL)
 
-    // A cache: a new schema simply starts empty.
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = recreate(db)
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+      if (upgrades == null) return recreate(db)
+      for (to in oldVersion + 1..newVersion) {
+        (upgrades[to] ?: error("$name has no upgrade to version $to")).forEach(db::execSQL)
+      }
+    }
 
-    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = recreate(db)
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
+      if (upgrades == null) recreate(db) else super.onDowngrade(db, oldVersion, newVersion)
 
     private fun recreate(db: SQLiteDatabase) {
       val names = db.rawQuery("SELECT type, name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%'", null)

@@ -18,6 +18,7 @@ android/
 │   ├── auth/      app.coco.core.auth     Coco Auth client, token storage and refresh, sign-in UI
 │   ├── ai/        app.coco.core.ai       translation: client, detection, preferences, the translate bar
 │   ├── ui/        app.coco.core.ui       theme and shared Compose components
+│   ├── cloud/     app.coco.core.cloud    a server on the person's own Cloudflare account (docs/OPEN.md)
 │   ├── alarm/     app.coco.core.alarm    alarms: notification, nag or full screen, snooze, ringing again
 │   ├── reminders/ app.coco.core.reminders  reminders in Coco Calendar for the other apps on the phone, offline
 │   ├── push/        app.coco.core.push         how notifications arrive (transports), dispatch, notification helpers
@@ -45,6 +46,7 @@ Toolchain: AGP 9.5 (built-in Kotlin), Kotlin 2.5, Gradle 9.9, compile/target SDK
 | `core:items` | `CocoItem`, `SearchResponse`, `ItemAction`, `TextFold` (folding, highlights), `CocoQuery` (query syntax), `ItemText` + `CocoQuery.matches` (what an item is matched on, on the phone) | Android UI, network |
 | `core:calendar` | `Cal` (convert, leap years, month lengths, `nextOccurrence`, month names, `reanchor`), `Calendar`, `CalDate` | nothing |
 | `core:handover` | What an app needs to have its reminders rung by Coco Calendar (`docs/SHARED.md` §12): `CalendarReminders`, `ReminderSource`, `ReminderAppProvider`, `CalendarBanner`, the calls between the two apps (`AppLink`), and `AlarmRule` with `AlarmStylePicker` and `AlarmNumberFields` (snooze, repeats) | The ringing itself (`core:alarm`) |
+| `core:cloud` | Setting up and updating Coco Auth and an app's worker on the person's own Cloudflare account (`ServerSetup`, docs/OPEN.md) from the bundles `scripts/bundle-server.mjs` makes, and signing its owner in | Screens |
 | `core:alarm` | `CocoAlarms` (what rings, the one exact alarm, channels, receivers, snooze and dismiss), `AlarmPlanner`, `AlarmSource` (what an app provides), `SqlAlarmStates`, `CocoAlarmActivity`, `AskAlarmPermissions`, `AlarmBanner`, `AlarmSetupActivity`, `AlarmSettingsSection`; its manifest brings the permissions, receivers and activities. Only Calendar has it | What is due, how it is shown and what its buttons do: that is the app's `AlarmSource` |
 | `core:reminders` | `CalendarReminders` (add, done, delete a reminder in the Coco Calendar app on this phone, without internet), the names both sides use | Alarms or storage: Calendar keeps the reminders and rings |
 | `core:ai` | Translation: `TranslateClient` (the product's `/translate` route), `LanguageDetector`, `TranslationPrefs` (target language, always/never rules per language and per contact), `ConversationTranslation` + `TranslateBar` (the Chrome-style bar), `TranslationSettingsSection`, `PushTranslation` (notifications are translated wherever an "always" rule matches) | network, items, ui |

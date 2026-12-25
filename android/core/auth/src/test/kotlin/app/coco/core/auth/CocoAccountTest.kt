@@ -218,7 +218,9 @@ class CocoAccountTest {
     assertNull(store.session)
     val state = account.state.value
     assertTrue(state is AccountState.SignedOut)
-    assertEquals("You were signed out. Sign in again.", (state as AccountState.SignedOut).reason)
+    assertEquals("You were signed out. Sign in again.", (state as AccountState.SignedOut).ended?.reason)
+    // Also after a restart: whose data the phone still holds.
+    assertEquals(state, account(store, engine(servers)).state.value)
     // Signed out: later calls go out without a token instead of refreshing again.
     assertNull(account.accessToken())
   }

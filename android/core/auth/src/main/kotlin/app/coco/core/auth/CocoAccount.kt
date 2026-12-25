@@ -18,8 +18,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface AccountState {
-  /** [reason] says why when the app signed out on its own (session revoked or expired). */
-  data class SignedOut(val reason: String? = null) : AccountState
+  /**
+   * Nobody is signed in: nobody ever was, or the person signed out. When the server ended the session instead (revoked or
+   * expired), [ended] says whose it was and why, also after a restart: their data on this phone is not to be deleted,
+   * least of all what wasn't sent yet.
+   */
+  data class SignedOut(val ended: EndedSession? = null) : AccountState
   data class SignedIn(val user: AuthUser) : AccountState
 }
 
@@ -56,7 +60,7 @@ class CocoAccount(
   private val refreshing = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   private val _state = MutableStateFlow<AccountState>(
-    store.session?.let { AccountState.SignedIn(it.user) } ?: AccountState.SignedOut(),
+    store.session?.let { AccountState.SignedIn(it.user) } ?: AccountState.SignedOut(store.ended),
   )
   val state: StateFlow<AccountState> = _state.asStateFlow()
 
@@ -122,9 +126,11 @@ class CocoAccount(
     wipe(null)
   }
 
+  /** [reason]: why the server ended the session; null when the person signed out. */
   private fun wipe(reason: String?) {
-    store.clearSession()
-    _state.value = AccountState.SignedOut(reason)
+    val ended = store.session?.user?.takeIf { reason != null }?.let { EndedSession(it, reason!!) }
+    store.clearSession(ended)
+    _state.value = AccountState.SignedOut(ended)
   }
 
   /** Re-reads the user from the server (e.g. after the account changed elsewhere). */

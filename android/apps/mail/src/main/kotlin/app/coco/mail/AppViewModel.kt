@@ -332,7 +332,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
       account.state.collect { s ->
         if (s is AccountState.SignedOut && signedIn) {
           clearSignedInState()
-          s.reason?.let { error = it }
+          s.ended?.let { error = it.reason }
         }
       }
     }

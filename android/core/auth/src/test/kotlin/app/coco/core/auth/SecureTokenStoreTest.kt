@@ -35,6 +35,15 @@ class SecureTokenStoreTest {
     assertEquals(DEFAULT_URLS, newStore().servers)
   }
 
+  @Test fun aSignedInAppKeepsItsServers_whenTheNextVersionComesWithNone() {
+    val kv = MemoryKeyValueStore()
+    newStore(kv).session = session
+    kv.remove("servers") // as an app left it that signed in before they were kept
+    newStore(kv).session // any start of the version that keeps them
+    val later = SecureTokenStore(kv, FakeCipher(), ServerUrls("", ""))
+    assertEquals(DEFAULT_URLS, later.servers)
+  }
+
   @Test fun undecryptableBlob_countsAsSignedOut_andIsRemoved() {
     val kv = MemoryKeyValueStore()
     kv.putString("session", java.util.Base64.getEncoder().encodeToString("restored from another phone".toByteArray()))

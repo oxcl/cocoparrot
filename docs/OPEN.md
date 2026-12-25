@@ -1,0 +1,89 @@
+# Coco for everyone: local first, your own server, one build
+
+The owner's decision (December 2026): anyone can install a Coco app from F-Droid or GitHub and use it at once, without an
+account. Who wants sync signs in with Cloudflare, and the app sets up a server on *their* account. Nobody uses the
+owner's servers. The Master Chief session holds this plan; an app's own session does the work in its app.
+
+## 1. Without an account
+
+An app opens to its content. No sign-in wall, no question about servers, no empty screen that says "sign in".
+
+- **The phone's data is the data.** It is written to the phone first, always, with ids made there, and sent afterwards.
+- **Nothing is deleted because nobody is signed in.** Three cases, which look alike but aren't:
+
+  | `AccountState` | Meaning | The data on the phone |
+  |---|---|---|
+  | `SignedOut(ended = null)` | never signed in, or signed out | kept; the app works with it alone |
+  | `SignedOut(ended)` | the server ended the session | kept, unsent changes too; one quiet line offers to sign in again |
+  | `SignedIn` | | synced |
+
+  So `account.state` never triggers a deletion (it says `SignedOut` at every start of an app without an account).
+- **Signing out asks**: "Keep on this phone" (what is there becomes data without an account) or "Remove from this phone".
+- **Signing in brings it along.** Data without an account is sent up as new. Data of *another* account isn't: when the
+  user id differs from the one the data belongs to, the app asks as above first.
+- **A database that holds the only copy is never dropped**: `AndroidSqlDb(…, upgrades = mapOf(2 to listOf("ALTER …")))`. Without
+  `upgrades` it is a cache.
+- What needs a server says so where it is used, in one sentence, and offers to set it up. Settings has one row, **Sync**,
+  in place of the account row while there is no account.
+
+What can't be done without a server: Mail (it works on the mailboxes for you), Assistant (it needs a model) and the agents
+and CVs of Jobs. These apps open to a short explanation and the set-up.
+
+## 2. Your own server, set up by the app
+
+`scripts/bundle-server.mjs` packs Coco Auth and the app's worker into the app; `core:cloud` puts them on the person's
+Cloudflare account: databases, secrets, files, addresses (`*.workers.dev`), and the links between the workers of several
+apps. It takes about 20 seconds. Tried against Cloudflare itself (`ServerSetupTrial`): new, second app, update, and an update
+that fails, after which the database is put back.
+
+- **It only touches what it made** (the worker's var `COCO_BUNDLE`). A Coco deployed by hand, like the owner's, is refused
+  before anything changes.
+- **No password.** Whoever may write to the database is the owner: the app adds a session there and uses it like any other.
+  Coco Auth itself is unchanged. (Checking a password also takes more CPU time than the Free plan gives.)
+- **Access to Cloudflare**: "Sign in with Cloudflare" (OAuth with PKCE, no secret in the app), once the owner has registered
+  the app there. Until then, and as the way for people who don't want that, Cloudflare's own page to make a token, opened
+  with the right permissions filled in.
+- What it can't set up yet: queues and mail sending (Coco Mail), so Mail keeps the guide in `DEPLOY.md`. Jobs needs R2 turned on,
+  and Workers Paid for CVs.
+
+## 3. Updates
+
+- **The app**: installed from GitHub, it asks GitHub once a day for a newer release and says so; Android asks before it
+  installs. Installed by a store (F-Droid, Google Play), it leaves that to the store.
+- **The server**: every app brings the server it was tested with. After an update of the app, `ServerSetup.isOutdated` finds the
+  older one and the app offers "Update your server", or does it by itself when the person allowed that. A server is never
+  replaced by an older one; an app older than its server says that it needs an update.
+
+## 4. Notifications: one app, Coco Push
+
+The apps hold no push code of Google's and no connection of their own. They speak **UnifiedPush**, an open standard: a
+*distributor* app on the phone receives for all of them. Coco Push is ours; ntfy and others work too.
+
+- Coco Push has two ways: its own connection to the person's server (nothing to set up), or Google's push with the person's
+  **own** Firebase project, whose settings it reads from the file they pick, while running. No one has to build an app.
+- Alarms and reminders need none of this: they ring from the phone.
+
+## 5. One build
+
+The flavors `full` and `foss` go away: one APK, without Google code and without the owner's addresses, for GitHub, F-Droid and
+Google Play. Only Coco Push has a second one, with Google's push.
+
+- **Order matters.** The owner's installed apps kept the addresses of the servers only in the build until 25 December 2026;
+  since then they are stored with the session (`SecureTokenStore.keepServers`). The defaults may go only once the owner's phones
+  have run such a version.
+- **Our signature everywhere.** The apps recognise each other by their key (`CocoApps.isOurs`: reminders of Pills and Birthday
+  in Calendar, one tap sign-in). F-Droid signs with keys of its own unless it can build the same APK byte for byte, and
+  then ships ours. So builds have to be reproducible.
+
+## Where it stands
+
+| | |
+|---|---|
+| Server addresses kept; no wipe for an ended session (core:auth) | done |
+| Setting up and updating a server (core:cloud) | done, without its screens |
+| Screens: Sync, set-up, update | Master Chief |
+| Local first: Pills, Calendar, Messenger, Dialer | their sessions |
+| Local first: Birthday | Master Chief (it has no session) |
+| Coco Push, UnifiedPush | Master Chief |
+| Jobs, Mail, Assistant: open without a wall | their sessions, after the set-up screens |
+| One build, reproducible, F-Droid | last |
