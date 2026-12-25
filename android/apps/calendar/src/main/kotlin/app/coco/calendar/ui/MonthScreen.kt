@@ -59,7 +59,7 @@ import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.LocalBarSpace
 import app.coco.core.ui.aboveBar
-import app.coco.core.ui.rowBlocks
+import app.coco.core.ui.rowGroups
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
@@ -275,7 +275,7 @@ private fun DayEvents(agenda: Agenda?, day: Long, today: Long, onOpen: (Occurren
   }
   LazyColumn(modifier.fillMaxWidth(), contentPadding = aboveBar(PaddingValues(top = 10.dp))) {
     val shown: List<Occurrence?> = events?.ifEmpty { listOf(null) } ?: return@LazyColumn
-    rowBlocks(shown, key = { o -> if (o == null) "free" else "${o.event.id} ${o.start}" }, group = { dayTitle(day, today) }) { o ->
+    rowGroups(shown, key = { o -> if (o == null) "free" else "${o.event.id} ${o.start}" }, group = { dayTitle(day, today) }) { o ->
       if (o == null) NothingPlanned() else EventRow(o, agenda!!.zone, { onOpen(o) })
     }
   }

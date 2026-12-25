@@ -4,96 +4,72 @@ How every Coco Android app looks and behaves. Read this before building or chang
 component (`android/core/ui`) that implements it: use it, and when it doesn't fit, improve it there for every app instead
 of writing a variant in one app.
 
-## Paper: the look every app gets
+## The look
 
-The owner chose it in December 2026 over the Gruvbox blocks described under "The look" below. **Coco Messenger has it, in the
-app and on the website; the other apps follow once it feels right there.** An app takes it with `Look.Paper` in its
-`CocoBrand` and `"paper"` in `webAssets`. When the last one has moved, `Look.Blocks`, `PAPER_RULES` as a file of its own and the
-old section go. Until then a shared component draws both (`CocoTheme.colors.paper`), and where the two differ, this section holds:
+![Coco on phones and on a desktop, light and dark](design/look.webp)
+
+The same in every app and on every website; there is only this one.
 
 - **Soft near-white paper, or a calm near-black.** No yellow, no brown, no pure black or white.
 - **Text stands on the page, not in boxes.** Lists are rows with room around them and a thin line between them; the days are
-  quiet words. Only what is typed into, settings and windows are cards.
-- **Newsreader, a book face, for large titles** (the open list, sign-in); Inter for everything else. Little is bold: a name,
-  a bit more so when it is unread.
-- **One accent, used rarely**: the main button, the unread dot, a link, one's own messages (a soft tint). What is open or
-  selected in a sidebar is a quiet grey field.
-- Buttons, chips and the search field are pills; the button that makes something new is round, at the bottom right.
-- **Show less.** No initials beside conversations. Filters wait behind search in the app, and behind a button beside the title on
-  the web. One's own number is said only when there is more than one line.
-- **Search is a button at the top right**, not a tab. It takes the list's place with the keyboard up; Back ends it and the
-  list is where it was. A selection's actions still come up at the bottom.
-
-| | Light | Dark | Where |
-|---|---|---|---|
-| Page, sidebar | `#FAF8F3` | `#1F1E1C` | `colorScheme.background` |
-| Cards, fields | `#FFFEFB` | `#2A2926` | `CocoTheme.colors.card` |
-| Their messages, the open item | `#F0EDE5` | `#33312D` | `CocoTheme.colors.quiet` |
-| Lines | `#E9E5DB` | `#32302C` | `CocoTheme.colors.divider` |
-| Text | `#26241F` | `#ECE9E2` | `colorScheme.onSurface` |
-| Quiet text | `#6B665E` | `#A8A297` | `colorScheme.onSurfaceVariant` |
-| Main button | the accent's `ink`, near-white on it | its `fill`, near-black on it | `CocoTheme.colors.fill`, `onFill` |
-
-## The look
-
-![Coco Mail on a phone and on a desktop, dark and light](design/coco-mail.webp)
-
-[`design/coco-mail.webp`](design/coco-mail.webp) is the visual reference, for Mail and in spirit for every other app. Look
-at it before designing a screen. What it shows:
-
-- **Gruvbox Material**: warm dark greys, cream and muted colours. No pure black or white anywhere.
-- **Lighter things lie on a darker page.** The page is the darkest cream or grey; lists, cards and the open item are
-  rounded blocks one step lighter. Depth comes from that step and a thin line, not from shadows (only floating things have one).
-- **Lists are rounded blocks by day**: "Today", "Yesterday", "Last week", "Older", each with its name in a strip at the top
-  of its block.
-- **Bars float**: tabs, a selection's actions and an open item's are rounded bars just above the bottom edge, with a soft
-  shadow. What is on the screen (a list, a mail) goes on behind the bar down to the edge, and its end can be scrolled above
-  it. A phone app whose main act is making something has that button in the middle of the tabs, as a filled rounded square.
-- One accent colour per app, for its main button, the selected item and what is switched on: orange for Mail, red for
-  Messenger, green for Pills and Crocodiler, blue for the rest. A selected place in the sidebar is filled with it.
-- People are initials on one quiet colour, the same for everyone, where a face helps to find someone (conversations,
-  birthdays). Mail has none: most senders are companies. Colour belongs to labels: small muted pills.
-- An app is a **plain line icon beside its name**, nothing more.
+  quiet words. What is typed into, settings, windows and things with a body of their own (a to-do, a job) are cards.
+- **Newsreader, a book face, for large titles** (a tab, the open list, sign-in); Inter for everything else. Little is bold: a
+  name, a bit more so when it is unread.
+- **A tab says its own name in large letters**, where another app would repeat the app's. The app's name and its plain line
+  icon stand in the drawer, on the websites and at sign-in.
+- **Tabs float**: a rounded bar just above the bottom edge, with a soft shadow, and so do a selection's actions and an open
+  item's. What is on the screen goes on behind the bar down to the edge, and its end can be scrolled above it. An app whose main
+  act is making something has that button in the middle of the tabs, round and filled; elsewhere it floats at the bottom right.
+- **Search is a tab**, not a button in a corner (Calendar, whose tabs are its views, has it at the top).
+- **One accent per app, used rarely**: the main button, the unread dot, a link, what is on. Orange for Mail, red for Messenger,
+  green for Pills and the Dialer, blue for the rest. What is open in a sidebar is a quiet grey field.
+- **One's own messages are filled with the accent**, with light text; the others' are quiet grey. A pale tint is not enough:
+  it reads as an outline.
+- Buttons, chips, labels and search fields are round at the ends.
+- **Show less.** Initials only where a face helps to find someone (contacts), all on one quiet colour; not in Mail's or
+  Messenger's lists. Filters wait behind search in the app, and behind a button beside the title on the web. One's own number is
+  said only when there is more than one line.
+- Colour belongs to labels: small muted pills. Depth comes from a small step in brightness and a thin line, not from shadows
+  (only floating things have one).
 - **The parrot has one place: "All done"**, asleep on its branch, when an inbox or a to-do list has been emptied
   (`AllDone`). Never in a logo, a top bar, a sign-in page, an icon or any other empty state.
-
-It is a picture of the style, not a list of features to build. Where it and a rule below disagree, the rule wins.
 
 ### In code
 
 An app says its name, its icon and **one accent** (`CocoBrand`). `CocoTheme(brand)` derives everything else, so no screen
-names a colour of its own. The accents are `Accents.Orange`, `Red`, `Green` and `Blue`; each has a `fill` (the strong
-colour of a button, always under dark text) and a text colour for light and for dark. Text needs 4.5:1 against what it
-stands on; `ThemeTest` checks every role for each accent, in light and dark.
+names a colour of its own. The accents are `Accents.Orange`, `Red`, `Green` and `Blue`; each has an `ink` (fills on light, under
+near-white text, and one's own messages), a `fill` (fills on dark, under near-black text) and a text colour for light and for
+dark. Text needs 4.5:1 against what it stands on; `ThemeTest` checks every role for each accent, in light and dark.
 
 The web has the same design: `packages/web-ui/src/theme.ts` holds the same accents, neutrals and label tints, and
 `TokensTest` fails when the two differ. Change a colour in both places.
 
 | | Light | Dark | Where |
 |---|---|---|---|
-| Page, sidebar | `#F2E5BC` | `#282828` | `colorScheme.background` |
-| Blocks, cards, fields, the open item | `#FBF1C7` | `#3C3836` | `CocoTheme.colors.card` |
-| A block's heading strip | between card and page | `#403C39` | `CocoTheme.colors.strip` |
-| Floating bars | the card's | `#45403D` | `CocoTheme.colors.bar` |
-| Lines and card borders | `#E6D5A8` | `#504945` | `CocoTheme.colors.divider` |
-| Text | `#3C3836` | `#EBDBB2` | `colorScheme.onSurface` |
-| Quiet text | `#665C54` | `#BDAE93` | `colorScheme.onSurfaceVariant` |
-| Initials | `#E3C79B` | `#6A5A54` | `CocoTheme.colors.avatar` |
-| Main button, tick, dot of an unread item | the accent's `fill`, text on it `#282828` | the same | `CocoTheme.colors.fill` |
-| Behind a destructive button | `#F3CDB5` | `#4C2F2D` | `colorScheme.errorContainer` |
+| Page, sidebar | `#FAF8F3` | `#1F1E1C` | `colorScheme.background` |
+| Cards, fields | `#FFFEFB` | `#2A2926` | `CocoTheme.colors.card` |
+| Their messages, the open item | `#F0EDE5` | `#33312D` | `CocoTheme.colors.quiet` |
+| One's own messages | the accent's `ink` | its `ink`, mixed with the page | `CocoTheme.colors.mine`, `onMine` |
+| Floating bars | the card's | `#33312D` | `CocoTheme.colors.bar` |
+| Lines | `#E9E5DB` | `#32302C` | `CocoTheme.colors.divider` |
+| Text | `#26241F` | `#ECE9E2` | `colorScheme.onSurface` |
+| Quiet text | `#6B665E` | `#A8A297` | `colorScheme.onSurfaceVariant` |
+| Initials | `#EDE8DD` | `#3A3733` | `CocoTheme.colors.avatar` |
+| Main button, tick, unread dot | the accent's `ink`, near-white on it | its `fill`, near-black on it | `CocoTheme.colors.fill`, `onFill` |
 
-- **Inter** is the font, bundled in `core/ui`; Armenian and Persian use the phone's own. Text runs in its own direction.
-- Corners: 6 dp for labels, 10 dp for buttons and small things, 14 dp for blocks, cards and fields, 18 dp for floating
-  bars and bubbles. Nothing is a full pill.
+- Inter and Newsreader are bundled in `core/ui` and served by each website; Armenian and Persian use the phone's own. Text runs in its own direction.
+- Corners: 12 dp for small things, 18 to 20 dp for cards, fields and bubbles, 26 dp for floating bars and dialogs, full pills
+  for buttons.
 - Icons are outlined; a filled one means "on" (a star).
 
 | For | Use |
 |---|---|
-| Top of an app's first screen | `BrandTopBar` (the app's icon and name), or `SidebarTopBar` (menu button and name) when there is a sidebar; `BrandName` elsewhere |
-| Top of any other screen | `CocoTopBar(title, onBack, subtitle, avatar)`, `ListHeading` for the open list and its count |
-| Drawer | `ServerDrawer`: filled selection, counts at the right, a coloured dot for a line or an importance |
-| List | `CocoPagedList(group = …)` with `CocoListRow`, or `rowBlocks` inside a list of your own, `RowBlock` on a page that isn't a list; `CocoListRow(end = …, below = …)` for a label or a button on the row; `EmptyState` when there is nothing, `AllDone` when everything is done |
-| The open item | `ListSheet`: a lighter rounded panel under the top bar |
+| Top of a tab | `CocoTopBar(title)` without a way back, which makes the title large; `SidebarTopBar` (menu button) with a `ListHeading` as the list's first row when there is a sidebar |
+| Top of any other screen | `CocoTopBar(title, onBack, subtitle, avatar)` |
+| The app's icon and name | `BrandName`, in the drawer, at sign-in and in a question over other apps |
+| Drawer | `ServerDrawer`: a quiet field for what is open, counts at the right, a coloured dot for a line or an importance |
+| List | `CocoPagedList(group = …)` with `CocoListRow`, or `rowGroups` inside a list of your own, `RowCard` on a page that isn't a list; `CocoListRow(end = …, below = …)` for a label or a button on the row; `EmptyState` when there is nothing, `AllDone` when everything is done |
+| The open item | `ListSheet`: a card-coloured panel under the top bar |
 | Tabs | `TabbedHome(action = …)`; `CocoScaffold` for the screens over which they float, `aboveBar` for a list of your own in one |
 | What to do with the open item (a mail) | `ItemActionBar(primary, others)`, floating: the main act wide, its word beside the icon; the others with their word under it |
 | A person | `CocoAvatar`: initials on the one quiet colour |
@@ -108,7 +84,7 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | A form in steps | `StepProgress` on top, `ActionBar` with Back and Next below; `ChipRow` of `ChoiceChip`s, `Stepper` for a number, `TimeDialog` |
 | Something to know or fix | `NoticeCard` in one of the `Tones`, with the button that settles it |
 | What to do with a form or a page of facts | `ActionBar` at the bottom |
-| A block of its own | `CocoCard`; `ChoiceCard` for one of a few options (`unavailable` says why one can't be chosen) |
+| A card of its own | `CocoCard`; `ChoiceCard` for one of a few options (`unavailable` says why one can't be chosen) |
 | Settings and forms | `FormScaffold` with `SettingsSection`s |
 | The Coco account | In Settings only `CocoAccountRow` ("Signed in as …", `core/auth`); it opens `CocoAccountScreen`, a page with everything else |
 | "Done", with undo | `CocoSnackbarHost`, `showUndo` |
@@ -123,7 +99,7 @@ A text action inside a row (Mail's account list) is in the error colour and asks
 ### Faded things
 
 Something that is offline or can't be chosen keeps readable text: it turns quiet (`onSurfaceVariant`, a card goes flat
-on the page), and only its dot or icon is faded. Never fade a whole block with `alpha`.
+on the page), and only its dot or icon is faded. Never fade a whole card with `alpha`.
 
 ## Text is shown whole
 
@@ -181,8 +157,7 @@ holding a row select it.
 - **A sideways swipe goes to the tab beside it**, in every app. So no row, card or button may use that gesture; only a
   screen that is itself turned like a page (the calendar's months, weeks and days) switches it off.
 - The button in the middle of the tabs (Compose, Add) is not a tab: a swipe passes it by, and only a tap opens it.
-- **A sidebar opens from the menu button (three lines) at the top left**, before the app's name (`SidebarTopBar`), like in
-  Telegram. Nothing wider or louder, and never only a gesture.
+- **A sidebar opens from the menu button (three lines) at the top left** (`SidebarTopBar`), like in Telegram. Nothing wider or louder, and never only a gesture.
 - Main actions are at the bottom, each with its word: an icon alone leaves people guessing (Reply and Forward). The top is
   for the title and what is rarely done.
 

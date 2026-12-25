@@ -202,7 +202,7 @@ private fun DoneButton(o: Occurrence) {
 }
 
 /**
- * An event in a list, inside a block of [rowBlocks]: its colour, the whole title, the time, the place and the calendar. A
+ * An event in a list, inside a block of [rowGroups]: its colour, the whole title, the time, the place and the calendar. A
  * reminder of our own has a circle to tap instead of the colour.
  */
 @Composable

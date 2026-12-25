@@ -145,7 +145,7 @@ private fun Chip(label: String, active: Boolean, onClick: () -> Unit, onRemove: 
     label = { Text(label, Modifier.widthIn(max = 240.dp).padding(vertical = 6.dp)) },
     modifier = Modifier.heightIn(min = 36.dp),
     shape = CocoTheme.buttonShape,
-    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = active, borderColor = if (CocoTheme.colors.paper) CocoTheme.colors.divider else MaterialTheme.colorScheme.outline),
+    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = active, borderColor = CocoTheme.colors.divider),
     trailingIcon = when {
       active -> {
         { Icon(Icons.Outlined.Close, "Remove $label", Modifier.clickable(onClick = onRemove).size(18.dp)) }

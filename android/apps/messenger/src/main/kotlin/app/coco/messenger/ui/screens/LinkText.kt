@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,16 +82,18 @@ fun openLink(context: Context, uri: String) {
  */
 @Composable
 fun LinkText(text: String, active: Boolean, modifier: Modifier = Modifier) {
-  val scheme = MaterialTheme.colorScheme
+  val ink = LocalContentColor.current
+  // On a coloured message a link is as light as the text, and only underlined.
+  val linkInk = if (ink == MaterialTheme.colorScheme.onSurface) MaterialTheme.colorScheme.primary else ink
   val links = remember(text) { linksIn(text) }
-  if (links.isEmpty()) return Text(text, modifier, color = scheme.onSurface)
+  if (links.isEmpty()) return Text(text, modifier)
   val context = LocalContext.current
   val copy by rememberUpdatedState(rememberCopy())
   var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-  val shown = remember(text, scheme.primary) {
+  val shown = remember(text, linkInk) {
     buildAnnotatedString {
       append(text)
-      links.forEach { addStyle(SpanStyle(color = scheme.primary, textDecoration = TextDecoration.Underline), it.start, it.end) }
+      links.forEach { addStyle(SpanStyle(color = linkInk, textDecoration = TextDecoration.Underline), it.start, it.end) }
     }
   }
   fun address(link: TextLink) = text.substring(link.start, link.end)
@@ -118,7 +121,7 @@ fun LinkText(text: String, active: Boolean, modifier: Modifier = Modifier) {
         )
       }
     }
-  Text(shown, modifier.then(touch), color = scheme.onSurface, onTextLayout = { layout = it })
+  Text(shown, modifier.then(touch), onTextLayout = { layout = it })
 }
 
 private fun TextLayoutResult.touches(link: TextLink, at: Offset): Boolean =

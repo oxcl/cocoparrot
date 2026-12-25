@@ -15,12 +15,12 @@ input[type="color"] { width: 2.5rem; height: 2.5rem; padding: 0; border: 0; back
 .arrows { display: flex; }
 /* What doesn't fit beside the title goes to a second line rather than squeezing it. */
 .period { flex: 1 0 13rem; }
-.period b { display: block; font-size: 1.125rem; line-height: 1.3; }
+.period b { display: block; font: 500 1.625rem/1.2 Newsreader, Inter, Georgia, serif; }
 .period small { display: block; color: var(--muted); font-size: .8125rem; }
 .topbar > .search { flex: 0 1 14rem; }
 .views > button { flex: 1 0 auto; padding-inline: 12px; }
 .view { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
-.main > .view:not(:has(> .agenda)) { margin: 4px 12px 12px; border: 1px solid var(--divider); border-radius: 14px; background: var(--surface); }
+.main > .view:not(:has(> .agenda)) { margin: 4px 12px 12px; border: 1px solid var(--divider); border-radius: 20px; background: var(--surface); }
 
 /* ---------- Small months ---------- */
 .days .head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-left: 6px; }
@@ -105,11 +105,12 @@ input[type="color"] { width: 2.5rem; height: 2.5rem; padding: 0; border: 0; back
 
 /* ---------- Agenda and a day's list ---------- */
 .agenda { max-width: 50rem; margin: 0 auto; min-height: 100%; padding-top: 4px; display: flex; flex-direction: column; }
-button.block-name { display: block; width: 100%; border: 0; color: inherit; font: inherit; font-size: .875rem; font-weight: 600; text-align: start; cursor: pointer; }
+button.block-name { display: block; width: 100%; border: 0; color: inherit; font: inherit; font-size: .8125rem; color: var(--muted); text-align: start; cursor: pointer; }
 button.block-name:hover { background: var(--sunken); }
 .block > p { padding: 12px 14px; }
-.ev.row { width: 100%; border-top: 1px solid var(--divider); box-shadow: inset 4px 0 0 var(--c); }
-.block-name + .ev.row { border-top: 0; }
+.ev.row { width: 100%; }
+/* The calendar's colour, a short bar beside the text. */
+.ev.row::after { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 2px; background: var(--c); }
 .ev.row time { flex: 0 0 7rem; }
 .ev.row > span { min-width: 0; }
 .ev.row b, .ev.row small { display: block; }
@@ -140,12 +141,12 @@ dialog.dialog.pop { width: min(calc(100% - 24px), 25rem); border-top: 6px solid 
 .when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .when > span { min-width: 4rem; font-size: .8125rem; font-weight: 600; }
 .when .input { width: auto; }
-.datefield { display: flex; flex-direction: column; flex: 1; min-height: 2.5rem; padding: 5px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.datefield { display: flex; flex-direction: column; flex: 1; min-height: 2.5rem; padding: 5px 12px; border: 1px solid var(--divider); border-radius: 14px; background: var(--surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .datefield b { font-weight: 600; }
 .datefield small { color: var(--muted); font-size: .8125rem; }
 .swatches button { min-width: 2rem; height: 2rem; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--c, var(--surface)); color: inherit; font: inherit; font-size: .8125rem; cursor: pointer; }
 .swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
-.weekpick button { min-height: 2.25rem; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.weekpick button { min-height: 2.25rem; padding: 0 12px; border: 1px solid var(--divider); border-radius: 99px; background: none; color: inherit; font: inherit; font-weight: 500; cursor: pointer; }
 .weekpick button[aria-pressed="true"] { border-color: transparent; background: var(--selected); color: var(--on-selected); }
 .alerts { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .alert { width: 100%; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 10px; }
@@ -173,16 +174,19 @@ dialog.dialog.pop { width: min(calc(100% - 24px), 25rem); border-top: 6px solid 
 @media (max-width: 719.9px) {
 	.views { display: none; }
 	.period { flex: 1 1 calc(100% - 9rem); }
-	.period b { font-size: 1rem; }
+	.period b { font-size: 1.5rem; }
 	.period small { font-size: .75rem; }
 	/* Under the title: what it says needs the first line for itself. */
 	.topbar > .to-today { order: 1; }
-	.topbar > .search { flex: 1 1 8rem; margin: 0; }
+	.topbar { flex-wrap: wrap; }
+	.topbar > .search { order: 1; flex: 1 1 8rem; margin: 0; }
+	.topbar > .search .input { width: 100%; padding: 0 16px 0 2.75rem; border-color: var(--divider); background: var(--surface); color: var(--ink); cursor: text; }
+	.topbar > .search .input::placeholder { color: var(--muted); }
 	.main > .view:not(:has(> .agenda)) { margin: 0 8px; }
 	/* Cells hold dots; the chosen day's events are listed under the grid. */
 	.main > .view:has(> .month) { border: 0; border-radius: 0; background: none; }
 	.month { min-height: 0; }
-	.weeks { flex: none; border-radius: 14px; overflow: hidden; background: var(--surface); }
+	.weeks { flex: none; border-radius: 20px; overflow: hidden; background: var(--surface); }
 	.week { min-height: 56px; padding-bottom: 0; }
 	.week > .ev { display: none; }
 	.week .cell { position: static; grid-row: 1; display: flex; flex-direction: column; align-items: center; min-height: 56px; }

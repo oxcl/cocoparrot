@@ -12,7 +12,7 @@ account system, **Coco Auth**.
 | Coco Calendar | `android/apps/calendar` | `workers/calendar` (calendar.cocoparrot.com) | `docs/calendar/` |
 | Coco Assistant | `android/apps/assistant` | `workers/assistant` (assistant.cocoparrot.com) | `docs/assistant/` |
 | Coco Jobs | `android/apps/jobs` | `workers/jobs` (jobs.cocoparrot.com) | `docs/jobs/` |
-| Crocodiler (phone and contacts) | `android/apps/dialer` | `workers/dialer` (dialer.cocoparrot.com) | `docs/dialer/` |
+| Coco Dialer (phone and contacts) | `android/apps/dialer` | `workers/dialer` (dialer.cocoparrot.com) | `docs/dialer/` |
 | Coco AI (translation, no app) | used by Messenger and Mail | `workers/ai` (service binding only, no URL) | `docs/ai/` |
 | Coco Auth (one sign-in for every app) | `android/core/auth` | `workers/auth` (auth.cocoparrot.com) | `docs/auth/` |
 

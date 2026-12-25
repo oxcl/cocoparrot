@@ -24,7 +24,7 @@ class CallService : InCallService() {
   private var shown: Job? = null
   private val nearEar: PowerManager.WakeLock? by lazy {
     val power = getSystemService(PowerManager::class.java)
-    if (power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "crocodiler:call") else null
+    if (power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "coco-dialer:call") else null
   }
 
   override fun onCreate() {

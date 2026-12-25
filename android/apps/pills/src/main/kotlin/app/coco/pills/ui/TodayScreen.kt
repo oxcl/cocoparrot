@@ -29,7 +29,7 @@ import app.coco.core.ui.NoticeCard
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.Tones
-import app.coco.core.ui.rowBlocks
+import app.coco.core.ui.rowGroups
 import app.coco.pills.core.Ledger
 import app.coco.pills.core.MISSED
 import app.coco.pills.core.Occurrence
@@ -78,8 +78,8 @@ fun TodayScreen(onOpenPill: (String) -> Unit) {
       val coming = next?.let { "Next is ${it.pill.name}: ${whenText(it.occurrence.dueAt, now)}." }.orEmpty()
       if (done.isEmpty()) EmptyState("No pill is due today.\n$coming".trim()) else AllDone("No more pills today. $coming".trim())
     }
-    rowBlocks(later, { "later-${it.key}" }, { "Later today" }) { DoseOfToday(it, onOpenPill) }
-    rowBlocks(done, { "done-${it.key}" }, { "Earlier today" }) { DoseOfToday(it, onOpenPill) }
+    rowGroups(later, { "later-${it.key}" }, { "Later today" }) { DoseOfToday(it, onOpenPill) }
+    rowGroups(done, { "done-${it.key}" }, { "Earlier today" }) { DoseOfToday(it, onOpenPill) }
   }
 }
 

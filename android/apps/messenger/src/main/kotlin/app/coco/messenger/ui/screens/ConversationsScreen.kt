@@ -21,7 +21,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.items.CocoItem
-import app.coco.core.ui.BrandTopBar
+import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.CenteredProgress
 import app.coco.core.ui.CocoCard
 import app.coco.core.ui.CocoFab
@@ -29,8 +29,6 @@ import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.CocoTheme
-import app.coco.core.ui.CocoTopBar
-import app.coco.core.ui.ListHeading
 import app.coco.core.ui.RowMark
 import app.coco.core.ui.colors
 import app.coco.messenger.MessengerBrand
@@ -96,12 +94,9 @@ fun LocalConversationsContent(
   onSettings: () -> Unit,
   onOpenHit: (CocoItem) -> Unit,
 ) {
-  MessengerHome(onOpenHit) { openSearch ->
+  MessengerHome(rememberHomeTab(), null, onOpenHit) {
     CocoScaffold(
-      topBar = { BrandTopBar(actions = {
-        SearchButton(openSearch)
-        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings") }
-      }) },
+      topBar = { CocoTopBar("Messages", actions = { IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings") } }) },
       floatingActionButton = { CocoFab(Icons.Outlined.Edit, "New message", onNewMessage) },
     ) { padding ->
       if (conversations == null) {
@@ -123,7 +118,6 @@ fun LocalConversationsContent(
               )
             }
           }
-          item(key = "heading") { ListHeading("Messages") }
         },
       ) { c ->
         ConversationRow(

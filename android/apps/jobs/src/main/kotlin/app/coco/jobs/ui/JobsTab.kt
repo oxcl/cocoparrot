@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.ChipChoice
 import app.coco.core.ui.CocoFab
 import app.coco.core.ui.CocoPagedList
@@ -98,7 +99,7 @@ fun JobsTab(selection: ListSelection, go: (NavKey) -> Unit) {
             focusRequester = focus,
           )
         }
-        else -> HomeTopBar("Jobs", actions = { IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Search") } })
+        else -> CocoTopBar("Jobs", actions = { IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Search") } })
       }
     },
     snackbarHost = { undo.Host() },

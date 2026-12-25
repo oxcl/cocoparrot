@@ -56,7 +56,7 @@ fun ContactsTab(
   val status by data.status.collectAsStateWithLifecycle()
   val signedIn by data.signedIn.collectAsStateWithLifecycle()
   CocoScaffold(
-    topBar = { if (selection.active) SelectionTopBar(selection) else HomeBar(paths) },
+    topBar = { if (selection.active) SelectionTopBar(selection) else HomeBar("Contacts", paths) },
     snackbarHost = { LocalMessages.current.Host() },
     floatingActionButton = { if (!selection.active) CocoFab(Icons.Outlined.Add, "Add contact") { paths.add("") } },
   ) { padding ->

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.ChipChoice
 import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoScaffold
@@ -66,7 +67,7 @@ fun ProfileTab(selection: ListSelection, go: (NavKey) -> Unit) {
   var editing by rememberSaveable { mutableStateOf<String?>(null) }
 
   CocoScaffold(
-    topBar = { if (selection.active) SelectionTopBar(selection) else HomeTopBar("Profile") },
+    topBar = { if (selection.active) SelectionTopBar(selection) else CocoTopBar("Profile") },
     snackbarHost = { undo.Host() },
   ) { padding ->
     val p = profile ?: return@CocoScaffold Waiting(error, Modifier.padding(padding))

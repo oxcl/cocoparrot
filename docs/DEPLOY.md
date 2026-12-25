@@ -292,7 +292,7 @@ Then give users the app in the console. The calendar APIs must be on for the OAu
 connected again in Mail. Firebase: add an Android app with the id `com.cocoparrot.calendar`, put its
 `google-services.json` into the repo secret `GOOGLE_SERVICES_CALENDAR`.
 
-## 9. Crocodiler
+## 9. Coco Dialer
 
 The contacts, synced with the phone. No secrets, no push.
 
@@ -327,7 +327,7 @@ https://messenger.cocoparrot.com with the same account: the mail accounts and th
   installation id and uploads its SMS store. Signing in again later on the same phone keeps that device, its lines
   and its messages. At first start (an updated install too, once) it asks how notifications should arrive: Google push,
   the app's own connection ("Always connected") or only checking now and then. It can be changed in Settings.
-- **Crocodiler**: install the APK, choose it as the phone app, go through what Settings says about calls, sign in.
+- **Coco Dialer**: install the APK, choose it as the phone app, go through what Settings says about calls, sign in.
 - **Birthday**: install the APK and sign in; its reminders come from Calendar, below.
 - **Assistant**: install the APK, sign in, connect ChatGPT, choose it as the phone's assistant.
 - **Jobs**: install the APK, sign in, choose how notifications arrive and send the test from Control → Settings.
@@ -389,7 +389,7 @@ The same with `workers/jobs` in place of `workers/messenger`, or beside it (`APP
 - Coco Jobs is for one person: only the owner of that Coco Auth can sign in to it. Agents get their keys under Control.
 - Backups: `npx wrangler d1 export coco-jobs --remote --output jobs.sql`, the same for `coco-auth`; files in R2 are separate.
 
-### Crocodiler on your own server
+### Coco Dialer on your own server
 
 The same with `workers/dialer` (`APPS` with `dialer`): your `database_id`, `AUTH_CONSOLE_URL` and route in `wrangler.jsonc`,
 `npx wrangler d1 migrations apply coco-dialer --remote`, `npx wrangler deploy`. No secret is needed. The app is complete without

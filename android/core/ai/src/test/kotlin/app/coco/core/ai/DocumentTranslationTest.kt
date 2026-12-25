@@ -192,6 +192,8 @@ class DocumentTranslationTest {
     val ask = make()
     ask.update(short)
     assertEquals(TranslationPhase.Idle, ask.phase)
+    // Still asking the server for the language, it would translate too once the rule says so.
+    ask.dismiss()
 
     prefs.setContact("mail:a@b.c", Rule.Always)
     from = "fr"

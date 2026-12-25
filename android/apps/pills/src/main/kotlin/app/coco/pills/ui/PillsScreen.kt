@@ -7,7 +7,7 @@ import app.coco.core.ui.EmptyState
 import app.coco.core.ui.LabelPill
 import app.coco.core.ui.ListSelection
 import app.coco.core.ui.Tones
-import app.coco.core.ui.rowBlocks
+import app.coco.core.ui.rowGroups
 import app.coco.pills.core.Ledger
 import app.coco.pills.core.Pill
 import app.coco.pills.core.State
@@ -23,8 +23,8 @@ fun PillsScreen(selection: ListSelection, onOpen: (String) -> Unit) {
   val (active, archived) = snap.pills.partition { it.isActive }
   PillsTab("Pills", selection = selection) {
     if (active.isEmpty()) item(key = "empty") { EmptyState(if (archived.isEmpty()) "No pills yet. Tap + to add one." else "You take no pills at the moment. Tap + to add one.") }
-    rowBlocks(active, { it.id }) { PillOfList(it, snap, now, selection, onOpen) }
-    rowBlocks(archived, { it.id }, { "Archived" }) { PillOfList(it, snap, now, selection, onOpen) }
+    rowGroups(active, { it.id }) { PillOfList(it, snap, now, selection, onOpen) }
+    rowGroups(archived, { it.id }, { "Archived" }) { PillOfList(it, snap, now, selection, onOpen) }
   }
 }
 

@@ -17,18 +17,28 @@ export function stylesheet(accent: Accent): string {
 	].join("\n");
 }
 
-const RULES = String.raw`/* Phones first; 60rem is where the tabs become a sidebar, 72rem where a list and what is
+const RULES = String.raw`@font-face {
+	font-family: Inter;
+	src: url(inter.woff2) format("woff2");
+	font-weight: 100 900;
+	font-display: swap;
+}
+@font-face {
+	font-family: Newsreader;
+	src: url(newsreader.woff2) format("woff2");
+	font-weight: 200 800;
+	font-display: swap;
+}
+
+/* Phones first; 60rem is where the tabs become a sidebar, 72rem where a list and what is
    open in it fit beside each other. */
 :root {
 	color-scheme: light dark;
-	--shadow: 0 1px 2px rgb(60 40 10 / 0.08);
-	--lifted: 0 0.5rem 1.75rem rgb(60 40 10 / 0.16);
+	--lifted: 0 0.5rem 1.75rem rgb(40 28 10 / 0.14);
 	--top: 4.25rem;
-	--gap: 0.75rem;
 }
 @media (prefers-color-scheme: dark) {
 	:root {
-		--shadow: none;
 		--lifted: 0 0.5rem 1.75rem rgb(0 0 0 / 0.5);
 	}
 }
@@ -61,20 +71,23 @@ h1,
 .title h2,
 .list-head h2 {
 	margin: 0;
-	font-size: 1.625rem;
-	line-height: 1.25;
-	letter-spacing: -0.015em;
+	font-family: Newsreader, Inter, Georgia, serif;
+	font-size: 2rem;
+	font-weight: 500;
+	line-height: 1.2;
+	letter-spacing: -0.01em;
 	text-wrap: balance;
 }
 h2 {
 	margin: 0;
-	font-size: 1.125rem;
+	font-size: 1.0625rem;
+	font-weight: 600;
 	line-height: 1.3;
-	letter-spacing: -0.01em;
 }
 h3 {
 	margin: 1.25rem 0 0.4rem;
 	font-size: 0.9375rem;
+	font-weight: 600;
 	line-height: 1.4;
 }
 h4 {
@@ -86,7 +99,7 @@ p {
 	margin: 0.6rem 0;
 }
 b {
-	font-weight: 650;
+	font-weight: 600;
 }
 ul {
 	margin: 0.5rem 0;
@@ -158,7 +171,7 @@ small,
 	text-decoration: none;
 }
 .brand b {
-	font-weight: 750;
+	font-weight: 600;
 }
 .sidebar {
 	display: none;
@@ -202,7 +215,7 @@ main {
 	display: flex;
 	background: var(--bar);
 	border: 1px solid var(--divider);
-	border-radius: 1.125rem;
+	border-radius: 1.625rem;
 	box-shadow: var(--lifted);
 	padding: 0.4rem 0.35rem;
 }
@@ -238,7 +251,6 @@ main {
 }
 .tabs a[aria-current] {
 	color: var(--accent);
-	font-weight: 700;
 }
 .fab {
 	position: fixed;
@@ -249,7 +261,7 @@ main {
 	place-items: center;
 	width: 3.5rem;
 	height: 3.5rem;
-	border-radius: 1rem;
+	border-radius: 50%;
 	background: var(--fill);
 	color: var(--on-fill);
 	box-shadow: var(--lifted);
@@ -257,16 +269,14 @@ main {
 
 /* ---------- The window: a sidebar where there is room ---------- */
 @media (min-width: 60rem) {
-	body.app {
-		padding: var(--gap);
-	}
 	.window {
 		display: grid;
 		grid-template-columns: 15.5rem minmax(0, 1fr);
-		min-height: calc(100dvh - 2 * var(--gap));
+		min-height: 100dvh;
 	}
 	.sidebar {
 		display: block;
+		border-right: 1px solid var(--divider);
 	}
 	.sidebar nav {
 		position: sticky;
@@ -293,10 +303,12 @@ main {
 		align-items: center;
 		gap: 0.8rem;
 		padding: 0.55rem 0.8rem;
-		border-radius: 0.625rem;
+		border-radius: 0.75rem;
 		color: inherit;
-		font-weight: 500;
 		text-decoration: none;
+	}
+	.place > .icon {
+		color: var(--muted);
 	}
 	.place span:nth-child(2) {
 		flex: 1;
@@ -305,20 +317,21 @@ main {
 		background: var(--sunken);
 	}
 	.place[aria-current] {
-		background: var(--fill);
-		color: var(--on-fill);
-		font-weight: 650;
+		background: var(--sunken);
+		font-weight: 500;
+	}
+	.place[aria-current] > .icon {
+		color: inherit;
 	}
 	.place .count {
-		font-weight: 650;
+		color: var(--muted);
+		font-weight: 500;
 	}
 	.group-name {
 		margin: 0.9rem 0.15rem 0.3rem;
-		padding: 1rem 0.65rem 0.25rem;
-		border-top: 1px solid var(--divider);
-		color: inherit;
-		font-size: 0.875rem;
-		font-weight: 600;
+		padding: 0.35rem 0.65rem 0.25rem;
+		color: var(--muted);
+		font-size: 0.8125rem;
 		text-decoration: none;
 	}
 	.group-name:hover,
@@ -467,8 +480,7 @@ section:first-child {
 	margin: 0 0 0.75rem;
 	background: var(--surface);
 	border: 1px solid var(--divider);
-	border-radius: 0.875rem;
-	box-shadow: var(--shadow);
+	border-radius: 1.25rem;
 }
 .pad {
 	padding: 1rem 1.1rem;
@@ -491,13 +503,13 @@ section:first-child {
 	border-top: 1px solid var(--divider);
 }
 .rows > :first-child {
-	border-radius: 0.8rem 0.8rem 0 0;
+	border-radius: 1.2rem 1.2rem 0 0;
 }
 .rows > :last-child {
-	border-radius: 0 0 0.8rem 0.8rem;
+	border-radius: 0 0 1.2rem 1.2rem;
 }
 .rows > :only-child {
-	border-radius: 0.8rem;
+	border-radius: 1.2rem;
 }
 .row > .avatar,
 .row > .disc,
@@ -530,7 +542,7 @@ section:first-child {
 }
 a.row:hover,
 a.card:hover {
-	background: var(--page);
+	background: var(--sunken);
 }
 .tiles {
 	display: grid;
@@ -584,10 +596,10 @@ a.card {
 .opens > summary {
 	flex-wrap: nowrap;
 	padding: 0.95rem 1.1rem;
-	border-radius: 0.8rem;
+	border-radius: 1.2rem;
 }
 .opens:not([open]) > summary:hover {
-	background: var(--page);
+	background: var(--sunken);
 }
 .opens > summary .pill {
 	margin-top: 0.05rem;
@@ -705,12 +717,12 @@ a.card {
 	align-items: center;
 	max-width: 100%;
 	gap: 0.3rem;
-	padding: 0.15rem 0.55rem;
-	border-radius: 0.5rem;
+	padding: 0.15rem 0.65rem;
+	border-radius: 1rem;
 	background: var(--tint);
 	color: var(--on-tint);
 	font-size: 0.8125rem;
-	font-weight: 600;
+	font-weight: 500;
 	line-height: 1.35;
 }
 .avatar {
@@ -779,19 +791,18 @@ summary {
 	justify-content: center;
 	gap: 0.5rem;
 	min-height: 3rem;
-	padding: 0.45rem 0.95rem;
-	border: 1px solid var(--accent);
-	border-radius: 0.6875rem;
-	background: var(--surface);
-	color: var(--accent);
-	font-weight: 700;
+	padding: 0.45rem 1.15rem;
+	border: 1px solid var(--border);
+	border-radius: 2rem;
+	background: none;
+	color: var(--ink);
+	font-weight: 500;
 	line-height: 1.3;
 	text-align: center;
 	text-decoration: none;
 }
 .button:hover {
-	background: var(--selected);
-	color: var(--on-selected);
+	background: var(--sunken);
 }
 .button.primary {
 	background: var(--fill);
@@ -817,7 +828,7 @@ button.link {
 	border-radius: 0.4rem;
 	background: none;
 	color: var(--accent);
-	font-weight: 700;
+	font-weight: 600;
 }
 .actions {
 	display: flex;
@@ -956,9 +967,7 @@ button.link {
 	flex-direction: column;
 	align-items: center;
 	gap: 0.75rem;
-	padding: 2.25rem 1.25rem;
-	border: 1px dashed var(--divider);
-	border-radius: 0.875rem;
+	padding: 3rem 1.25rem;
 	color: var(--muted);
 	text-align: center;
 	text-wrap: balance;
@@ -1035,7 +1044,7 @@ select {
 	color: inherit;
 	background: var(--surface);
 	border: 1px solid var(--border);
-	border-radius: 0.625rem;
+	border-radius: 0.875rem;
 }
 input::placeholder {
 	color: var(--muted);
@@ -1185,9 +1194,9 @@ fieldset {
 	place-items: center;
 	min-height: 2.75rem;
 	padding: 0.35rem 0.85rem;
-	border: 1px solid var(--border);
-	border-radius: 0.625rem;
-	font-weight: 550;
+	border: 1px solid var(--divider);
+	border-radius: 2rem;
+	font-weight: 500;
 	text-align: center;
 }
 .chip-choice.even span {
@@ -1453,7 +1462,7 @@ html.js [data-saves] .form-end {
 	display: flex;
 	align-items: center;
 	border: 1px solid var(--divider);
-	border-radius: 0.75rem;
+	border-radius: 2rem;
 	background: var(--surface);
 }
 .search:focus-within {
@@ -1576,7 +1585,7 @@ summary::-webkit-details-marker {
 	text-decoration: none;
 }
 .menu-item:hover {
-	background: var(--page);
+	background: var(--sunken);
 }
 
 /* ---------- What the last change says ---------- */
@@ -1667,10 +1676,9 @@ summary::-webkit-details-marker {
 .chips a {
 	padding: 0.35rem 0.85rem;
 	border: 1px solid var(--divider);
-	border-radius: 0.625rem;
-	background: var(--surface);
+	border-radius: 2rem;
 	color: inherit;
-	font-weight: 550;
+	font-weight: 500;
 	text-decoration: none;
 }
 .chips a:hover {
@@ -1680,21 +1688,20 @@ summary::-webkit-details-marker {
 	border-color: var(--accent);
 	background: var(--selected);
 	color: var(--on-selected);
-	font-weight: 650;
 }
+/* The rows reach a little past the text around them, so that what is in them lines up with it. */
 .pick-list {
 	list-style: none;
-	margin: 0;
+	margin: 0 -1rem;
 	padding: 0;
 }
 .pick-item {
 	position: relative;
 	display: flex;
-	margin-bottom: 0.6rem;
-	border: 1px solid var(--divider);
-	border-radius: 0.875rem;
-	background: var(--surface);
-	box-shadow: var(--shadow);
+	border-bottom: 1px solid var(--divider);
+}
+.pick-list > :last-child {
+	border-bottom: 0;
 }
 .pick-item > a {
 	flex: 1;
@@ -1783,49 +1790,26 @@ body:has(.pick input:checked) .tick {
 		opacity: 1;
 	}
 	.pick-item:hover {
-		background: var(--page);
+		background: var(--sunken);
 	}
 }
 /* Paler than the accent's own tint, so that pills stay visible on it (as on Android). */
 .pick-item:has(:checked) {
-	border-color: var(--accent);
 	background: color-mix(in srgb, var(--selected) 55%, var(--surface));
 }
-/* A block of items under one name */
+/* Items under one name */
 .pick-group {
-	margin: 0 0 1rem;
-	border: 1px solid var(--divider);
-	border-radius: 0.875rem;
-	background: var(--surface);
-	overflow: clip;
+	margin: 0 0 1.5rem;
 }
 .pick-group > :is(h2, h3) {
 	margin: 0;
-	padding: 0.45rem 1rem;
-	border-bottom: 1px solid var(--divider);
-	background: var(--strip);
+	padding: 0.45rem 0 0.15rem;
 	color: var(--muted);
 	font-size: 0.8125rem;
-	font-weight: 600;
-	letter-spacing: 0;
-}
-.pick-group .pick-item {
-	margin: 0;
-	border-width: 0;
-	border-radius: 0;
-	box-shadow: none;
-}
-.pick-group .pick-item + .pick-item {
-	border-top-width: 1px;
+	font-weight: 400;
 }
 .list-head:has(+ .pick-group) {
 	margin-bottom: 0.75rem;
-}
-.pick-group .pick-item > a {
-	border-radius: 0;
-}
-.pick-group .pick-item > a:focus-visible {
-	outline-offset: -3px;
 }
 .toggle {
 	flex: none;
@@ -1877,12 +1861,13 @@ body:has(.pick input:checked) .tick {
 }
 body:has(.pick input:checked) .chosen {
 	position: fixed;
-	inset: auto 0 0;
+	inset: auto 0.75rem calc(0.6rem + env(safe-area-inset-bottom));
 	z-index: 4;
 	display: block;
-	padding: 0.35rem 0.5rem calc(0.45rem + env(safe-area-inset-bottom));
-	border-top: 1px solid var(--divider);
-	background: var(--surface);
+	padding: 0.35rem 0.5rem 0.45rem;
+	border: 1px solid var(--divider);
+	border-radius: 1.625rem;
+	background: var(--bar);
 	box-shadow: var(--lifted);
 }
 .chosen .which {
@@ -1924,7 +1909,7 @@ body:has(.pick input:checked) .chosen {
 	background: none;
 	color: var(--ink);
 	font-size: 0.8125rem;
-	font-weight: 600;
+	font-weight: 500;
 }
 .up {
 	flex: 1;
@@ -1970,8 +1955,6 @@ body:has(.pick input:checked) .chosen {
 	body:has(.pick input:checked) .chosen {
 		inset: auto auto 1.75rem calc(50% + 7.75rem);
 		width: 26rem;
-		border: 1px solid var(--divider);
-		border-radius: 0.875rem;
 		transform: translateX(-50%);
 	}
 }
@@ -1988,7 +1971,7 @@ body:has(.pick input:checked) .chosen {
 		position: sticky;
 		top: var(--top);
 		align-self: start;
-		height: calc(100dvh - var(--top) - 2 * var(--gap));
+		height: calc(100dvh - var(--top));
 		overflow-y: auto;
 		padding: 0;
 		border-right: 1px solid var(--divider);
@@ -1996,7 +1979,7 @@ body:has(.pick input:checked) .chosen {
 	}
 	.split > .detail {
 		max-width: 60rem;
-		min-height: calc(100dvh - var(--top) - 2 * var(--gap));
+		min-height: calc(100dvh - var(--top));
 	}
 	.split .back {
 		display: none;
@@ -2008,44 +1991,26 @@ body:has(.pick input:checked) .chosen {
 		column-gap: 0.45rem;
 		margin: 0;
 	}
-	.split .pick-item {
-		margin: 0;
-		border-width: 0 0 1px;
-		border-radius: 0;
-		background: none;
-		box-shadow: none;
-	}
-	.split .pick-item > a {
-		border-radius: 0;
-	}
 	.split .pick-item > a:focus-visible {
 		outline-offset: -3px;
 	}
-	.split .pick-item:hover {
-		background: var(--page);
+	.split .pick-list {
+		margin: 0;
+	}
+	.split .pick-group > :is(h2, h3) {
+		padding-inline: 1.1rem;
 	}
 	.split .pick-item.open {
-		background: var(--page);
-		box-shadow: inset 3px 0 var(--accent);
-	}
-	.split .pick-group {
-		margin: 0 1rem 1rem;
-	}
-	.split .pick-group .pick-item {
-		border-width: 0;
-	}
-	.split .pick-group .pick-item + .pick-item {
-		border-top-width: 1px;
+		background: var(--sunken);
 	}
 	.split .pick-item:has(:checked) {
 		background: color-mix(in srgb, var(--selected) 55%, var(--surface));
 	}
 	body:has(.pick input:checked) .split > .list-pane > .chosen {
 		position: sticky;
-		inset: auto 0 0;
+		inset: auto 0 0.75rem;
 		width: auto;
-		border-width: 1px 0 0;
-		border-radius: 0;
+		margin: 0 0.75rem;
 		transform: none;
 	}
 	.split .empty {
@@ -2078,8 +2043,8 @@ body:has(.pick input:checked) .chosen {
 .signin form {
 	width: min(25rem, 100%);
 	margin: 0;
-	padding: 2rem 1.75rem 1.75rem;
-	border-radius: 1.125rem;
+	padding: 2.25rem 1.75rem 1.75rem;
+	border-radius: 1.625rem;
 }
 .signin .icon {
 	margin: 0 auto 0.75rem;

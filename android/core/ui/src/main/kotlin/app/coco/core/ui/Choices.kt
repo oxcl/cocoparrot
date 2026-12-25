@@ -46,7 +46,7 @@ fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
       if (many) toggleableState = ToggleableState(selected) else this.selected = selected
     },
     enabled = enabled,
-    shape = MaterialTheme.shapes.small,
+    shape = MaterialTheme.shapes.large,
     color = if (selected) scheme.primaryContainer else CocoTheme.colors.card,
     contentColor = if (!enabled) scheme.onSurfaceVariant else if (selected) scheme.onPrimaryContainer else scheme.onSurface,
     border = BorderStroke(1.dp, if (selected && enabled) scheme.primary else CocoTheme.colors.divider),
@@ -60,7 +60,7 @@ fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
 /** Something added to a list of short things (a skill); a tap takes it out again, which [removeLabel] says. */
 @Composable
 fun RemovableChip(label: String, removeLabel: String, onRemove: () -> Unit) {
-  Surface(onRemove, shape = MaterialTheme.shapes.small, color = CocoTheme.colors.card, border = BorderStroke(1.dp, CocoTheme.colors.divider)) {
+  Surface(onRemove, shape = MaterialTheme.shapes.large, color = CocoTheme.colors.card, border = BorderStroke(1.dp, CocoTheme.colors.divider)) {
     Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
       Icon(Icons.Outlined.Close, removeLabel, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

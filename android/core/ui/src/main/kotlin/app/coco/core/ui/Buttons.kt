@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -36,7 +35,7 @@ fun PrimaryButton(
 ) = Button(onClick, modifier.heightIn(min = 46.dp), enabled, shape = CocoTheme.buttonShape, colors = ButtonDefaults.buttonColors(containerColor = CocoTheme.colors.fill, contentColor = CocoTheme.colors.onFill), contentPadding = ButtonPadding) { IconAndText(icon, content) }
 
 /**
- * Everything else: outlined in the accent (on paper quietly, in the colour of text). With [danger] (deleting for good) it is filled with a pale red instead, so that it
+ * Everything else: outlined quietly, in the colour of text. With [danger] (deleting for good) it is filled with a pale red instead, so that it
  * stands out from the others in an app whose accent is red too. [compact] is for an action inside a row of a list.
  */
 @Composable
@@ -50,15 +49,14 @@ fun SecondaryButton(
   content: @Composable RowScope.() -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val paper = CocoTheme.colors.paper
-  val color = if (danger) scheme.error else if (paper) scheme.onSurface else scheme.primary
+  val color = if (danger) scheme.error else scheme.onSurface
   OutlinedButton(
     onClick,
     modifier.heightIn(min = if (compact) 36.dp else 46.dp),
     enabled,
     shape = CocoTheme.buttonShape,
     colors = ButtonDefaults.outlinedButtonColors(containerColor = if (danger) scheme.errorContainer else CocoTheme.colors.card, contentColor = color),
-    border = if (danger) null else BorderStroke(1.dp, if (!enabled) CocoTheme.colors.divider else if (paper) scheme.outline else color),
+    border = if (danger) null else BorderStroke(1.dp, if (enabled) scheme.outline else CocoTheme.colors.divider),
     contentPadding = if (compact) CompactPadding else ButtonPadding,
   ) { IconAndText(icon, content) }
 }
@@ -81,7 +79,7 @@ private fun AddButton(icon: ImageVector, description: String, size: Dp, iconSize
   FloatingActionButton(
     onClick,
     Modifier.size(size),
-    shape = if (CocoTheme.colors.paper) CircleShape else RoundedCornerShape(size * 0.29f),
+    shape = CircleShape,
     containerColor = CocoTheme.colors.fill,
     contentColor = CocoTheme.colors.onFill,
     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),

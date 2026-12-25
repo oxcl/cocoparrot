@@ -23,7 +23,7 @@ import app.coco.core.calendar.Cal
 import app.coco.core.calendar.Calendar
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.aboveBar
-import app.coco.core.ui.rowBlocks
+import app.coco.core.ui.rowGroups
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -105,7 +105,7 @@ fun AgendaScreen(
         RingBanner()
         LazyColumn(state = state, contentPadding = aboveBar(PaddingValues(top = 4.dp))) {
           val rows = list?.rows ?: return@LazyColumn
-          rowBlocks(rows, key = { it.key }, group = { dayTitle(it.day, today) }) { row ->
+          rowGroups(rows, key = { it.key }, group = { dayTitle(it.day, today) }) { row ->
             val o = row.occurrence
             if (o == null) NothingPlanned() else EventRow(o, agenda!!.zone, { onOpen(o) })
           }

@@ -60,7 +60,7 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null) {
   CocoScaffold(
     topBar = {
       val count = state.shown?.let { it.top.size + it.todo.size + it.remaining } ?: 0
-      if (onBack == null) HomeTopBar("Today", detail = if (count > 0) "$count to do" else null) else CocoTopBar("Today", onBack)
+      CocoTopBar("Today", onBack, if (count > 0) "$count to do" else null)
     },
     snackbarHost = { undo.Host() },
   ) { padding ->

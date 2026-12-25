@@ -47,7 +47,6 @@ import app.coco.core.ui.ErrorBanner
 import app.coco.core.ui.ListHeading
 import app.coco.core.ui.RefreshWhenOpen
 import app.coco.core.ui.SelectionAction
-import app.coco.core.ui.SelectionBar
 import app.coco.core.ui.SelectionTopBar
 import app.coco.core.ui.ServerDrawer
 import app.coco.core.ui.SidebarTopBar
@@ -86,6 +85,7 @@ fun HomeScreen(
   var refreshing by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   var resumed by remember { mutableStateOf(false) }
+  val tab = rememberHomeTab()
   val current = views?.view(view)
   // The ticked conversations; the bottom bar then shows the actions (core:ui ListSelection).
   val selection = rememberListSelection(remember(list) { list?.items.orEmpty().map { it.id } }, backEnabled = !drawer.isOpen)
@@ -113,7 +113,7 @@ fun HomeScreen(
   LaunchedEffect(view) { withContext(Dispatchers.IO) { Cloud.showCachedList(context, view) } }
   LaunchedEffect(view) { selection.clear() }
   Cloud.sidebar.RefreshWhenOpen(drawer.isOpen)
-  BackHandler(enabled = !drawer.isOpen && !selection.active && view != "inbox") { onSelectView("inbox") }
+  BackHandler(enabled = !drawer.isOpen && !selection.active && tab.shown == MESSAGES && view != "inbox") { onSelectView("inbox") }
 
   val snackbar = remember { SnackbarHostState() }
   LaunchedEffect(Unit) { Cloud.notices.collect { snackbar.showSnackbar(it, duration = SnackbarDuration.Long) } }
@@ -174,12 +174,14 @@ fun HomeScreen(
   if (drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
   ModalNavigationDrawer(
     drawerState = drawer,
+    gesturesEnabled = drawer.isOpen, // a swipe goes to the other tab
     drawerContent = {
       ServerDrawer(
         subtitle = CocoAuth.account.user?.username,
         sidebar = views,
         selectedId = view,
         onSelect = { v ->
+          tab.show(MESSAGES) // a view picked from the drawer is shown
           onSelectView(v.id)
           scope.launch { drawer.close() }
         },
@@ -195,11 +197,9 @@ fun HomeScreen(
       )
     },
   ) {
-    MessengerHome(onOpenHit) { openSearch ->
+    MessengerHome(tab, selectionActions, onOpenHit) {
       CocoScaffold(
-        topBar = { if (selecting) SelectionTopBar(selection) else SidebarTopBar(openDrawer) { SearchButton(openSearch) } },
-        bottomBar = { if (selectionActions != null) SelectionBar(selectionActions) },
-        floats = true,
+        topBar = { if (selecting) SelectionTopBar(selection) else SidebarTopBar(openDrawer) },
         snackbarHost = { CocoSnackbarHost(snackbar) },
         floatingActionButton = { if (!selecting) CocoFab(Icons.Outlined.Edit, "Compose", onCompose) },
       ) { padding ->

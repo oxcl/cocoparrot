@@ -1,7 +1,6 @@
 package app.coco.core.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +18,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,13 +38,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
- * The list every Coco screen uses, its rows in rounded blocks ([rowBlocks], one per [group]): pull to refresh, the next page when the end comes near ([onLoadMore] while
+ * The list every Coco screen uses, its rows in groups ([rowGroups], by [group]): pull to refresh, the next page when the end comes near ([onLoadMore] while
  * [hasMore]), a spinner at the bottom while it loads, [emptyText] (or [empty]) when there's nothing, and room for a FAB.
  * [header] adds banners above the items (offline notice …). Items that are cards ([ItemCard]) lie apart on the page itself: [cards].
  */
@@ -110,7 +106,7 @@ fun <T> CocoPagedList(
         if (empty != null) item(key = "coco-empty") { empty() }
         else if (emptyText != null) item(key = "coco-empty") { EmptyState(emptyText) }
       }
-      if (cards) items(items, key = key, itemContent = itemContent) else rowBlocks(items, key, group, itemContent)
+      if (cards) items(items, key = key, itemContent = itemContent) else rowGroups(items, key, group, itemContent)
       footer()
       if (loadingMore && items.isNotEmpty()) item(key = "coco-more") { LoadingFooter() }
     }
@@ -122,41 +118,28 @@ fun <T> CocoPagedList(
   Box(modifier.fillMaxSize()) { refreshable() }
 }
 
-/** Whether the row being drawn is the last of its block, which has no line under it. */
+/** Whether the row being drawn is the last of its group, which has no line under it. */
 internal val LocalLastRow = compositionLocalOf { false }
 
 /**
- * [items] as rows in rounded blocks that lie apart on the page. Neighbours with the same [group] ("Today") share a block
- * with that name in a strip at its top; without [group] they are all one block.
+ * [items] as rows on the page, a thin line between them. Neighbours with the same [group] ("Today") stand together with that
+ * name quietly over them; without [group] they are all together.
  */
-fun <T> LazyListScope.rowBlocks(items: List<T>, key: (T) -> Any, group: ((T) -> String)? = null, itemContent: @Composable LazyItemScope.(T) -> Unit) {
+fun <T> LazyListScope.rowGroups(items: List<T>, key: (T) -> Any, group: ((T) -> String)? = null, itemContent: @Composable LazyItemScope.(T) -> Unit) {
   items(items.size, key = { key(items[it]) }) { i ->
     val name = group?.invoke(items[i])
     val first = i == 0 || (group != null && group(items[i - 1]) != name)
     val last = i == items.lastIndex || (group != null && group(items[i + 1]) != name)
-    if (CocoTheme.colors.paper) {
-      // No blocks: the rows stand on the page, a group's name quietly over them.
-      Column(Modifier.padding(horizontal = 10.dp).fillMaxWidth()) {
-        if (first && name != null) Text(name, Modifier.padding(start = 14.dp, end = 14.dp, top = if (i == 0) 8.dp else 26.dp, bottom = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        CompositionLocalProvider(LocalLastRow provides last) { itemContent(items[i]) }
-      }
-      return@items
-    }
-    val r = 14.dp
-    val shape = RoundedCornerShape(topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp, bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp)
-    Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = if (last) 10.dp else 0.dp).fillMaxWidth().clip(shape).background(CocoTheme.colors.card)) {
-      if (first && name != null) {
-        Text(name, Modifier.fillMaxWidth().background(CocoTheme.colors.strip).padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall)
-        HorizontalDivider(color = CocoTheme.colors.divider)
-      }
+    Column(Modifier.padding(horizontal = 10.dp).fillMaxWidth()) {
+      if (first && name != null) Text(name, Modifier.padding(start = 14.dp, end = 14.dp, top = if (i == 0) 8.dp else 26.dp, bottom = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       CompositionLocalProvider(LocalLastRow provides last) { itemContent(items[i]) }
     }
   }
 }
 
-/** A few rows in one block, on a page that isn't a list itself (the last doses of a pill). */
+/** A few rows on one card, on a page that isn't a list itself (the last doses of a pill). */
 @Composable
-fun <T> RowBlock(items: List<T>, modifier: Modifier = Modifier, row: @Composable (T) -> Unit) = CocoCard(modifier) {
+fun <T> RowCard(items: List<T>, modifier: Modifier = Modifier, row: @Composable (T) -> Unit) = CocoCard(modifier) {
   items.forEachIndexed { i, item -> CompositionLocalProvider(LocalLastRow provides (i == items.lastIndex)) { row(item) } }
 }
 

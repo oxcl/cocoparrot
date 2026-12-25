@@ -1,4 +1,4 @@
-// What every page shares: who looks at it, and the frame of Crocodiler around it.
+// What every page shares: who looks at it, and the frame of Coco Dialer around it.
 import type { Identity } from "@coco/auth-sdk";
 import { ACCENTS } from "@coco/web-ui";
 import { formHandler, show as showPage, webUi, type Done, type Frame, type Page, type Typed } from "@coco/web-ui/pages";

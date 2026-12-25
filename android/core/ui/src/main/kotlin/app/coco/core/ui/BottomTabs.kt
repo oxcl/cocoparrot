@@ -27,6 +27,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -91,7 +92,7 @@ private fun RowScope.Tab(tab: BottomTab, selected: Boolean, labelled: Boolean, o
 
 @Composable
 private fun MiddleButton(action: TabAction) {
-  Surface(action.onClick, Modifier.size(56.dp), shape = RoundedCornerShape(16.dp), color = CocoTheme.colors.fill, contentColor = CocoTheme.colors.onFill) {
+  Surface(action.onClick, Modifier.size(56.dp), shape = CircleShape, color = CocoTheme.colors.fill, contentColor = CocoTheme.colors.onFill) {
     Box(contentAlignment = Alignment.Center) { Icon(action.icon, action.label, Modifier.size(26.dp)) }
   }
 }
@@ -149,7 +150,7 @@ fun CocoScaffold(
 fun FloatingBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
   Surface(
     modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp).fillMaxWidth(),
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(26.dp),
     color = CocoTheme.colors.bar,
     border = BorderStroke(1.dp, CocoTheme.colors.divider),
     shadowElevation = 6.dp,

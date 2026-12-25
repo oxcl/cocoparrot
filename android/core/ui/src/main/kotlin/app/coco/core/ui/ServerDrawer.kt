@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -85,10 +84,7 @@ fun ServerDrawer(
           content()
         } else {
           sidebar?.groups?.forEachIndexed { i, group ->
-            if (i > 0) {
-              if (CocoTheme.colors.paper) Spacer(Modifier.height(18.dp))
-              else HorizontalDivider(Modifier.padding(vertical = 10.dp, horizontal = 12.dp))
-            }
+            if (i > 0) Spacer(Modifier.height(18.dp))
             if (group.name.isNotBlank()) DrawerHeading(group.name)
             if (group.views.isEmpty()) emptyGroupText(group)?.let {
               Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
@@ -112,7 +108,6 @@ fun ServerDrawer(
         }
         Spacer(Modifier.height(8.dp))
       }
-      if (!CocoTheme.colors.paper) HorizontalDivider(Modifier.padding(horizontal = 24.dp))
       Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { DrawerEntry("Settings", Icons.Outlined.Settings, selected = false, onClick = onSettings) }
     }
   }
@@ -122,8 +117,8 @@ fun ServerDrawer(
 fun DrawerHeading(text: String) =
   Text(
     text,
-    style = if (CocoTheme.colors.paper) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall,
-    color = if (CocoTheme.colors.paper) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
   )
 
@@ -147,35 +142,32 @@ fun DrawerEntry(
   trailing: (@Composable () -> Unit)? = null,
 ) {
   val copy = rememberCopy()
-  val paper = CocoTheme.colors.paper
-  // On paper the open place is only a quiet field: the accent is for what is to be done.
-  val onSelected = if (paper) MaterialTheme.colorScheme.onSurface else CocoTheme.colors.onFill
   Surface(
     shape = MaterialTheme.shapes.small,
-    color = if (!selected) Color.Transparent else if (paper) CocoTheme.colors.quiet else CocoTheme.colors.fill,
-    contentColor = if (selected) onSelected else if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+    color = if (selected) CocoTheme.colors.quiet else Color.Transparent, // the accent is for what is to be done
+    contentColor = if (dimmed && !selected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
     modifier = Modifier.fillMaxWidth().padding(start = indent, top = 1.dp, bottom = 1.dp).clip(MaterialTheme.shapes.small)
       .combinedClickable(onClick = onClick, onLongClickLabel = copies?.let { "Copy $it" }, onLongClick = copies?.let { { copy(it) } })
       .semantics { this.selected = selected },
   ) {
     Row(Modifier.heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(22.dp).alpha(if (dimmed) 0.5f else 1f), contentAlignment = Alignment.Center) {
-        if (dot != null) Box(Modifier.size(12.dp).background(if (selected && !paper) onSelected else dot, CircleShape))
-        else Icon(icon, null, tint = if (selected) onSelected else MaterialTheme.colorScheme.onSurfaceVariant)
+        if (dot != null) Box(Modifier.size(12.dp).background(dot, CircleShape))
+        else Icon(icon, null, tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
       }
       Spacer(Modifier.width(14.dp))
       Column(Modifier.weight(1f)) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, fontSize = 15.sp, fontWeight = if (paper) (if (selected) FontWeight.Medium else FontWeight.Normal) else if (selected) FontWeight.SemiBold else FontWeight.Medium)
+        Text(label, style = MaterialTheme.typography.bodyLarge, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
         if (subtitle != null) {
           Text(
             subtitle,
             style = MaterialTheme.typography.bodySmall,
-            color = if (selected && !paper) onSelected else if (subtitleIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (subtitleIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
       if (trailing != null) trailing()
-      else if (badge > 0) Text(countLabel(badge), style = MaterialTheme.typography.labelLarge, color = if (paper) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified, modifier = Modifier.padding(start = 8.dp))
+      else if (badge > 0) Text(countLabel(badge), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
     }
   }
 }

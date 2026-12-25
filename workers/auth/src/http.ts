@@ -10,6 +10,10 @@ type C = Context<HonoEnv>;
 
 export const app = new Hono<HonoEnv>();
 
+// The console's stylesheet, script and icon, shared with every Coco web page; its own files are in public/.
+// Before the rule below, as these may be kept by the browser.
+app.route("/", webAssets(ACCENTS.blue, "key"));
+
 app.use("*", async (c, next) => {
 	c.set("core", new AuthCore(c.env, (p) => c.executionCtx.waitUntil(p)));
 	await next();
@@ -31,9 +35,6 @@ app.onError((err, c) => {
 	console.error("unhandled", c.req.method, c.req.path, err);
 	return c.json({ error: "internal_error" }, 500);
 });
-
-// The console's stylesheet, script and icon, shared with every Coco web page; its own files are in public/.
-app.route("/", webAssets(ACCENTS.blue, "key"));
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

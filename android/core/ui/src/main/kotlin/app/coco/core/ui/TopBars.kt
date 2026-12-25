@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material.icons.Icons
@@ -32,9 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -42,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-/** The app's icon, a plain line drawing, and its name: the head of every home screen, drawer and sign-in. */
+/** The app's icon, a plain line drawing, and its name: the head of the drawer, of sign-in and of a question asked over other apps. */
 @Composable
 fun BrandName(modifier: Modifier = Modifier, name: String = CocoTheme.brand.appName, icon: Dp = 26.dp, style: TextStyle = MaterialTheme.typography.titleLarge) {
   Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -58,7 +60,7 @@ fun BrandName(modifier: Modifier = Modifier, name: String = CocoTheme.brand.appN
 @Composable
 internal fun TopBar(navigation: (@Composable () -> Unit)?, actions: @Composable RowScope.() -> Unit, title: @Composable () -> Unit) = BarRow(4.dp) {
   navigation?.invoke()
-  Box(Modifier.weight(1f).padding(start = if (navigation != null) 4.dp else 14.dp, end = 4.dp)) { title() }
+  Box(Modifier.weight(1f).padding(start = if (navigation != null) 4.dp else 20.dp, end = 4.dp)) { title() }
   // A row of their own: a menu among the actions opens at its button, not at the bar's start.
   Row(verticalAlignment = Alignment.CenterVertically, content = actions)
 }
@@ -73,24 +75,19 @@ private fun BarRow(side: Dp, content: @Composable RowScope.() -> Unit) = Surface
   )
 }
 
-/** The bar of an app's home screen: its icon and name. One with a sidebar has [SidebarTopBar]. */
-@Composable
-fun BrandTopBar(actions: @Composable RowScope.() -> Unit = {}) =
-  TopBar(null, actions) { BrandName() }
-
 /**
- * The bar of a home screen with a sidebar: the menu button that opens it ([onOpen]) and the app's name. On paper the name
- * stands in the sidebar only: the page begins with its own large title ([ListHeading]).
+ * The bar of a home screen with a sidebar: the menu button that opens it ([onOpen]). The app's name stands in the sidebar only:
+ * the page begins with its own large title ([ListHeading]).
  */
 @Composable
-fun SidebarTopBar(onOpen: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) = TopBar({ IconButton(onOpen) { Icon(Icons.Outlined.Menu, "Menu") } }, actions) {
-  if (!CocoTheme.colors.paper) Text(CocoTheme.brand.appName, style = MaterialTheme.typography.titleLarge)
-}
+fun SidebarTopBar(onOpen: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) = TopBar({ IconButton(onOpen) { Icon(Icons.Outlined.Menu, "Menu") } }, actions) {}
 
-/** The largest size, down to 15 sp, at which no word of a title is broken in two; a word too long even for that is broken. */
-private object WholeWords : TextAutoSize {
+/** The largest size from [largest] down to 15 sp at which no word of a title is broken in two; a word too long even for that is broken. */
+private data class WholeWords(val largest: Int) : TextAutoSize {
   override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
-    for (size in 20 downTo 16) {
+    // A large title is rather a little smaller than on two lines.
+    for (size in largest downTo 22) if (performLayout(constraints, text, size.sp).lineCount == 1) return size.sp
+    for (size in largest downTo 16) {
       val lines = performLayout(constraints, text, size.sp)
       if ((0 until lines.lineCount - 1).none { splitsAWord(text, lines.getLineEnd(it)) }) return size.sp
     }
@@ -98,22 +95,21 @@ private object WholeWords : TextAutoSize {
   }
 
   private fun splitsAWord(text: AnnotatedString, at: Int) = text[at - 1].isLetterOrDigit() && text[at].isLetterOrDigit()
-
-  override fun equals(other: Any?) = other === this
-  override fun hashCode() = 0
 }
 
 /** A screen's title, shown whole: a long name gets smaller letters, and breaks after a hyphen, before a word is broken. */
 @Composable
-private fun BarTitle(title: String) = Text(
+private fun BarTitle(title: String, large: Boolean) = Text(
   title.breakable(),
-  style = MaterialTheme.typography.titleLarge.copy(lineHeight = 1.3.em),
-  autoSize = WholeWords,
+  Modifier.semantics { heading() },
+  style = MaterialTheme.typography.run { if (large) headlineMedium.copy(lineHeight = 1.2.em) else titleLarge.copy(lineHeight = 1.3.em) },
+  autoSize = WholeWords(if (large) 30 else 18),
 )
 
 /**
- * The bar of any other screen: its [title], an optional [subtitle] under it and an [avatar] before it. With [onTitle] a tap on
- * the title does something ([titleAction] says what), which a small arrow shows.
+ * The bar of any other screen: its [title], an optional [subtitle] under it and an [avatar] before it. Without a way back it is a
+ * tab, and its title is large, in the book face. With [onTitle] a tap on the title does something ([titleAction] says what), which
+ * a small arrow shows.
  */
 @Composable
 fun CocoTopBar(
@@ -126,40 +122,29 @@ fun CocoTopBar(
   titleAction: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) = TopBar(navigation, actions) {
-  val tap = if (onTitle == null) Modifier else Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = titleAction, role = Role.Button, onClick = onTitle)
+  val tap = if (onTitle == null) Modifier else Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClickLabel = titleAction, role = Role.Button, onClick = onTitle)
   Row(tap, verticalAlignment = Alignment.CenterVertically) {
     if (avatar != null) {
       avatar()
       Spacer(Modifier.width(12.dp))
     }
     Column(Modifier.weight(1f, fill = false)) {
-      BarTitle(title)
-      if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      BarTitle(title, large = navigation == null)
+      if (!subtitle.isNullOrEmpty()) Text(subtitle, Modifier.padding(top = if (navigation == null) 2.dp else 0.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (onTitle != null) Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.padding(start = 4.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
 /**
- * The name of the list below it and how many of its items are new ("Inbox 3"), at the top of the list. On paper it is the
- * page's large title, and what there is to say stands under it.
+ * The large title of a list, at its top, and under it how many of its items are [unread] and what else there is to say.
  */
 @Composable
-fun ListHeading(title: String, count: Int = 0, subtitle: String? = null) {
-  if (CocoTheme.colors.paper) {
-    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 12.dp)) {
-      Text(title, style = MaterialTheme.typography.headlineLarge)
-      val facts = listOfNotNull("${countLabel(count)} unread".takeIf { count > 0 }, subtitle?.takeIf { it.isNotEmpty() })
-      facts.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
-    }
-    return
-  }
-  Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
-    Row {
-      Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.alignByBaseline().weight(1f, fill = false))
-      if (count > 0) Text(countLabel(count), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp).alignByBaseline())
-    }
-    if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun ListHeading(title: String, unread: Int = 0, subtitle: String? = null) {
+  Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 12.dp)) {
+    Text(title, style = MaterialTheme.typography.headlineLarge)
+    val facts = listOfNotNull("${countLabel(unread)} unread".takeIf { unread > 0 }, subtitle?.takeIf { it.isNotEmpty() })
+    facts.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
   }
 }
 

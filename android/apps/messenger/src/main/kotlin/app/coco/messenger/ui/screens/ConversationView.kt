@@ -37,10 +37,12 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -370,7 +372,7 @@ fun NoReplies(name: String) =
 fun smsNote(text: String): String? = SmsMessage.calculateLength(text, false)[0].takeIf { it > 1 }?.let { "Goes out as $it SMS" }
 
 /**
- * One message: theirs on a quiet grey at the left, yours on a tint of the accent at the right, one that couldn't be sent outlined in the
+ * One message: theirs on a quiet grey at the left, yours on the accent at the right, one that couldn't be sent outlined in the
  * error colour, with a button to send it again ([onResend]). [links] can be opened and copied. [sent] is what really went out, when [body] is what was typed before translating. In selection mode [selected] is true or false (a tick circle at the row's start), otherwise null.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -391,7 +393,10 @@ fun Bubble(
   val context = LocalContext.current
   val scheme = MaterialTheme.colorScheme
   val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromMe) 18.dp else 6.dp, bottomEnd = if (fromMe) 6.dp else 18.dp)
-  val fill = if (fromMe && !failed) scheme.primaryContainer else CocoTheme.colors.quiet
+  val mine = fromMe && !failed
+  val fill = if (mine) CocoTheme.colors.mine else CocoTheme.colors.quiet
+  val ink = if (mine) CocoTheme.colors.onMine else scheme.onSurface
+  val faint = if (mine) CocoTheme.colors.onMine else scheme.onSurfaceVariant
   val edge = when {
     failed -> scheme.error
     selected == true -> scheme.primary
@@ -404,17 +409,17 @@ fun Bubble(
   Row(row, verticalAlignment = Alignment.CenterVertically) {
     if (selected != null) TickBox(selected, Modifier.padding(start = 4.dp, end = 10.dp))
     Box(Modifier.weight(1f), contentAlignment = if (fromMe) Alignment.CenterEnd else Alignment.CenterStart) {
-      Column(Modifier.widthIn(max = 310.dp).background(fill, shape).border(1.dp, edge, shape).padding(horizontal = 14.dp, vertical = 9.dp)) {
-        if (selected == true) SelectionContainer { Text(body, color = scheme.onSurface) } else LinkText(body, active = links)
-        if (sent != null) Text(sent, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
+      CompositionLocalProvider(LocalContentColor provides ink) { Column(Modifier.widthIn(max = 310.dp).background(fill, shape).border(1.dp, edge, shape).padding(horizontal = 14.dp, vertical = 9.dp)) {
+        if (selected == true) SelectionContainer { Text(body) } else LinkText(body, active = links)
+        if (sent != null) Text(sent, color = faint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
         Text(
           formatTime(context, date) + (status?.let { " · $it" } ?: ""),
-          color = if (failed) scheme.error else scheme.onSurfaceVariant,
+          color = if (failed) scheme.error else faint,
           style = MaterialTheme.typography.labelSmall,
           modifier = Modifier.padding(top = 3.dp).align(if (fromMe) Alignment.End else Alignment.Start),
         )
         if (onResend != null) SecondaryButton(onClick = onResend, modifier = Modifier.padding(top = 6.dp).align(Alignment.End), icon = Icons.Outlined.Refresh) { Text("Send again") }
-      }
+      } }
     }
   }
 }

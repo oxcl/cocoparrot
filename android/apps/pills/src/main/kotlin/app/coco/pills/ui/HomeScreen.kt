@@ -1,6 +1,5 @@
 package app.coco.pills.ui
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -25,11 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.coco.core.handover.CalendarBanner
+import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.BottomTab
-import app.coco.core.ui.BrandTopBar
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.ConfirmDelete
-import app.coco.core.ui.ListHeading
 import app.coco.core.ui.ListSelection
 import app.coco.core.ui.SelectionAction
 import app.coco.core.ui.SelectionTopBar
@@ -96,16 +94,15 @@ fun HomeScreen(onOpenPill: (String) -> Unit, onAdd: () -> Unit, onAccount: () ->
   }
 }
 
-/** Where a card stands in a [PillsTab], in line with the blocks of rows. */
+/** Where a card stands in a [PillsTab], in line with the rows. */
 val Block = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
 
 /** A tab with its [title] over blocks and cards, what keeps reminders from ringing first. While a [selection] is on, the bar on top is about it. */
 @Composable
 fun PillsTab(title: String, subtitle: String? = null, selection: ListSelection? = null, content: LazyListScope.() -> Unit) = CocoScaffold(
-  topBar = { if (selection?.active == true) SelectionTopBar(selection) else BrandTopBar() },
+  topBar = { if (selection?.active == true) SelectionTopBar(selection) else CocoTopBar(title, subtitle = subtitle) },
 ) { padding ->
   LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = aboveBar(PaddingValues(bottom = 12.dp))) {
-    item(key = "heading") { Box(Modifier.padding(bottom = 8.dp)) { ListHeading(title, subtitle = subtitle) } }
     item(key = "calendar") { CalendarBanner(Block, BuildConfig.CALENDAR_DOWNLOAD) }
     content()
   }
