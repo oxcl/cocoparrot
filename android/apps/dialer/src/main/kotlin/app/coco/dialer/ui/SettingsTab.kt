@@ -49,16 +49,16 @@ private fun hurdles(context: Context): Hurdles {
 }
 
 @Composable
-fun SettingsScreen(onMakePhoneApp: () -> Unit, onAccount: () -> Unit, onSignIn: () -> Unit, onBack: () -> Unit) {
+fun SettingsTab(paths: Paths) {
   val context = LocalContext.current
   var hurdles by remember { mutableStateOf(hurdles(context)) }
   LifecycleResumeEffect(Unit) {
     hurdles = hurdles(context)
     onPauseOrDispose {}
   }
-  SettingsScaffold(onBack, snackbarHost = { LocalMessages.current.Host() }) {
+  SettingsScaffold(onBack = null, snackbarHost = { LocalMessages.current.Host() }) {
     val app = Uri.parse("package:${context.packageName}")
-    if (hurdles.notPhoneApp) NoticeCard("Not your phone app", text = "Calls are shown by another app until this one is chosen.", tone = Tones.Amber, icon = Icons.Outlined.Call, action = "Choose ${DialerBrand.appName}", onAction = onMakePhoneApp)
+    if (hurdles.notPhoneApp) NoticeCard("Not your phone app", text = "Calls are shown by another app until this one is chosen.", tone = Tones.Amber, icon = Icons.Outlined.Call, action = "Choose ${DialerBrand.appName}", onAction = paths.makePhoneApp)
     if (hurdles.notifications) NoticeCard(
       "Incoming calls can't be shown", text = "Notifications are switched off for this app.", tone = Tones.Red, icon = Icons.Outlined.NotificationsOff, action = "Open settings",
     ) { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
@@ -70,8 +70,8 @@ fun SettingsScreen(onMakePhoneApp: () -> Unit, onAccount: () -> Unit, onSignIn: 
       tone = Tones.Amber, icon = Icons.Outlined.LockOpen, action = "Open settings",
     ) { Xiaomi.openSettings(context) }
     val signedIn by LocalData.current.signedIn.collectAsStateWithLifecycle()
-    SyncSection(signedIn, onSignIn)
-    if (signedIn) CocoAccountRow(CocoAuth.account, onClick = onAccount)
+    SyncSection(signedIn, paths.signIn)
+    if (signedIn) CocoAccountRow(CocoAuth.account, onClick = paths.account)
     AboutSection(DialerBrand.appName, BuildConfig.VERSION_NAME)
   }
 }

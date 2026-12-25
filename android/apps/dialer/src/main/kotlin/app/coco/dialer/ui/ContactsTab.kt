@@ -25,6 +25,7 @@ import app.coco.core.ui.CocoFab
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
+import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.EmptyState
 import app.coco.core.ui.ListSelection
 import app.coco.core.ui.NoticeCard
@@ -56,7 +57,7 @@ fun ContactsTab(
   val status by data.status.collectAsStateWithLifecycle()
   val signedIn by data.signedIn.collectAsStateWithLifecycle()
   CocoScaffold(
-    topBar = { if (selection.active) SelectionTopBar(selection) else HomeBar("Contacts", paths) },
+    topBar = { if (selection.active) SelectionTopBar(selection) else CocoTopBar("Contacts") },
     snackbarHost = { LocalMessages.current.Host() },
     floatingActionButton = { if (!selection.active) CocoFab(Icons.Outlined.Add, "Add contact") { paths.add("") } },
   ) { padding ->

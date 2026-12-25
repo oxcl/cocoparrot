@@ -221,6 +221,15 @@ class ScreensTest {
     assertEquals(card("Anna Bakery", "+374 77 123456").copy(emails = listOf(Entry("a@b.am", "Home"))), phone.contacts.getValue(1))
   }
 
+  @Test fun theNumberBar_isThereBeforeAnythingIsTyped_andSettingsIsATab() {
+    open()
+    rule.onNodeWithText("Number or name").assertExists()
+    press("2")
+    rule.onNodeWithText("Number or name").assertDoesNotExist()
+    click("Settings")
+    waitFor("Contacts on the web")
+  }
+
   // The call screen.
 
   private val did = CopyOnWriteArrayList<String>()

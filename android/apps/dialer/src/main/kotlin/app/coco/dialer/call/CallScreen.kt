@@ -39,13 +39,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -68,6 +68,7 @@ import app.coco.core.ui.breakable
 import app.coco.core.ui.colors
 import app.coco.dialer.data.PeopleIndex
 import app.coco.dialer.ui.Keypad
+import app.coco.dialer.ui.TypedBar
 import app.coco.dialer.ui.lengthText
 import kotlinx.coroutines.delay
 
@@ -169,8 +170,8 @@ private fun Talking(call: OneCall, calls: List<OneCall>, sound: Sound, control: 
   Surface(shape = RoundedCornerShape(18.dp), color = CocoTheme.colors.card) {
     Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       if (keypad) {
-        if (typed.isNotEmpty()) Text(typed, Modifier.fillMaxWidth().padding(top = 6.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Keypad(onKey = { typed += it; control.tone(call.id, it) })
+        TypedBar(typed, "The keys you press")
+        Keypad(onKey = { typed += it; control.tone(call.id, it) }, low = true)
       }
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Switch("Mute", Icons.Outlined.MicOff, sound.muted) { control.mute(!sound.muted) }
