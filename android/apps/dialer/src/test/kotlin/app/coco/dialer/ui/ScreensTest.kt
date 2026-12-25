@@ -15,6 +15,9 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -228,6 +231,26 @@ class ScreensTest {
     rule.onNodeWithText("Number or name").assertDoesNotExist()
     click("Settings")
     waitFor("Contacts on the web")
+  }
+
+  @Test fun theKeys_foldAway_byTheButtonAndByScrolling() {
+    phone.log = phone.log + (0..20).map { LoggedCall(100L + it, "09111100$it", CallKind.Incoming, now - 86_400_000L * 2 - it * 100_000, 5) }
+    open()
+    waitFor("Anna Bakery")
+    val five = rule.onAllNodesWithContentDescription("5")
+    press("Hide the keys")
+    rule.waitUntil { five.fetchSemanticsNodes().isEmpty() }
+    rule.onNodeWithText("Call").assertDoesNotExist()
+    press("Show the keys")
+    rule.waitUntil { five.fetchSemanticsNodes().isNotEmpty() }
+    press("5")
+    press("Delete the last digit")
+    waitFor("Anna Bakery")
+    rule.onNodeWithText("Anna Bakery (2)").performTouchInput { swipeUp(startY = centerY, endY = centerY - 300f) }
+    rule.waitUntil { five.fetchSemanticsNodes().isEmpty() }
+    // The tab brings them back.
+    rule.onAllNodesWithText("Keypad").onLast().performClick()
+    rule.waitUntil { five.fetchSemanticsNodes().isNotEmpty() }
   }
 
   // The call screen.

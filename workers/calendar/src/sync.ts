@@ -1,7 +1,7 @@
 // POST /sync: what a phone changed, by the rules of docs/calendar/API.md "Sync", and what it has to know.
 import { now, type AppEnv } from "./lib";
-import { isTombstone, type Calendar, type Event, type EventAlerts, type Rejected, type SyncRequest, type Tombstone } from "./model";
-import { calendarRow, calendarRows, calendarTombstone, Changes, eventAlertsByKey, eventRow, eventRowsById, pullSince, syncedCalendar, syncedEvent, type CalendarRow, type EventRow, type Pulled } from "./store";
+import { isTombstone, type Calendar, type Event, type EventAlerts, type EventMark, type Rejected, type SyncRequest, type Tombstone } from "./model";
+import { calendarRow, calendarRows, calendarTombstone, Changes, eventAlertsByKey, eventMarksByKey, eventRow, eventRowsById, pullSince, syncedCalendar, syncedEvent, type CalendarRow, type EventRow, type Pulled } from "./store";
 
 const READ_ONLY = "This calendar is read only";
 
@@ -15,7 +15,7 @@ export interface Synced extends Pulled {
 export async function sync(env: AppEnv, userId: number, req: SyncRequest): Promise<Synced> {
 	const rejected = [...req.rejected];
 	let changed = false;
-	if (req.calendars.length || req.events.length || req.alerts.length) changed = await apply(env, userId, req, rejected);
+	if (req.calendars.length || req.events.length || req.alerts.length || req.marks.length) changed = await apply(env, userId, req, rejected);
 	const pulled = await pullSince(env, userId, req.cursor);
 	await addOverruled(env, userId, req, rejected, pulled);
 	return { ...pulled, rejected, changed };
@@ -26,6 +26,7 @@ async function apply(env: AppEnv, userId: number, req: SyncRequest, rejected: Re
 	const { own, foreign } = await applyCalendars(env, userId, req, rejected, changes);
 	await applyEvents(env, userId, req, rejected, changes, own, foreign);
 	changes.putEventAlerts(req.alerts);
+	changes.putEventMarks(req.marks);
 	if (req.calendars.length || req.events.length) changes.tidy(now());
 	return changes.commit();
 }
@@ -145,4 +146,5 @@ async function addOverruled(env: AppEnv, userId: number, req: SyncRequest, rejec
 	);
 	await add<Event | Tombstone>("event", (e) => e.id, req.events, pulled.events, async (ids) => (await eventRowsById(env, userId, ids)).map(syncedEvent), tombstone);
 	await add<EventAlerts>("alerts", (a) => a.key, req.alerts, pulled.alerts, (keys) => eventAlertsByKey(env, userId, keys), (key) => ({ key, alerts: null, updatedAt: at }));
+	await add<EventMark>("mark", (m) => m.key, req.marks, pulled.marks, (keys) => eventMarksByKey(env, userId, keys), (key) => ({ key, icon: null, label: "", updatedAt: at }));
 }

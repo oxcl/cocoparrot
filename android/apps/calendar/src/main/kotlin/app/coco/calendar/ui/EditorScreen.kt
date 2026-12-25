@@ -48,6 +48,9 @@ import androidx.compose.ui.unit.dp
 import app.coco.calendar.core.Draft
 import app.coco.calendar.core.Event
 import app.coco.calendar.core.EventKind
+import app.coco.calendar.core.EventMark
+import app.coco.calendar.core.Mark
+import app.coco.calendar.core.MarkIcon
 import app.coco.calendar.core.Occurrence
 import app.coco.calendar.core.Scope
 import app.coco.calendar.data.Saved
@@ -95,8 +98,8 @@ fun ColorPicker(selected: String?, onPick: (String?) -> Unit, inherited: String?
   }
 }
 
-/** What the editor opens with: a new event, an occurrence to change, or a copy of one. */
-private class Opened(val draft: Event, val target: Occurrence?)
+/** What the editor opens with: a new event, an occurrence to change, or a copy of one with what the month shows of it. */
+private class Opened(val draft: Event, val target: Occurrence?, val mark: EventMark? = null)
 
 @Composable
 fun EditorScreen(id: String?, at: String?, day: Long, minute: Int?, copy: Boolean, onClose: () -> Unit, onSaved: () -> Unit) {
@@ -108,6 +111,9 @@ fun EditorScreen(id: String?, at: String?, day: Long, minute: Int?, copy: Boolea
   // What the editor started from is kept through rotation and a look elsewhere, whatever a sync brings meanwhile.
   var first by rememberSaveable { mutableStateOf<String?>(null) }
   var text by rememberSaveable { mutableStateOf<String?>(null) }
+  var firstMark by rememberSaveable { mutableStateOf<String?>(null) }
+  // What was chosen for the month, for a new event only: an old one has it on its page.
+  var mark by rememberSaveable { mutableStateOf<String?>(null) }
   var target by remember { mutableStateOf<Occurrence?>(null) }
   LaunchedEffect(agenda) {
     val a = agenda ?: return@LaunchedEffect
@@ -120,7 +126,7 @@ fun EditorScreen(id: String?, at: String?, day: Long, minute: Int?, copy: Boolea
       } else {
         val o = a.find(id, at, System.currentTimeMillis()) ?: return@withContext null
         val calendar = a.snapshot.defaultCalendar?.id.orEmpty()
-        if (copy) Opened(Draft.copy(o, calendar), null) else Opened(Draft.of(o), o)
+        if (copy) Opened(Draft.copy(o, calendar), null, a.snapshot.markToCopy(o.event)) else Opened(Draft.of(o), o)
       }
     } ?: return@LaunchedEffect onClose()
     target = opened.target
@@ -128,11 +134,14 @@ fun EditorScreen(id: String?, at: String?, day: Long, minute: Int?, copy: Boolea
       val json = CocoJson.encodeToString(Event.serializer(), opened.draft)
       first = json
       text = json
+      mark = opened.mark?.let { CocoJson.encodeToString(EventMark.serializer(), it) }
+      firstMark = mark
     }
   }
   val draft = remember(text) { text?.let { CocoJson.decodeFromString(Event.serializer(), it) } }
   val original = remember(first) { first?.let { CocoJson.decodeFromString(Event.serializer(), it) } }
-  val changed = text != first
+  val chosen = remember(mark) { mark?.let { CocoJson.decodeFromString(EventMark.serializer(), it) } }
+  val changed = text != first || mark != firstMark
 
   var leaving by rememberSaveable { mutableStateOf(false) }
   var asking by rememberSaveable { mutableStateOf(false) }
@@ -150,7 +159,7 @@ fun EditorScreen(id: String?, at: String?, day: Long, minute: Int?, copy: Boolea
     saving = true
     scope.launch {
       val o = target
-      val result = if (o == null) repo.createEvent(e) else repo.updateEvent(o.eventId, e, scopeChosen, o.start, original)
+      val result = if (o == null) repo.createEvent(e, chosen) else repo.updateEvent(o.eventId, e, scopeChosen, o.start, original)
       saving = false
       when (result) {
         is Saved.Done -> onSaved()
@@ -192,6 +201,15 @@ fun EditorScreen(id: String?, at: String?, day: Long, minute: Int?, copy: Boolea
         val own = agenda?.snapshot?.calendars?.filter { it.isOwn }.orEmpty()
         val calendar = own.firstOrNull { it.id == e.calendarId }
         MenuField(own, calendar, { change(e.copy(calendarId = it.id)) }, { it.name }, label = "Calendar", placeholder = "Choose a calendar")
+
+        if (id == null || copy) {
+          val shown = when (chosen?.icon) {
+            null -> calendar?.let { Mark.automatic(e, it) }
+            MarkIcon.NONE -> null
+            else -> Mark(chosen.icon, chosen.label)
+          }
+          MarkField(shown, e.title) { icon, label -> mark = CocoJson.encodeToString(EventMark.serializer(), EventMark("", icon, label)) }
+        }
 
         if (!e.isReminder) CocoTextField(e.location, { change(e.copy(location = it)) }, label = { Text("Place") }, modifier = Modifier.fillMaxWidth())
         CocoTextField(

@@ -8,12 +8,15 @@ import app.coco.calendar.core.Event
 import app.coco.calendar.core.EventAlerts
 import app.coco.calendar.core.EventCalendar
 import app.coco.calendar.core.EventChanges
+import app.coco.calendar.core.EventMark
+import app.coco.calendar.core.MarkIcon
 import app.coco.calendar.core.Scope
 import app.coco.calendar.core.SeriesEdit
 import app.coco.calendar.core.Snapshot
 import app.coco.calendar.core.alertsKey
 import app.coco.calendar.core.alertsProblem
 import app.coco.calendar.core.calendarNameProblem
+import app.coco.calendar.core.markKey
 import app.coco.core.calendar.Zones
 import app.coco.core.network.CocoJson
 import app.coco.core.store.SqlDb
@@ -82,9 +85,10 @@ class CalendarRepository(
     val calendars = all(Rows.Calendars)
     val events = all(Rows.Events)
     val alerts = all(Rows.Alerts)
+    val marks = all(Rows.Marks)
     val settings = getKv(KEY_SETTINGS)?.let { CocoJson.decodeFromString(CalendarSettings.serializer(), it) }
     _rejected.value = getKv(KEY_REJECTED)?.let { CocoJson.decodeFromString(ListSerializer(Rejected.serializer()), it) }.orEmpty()
-    _state.value = Snapshot(true, sorted(calendars), events.associateBy { it.id }, alerts.associateBy { it.key }, settings ?: CalendarSettings(), since)
+    _state.value = Snapshot(true, sorted(calendars), events.associateBy { it.id }, alerts.associateBy { it.key }, marks.associateBy { it.key }, settings ?: CalendarSettings(), since)
   }
 
   private fun sorted(calendars: Collection<EventCalendar>) = calendars.sortedWith(compareBy({ it.kind }, { it.position }, { it.name.lowercase() }, { it.id }))
@@ -116,6 +120,7 @@ class CalendarRepository(
     val calendars = old.calendars.associateByTo(LinkedHashMap()) { it.id }
     val events = HashMap(old.events)
     val alerts = HashMap(old.ownAlerts)
+    val marks = HashMap(old.marks)
     val since = HashMap(old.alertsSince)
     var settings = old.settings
 
@@ -160,6 +165,11 @@ class CalendarRepository(
       alerts[a.key] = a
     }
 
+    fun put(m: EventMark, dirty: Boolean) {
+      db.exec("INSERT OR REPLACE INTO event_marks (id, json, updated_at, dirty) VALUES (?, ?, ?, ?)", m.key, Rows.Marks.encode(m), m.updatedAt, if (dirty) 1 else 0)
+      marks[m.key] = m
+    }
+
     /** Deleted here: a tombstone stays until the server has it. */
     fun bury(table: String, id: String, updatedAt: Long) {
       db.exec("UPDATE $table SET deleted = 1, dirty = 1, updated_at = ? WHERE id = ?", updatedAt, id)
@@ -197,7 +207,7 @@ class CalendarRepository(
       return stored
     }
 
-    fun snapshot() = Snapshot(true, sorted(calendars.values), events, alerts, settings, since)
+    fun snapshot() = Snapshot(true, sorted(calendars.values), events, alerts, marks, settings, since)
   }
 
   private fun <T> edit(changesState: Boolean = true, block: Edit.() -> T): T {
@@ -209,11 +219,14 @@ class CalendarRepository(
 
   // ---------- Events ----------
 
-  /** A new event in one of our own calendars; `id`, `uid` and `createdAt` are filled in. */
-  suspend fun createEvent(event: Event): Saved = work {
+  /** A new event in one of our own calendars, with how it looks in the month if that was chosen; `id`, `uid` and `createdAt` are filled in. */
+  suspend fun createEvent(event: Event, mark: EventMark? = null): Saved = work {
     val id = event.id.ifEmpty(newId)
     val new = event.copy(id = id, uid = event.uid.ifEmpty { id }, seriesId = null, originalStart = null, createdAt = clock())
-    refusal(new) ?: Saved.Done(edit { store(EventChanges(listOf(new), emptyList(), new)) })
+    refusal(new) ?: Saved.Done(edit {
+      if (mark != null) put(mark.copy(key = id, updatedAt = stamp(null)), true)
+      store(EventChanges(listOf(new), emptyList(), new))
+    })
   }
 
   /**
@@ -236,7 +249,12 @@ class CalendarRepository(
     } else {
       SeriesEdit.update(event, target.rows, wanted, scope, target.occurrence, clock(), newId) ?: return@work GONE
     }
-    Saved.Done(edit { store(changes) })
+    Saved.Done(edit {
+      // The rest of a series that was split looks as before.
+      val rest = changes.put.firstOrNull { it.seriesId == null && it.id != event.id }
+      if (rest != null) marks[event.id]?.let { put(it.copy(key = rest.id, updatedAt = stamp(null)), true) }
+      store(changes)
+    })
   }
 
   /** Marks a reminder as done, or as to be done again; of a repeating one the [occurrence] (`Occurrence.start`). */
@@ -328,6 +346,13 @@ class CalendarRepository(
     Saved.Done(event)
   }
 
+  /** How an event of any calendar looks in the month, for its whole series; [MarkIcon.NONE] takes it out. */
+  suspend fun setMark(event: Event, icon: MarkIcon, label: String): Saved = work {
+    val key = event.markKey
+    edit { put(EventMark(key, icon, label.trim().take(EventMark.MAX_LABEL), stamp(old.marks[key]?.updatedAt)), true) }
+    Saved.Done(event)
+  }
+
   // ---------- Calendars ----------
 
   suspend fun createCalendar(name: String, color: String, alerts: List<Alert> = emptyList(), allDayAlerts: List<Alert> = emptyList()): EventCalendar = work {
@@ -392,7 +417,7 @@ class CalendarRepository(
     fun <T> of(rows: Rows<T>, order: String): List<Change<T>> = db.query("SELECT id, updated_at, deleted, json FROM ${rows.table} WHERE dirty = 1 ORDER BY $order LIMIT $left") {
       if (it.long(2) != 0L) Change.Delete(it.string(0)!!, it.long(1)) else rows.put(rows.decode(it.string(3)!!))
     }.also { left -= it.size }
-    Dirty(RowSet(of(Rows.Calendars, "updated_at"), of(Rows.Events, "series_id IS NOT NULL, updated_at"), of(Rows.Alerts, "updated_at")), session)
+    Dirty(RowSet(of(Rows.Calendars, "updated_at"), of(Rows.Events, "series_id IS NOT NULL, updated_at"), of(Rows.Alerts, "updated_at"), of(Rows.Marks, "updated_at")), session)
   }
 
   /**
@@ -420,12 +445,15 @@ class CalendarRepository(
       sent(Rows.Calendars, sent.rows.calendars)
       sent(Rows.Events, sent.rows.events)
       sent(Rows.Alerts, sent.rows.alerts)
+      sent(Rows.Marks, sent.rows.marks)
       received(Rows.Calendars, remote.rows.calendars, { put(it, false) }) {
         emptyCalendar(it)
         remove(Rows.Calendars.table, it)
       }
       received(Rows.Events, remote.rows.events, { put(it, false) }) { remove(Rows.Events.table, it) }
       received(Rows.Alerts, remote.rows.alerts, { put(it, false) }) { remove(Rows.Alerts.table, it) }
+      // Taken back by a row without an icon, never deleted.
+      received(Rows.Marks, remote.rows.marks, { put(it, false) }) {}
       remote.settings?.let {
         settings = it
         setKv(KEY_SETTINGS, CocoJson.encodeToString(CalendarSettings.serializer(), it))
@@ -449,7 +477,7 @@ class CalendarRepository(
   /** Signed out: nothing of the account stays on the phone. */
   suspend fun clear() = work {
     session++
-    db.transaction { listOf("calendars", "events", "event_alerts", "kv").forEach { db.exec("DELETE FROM $it") } }
+    db.transaction { listOf("calendars", "events", "event_alerts", "event_marks", "kv").forEach { db.exec("DELETE FROM $it") } }
     read()
   }
 

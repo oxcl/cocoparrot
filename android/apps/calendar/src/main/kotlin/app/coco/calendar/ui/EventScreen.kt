@@ -145,6 +145,11 @@ private fun Details(o: Occurrence, agenda: Agenda, onDuplicate: (Occurrence) -> 
       Fact("Alerts", agenda.snapshot.alertsOf(e).joinToString("\n") { AlertText.of(it, o.allDay, use24) }.ifEmpty { "None" })
     }
   }
+  if (o.calendar.kind != CalendarKind.PILLS) {
+    val repo = rememberRepo()
+    val scope = rememberCoroutineScope()
+    MarkField(o.mark, e.title) { icon, label -> scope.launch { repo.setMark(e, icon, label) } }
+  }
   if (o.calendar.isOwn) {
     val scope = rememberCoroutineScope()
     ChipRow {
@@ -329,7 +334,7 @@ private fun CopyAction(o: Occurrence, onBack: () -> Unit) {
     PrimaryButton(modifier = Modifier.weight(1f), onClick = {
       scope.launch {
         val calendar = agenda?.snapshot?.defaultCalendar ?: return@launch context.say("You have no calendar of your own")
-        when (val result = repo.createEvent(Draft.copy(o, calendar.id))) {
+        when (val result = repo.createEvent(Draft.copy(o, calendar.id), agenda?.snapshot?.markToCopy(o.event))) {
           is Saved.Done -> {
             context.say("Copied to ${calendar.name}")
             onBack()

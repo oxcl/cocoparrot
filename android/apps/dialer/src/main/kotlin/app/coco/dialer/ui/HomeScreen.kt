@@ -54,6 +54,8 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, typed: String, onTyped: (String) 
   val calls by data.calls.collectAsStateWithLifecycle()
   val signedIn by data.signedIn.collectAsStateWithLifecycle()
   var query by rememberSaveable { mutableStateOf("") }
+  // Whether the keys are unfolded.
+  var keys by rememberSaveable { mutableStateOf(true) }
   var confirm by remember { mutableStateOf<List<Person>>(emptyList()) }
 
   LifecycleResumeEffect(tab) {
@@ -105,9 +107,9 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, typed: String, onTyped: (String) 
   }
 
   val tabs = listOf(BottomTab("Keypad", Icons.Outlined.Dialpad), BottomTab("Contacts", Icons.Outlined.Contacts), BottomTab("Settings", Icons.Outlined.Settings))
-  TabbedHome(tabs, tab, { onTab(it); callSelection.clear(); personSelection.clear() }, actions) { shown ->
+  TabbedHome(tabs, tab, { onTab(it); callSelection.clear(); personSelection.clear() }, actions, onTap = { if (it == KEYPAD) keys = true }) { shown ->
     when (shown) {
-      KEYPAD -> KeypadTab(rows, people, typed, onTyped, callSelection, paths)
+      KEYPAD -> KeypadTab(rows, people, typed, onTyped, keys, { keys = it }, callSelection, paths)
       CONTACTS -> ContactsTab(found, people, query, { query = it }, personSelection, onStar = { change("Not saved") { data.star(listOf(it), !it.card.starred) } }, paths)
       else -> SettingsTab(paths)
     }

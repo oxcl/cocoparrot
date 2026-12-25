@@ -1,6 +1,8 @@
 package app.coco.dialer.ui
 
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CallMade
@@ -34,8 +35,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -66,49 +73,64 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * The keys at the bottom and the last calls above them, scrolling. What is typed shows whom it finds in the calls' place. On a wide,
+ * The keys at the bottom and the last calls above them, scrolling. What is typed shows whom it finds in the calls' place.
+ * Scrolling through them folds the keys away. On a wide,
  * low screen the two are beside each other.
  */
 @Composable
-fun KeypadTab(rows: List<RecentCall>?, people: PeopleIndex?, typed: String, onTyped: (String) -> Unit, selection: ListSelection, paths: Paths) = CocoScaffold(
+fun KeypadTab(rows: List<RecentCall>?, people: PeopleIndex?, typed: String, onTyped: (String) -> Unit, open: Boolean, onOpen: (Boolean) -> Unit, selection: ListSelection, paths: Paths) = CocoScaffold(
   topBar = { if (selection.active) SelectionTopBar(selection) else CocoTopBar("Keypad") },
   snackbarHost = { LocalMessages.current.Host() },
 ) { padding ->
   BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
     val bar = LocalBarSpace.current
+    val setOpen by rememberUpdatedState(onOpen)
+    val fold = remember {
+      object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+          if (source == NestedScrollSource.UserInput && available.y < 0) setOpen(false)
+          return Offset.Zero
+        }
+      }
+    }
     val list = @Composable { modifier: Modifier -> if (typed.isEmpty()) Recents(rows, people, selection, modifier, paths) else Matches(typed, people, modifier, paths) }
     if (maxWidth > maxHeight) Row {
       list(Modifier.weight(1f))
       // The keys keep their place under a finger: a selection covers them only below.
-      Dialler(typed, onTyped, Modifier.weight(1f).fillMaxHeight(), bar, paths)
+      Dialler(typed, onTyped, Modifier.weight(1f).fillMaxHeight(), bar, true, null, paths)
     } else Column {
-      CompositionLocalProvider(LocalBarSpace provides if (selection.active) bar else 0.dp) { list(Modifier.weight(1f)) }
-      if (!selection.active) Dialler(typed, onTyped, Modifier, bar, paths)
+      CompositionLocalProvider(LocalBarSpace provides if (selection.active) bar else 0.dp) { list(Modifier.weight(1f).nestedScroll(fold)) }
+      if (!selection.active) Dialler(typed, onTyped, Modifier, bar, open, onOpen, paths)
     }
   }
 }
 
 @Composable
-private fun Dialler(typed: String, onTyped: (String) -> Unit, modifier: Modifier, bar: Dp, paths: Paths) {
+private fun Dialler(typed: String, onTyped: (String) -> Unit, modifier: Modifier, bar: Dp, open: Boolean, onOpen: ((Boolean) -> Unit)?, paths: Paths) {
   val tone = rememberKeyTones()
   // The number, the keys and the call are one panel, from side to side and down behind the tabs.
   Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), color = CocoTheme.colors.card, border = BorderStroke(1.dp, CocoTheme.colors.divider)) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bar + 8.dp)) {
-      TypedBar(typed, "Number or name", onDelete = { onTyped(typed.dropLast(1)) }, onClear = { onTyped("") })
-      Keypad(
-        onKey = {
-          tone(it)
-          onTyped(typed + it)
-        },
-        onHold = { key ->
-          when {
-            key == '0' -> true.also { onTyped("$typed+") }
-            key == '1' && typed.isEmpty() -> true.also { paths.voicemail() }
-            else -> false
-          }
-        },
-      )
-      PrimaryButton({ paths.call(typed) }, Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 52.dp), enabled = typed.isNotEmpty(), icon = Icons.Outlined.Call) { Text("Call") }
+      TypedBar(typed, "Number or name", onDelete = { onTyped(typed.dropLast(1)) }, onClear = { onTyped("") }, open = open, onFold = onOpen)
+      AnimatedVisibility(open) {
+        Keypad(
+          onKey = {
+            tone(it)
+            onTyped(typed + it)
+          },
+          onHold = { key ->
+            when {
+              key == '0' -> true.also { onTyped("$typed+") }
+              key == '1' && typed.isEmpty() -> true.also { paths.voicemail() }
+              else -> false
+            }
+          },
+        )
+      }
+      // Folded, there is only a call to make when there is a number.
+      AnimatedVisibility(open || typed.isNotEmpty()) {
+        PrimaryButton({ paths.call(typed) }, Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 52.dp), enabled = typed.isNotEmpty(), icon = Icons.Outlined.Call) { Text("Call") }
+      }
     }
   }
 }

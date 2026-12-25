@@ -2,7 +2,7 @@
 // that a page of a provider's events or a whole sync stays within D1's limits on statements.
 import { eventTimes } from "@coco/calendar";
 import type { AppEnv } from "./lib";
-import { notification, type Calendar, type Event, type EventAlerts, type Tombstone } from "./model";
+import { notification, type Calendar, type Event, type EventAlerts, type EventMark, type Tombstone } from "./model";
 
 // ---------- Rows ----------
 
@@ -306,6 +306,16 @@ export class Changes {
 			this.add(`${insertJson("event_alerts", ["key", "alerts", "updated_at"])} ON CONFLICT (user_id, key) ${newest("event_alerts", columns)}`, json);
 	}
 
+	putEventMarks(rows: EventMark[]): void {
+		for (const json of jsonLists(rows.map((r) => ({ key: r.key, icon: r.icon, label: r.label, updated_at: r.updatedAt }))))
+			this.add(`${insertJson("event_marks", ["key", "icon", "label", "updated_at"])} ON CONFLICT (user_id, key) ${newest("event_marks", ["icon", "label"])}`, json);
+	}
+
+	/** An event made from another one looks the same in the month. */
+	copyEventMark(from: string, to: string): void {
+		this.add(`INSERT INTO event_marks (user_id, key, icon, label, updated_at, rev) SELECT user_id, ?3, icon, label, updated_at, ${NEXT} FROM event_marks WHERE user_id = ?1 AND key = ?2`, from, to);
+	}
+
 	/** What follows from other rows of the user's own calendars. Call it last, whenever calendars or events changed. */
 	tidy(at: number): void {
 		this.clearEvents(at, "calendar_id IN (SELECT id FROM calendars WHERE user_id = ?1 AND deleted = 1)");
@@ -326,7 +336,7 @@ export class Changes {
 	async commit(): Promise<boolean> {
 		if (!this.statements.length) return false;
 		const newer = (table: string) => `EXISTS (SELECT 1 FROM ${table} t WHERE t.user_id = ?1 AND t.rev > settings.rev)`;
-		this.add(`UPDATE settings SET rev = rev + 1 WHERE user_id = ?1 AND (${newer("events")} OR ${newer("calendars")} OR ${newer("event_alerts")})`);
+		this.add(`UPDATE settings SET rev = rev + 1 WHERE user_id = ?1 AND (${newer("events")} OR ${newer("calendars")} OR ${newer("event_alerts")} OR ${newer("event_marks")})`);
 		const results = await this.env.DB.batch(this.statements);
 		return results[results.length - 1].meta.changes > 0;
 	}
@@ -389,6 +399,15 @@ export async function eventAlertsByKey(env: AppEnv, userId: number, keys: string
 	return results.map(toEventAlerts);
 }
 
+type MarkRow = { key: string; icon: EventMark["icon"]; label: string; updated_at: number };
+const MARK_LIST = "key, icon, label, updated_at";
+const toEventMark = (r: MarkRow): EventMark => ({ key: r.key, icon: r.icon, label: r.label, updatedAt: r.updated_at });
+
+export async function eventMarksByKey(env: AppEnv, userId: number, keys: string[]): Promise<EventMark[]> {
+	const { results } = await env.DB.prepare(`SELECT ${MARK_LIST} FROM event_marks WHERE user_id = ? AND key IN (SELECT value FROM json_each(?))`).bind(userId, JSON.stringify(keys)).all<MarkRow>();
+	return results.map(toEventMark);
+}
+
 /** Rows an answer to /sync holds at most (plus the ones that share the revision of the last). */
 export const PULL_LIMIT = 2000;
 
@@ -398,6 +417,7 @@ export interface Pulled {
 	calendars: (Calendar | Tombstone)[];
 	events: (Event | Tombstone)[];
 	alerts: EventAlerts[];
+	marks: EventMark[];
 }
 
 const orTombstone = <R extends { id: string; deleted: number; updated_at: number }, T>(to: (r: R) => T) => (r: R) => (r.deleted ? { id: r.id, deleted: true as const, updatedAt: r.updated_at } : to(r));
@@ -408,25 +428,27 @@ export const syncedEvent = orTombstone(toEvent);
 export async function pullSince(env: AppEnv, userId: number, cursor: number): Promise<Pulled> {
 	const db = env.DB;
 	const current = (await db.prepare("SELECT rev FROM settings WHERE user_id = ?").bind(userId).first<{ rev: number }>())!.rev;
-	if (cursor >= current) return { cursor: current, more: false, calendars: [], events: [], alerts: [] };
+	if (cursor >= current) return { cursor: current, more: false, calendars: [], events: [], alerts: [], marks: [] };
 	const edge = await db
 		.prepare(
 			`SELECT rev FROM (
 				SELECT rev FROM calendars WHERE user_id = ?1 AND rev > ?2 UNION ALL
 				SELECT rev FROM events WHERE user_id = ?1 AND rev > ?2 UNION ALL
-				SELECT rev FROM event_alerts WHERE user_id = ?1 AND rev > ?2
+				SELECT rev FROM event_alerts WHERE user_id = ?1 AND rev > ?2 UNION ALL
+				SELECT rev FROM event_marks WHERE user_id = ?1 AND rev > ?2
 			) ORDER BY rev LIMIT 1 OFFSET ?3`,
 		)
 		.bind(userId, cursor, PULL_LIMIT - 1)
 		.first<{ rev: number }>();
 	const upper = edge && edge.rev < current ? edge.rev : current;
 	const range = (table: string, columns: string) => db.prepare(`SELECT ${columns} FROM ${table} WHERE user_id = ? AND rev > ? AND rev <= ? ORDER BY rev`).bind(userId, cursor, upper);
-	const [c, e, a] = await db.batch([range("calendars", CALENDAR_LIST), range("events", EVENT_LIST), range("event_alerts", "key, alerts, updated_at")]);
+	const [c, e, a, m] = await db.batch([range("calendars", CALENDAR_LIST), range("events", EVENT_LIST), range("event_alerts", "key, alerts, updated_at"), range("event_marks", MARK_LIST)]);
 	return {
 		cursor: upper,
 		more: upper < current,
 		calendars: (c.results as unknown as CalendarRow[]).map(syncedCalendar),
 		events: (e.results as unknown as EventRow[]).map(syncedEvent),
 		alerts: (a.results as unknown as AlertsRow[]).map(toEventAlerts),
+		marks: (m.results as unknown as MarkRow[]).map(toEventMark),
 	};
 }

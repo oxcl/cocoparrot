@@ -142,6 +142,16 @@ not a replacement of anything here.
 `EventAlerts = { key, alerts: Alert[] | null, updatedAt }`: replaces an external (or birthday) event's alerts, for the
 whole series: `key` = `<calendarId>:<seriesId ?? id>`. `alerts: null` takes it back. A provider's refresh never touches it.
 
+### What the month shows
+
+The month says what kind of day it is, not everything that is on it: an event is there only when it has a **mark**, an icon
+and perhaps a short name. `EventMark = { key, icon, label, updatedAt }` is what the person chose, for an event of any
+calendar but Pills and for its whole series: `key` = `seriesId ?? id`. `label` (at most 40 characters) empty is the icon alone,
+in a circle. `icon: "none"` takes the event out of the month; `null` leaves it to what the phone gives it by itself (`Mark.kt`):
+people's dates, public holidays, and events whose title says meeting, call or interview. The icons are `MARK_ICONS` in
+`model.ts`. A provider's refresh never touches a mark; the rest of a series that is split keeps it. The website's month
+still shows every event.
+
 ### Which alerts an event has
 
 A reminder that is done has none. Otherwise: `EventAlerts` for its key → the event's own `alerts` → its calendar's (`allDayAlerts` for all-day events). Nothing rings
@@ -179,8 +189,8 @@ All errors are `{ error }`.
 
 ```
 POST /sync
-{ "cursor": 12, "calendars": [Calendar…], "events": [Event…], "alerts": [EventAlerts…] }   // changed here; at most 500
-→ 200 { "cursor": 15, "more": false, "settings": {…}, "calendars": […], "events": […], "alerts": […],
+{ "cursor": 12, "calendars": [Calendar…], "events": [Event…], "alerts": [EventAlerts…], "marks": [EventMark…] }   // changed here; at most 500
+→ 200 { "cursor": 15, "more": false, "settings": {…}, "calendars": […], "events": […], "alerts": […], "marks": […],
         "rejected": [{ "kind": "event", "id": "…", "error": "…" }] }
 ```
 
@@ -270,7 +280,7 @@ starts are compared as moments, so the zones needn't match.
 ## External calendars
 
 Each calendar is read once an hour: little happens in them, and `POST /refresh` asks at once. A cron (`*/5 * * * *`) takes
-those that are due, longest first, a bounded number per run, so many accounts never exceed a worker's limits. Every known user's list of calendars is read again every 6 hours and on
+those that are due, longest first, a bounded number per run, so many accounts never exceed a worker's limits. Every known user's lists of calendars are read again once a day, one per run, and on
 `POST /refresh`; a calendar or account that is gone at the provider or in Mail is removed here.
 
 - **Google**: `events.list` with `singleEvents=true` over the window, then its `syncToken`; `410` starts over.
