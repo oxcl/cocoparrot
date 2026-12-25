@@ -342,11 +342,11 @@ settings.post("/settings/users/:id", requireLogin, async (c) => {
 
 settings.post("/settings/lines/:id", requireLogin, async (c) => {
 	const form = await c.req.parseBody();
-	await updateLine(c.env, c.var.p, Number(c.req.param("id")), { label: String(form.label ?? "") });
+	await updateLine(c.env, c.executionCtx, c.var.p, Number(c.req.param("id")), { label: String(form.label ?? "") });
 	return done(c, "line");
 });
 
 settings.post("/settings/devices/:id/remove", requireLogin, async (c) => {
-	await removeDevice(c.env, c.var.p, c.req.param("id"));
+	await removeDevice(c.env, c.executionCtx, c.var.p, c.req.param("id"));
 	return done(c, "device");
 });

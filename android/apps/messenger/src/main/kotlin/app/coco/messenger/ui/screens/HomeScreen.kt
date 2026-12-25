@@ -59,7 +59,6 @@ import app.coco.messenger.data.Contacts
 import app.coco.messenger.data.contactName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -100,6 +99,7 @@ fun HomeScreen(
       throw e // the screen left or the view changed mid-refresh: not an error
     } catch (e: Exception) {
       error = e.message ?: "Offline"
+      throw e
     }
   }
 
@@ -107,17 +107,9 @@ fun HomeScreen(
     resumed = true
     onPauseOrDispose { resumed = false }
   }
-  // Fresh while on screen: on open, every 10 s, and whenever something changed (push, upload, action).
-  LaunchedEffect(view, resumed) {
-    if (!resumed) return@LaunchedEffect
-    while (true) {
-      refresh()
-      delay(10_000)
-    }
-  }
+  LaunchedEffect(view, resumed) { if (resumed) Cloud.screens.whileShown { refresh() } }
   // The copy kept on the phone draws at once; the refresh below only updates it.
   LaunchedEffect(view) { withContext(Dispatchers.IO) { Cloud.showCachedList(context, view) } }
-  LaunchedEffect(view) { Cloud.changed.collect { refresh() } }
   LaunchedEffect(view) { selection.clear() }
   Cloud.sidebar.RefreshWhenOpen(drawer.isOpen)
   BackHandler(enabled = !drawer.isOpen && !selection.active && tab.shown == MESSAGES && view != "inbox") { onSelectView("inbox") }
@@ -225,7 +217,7 @@ fun HomeScreen(
           onRefresh = {
             scope.launch {
               refreshing = true
-              refresh()
+              runCatching { refresh() } // the banner says why it failed
               refreshing = false
             }
           },

@@ -10,6 +10,9 @@ export type AppEnv = Omit<Env, "AUTH" | "AI"> & {
 	FCM_SERVICE_ACCOUNT?: string;
 };
 
+/** A phone counts as online if it talked to us this recently. */
+export const ONLINE_MS = 30 * 60_000;
+
 export function now(): number {
 	return Date.now();
 }

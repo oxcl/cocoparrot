@@ -2,7 +2,8 @@
 // Coco Auth identity to messenger's own user row (local id, feed start, grants) and to the client it uses (a paired
 // phone, a web or app session, or an API key). docs/ARCHITECTURE.md §4.
 import type { Identity } from "@coco/auth-sdk";
-import { now, type AppEnv, type Waiter } from "./lib";
+import { now, ONLINE_MS, type AppEnv, type Waiter } from "./lib";
+import { showLinesOf } from "./tell";
 
 /** This product's app name in Coco Auth: sessions must be opened for it, users need it in their apps. */
 export const APP = "messenger";
@@ -34,6 +35,8 @@ export interface Principal {
 	client: { kind: "session" | "device" | "key"; id: string; name: string };
 	/** null = the owner: every permission on every line. */
 	grants: { all: Perms | null; lines: Map<number, Perms> } | null;
+	/** When the call came in: whatever it reads is at least this new. */
+	at: number;
 }
 
 /** The local user the Coco Auth owner maps to. */
@@ -157,6 +160,7 @@ export async function deviceOfSession(env: AppEnv, sessionId: string | undefined
 
 /** The caller behind an authenticated Coco Auth identity. A session that registered a phone is that phone. */
 export async function principalFor(env: AppEnv, ctx: Waiter, identity: Identity): Promise<Principal> {
+	const at = now();
 	const user = await localUser(env, identity);
 	let client: Principal["client"];
 	if (identity.via === "key") {
@@ -166,11 +170,13 @@ export async function principalFor(env: AppEnv, ctx: Waiter, identity: Identity)
 		if (device) {
 			client = { kind: "device", id: device.id, name: device.name };
 			if (device.last_seen_at < now() - 60_000) {
-				ctx.waitUntil(env.DB.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(now(), device.id).run());
+				const seen = env.DB.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(now(), device.id).run();
+				// After this long it was shown as offline.
+				ctx.waitUntil(device.last_seen_at < now() - ONLINE_MS ? seen.then(() => showLinesOf(env, device.id)) : seen);
 			}
 		} else {
 			client = { kind: "session", id: identity.sessionId ?? "", name: identity.clientName };
 		}
 	}
-	return { user, identity, client, grants: await loadGrants(env, user) };
+	return { user, identity, client, grants: await loadGrants(env, user), at };
 }

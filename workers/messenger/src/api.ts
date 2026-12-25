@@ -1,6 +1,7 @@
 import { agenticSearchRoute, translateRoutes } from "@coco/ai-sdk";
 import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { isTimeZone, searchRoute } from "@coco/items";
+import { connectLive } from "@coco/live";
 import { intParam as int, jsonErrorHandler, readJsonObject } from "@coco/worker-kit";
 import { Hono, type Context } from "hono";
 import { createKey, createUser, listDevices, listKeys, listUsers, removeDevice, revokeKey, updateLine, updateUser } from "./admin";
@@ -102,6 +103,9 @@ api.get("/conversations/:line/:key", async (c) =>
 
 api.get("/changes", async (c) => c.json(await changes(c.env, c.var.p, int(c.req.query("since")) ?? 0)));
 
+/** Says when something changed that the caller can see (docs/SHARED.md §13), for the web and the app while they are open. */
+api.get("/live", (c) => connectLive(c.env, c.req.raw, c.var.p.user.id, c.var.identity.sessionId));
+
 // ---------- Changing things ----------
 
 /** The caller's own state: { read?, starred?, archived?, pinned?, until? } */
@@ -154,9 +158,9 @@ api.get("/outbox/:id", async (c) => c.json(await outboxStatus(c.env, c.var.p, c.
 
 // ---------- Drafts (the caller's own) ----------
 
-api.put("/drafts", async (c) => c.json(await saveDraft(c.env, c.var.p, await body(c))));
+api.put("/drafts", async (c) => c.json(await saveDraft(c.env, c.executionCtx, c.var.p, await body(c))));
 api.delete("/drafts/:id", async (c) => {
-	await deleteDraft(c.env, c.var.p, c.req.param("id"));
+	await deleteDraft(c.env, c.executionCtx, c.var.p, c.req.param("id"));
 	return c.json({ ok: true });
 });
 
@@ -170,7 +174,7 @@ api.get("/users", async (c) => c.json(await listUsers(c.env, c.var.p)));
 api.post("/users", async (c) => c.json(await createUser(c.env, c.var.p, await body(c)), 201));
 api.patch("/users/:id", async (c) => c.json(await updateUser(c.env, c.var.p, int(c.req.param("id")) ?? -1, await body(c))));
 
-api.patch("/lines/:id", async (c) => c.json(await updateLine(c.env, c.var.p, lineParam(c.req.param("id")), await body(c))));
+api.patch("/lines/:id", async (c) => c.json(await updateLine(c.env, c.executionCtx, c.var.p, lineParam(c.req.param("id")), await body(c))));
 
 api.get("/devices", async (c) => c.json(await listDevices(c.env, c.var.p)));
-api.delete("/devices/:id", async (c) => c.json(await removeDevice(c.env, c.var.p, c.req.param("id"))));
+api.delete("/devices/:id", async (c) => c.json(await removeDevice(c.env, c.executionCtx, c.var.p, c.req.param("id"))));

@@ -13,10 +13,12 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -35,13 +37,16 @@ import app.coco.pills.core.Pill
 import app.coco.pills.core.amountText
 import app.coco.pills.data.PillsRepository
 import app.coco.pills.data.Snapshot
+import app.coco.pills.data.SyncWorker
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** A row about a pill or a dose, every one of its [lines] whole. */
 @Composable
@@ -49,13 +54,15 @@ fun PillRow(
   title: AnnotatedString,
   lines: List<String>,
   onClick: (() -> Unit)? = null,
+  selected: Boolean? = null,
+  onLongClick: (() -> Unit)? = null,
   start: (@Composable () -> Unit)? = null,
   end: (@Composable () -> Unit)? = null,
   below: (@Composable () -> Unit)? = null,
 ) = CocoListRow(
   title, "", onClick,
   snippet = lines.takeIf { it.isNotEmpty() }?.let { AnnotatedString(it.joinToString("\n")) },
-  wrap = true, start = start, end = end, below = below,
+  selected = selected, onLongClick = onLongClick, wrap = true, start = start, end = end, below = below,
 )
 
 fun parseColor(hex: String): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF3A7BD5))
@@ -127,6 +134,19 @@ fun rememberRepo(): PillsRepository = LocalRepository.current
 fun rememberSnapshot(): Snapshot {
   val snap by rememberRepo().state.collectAsStateWithLifecycle()
   return snap
+}
+
+/** Makes a change to the phone's data away from the main thread, then syncs it. */
+@Composable
+fun rememberChange(): (() -> Unit) -> Unit {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  return { change ->
+    scope.launch(Dispatchers.IO) {
+      change()
+      SyncWorker.request(context)
+    }
+  }
 }
 
 /** The time, moving on every half minute, so what is due keeps up. */

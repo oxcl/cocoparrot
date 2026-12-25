@@ -2,13 +2,15 @@
 // done through its RPC with the caller's identity as the actor (Coco Auth re-checks that it is the owner); messenger
 // keeps only its own permissions (grants per line) and the local user rows. docs/messenger/API.md §4.
 import { isAuthError, type AuthError, type PublicUser } from "@coco/auth-sdk";
+import { endLive } from "@coco/live";
 import type { PushTransport } from "@coco/push";
 import { HttpError } from "@coco/worker-kit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { APP, isOwner, OWNER_ID, type Principal, type UserKind } from "./auth";
-import { ApiError, lineName, ONLINE_MS } from "./core";
-import { now, type AppEnv } from "./lib";
+import { ApiError, lineName } from "./core";
+import { now, ONLINE_MS, type AppEnv, type Waiter } from "./lib";
 import { dropUnreadable, dropUserPush, endPushOf, pushRows } from "./push";
+import { showLines, showLinesOf, showUser } from "./tell";
 
 export interface GrantInput {
 	line: number; // 0 = every line
@@ -48,7 +50,7 @@ async function writeGrants(env: AppEnv, user: { id: number; kind: UserKind }, gr
 			),
 		),
 	]);
-	await dropUnreadable(env, user);
+	await Promise.all([dropUnreadable(env, user), showUser(env, user.id)]);
 }
 
 /** Coco Auth profiles by id (getUsers takes at most 500 ids per call). */
@@ -205,8 +207,8 @@ export async function updateUser(
 				...(input.password !== undefined ? { password: input.password } : {}),
 			}),
 		);
-		// Coco Auth ended their sessions; stop pushing to their phones right away.
-		if (input.disabled || input.password !== undefined) await dropUserPush(env, userId);
+		// Coco Auth ended their sessions: their phones and open screens hear nothing more.
+		if (input.disabled || input.password !== undefined) await Promise.all([dropUserPush(env, userId), endLive(env, userId)]);
 	}
 	return { ok: true };
 }
@@ -248,7 +250,7 @@ export async function revokeKey(env: AppEnv, p: Principal, id: number) {
 
 // ---------- Lines and phones (owner) ----------
 
-export async function updateLine(env: AppEnv, p: Principal, id: number, input: { label?: string | null; removed?: boolean }) {
+export async function updateLine(env: AppEnv, ctx: Waiter, p: Principal, id: number, input: { label?: string | null; removed?: boolean }) {
 	ownerOnly(p);
 	const label = input.label === undefined ? undefined : input.label?.trim().slice(0, 60) || null;
 	const r = await env.DB.prepare(
@@ -258,6 +260,7 @@ export async function updateLine(env: AppEnv, p: Principal, id: number, input: {
 		.bind(label !== undefined ? 1 : 0, label ?? null, input.removed === undefined ? null : input.removed ? 1 : 0, now(), id)
 		.run();
 	if (!r.meta.changes) throw new ApiError(404, "No such line");
+	ctx.waitUntil(showLines(env, [id]));
 	return { ok: true };
 }
 
@@ -299,7 +302,7 @@ export async function listDevices(env: AppEnv, p: Principal) {
  * sidebar. Its messages stay. The session ends first: if Coco Auth can't be reached nothing has changed, and removing the
  * phone again does all of it.
  */
-export async function removeDevice(env: AppEnv, p: Principal, id: string) {
+export async function removeDevice(env: AppEnv, ctx: Waiter, p: Principal, id: string) {
 	const [phone] = await pushRows(env, "d.id = ? AND (? = 1 OR d.user_id = ?)", id, isOwner(p) ? 1 : 0, p.user.id);
 	if (!phone) throw new ApiError(404, "No such phone");
 	if (phone.session_id) await env.AUTH.logout(phone.session_id);
@@ -314,5 +317,7 @@ export async function removeDevice(env: AppEnv, p: Principal, id: string) {
 		).bind(t, id),
 	]);
 	await endPushOf(env, phone);
+	if (phone.session_id) await endLive(env, phone.user_id, phone.session_id);
+	ctx.waitUntil(showLinesOf(env, id));
 	return { ok: true };
 }

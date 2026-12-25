@@ -1,25 +1,31 @@
 package app.coco.messenger.cloud
 
-import app.coco.core.common.InstallationId
-import java.io.File
 import android.content.Context
-import android.util.Log
 import android.os.Build
+import android.util.Log
 import androidx.core.content.edit
-import app.coco.core.auth.CocoAuth
-import app.coco.core.push.CocoPush
-import app.coco.core.push.PushRegistrar
 import app.coco.core.ai.SentTranslations
 import app.coco.core.ai.TranslationMemory
 import app.coco.core.ai.TranslationPrefs
+import app.coco.core.auth.CocoAuth
+import app.coco.core.common.InstallationId
+import app.coco.core.common.SharedPreferencesStore
+import app.coco.core.network.ApiException
+import app.coco.core.network.CocoJson
+import app.coco.core.network.LiveUpdates
+import app.coco.core.network.ShownScreens
+import app.coco.core.push.CocoNotifier
+import app.coco.core.push.CocoPush
+import app.coco.core.push.PushRegistrar
 import app.coco.core.store.CocoStore
+import app.coco.core.ui.SidebarController
 import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.notify.SMS_APP
-import app.coco.core.common.SharedPreferencesStore
-import app.coco.core.push.CocoNotifier
-import app.coco.core.ui.SidebarController
 import app.coco.messenger.sms.SmsSender
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -27,13 +33,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import app.coco.core.network.ApiException
-import app.coco.core.network.CocoJson
 
 /**
  * The cloud is the source of truth for what the app shows once registered: one inbox across every phone and SIM the
@@ -68,12 +70,21 @@ object Cloud {
   private val _lines = MutableStateFlow<List<Line>>(emptyList())
   val lines: StateFlow<List<Line>> = _lines.asStateFlow()
 
-  /** Something changed (push, local SMS, an action): screens refetch. */
-  private val _changed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-  val changed: SharedFlow<Unit> = _changed.asSharedFlow()
+  /** Something changed (push, local SMS, an action): the screens in sight refetch. */
+  private val changed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+  val screens = ShownScreens(changed)
 
   fun notifyChanged() {
-    _changed.tryEmit(Unit)
+    changed.tryEmit(Unit)
+  }
+
+  /** One for the whole sign-in: it remembers up to which change this phone is current. */
+  @Volatile private var live: LiveUpdates? = null
+
+  /** While the app is on screen: what changes on any device shows here at once. In the background the sync push does it. */
+  suspend fun followLive(context: Context) {
+    val updates = live ?: api(context).live(screens::connected).also { live = it }
+    updates.run { screens.refreshAll() }
   }
 
   @Volatile private var client: CloudApi? = null
@@ -142,6 +153,7 @@ object Cloud {
     clearCache(context)
     sentTranslations.clear()
     translations.clear()
+    live = null
     _registered.value = false
   }
 

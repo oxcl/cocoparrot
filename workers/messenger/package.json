@@ -16,6 +16,7 @@
 		"@coco/ai-sdk": "*",
 		"@coco/auth-sdk": "*",
 		"@coco/items": "*",
+		"@coco/live": "*",
 		"@coco/push": "*",
 		"@coco/worker-kit": "*",
 		"@coco/web-ui": "*",

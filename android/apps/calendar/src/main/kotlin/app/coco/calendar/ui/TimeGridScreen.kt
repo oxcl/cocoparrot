@@ -120,11 +120,13 @@ fun TimeGridScreen(
         )
       },
     ) { padding ->
-      HorizontalPager(
-        pager, Modifier.padding(padding).padding(horizontal = 10.dp).fillMaxSize().clip(CocoTheme.cardShape).background(CocoTheme.colors.card),
-        beyondViewportPageCount = 1,
-      ) { p ->
-        TimePage(agenda, firstOf(p)..firstOf(p) + days - 1, today, now, hour, gutter, scroll, onOpen, onNew, if (days > 1) onDay else null)
+      Refreshable(Modifier.padding(padding)) {
+        HorizontalPager(
+          pager, Modifier.padding(horizontal = 10.dp).fillMaxSize().clip(CocoTheme.cardShape).background(CocoTheme.colors.card),
+          beyondViewportPageCount = 1,
+        ) { p ->
+          TimePage(agenda, firstOf(p)..firstOf(p) + days - 1, today, now, hour, gutter, scroll, onOpen, onNew, if (days > 1) onDay else null)
+        }
       }
     }
   }

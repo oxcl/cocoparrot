@@ -22,8 +22,16 @@ export function Brand({ app, mark, href }: { app: string; mark: IconName; href?:
 	);
 }
 
+/** Keeps the `data-live` parts of a page up to date (docs/SHARED.md §13). */
+export interface LivePage {
+	/** The route of the app's live socket. */
+	path: string;
+	/** The time (ms) from before the page's data was read: what changed after it is asked for again. */
+	since: number;
+}
+
 /** The document around every page. `icon` is the app's own tab icon. */
-export function Page(props: { title: string; app: string; icon: string; children: Child }) {
+export function Page(props: { title: string; app: string; icon: string; live?: LivePage; children: Child }) {
 	return (
 		<>
 			{raw("<!DOCTYPE html>")}
@@ -36,7 +44,9 @@ export function Page(props: { title: string; app: string; icon: string; children
 					<link rel="stylesheet" href="/coco.css" />
 					<script src="/coco.js" defer />
 				</head>
-				<body>{props.children}</body>
+				<body data-changes={props.live?.path} data-since={props.live?.since}>
+					{props.children}
+				</body>
 			</html>
 		</>
 	);

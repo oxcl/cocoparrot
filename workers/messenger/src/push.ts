@@ -12,8 +12,8 @@ import { now, type AppEnv } from "./lib";
  */
 export const PUSH_MAX_IDLE_MS = 30 * 86_400_000;
 
-type PushRow = { id: string; session_id: string | null; push_transport: PushTransport; push_token: string | null };
-const COLS = "d.id, d.session_id, d.push_transport, d.push_token";
+type PushRow = { id: string; user_id: number; session_id: string | null; push_transport: PushTransport; push_token: string | null };
+const COLS = "d.id, d.user_id, d.session_id, d.push_transport, d.push_token";
 
 export async function pushRows(env: AppEnv, where: string, ...binds: (string | number)[]): Promise<PushRow[]> {
 	const { results } = await env.DB.prepare(`SELECT ${COLS} FROM devices d WHERE ${where}`).bind(...binds).all<PushRow>();

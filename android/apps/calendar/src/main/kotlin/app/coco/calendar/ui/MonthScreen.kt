@@ -119,23 +119,25 @@ fun MonthScreen(
   ) { padding ->
     // The month stands above the bar; only the day's events go on behind it.
     val bar = LocalBarSpace.current
-    Column(Modifier.padding(padding).padding(bottom = bar).fillMaxSize()) {
-      RingBanner()
-      Column(Modifier.weight(1.7f).padding(horizontal = 10.dp).fillMaxWidth().clip(CocoTheme.cardShape).background(CocoTheme.colors.card)) {
-        Row(Modifier.fillMaxWidth().background(CocoTheme.colors.strip).padding(vertical = 5.dp)) {
-          for (i in 0..6) {
-            val weekday = (weekStart + i) % 7
-            Text(
-              weekdayShort(weekday), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
-              color = if (weekday >= 5) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
+    Refreshable(Modifier.padding(padding)) {
+      Column(Modifier.padding(bottom = bar).fillMaxSize()) {
+        RingBanner()
+        Column(Modifier.weight(1.7f).padding(horizontal = 10.dp).fillMaxWidth().clip(CocoTheme.cardShape).background(CocoTheme.colors.card)) {
+          Row(Modifier.fillMaxWidth().background(CocoTheme.colors.strip).padding(vertical = 5.dp)) {
+            for (i in 0..6) {
+              val weekday = (weekStart + i) % 7
+              Text(
+                weekdayShort(weekday), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
+                color = if (weekday >= 5) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+          HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { page ->
+            MonthGrid(agenda, page, weekStart, today, focus, onFocus)
           }
         }
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { page ->
-          MonthGrid(agenda, page, weekStart, today, focus, onFocus)
-        }
+        DayEvents(agenda, focus, today, onOpen, Modifier.weight(1f).reaching(bar))
       }
-      DayEvents(agenda, focus, today, onOpen, Modifier.weight(1f).reaching(bar))
     }
   }
   if (jumping) JumpDialog(focus, onDismiss = { jumping = false }) { jumping = false; onFocus(it) }
