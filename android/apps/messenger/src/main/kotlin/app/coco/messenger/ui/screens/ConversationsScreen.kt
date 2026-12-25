@@ -38,6 +38,7 @@ import app.coco.core.ui.colors
 import app.coco.messenger.MessengerBrand
 import app.coco.messenger.data.Conversation
 import app.coco.messenger.data.SmsRepository
+import app.coco.messenger.data.contactName
 
 /**
  * A conversation in a list: the shared Coco row (core:ui CocoListRow) with the contact's avatar, pinned / starred marks before
@@ -128,7 +129,7 @@ fun LocalConversationsContent(
         },
       ) { c ->
         ConversationRow(
-          title = c.address,
+          title = contactName(c.address),
           snippet = (if (c.lastIsIncoming) "" else "You: ") + c.snippet,
           date = c.date,
           unread = c.unread,

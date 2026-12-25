@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.ai.Decision
 import app.coco.core.ai.LanguageDetector
@@ -44,8 +45,10 @@ import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.cloud.addressKey
 import app.coco.messenger.cloud.canReceive
+import app.coco.messenger.cloud.withoutResent
 import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
+import app.coco.messenger.data.contactName
 import app.coco.messenger.notify.MessengerItems
 import app.coco.messenger.sms.SmsSender
 import kotlinx.coroutines.Dispatchers
@@ -61,12 +64,14 @@ fun ThreadScreen(threadId: Long, address: String, onBack: () -> Unit, onSettings
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val repo = remember { SmsRepository(context) }
-  val messages by remember(threadId) { repo.observeThread(threadId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+  val stored by remember(threadId) { repo.observeThread(threadId) }.collectAsStateWithLifecycle(initialValue = emptyList())
   var draft by rememberSaveable { mutableStateOf("") }
-  val title = messages.lastOrNull()?.address ?: address
+  val messages = remember(stored) { withoutResent(stored) }
+  val number = messages.lastOrNull()?.address ?: address
+  val title = contactName(number)
 
   val registered by Cloud.registered.collectAsStateWithLifecycle()
-  val contact = "sms:${addressKey(title)}"
+  val contact = "sms:${addressKey(number)}"
   val received = remember(messages) { messages.filter { it.isIncoming }.map { it.body } }
   val translation = if (registered) rememberConversationTranslation(Cloud.api(context).translate, Cloud.translation, Cloud.sentTranslations, contact, received) else null
   val list = rememberLazyListState()
@@ -84,8 +89,20 @@ fun ThreadScreen(threadId: Long, address: String, onBack: () -> Unit, onSettings
     }
   }
 
+  LifecycleResumeEffect(number) {
+    MessengerItems.onScreen = addressKey(number)
+    onPauseOrDispose { MessengerItems.onScreen = null }
+  }
+  fun send(text: String, subId: Int = -1) {
+    scope.launch(Dispatchers.IO) {
+      runCatching { SmsSender.send(context, number, text, subId = subId) }.onFailure {
+        withContext(Dispatchers.Main) { Toast.makeText(context, "Couldn't send: ${it.message}", Toast.LENGTH_LONG).show() }
+      }
+    }
+  }
+
   Scaffold(
-    topBar = { CocoTopBar(title, onBack, avatar = { CocoAvatar(title, size = 38.dp) }) },
+    topBar = { CocoTopBar(title, onBack, number.takeIf { it != title }, avatar = { CocoAvatar(title, size = 38.dp) }) { CallButton(number) } },
   ) { padding ->
     Column(Modifier.padding(padding).fillMaxSize().imePadding()) {
       if (translation != null) TranslateBar(translation, what = "conversation", contact = title, onSettings = onSettings)
@@ -99,7 +116,8 @@ fun ThreadScreen(threadId: Long, address: String, onBack: () -> Unit, onSettings
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         items(messages.asReversed(), key = { it.id }) { m ->
-          Bubble(m, (if (m.isIncoming) translation?.translated(m.body) else translation?.typedFor(m.body)) ?: m.body)
+          Bubble(m, (if (m.isIncoming) translation?.translated(m.body) else translation?.typedFor(m.body)) ?: m.body,
+            onResend = if (m.type == Sms.MESSAGE_TYPE_FAILED && canReceive(number)) ({ send(m.body, m.subId) }) else null)
         }
       }
       if (translation != null) TranslatingPill(translation.busy || translation.outgoing?.asks == false, Modifier.fillMaxWidth())
@@ -107,13 +125,9 @@ fun ThreadScreen(threadId: Long, address: String, onBack: () -> Unit, onSettings
       if (translation != null) SendDialog(translation, ::smsNote)
       fun deliver(typed: String, text: String) {
         if (draft.trim() == typed) draft = "" // not what was written while it was being translated
-        scope.launch(Dispatchers.IO) {
-          runCatching { SmsSender.send(context, title, text) }.onFailure {
-            withContext(Dispatchers.Main) { Toast.makeText(context, "Couldn't send: ${it.message}", Toast.LENGTH_LONG).show() }
-          }
-        }
+        send(text)
       }
-      if (!canReceive(title)) NoReplies(title)
+      if (!canReceive(number)) NoReplies(title)
       else MessageComposer(draft, { draft = it }, "Message", onSend = {
         val typed = draft.trim()
         if (translation != null) translation.send(typed) { deliver(typed, it) } else deliver(typed, typed)
@@ -138,7 +152,8 @@ private fun SignInToTranslate(received: List<String>, contact: String, onSignIn:
 
 /** A message of this phone's SMS database, drawn with the same bubble as cloud conversations. */
 @Composable
-private fun Bubble(m: SmsMessage, body: String) = Bubble(
+private fun Bubble(m: SmsMessage, body: String, onResend: (() -> Unit)?) = Bubble(
+  onResend = onResend,
   body = body,
   date = m.date,
   fromMe = !m.isIncoming,

@@ -32,6 +32,9 @@ held by one `PushHub` Durable Object per phone and always available, and Google'
 A minimal default-SMS app: conversation list, chat view, new message, and cloud sync. Build and module notes:
 [`android/README.md`](../../android/README.md).
 
+- **Names** come from the phone's own contacts (`data/Contacts.kt`) and stay on the phone: the server only knows numbers.
+- **Sending**: a long text is sent once the radio confirmed every part (`sms/PartsLeft.kt`). Sending a failed one again
+  is a new message; the failed one is no longer shown (`withoutResent`).
 - **Two builds**, both in every release: `coco-messenger.apk` (Google push, and the owner's servers as defaults) and
   `coco-messenger-foss.apk` (no Google code at all and no default server: sign-in asks for yours).
 - **Your own server**: the **Server** row of the sign-in screen takes the address of your Coco Auth and of your

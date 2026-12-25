@@ -1,8 +1,10 @@
 package app.coco.messenger.cloud
 
+import android.provider.Telephony.Sms
 import app.coco.core.model.SidebarLine
 import app.coco.core.model.SidebarResponse
 import app.coco.core.push.PushRegistration
+import app.coco.messenger.data.SmsMessage
 import kotlinx.serialization.Serializable
 
 /**
@@ -23,6 +25,30 @@ fun addressKey(address: String): String {
 fun canReceive(address: String): Boolean = address.any { it.isDigit() } && address.none { it.isLetter() }
 
 fun conversationId(lineId: Int, addressKey: String) = "$lineId:$addressKey"
+
+/**
+ * What a chat shows of texts that failed: not those that were sent again, since the later one (by [date], with the same
+ * [body]) says how it went.
+ */
+private fun <T> resent(sent: List<T>, body: (T) -> String, date: (T) -> Long): (String, Long) -> Boolean {
+  val latest = HashMap<String, Long>()
+  sent.forEach { latest.merge(body(it).trim(), date(it), ::maxOf) }
+  return { text, at -> (latest[text.trim()] ?: at) > at }
+}
+
+fun withoutResent(t: ThreadResponse): ThreadResponse {
+  val sent = t.messages.filter { it.fromMe }.map { it.body to it.date } + t.pending.map { it.body to it.createdAt }
+  val again = resent(sent, { it.first }, { it.second })
+  return t.copy(
+    messages = t.messages.filterNot { it.fromMe && it.status == "failed" && again(it.body, it.date) },
+    pending = t.pending.filterNot { it.status == "failed" && again(it.body, it.createdAt) },
+  )
+}
+
+fun withoutResent(messages: List<SmsMessage>): List<SmsMessage> {
+  val again = resent(messages.filter { !it.isIncoming }, { it.body }, { it.date })
+  return messages.filterNot { it.type == Sms.MESSAGE_TYPE_FAILED && again(it.body, it.date) }
+}
 
 // ---------- /api/device (phone-only) ----------
 

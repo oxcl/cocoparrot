@@ -6,9 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.Settings
-import androidx.core.content.ContextCompat
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -23,14 +22,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation3.runtime.NavKey
-import app.coco.messenger.cloud.CloudSync
-import app.coco.messenger.sms.HeadlessSmsSendService
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.NotificationSetupScreen
 import app.coco.core.ui.UnseenCrashDialog
+import app.coco.messenger.cloud.CloudSync
+import app.coco.messenger.data.Contacts
+import app.coco.messenger.sms.HeadlessSmsSendService
 import app.coco.messenger.ui.screens.DefaultSmsScreen
 import app.coco.messenger.ui.screens.NOTIFICATIONS_ABOUT
 import app.coco.messenger.ui.screens.SmsPermissionScreen
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
           LifecycleResumeEffect(Unit) {
             isDefault = isDefaultSmsApp()
             hasPermissions = hasSmsPermissions()
+            Contacts.start(this@MainActivity)
             if (isDefault && hasPermissions) {
               CloudSync.syncNow(this@MainActivity)
               CloudSync.checkOutbox(this@MainActivity)
@@ -65,15 +67,17 @@ class MainActivity : ComponentActivity() {
           }
           var notificationsChosen by remember { mutableStateOf(CocoPush.choice.value != null) }
           UnseenCrashDialog(MessengerBrand.appName)
-          // Optional: SIM details, so each SIM becomes its own line. Asked once, after notifications.
-          val phonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            if (it.values.any { granted -> granted }) CloudSync.registerLines(this@MainActivity)
+          // Optional: the contacts, for names instead of numbers, and SIM details, so each SIM becomes its own line. Asked
+          // once, after notifications.
+          val optionalPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (hasPhonePermission()) CloudSync.registerLines(this@MainActivity)
           }
           val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             val prefs = getSharedPreferences("ui", MODE_PRIVATE)
-            if (!prefs.getBoolean("askedPhone", false) && !hasPhonePermission()) {
-              prefs.edit().putBoolean("askedPhone", true).apply()
-              phonePermission.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS))
+            val missing = OPTIONAL_PERMISSIONS.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+            if (!prefs.getBoolean("askedOptional", false) && missing.isNotEmpty()) {
+              prefs.edit().putBoolean("askedOptional", true).apply()
+              optionalPermissions.launch(missing.toTypedArray())
             }
           }
           val smsPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -142,6 +146,11 @@ class MainActivity : ComponentActivity() {
       Manifest.permission.READ_SMS,
       Manifest.permission.SEND_SMS,
       Manifest.permission.RECEIVE_SMS,
+    )
+    private val OPTIONAL_PERMISSIONS = listOf(
+      Manifest.permission.READ_CONTACTS,
+      Manifest.permission.READ_PHONE_STATE,
+      Manifest.permission.READ_PHONE_NUMBERS,
     )
     private const val EXTRA_THREAD_ID = "threadId"
     private const val EXTRA_ADDRESS = "address"

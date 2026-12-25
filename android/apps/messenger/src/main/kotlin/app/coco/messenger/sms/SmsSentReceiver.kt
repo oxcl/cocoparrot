@@ -7,17 +7,19 @@ import android.content.Intent
 import android.provider.Telephony.Sms
 import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.data.SmsRepository
+import app.coco.messenger.notify.MessengerItems
 
-/** Result of an outgoing SMS from the radio. */
+/** The radio's answer for an outgoing SMS, or for one part of a long one ([PartsLeft]). */
 class SmsSentReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val id = intent.getLongExtra(SmsSender.EXTRA_MESSAGE_ID, -1)
     if (id < 0) return
-    val ok = resultCode == Activity.RESULT_OK
-    SmsRepository(context).setType(id, if (ok) Sms.MESSAGE_TYPE_SENT else Sms.MESSAGE_TYPE_FAILED)
+    val ok = PartsLeft(context).answered(id, intent.getIntExtra(SmsSender.EXTRA_PART, 0), resultCode == Activity.RESULT_OK) ?: return
+    val repo = SmsRepository(context)
+    repo.setType(id, if (ok) Sms.MESSAGE_TYPE_SENT else Sms.MESSAGE_TYPE_FAILED)
     CloudSync.upsert(context, listOf(id))
-    intent.getStringExtra(SmsSender.EXTRA_OUTBOX_ID)?.let { outboxId ->
-      CloudSync.reportOutbox(context, outboxId, sent = ok, error = if (ok) null else "Radio error code $resultCode")
-    }
+    val outboxId = intent.getStringExtra(SmsSender.EXTRA_OUTBOX_ID)
+    if (outboxId != null) CloudSync.reportOutbox(context, outboxId, sent = ok, error = if (ok) null else "Radio error code $resultCode")
+    else if (!ok) repo.message(id)?.let { MessengerItems.notSent(context, it) }
   }
 }

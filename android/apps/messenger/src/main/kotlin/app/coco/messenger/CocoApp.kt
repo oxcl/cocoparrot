@@ -15,6 +15,7 @@ import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudConfig
 import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.cloud.MessengerPush
+import app.coco.messenger.data.Contacts
 import app.coco.messenger.notify.MessengerItems
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,7 @@ class CocoApp : Application() {
     MessengerItems.install(this)
     CocoPush.init(this, MessengerPush, own = pushTransports(account), safeMode = safeMode)
     Cloud.init(this)
+    Contacts.start(this)
     CloudSync.schedulePeriodic(this)
     uploadCrashesNow()
     // Signed out (here, on the server, or no tokens at all, e.g. a restored backup): this phone's registration goes too.
