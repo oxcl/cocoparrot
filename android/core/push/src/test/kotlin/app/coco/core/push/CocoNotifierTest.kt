@@ -13,6 +13,7 @@ class CocoNotifierTest {
 
   @Test fun buttons_areReplyMarkReadPeek() {
     assertEquals(listOf(ItemAction.Reply, ItemAction.MarkRead, ItemAction.Peek), CocoNotifier.buttons(mail))
+    assertEquals(listOf(ItemAction.MarkRead, ItemAction.Peek), CocoNotifier.buttons(mail, canReply = false))
   }
 
   @Test fun aOneTimeCode_putsCopyCodeInRepliesPlace() {

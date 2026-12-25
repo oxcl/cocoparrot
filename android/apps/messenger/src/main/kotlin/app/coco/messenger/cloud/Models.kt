@@ -19,6 +19,9 @@ fun addressKey(address: String): String {
   return compact.lowercase()
 }
 
+/** Whether SMS can go to [address]: a number, not a sender name such as "Google". */
+fun canReceive(address: String): Boolean = address.any { it.isDigit() } && address.none { it.isLetter() }
+
 fun conversationId(lineId: Int, addressKey: String) = "$lineId:$addressKey"
 
 // ---------- /api/device (phone-only) ----------

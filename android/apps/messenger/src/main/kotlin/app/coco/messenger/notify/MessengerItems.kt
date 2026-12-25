@@ -25,6 +25,7 @@ import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.cloud.SimLines
 import app.coco.messenger.cloud.StateRequest
 import app.coco.messenger.cloud.addressKey
+import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.cloud.conversationId
 import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
@@ -59,6 +60,7 @@ object MessengerItems {
         peek = PeekActivity::class.java,
         color = MessengerBrand.notificationColor,
         conversation = true,
+        canReply = { canReceive(it.who) },
       ),
     )
     CocoNotifier.channel(context, CHANNEL_SYNC, context.getString(R.string.channel_sync), NotificationManager.IMPORTANCE_MIN)

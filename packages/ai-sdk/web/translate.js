@@ -489,10 +489,10 @@ function el(tag, name, props = {}, ...children) {
 export function translateBar(t, { what, contact, onSettings }) {
 	const text = el("span", "coco-tr-text", { role: "status" });
 	const action = el("button", "coco-tr-action", { type: "button" });
-	const more = el("button", "coco-tr-more", { type: "button", "aria-label": "Translation options", title: "Translation options", "aria-haspopup": "menu", "aria-expanded": "false" }, "文A");
+	const more = el("button", "coco-tr-more", { type: "button", "aria-label": "Translation options", title: "Translation options", "aria-haspopup": "menu", "aria-expanded": "false" }, "⋮");
 	const not = el("button", "coco-tr-not", { type: "button", "aria-label": "Not now", title: "Not now", onclick: () => t.dismiss() }, "×");
 	const menu = el("div", "coco-tr-menu", { role: "menu", hidden: true, "aria-label": "Translation options" });
-	const bar = el("div", "coco-tr-bar", { role: "region", "aria-label": "Translation" }, el("span", "coco-tr-options", {}, more, menu), text, el("span", "coco-tr-buttons", {}, action, not));
+	const bar = el("div", "coco-tr-bar", { role: "region", "aria-label": "Translation" }, text, el("span", "coco-tr-buttons", {}, action, el("span", "coco-tr-options", {}, more, menu), not));
 
 	const items = () => /** @type {HTMLElement[]} */ ([...menu.children]);
 	const outside = (/** @type {Event} */ e) => {

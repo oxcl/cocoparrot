@@ -155,8 +155,10 @@ class SmsRepository(context: Context) {
 
   private fun uri(id: Long) = ContentUris.withAppendedId(Sms.CONTENT_URI, id)
 
-  private fun query(selection: String?, args: Array<String>?, order: String?): List<SmsMessage> =
-    try {
+  /** Never drafts: another SMS app may have left some, often without an address. Coco's own are in the cloud. */
+  private fun query(where: String?, args: Array<String>?, order: String?): List<SmsMessage> {
+    val selection = "${Sms.TYPE} <> ${Sms.MESSAGE_TYPE_DRAFT}" + where?.let { " AND ($it)" }.orEmpty()
+    return try {
       try {
         resolver.query(Sms.CONTENT_URI, projection, selection, args, order)?.use { it.toMessages() } ?: emptyList()
       } catch (e: IllegalArgumentException) {
@@ -168,6 +170,7 @@ class SmsRepository(context: Context) {
       Log.w("SmsRepository", "No permission to read SMS", e)
       emptyList()
     }
+  }
 
   private fun Cursor.toMessages(): List<SmsMessage> {
     val out = ArrayList<SmsMessage>(count)
@@ -175,7 +178,7 @@ class SmsRepository(context: Context) {
       out += SmsMessage(
         id = getLong(0),
         threadId = getLong(1),
-        address = getString(2) ?: "",
+        address = getString(2)?.ifBlank { null } ?: "Unknown sender",
         body = getString(3) ?: "",
         date = getLong(4),
         type = getInt(5),

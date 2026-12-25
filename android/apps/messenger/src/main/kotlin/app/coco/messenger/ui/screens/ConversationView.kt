@@ -72,6 +72,7 @@ import app.coco.core.ui.TickBox
 import app.coco.core.ui.colors
 import app.coco.core.ui.rememberListSelection
 import app.coco.messenger.CocoApp
+import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudMessage
 import app.coco.messenger.cloud.StateRequest
@@ -243,7 +244,8 @@ fun ConversationView(
       TranslatingPill(translation.busy || translation.outgoing?.asks == false, Modifier.fillMaxWidth())
       }
       if (trash || selecting) return@Column
-      if (conv?.canSend == false) {
+      if (!canReceive(title)) NoReplies(title)
+      else if (conv?.canSend == false) {
         Text("You can read this line but not send from it.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else {
         MessageComposer(text, { text = it }, if (conv?.lineOnline == false) "Message (sends when that phone is back)" else "Message", onSend = {
@@ -324,6 +326,11 @@ fun ShowNewest(list: LazyListState, newest: Any?, mine: Boolean) {
     onDispose {}
   }
 }
+
+/** In place of the composer, where the other side is a sender name. */
+@Composable
+fun NoReplies(name: String) =
+  Text("$name is a sender name, not a phone number, so it can't get replies.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** What a text costs to send, when that is more than one SMS (letters outside the Latin alphabet fit only 70 in one). */
 fun smsNote(text: String): String? = SmsMessage.calculateLength(text, false)[0].takeIf { it > 1 }?.let { "Goes out as $it SMS" }

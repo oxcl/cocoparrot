@@ -45,6 +45,8 @@ class ItemApp(
   val color: Int = 0,
   /** A chat (messaging style, the thread's last messages) rather than one item with its text (big-text style). */
   val conversation: Boolean = false,
+  /** Whether an item can be answered at all: without it there is no Reply. */
+  val canReply: (CocoItem) -> Boolean = { true },
   val category: String = NotificationCompat.CATEGORY_MESSAGE,
   /** What a tap on a notice opens; without it, the app as it was. */
   val openNotice: ((Context) -> Intent)? = null,
@@ -95,10 +97,11 @@ object CocoNotifier {
   /**
    * The buttons of [item]'s notification. Android shows three at most: Reply, Mark read, Peek; when the text carries a
    * one-time code, Copy code takes Reply's place (nobody answers a code; Peek still has every action).
+   * Without [canReply] there is no Reply.
    */
-  fun buttons(item: CocoItem): List<ItemAction> =
+  fun buttons(item: CocoItem, canReply: Boolean = true): List<ItemAction> =
     if (OneTimeCode.find(item.text) != null) listOf(ItemAction.CopyCode, ItemAction.MarkRead, ItemAction.Peek)
-    else listOf(ItemAction.Reply, ItemAction.MarkRead, ItemAction.Peek)
+    else listOfNotNull(ItemAction.Reply.takeIf { canReply }, ItemAction.MarkRead, ItemAction.Peek)
 
   /**
    * Posts (or updates) the notification of [item]'s thread. [error] re-posts it, quietly, saying what failed (an
@@ -166,7 +169,7 @@ object CocoNotifier {
       .setStyle(style(context, app, item, title, error, update, earlier))
       .addExtras(Bundle().apply { putString(EXTRA_ITEM, ItemJson.encode(item)); putBoolean(EXTRA_FAILED, error != null) })
     val code = OneTimeCode.find(item.text)
-    buttons(item).forEach { builder.addAction(button(context, app, item, it, code)) }
+    buttons(item, app.canReply(item)).forEach { builder.addAction(button(context, app, item, it, code)) }
     @Suppress("MissingPermission") // checked by canPost
     NotificationManagerCompat.from(context).notify(tag, NOTIFICATION_ID, builder.build())
   }

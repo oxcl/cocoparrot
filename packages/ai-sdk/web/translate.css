@@ -6,19 +6,19 @@
 .coco-tr-bar button,.coco-tr-settings select{font:inherit;color:inherit;cursor:pointer}
 .coco-tr-bar :focus-visible,.coco-tr-settings :focus-visible{outline:2px solid var(--tr-primary);outline-offset:2px}
 
-.coco-tr-bar{position:sticky;top:0;z-index:4;flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:10px 12px;padding:6px;border:1px solid var(--tr-line);border-radius:14px;background:var(--tr-box);color:var(--tr-on-box);line-height:1.4}
+.coco-tr-bar{position:sticky;top:0;z-index:4;flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:10px 12px;padding:6px 6px 6px 14px;border:1px solid var(--tr-line);border-radius:14px;background:var(--tr-box);color:var(--tr-on-box);line-height:1.4}
 .coco-tr-options{flex:none}
 /* In large type on a phone the buttons go below the text. */
 .coco-tr-text{flex:1 1 8.5em;min-width:0;overflow-wrap:anywhere}
 .coco-tr-buttons{flex:none;display:flex;align-items:center;gap:4px;margin-inline-start:auto}
 .coco-tr-action{min-height:40px;padding:6px 14px;border:0;border-radius:10px;background:var(--tr-fill);color:var(--tr-on-fill)!important;font-weight:650!important;white-space:nowrap}
 .coco-tr-more,.coco-tr-not{width:40px;height:40px;padding:0;border:0;border-radius:10px;background:none;line-height:1}
-.coco-tr-more{font-size:14px!important;font-weight:700!important}
+.coco-tr-more{font-size:22px!important;font-weight:700!important}
 .coco-tr-not{font-size:22px!important}
 .coco-tr-more[aria-expanded=true]{background:color-mix(in srgb,currentColor 12%,transparent)}
 @media(hover:hover){.coco-tr-action:hover{filter:brightness(1.06)}.coco-tr-more:hover,.coco-tr-not:hover{background:color-mix(in srgb,currentColor 12%,transparent)}}
 /* Placed by the bar, so it stays on the page wherever the buttons are. */
-.coco-tr-menu{position:absolute;top:100%;left:6px;width:max-content;max-width:min(320px,100% - 12px);overflow-y:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--tr-line);border-radius:14px;background:var(--tr-card);color:var(--tr-text);box-shadow:0 6px 24px #0003}
+.coco-tr-menu{position:absolute;top:100%;right:6px;width:max-content;max-width:min(320px,100% - 12px);overflow-y:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--tr-line);border-radius:14px;background:var(--tr-card);color:var(--tr-text);box-shadow:0 6px 24px #0003}
 .coco-tr-menu button{display:block;width:100%;min-height:42px;padding:8px 12px;border:0;border-radius:9px;background:none;text-align:start;overflow-wrap:anywhere}
 .coco-tr-menu button:hover,.coco-tr-menu button:focus{background:var(--tr-box);color:var(--tr-on-box)}
 

@@ -43,6 +43,7 @@ import app.coco.core.ui.NoticeCard
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.cloud.addressKey
+import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.notify.MessengerItems
@@ -112,7 +113,8 @@ fun ThreadScreen(threadId: Long, address: String, onBack: () -> Unit, onSettings
           }
         }
       }
-      MessageComposer(draft, { draft = it }, "Message", onSend = {
+      if (!canReceive(title)) NoReplies(title)
+      else MessageComposer(draft, { draft = it }, "Message", onSend = {
         val typed = draft.trim()
         if (translation != null) translation.send(typed) { deliver(typed, it) } else deliver(typed, typed)
       })

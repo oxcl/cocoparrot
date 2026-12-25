@@ -20,6 +20,7 @@ import app.coco.core.items.ItemAction
 import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoPeekActivity
 import app.coco.core.ui.PeekActions
+import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.ThreadResponse
 import app.coco.messenger.data.SmsRepository
@@ -38,6 +39,8 @@ class PeekActivity : CocoPeekActivity() {
   /** Archive is a cloud state: not for a conversation only this phone has (signed out). */
   override fun actions(item: CocoItem): List<ItemAction> =
     if (inCloud(SmsRef.of(this, item))) PeekActions.DEFAULT else PeekActions.DEFAULT - ItemAction.Archive
+
+  override fun canReply(item: CocoItem) = canReceive(item.who)
 
   @Composable
   override fun ColumnScope.Body(item: CocoItem) {
