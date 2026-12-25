@@ -14,6 +14,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -89,6 +92,12 @@ abstract class ScreenTest {
   /** The list on the screen; the tabs scroll too, sideways. */
   protected val theList = hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
   protected fun scrollTo(text: String) = rule.onNode(theList).performScrollToNode(hasText(text, substring = true))
+
+  /** Taps [text] once it is there: what an answer from the server brings can come a moment later. */
+  protected fun click(text: String) {
+    rule.waitUntil(PATIENCE) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    rule.onNodeWithText(text).performClick()
+  }
 
   /** Waits until [text] is on the screen; when it never is, says what is there instead. */
   protected fun waitFor(text: String) = try {
