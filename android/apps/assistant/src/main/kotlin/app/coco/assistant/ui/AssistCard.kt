@@ -108,9 +108,9 @@ internal fun ColumnScope.Bubble(turn: CallState.Turn) {
   val scheme = MaterialTheme.colorScheme
   Surface(
     Modifier.align(if (mine) Alignment.End else Alignment.Start).padding(start = if (mine) 40.dp else 0.dp, end = if (mine) 0.dp else 40.dp).widthIn(max = 480.dp),
-    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 10.dp, bottomEnd = if (mine) 10.dp else 18.dp),
-    color = if (mine) scheme.primaryContainer else CocoTheme.colors.card,
-    contentColor = scheme.onSurface,
+    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 6.dp, bottomEnd = if (mine) 6.dp else 18.dp),
+    color = if (mine) CocoTheme.colors.mine else CocoTheme.colors.quiet,
+    contentColor = if (mine) CocoTheme.colors.onMine else scheme.onSurface,
   ) { Text(turn.text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) }
 }
 

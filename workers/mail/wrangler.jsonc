@@ -5,7 +5,7 @@
   "compatibility_date": "2025-01-01",
   "observability": { "enabled": true },
   "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/auth/*", "/img/*", "/pubsub", "/ws", "/coco.css", "/coco.js", "/parrot.svg"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/auth/*", "/img/*", "/pubsub", "/ws", "/coco.css", "/coco.js", "/parrot.svg", "/*.woff2"] },
   "d1_databases": [
     // database_id is filled in after `wrangler d1 create cocomail`
     { "binding": "DB", "database_name": "cocomail", "database_id": "0b14633e-2ba9-4a5a-87f4-7870b7f3d9af", "migrations_dir": "migrations" }

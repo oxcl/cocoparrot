@@ -28,13 +28,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
-/** The search field: a lighter block, rounded, with a thin border. At the top it clears the status bar; at the bottom ([atBottom]) it does not. */
+/** The search field: a pill with a thin border. At the top it clears the status bar; at the bottom ([atBottom]) it does not. */
 @Composable
 fun SearchBarFrame(modifier: Modifier = Modifier, atBottom: Boolean = false, content: @Composable RowScope.() -> Unit) {
   Surface(
-    shape = if (CocoTheme.colors.paper) CircleShape else MaterialTheme.shapes.medium,
+    shape = CircleShape,
     color = CocoTheme.colors.card,
-    border = BorderStroke(1.dp, if (CocoTheme.colors.paper) CocoTheme.colors.divider else MaterialTheme.colorScheme.outline),
+    border = BorderStroke(1.dp, CocoTheme.colors.divider),
     modifier = modifier
       .then(if (atBottom) Modifier else Modifier.statusBarsPadding())
       .padding(horizontal = 12.dp, vertical = 8.dp)

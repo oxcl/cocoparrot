@@ -3,7 +3,7 @@ package app.coco.pills.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import app.coco.core.ui.EmptyState
-import app.coco.core.ui.rowBlocks
+import app.coco.core.ui.rowGroups
 import app.coco.pills.core.Dose
 import app.coco.pills.core.MISSED
 import app.coco.pills.core.TAKEN
@@ -18,7 +18,7 @@ fun HistoryScreen(onOpenPill: (String) -> Unit) {
   val doses = remember(snap) { snap.doses.values.flatMap { it.values }.sortedByDescending { it.dueAt }.take(300).mapNotNull { d -> snap.pill(d.pillId)?.let { d to it } } }
   PillsTab("History") {
     if (doses.isEmpty()) item(key = "empty") { EmptyState("No doses yet. What you take, skip or miss is kept here.") }
-    rowBlocks(doses, { (d, _) -> "${d.pillId}-${d.dueAt}" }, { (d, _) -> "${relativeDay(d.dueAt) ?: weekday(d.dueAt)}, ${dayText(d.dueAt)}" }) { (d, p) ->
+    rowGroups(doses, { (d, _) -> "${d.pillId}-${d.dueAt}" }, { (d, _) -> "${relativeDay(d.dueAt) ?: weekday(d.dueAt)}, ${dayText(d.dueAt)}" }) { (d, p) ->
       PillRow(
         pillName(p),
         lines = doseLines(d, p.doseUnit),

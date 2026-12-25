@@ -9,7 +9,7 @@ import app.coco.core.common.copyToClipboard
 import app.coco.core.ui.AllDone
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.CocoSnackbarHost
-import app.coco.core.ui.rowBlocks
+import app.coco.core.ui.rowGroups
 import app.coco.core.ui.TabAction
 import java.time.Instant
 import java.time.ZoneId
@@ -222,11 +222,10 @@ private fun MailTab(vm: AppViewModel, list: MailList, selection: ListSelection, 
                         else -> EmptyState(emptyText(view, list.offline))
                     }
                 },
-                // The inbox needs no name: it is what the app opens on.
                 header = {
-                    if (view.key != "inbox") item(key = "heading") { ListHeading(view.title, vm.sidebar.view(view.key)?.badge ?: 0) }
+                    item(key = "heading") { ListHeading(view.title, vm.sidebar.view(view.key)?.unread ?: 0) }
                     // What is being written in Coco comes before the drafts a provider keeps.
-                    rowBlocks(drafts, key = { "draft:${it.id}" }) { DraftRow(it) { vm.resume(it) } }
+                    rowGroups(drafts, key = { "draft:${it.id}" }) { DraftRow(it) { vm.resume(it) } }
                 },
             ) { OpenableRow(vm, it, selection) }
         }

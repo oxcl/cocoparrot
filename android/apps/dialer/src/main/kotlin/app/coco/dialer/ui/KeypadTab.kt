@@ -45,7 +45,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import app.coco.core.ui.BrandTopBar
+import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoPagedList
@@ -72,7 +72,7 @@ import java.util.Locale
  */
 @Composable
 fun KeypadTab(rows: List<RecentCall>?, people: PeopleIndex?, typed: String, onTyped: (String) -> Unit, selection: ListSelection, paths: Paths) = CocoScaffold(
-  topBar = { if (selection.active) SelectionTopBar(selection) else HomeBar(paths) },
+  topBar = { if (selection.active) SelectionTopBar(selection) else HomeBar("Keypad", paths) },
   snackbarHost = { LocalMessages.current.Host() },
 ) { padding ->
   BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
@@ -90,7 +90,7 @@ fun KeypadTab(rows: List<RecentCall>?, people: PeopleIndex?, typed: String, onTy
 }
 
 @Composable
-fun HomeBar(paths: Paths) = BrandTopBar { IconButton(paths.settings) { Icon(Icons.Outlined.Settings, "Settings") } }
+fun HomeBar(title: String, paths: Paths) = CocoTopBar(title) { IconButton(paths.settings) { Icon(Icons.Outlined.Settings, "Settings") } }
 
 @Composable
 private fun Dialler(typed: String, onTyped: (String) -> Unit, modifier: Modifier, paths: Paths) {

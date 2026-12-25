@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,8 +30,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -40,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.network.CocoJson
-import app.coco.core.ui.BrandTopBar
 import app.coco.core.ui.ChipChoice
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.CocoTextField
@@ -117,20 +113,10 @@ fun rememberLoading(key: Any?, load: suspend () -> Unit): String? {
   return error
 }
 
-/** The top of a tab: the app's name, then which tab it is with a word about it ([detail]). */
-@Composable
-fun HomeTopBar(section: String, detail: String? = null, actions: @Composable RowScope.() -> Unit = {}) = Column {
-  BrandTopBar(actions = actions)
-  Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
-    Text(section, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-    if (detail != null) Hint(detail)
-  }
-}
-
 /** A screen that is one scrolling list, with a back arrow (none without [onBack]: a tab) and why it couldn't be refreshed. */
 @Composable
 fun ListScreen(title: String, onBack: (() -> Unit)?, offline: String? = null, bottomBar: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) = CocoScaffold(
-  topBar = { if (onBack == null) HomeTopBar(title) else CocoTopBar(title, onBack) },
+  topBar = { CocoTopBar(title, onBack) },
   snackbarHost = { LocalUndo.current.Host() },
   bottomBar = bottomBar,
 ) { padding ->

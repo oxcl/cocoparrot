@@ -14,9 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -145,9 +144,9 @@ private val unavailable = MutableStateFlow(false)
 
 private fun Context.findActivity(): Activity? = generateSequence(this) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
 
-/** The top of the search: the query box, which takes the focus and raises the keyboard when someone wants to [type], over the filter chips. */
+/** The top of the Search tab: the query box, which takes the focus and raises the keyboard when someone wants to [type], over the filter chips. */
 @Composable
-fun SearchTopBar(type: Boolean, onTyping: () -> Unit, onBack: () -> Unit) {
+fun SearchTopBar(type: Boolean, onTyping: () -> Unit) {
   val context = LocalContext.current
   val model = viewModel<MessageSearchModel>()
   val lines by Cloud.lines.collectAsStateWithLifecycle()
@@ -168,7 +167,7 @@ fun SearchTopBar(type: Boolean, onTyping: () -> Unit, onBack: () -> Unit) {
       query = model.query,
       onQueryChange = model::type,
       placeholder = "Search messages",
-      leading = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+      leading = { Icon(Icons.Outlined.Search, null, Modifier.padding(horizontal = 12.dp)) },
       onSubmit = { keyboard?.hide() },
       onClear = {
         model.type("")

@@ -95,8 +95,10 @@ describe("the shared files", () => {
 		expect(res.headers.get("content-security-policy")).not.toMatch(/unsafe|https?:|data:/);
 		const page = await res.text();
 		expect(page).not.toMatch(/ style="| on\w+="|<style|<script(?! src="\/ui\/)/);
-		const css = await (await get("/ui/x/coco.css")).text();
-		expect(css).not.toContain("url(");
+		// Nothing but the two fonts, which lie beside the stylesheet.
+		const fonts = (await (await get("/ui/x/coco.css")).text()).match(/url\([^)]*\)/g);
+		expect(fonts).toEqual(["url(inter.woff2)", "url(newsreader.woff2)"]);
+		for (const font of fonts!) expect((await get(`/ui/x/${font.slice(4, -1)}`)).headers.get("content-type")).toBe("font/woff2");
 	});
 });
 
@@ -112,10 +114,10 @@ describe("the stylesheet", () => {
 		for (const [selector, property] of [[".button", "min-height"], [".find", "height"], [field, "min-height"]]) expect(rules(text, selector).join(), selector).toContain(`${property}: 3rem;`);
 	});
 
-	it("draws every button that isn't the main one with an accent outline and label", async () => {
+	it("draws every button that isn't the main one with a quiet outline", async () => {
 		const [button] = rules(await css(), ".button");
-		expect(button).toContain("border: 1px solid var(--accent)");
-		expect(button).toContain("color: var(--accent)");
+		expect(button).toContain("border: 1px solid var(--border)");
+		expect(button).toContain("color: var(--ink)");
 	});
 
 	it("keeps pills visible on a ticked card, and leaves no gap under its title", async () => {

@@ -21,9 +21,9 @@ function contrast(a: string, b: string): number {
 
 describe("colours", () => {
 	for (const [name, accent] of Object.entries(ACCENTS))
-		for (const [mode, look] of [["light", "blocks"], ["dark", "blocks"], ["light", "paper"], ["dark", "paper"]] as const)
-			it(`${name} is readable in ${mode} mode on ${look}`, () => {
-				const c = palette(accent, mode, look);
+		for (const mode of ["light", "dark"] as const)
+			it(`${name} is readable in ${mode} mode`, () => {
+				const c = palette(accent, mode);
 				const pairs = [
 					...["ink", "muted", "danger", "on-selected"].flatMap((fg) => ["page", "surface", "sunken"].map((bg) => [fg, bg])),
 					...["ink", "muted", "on-selected"].map((fg) => [fg, "selected"]),
@@ -35,6 +35,7 @@ describe("colours", () => {
 					["accent", "surface"],
 					["on-fill", "fill"],
 					["on-fill", "fill-hover"],
+					["on-mine", "mine"],
 					...Array.from({ length: TINT_COUNT }, (_, i) => [`on-tint-${i}`, `tint-${i}`]),
 				];
 				for (const [fg, bg] of pairs) expect(contrast(c[fg], c[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
@@ -52,11 +53,10 @@ describe("colours", () => {
 });
 
 describe("files", () => {
-	it("serves the fonts with the paper look only", async () => {
-		const res = await webAssets(ACCENTS.red, "chat", "paper").request("/newsreader.woff2");
+	it("serves the fonts", async () => {
+		const res = await webAssets(ACCENTS.red, "chat").request("/newsreader.woff2");
 		expect(res.headers.get("content-type")).toBe("font/woff2");
 		expect(new TextDecoder().decode((await res.arrayBuffer()).slice(0, 4))).toBe("wOF2");
-		expect((await webAssets(ACCENTS.blue, "key").request("/newsreader.woff2")).status).toBe(404);
 	});
 
 	it("carries the parrot of design/", () => {

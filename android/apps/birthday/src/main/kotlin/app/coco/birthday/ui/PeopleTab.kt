@@ -21,7 +21,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.coco.birthday.data.PersonDto
 import app.coco.core.auth.PhoneAppState
-import app.coco.core.ui.BrandTopBar
+import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.CocoFab
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoPagedList
@@ -56,7 +56,7 @@ fun PeopleTab(
   onAdd: () -> Unit,
   onShowEveryone: () -> Unit,
 ) = CocoScaffold(
-  topBar = { if (selection.active) SelectionTopBar(selection) else BrandTopBar() },
+  topBar = { if (selection.active) SelectionTopBar(selection) else CocoTopBar(if (starredOnly) "Starred" else "Upcoming") },
   snackbarHost = { LocalMessages.current.Host() },
   // With nobody to list, the button that fits is in the middle.
   floatingActionButton = { if (!selection.active && !nobody) CocoFab(Icons.Outlined.Add, "Add person", onAdd) },

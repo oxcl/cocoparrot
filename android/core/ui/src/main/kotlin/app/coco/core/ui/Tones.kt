@@ -67,7 +67,7 @@ fun LabelPill(text: String, modifier: Modifier = Modifier, tone: Tone = Tones.of
     text,
     style = MaterialTheme.typography.labelMedium,
     color = ink,
-    modifier = modifier.background(fill, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+    modifier = modifier.background(fill, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 2.dp),
   )
 }
 

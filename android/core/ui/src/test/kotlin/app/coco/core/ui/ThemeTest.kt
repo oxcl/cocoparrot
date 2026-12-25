@@ -10,10 +10,10 @@ class ThemeTest {
   private val icon = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).build()
 
   @Test fun everyTextIsReadable_inBothModes() {
-    for ((name, accent) in Accents.all) for (look in Look.entries) for (dark in listOf(false, true)) {
-      val s = cocoColorScheme(CocoBrand(name, icon, accent, look), dark)
-      val n = neutrals(look, dark)
-      val c = colorsOf(CocoBrand(name, icon, accent, look), dark)
+    for ((name, accent) in Accents.all) for (dark in listOf(false, true)) {
+      val s = cocoColorScheme(CocoBrand(name, icon, accent), dark)
+      val n = neutrals(dark)
+      val c = colorsOf(CocoBrand(name, icon, accent), dark)
       val card = n.card
       val pairs = mapOf(
         "ink on the page" to (s.onBackground to s.background),
@@ -31,11 +31,12 @@ class ThemeTest {
         "error on the page" to (s.error to s.background),
         "error on a card" to (s.error to card),
         "text on a filled button" to (c.onFill to c.fill),
+        "a chat's own message" to (c.onMine to c.mine),
         "secondary text on a floating bar" to (n.inkMuted to n.muted),
         "initials" to (n.onAvatar to n.avatar),
         "text on an error" to (s.onErrorContainer to s.errorContainer),
       )
-      for ((what, p) in pairs) assertTrue("$name, $look, dark=$dark: $what is ${contrast(p.first, p.second)}", contrast(p.first, p.second) >= 4.5f)
+      for ((what, p) in pairs) assertTrue("$name, dark=$dark: $what is ${contrast(p.first, p.second)}", contrast(p.first, p.second) >= 4.5f)
     }
   }
 
@@ -50,7 +51,7 @@ class ThemeTest {
   }
 
   @Test fun textOnAPaleAccentIsDark() {
-    assertEquals(LightNeutrals.card, onAccent(Accents.Orange.light, Look.Blocks))
-    assertEquals(DarkNeutrals.page, onAccent(Accents.Orange.dark, Look.Blocks))
+    assertEquals(LightNeutrals.card, onAccent(Accents.Orange.light))
+    assertEquals(DarkNeutrals.page, onAccent(Accents.Orange.dark))
   }
 }

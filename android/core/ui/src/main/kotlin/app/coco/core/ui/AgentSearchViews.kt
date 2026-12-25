@@ -126,7 +126,7 @@ fun AgentResults(
           }
         }
       }
-      rowBlocks(state.hits, key = { it.item.key }) { row(it) }
+      rowGroups(state.hits, key = { it.item.key }) { row(it) }
     }
     if (state is AgentState.Running || state is AgentState.Done) {
       AgentBar(state, onStop, onClose, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBarSpace.current).onSizeChanged { barHeight = it.height })

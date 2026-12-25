@@ -33,7 +33,7 @@ import app.coco.core.ui.LabelPill
 import app.coco.core.ui.NoticeCard
 import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
-import app.coco.core.ui.RowBlock
+import app.coco.core.ui.RowCard
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SectionHeading
 import app.coco.core.ui.SettingsNote
@@ -95,7 +95,7 @@ fun PillDetailScreen(pillId: String, onBack: () -> Unit, onEdit: () -> Unit) {
 
     if (entries.isNotEmpty()) {
       SectionHeading("Stock history")
-      RowBlock(entries) { e ->
+      RowCard(entries) { e ->
         PillRow(
           AnnotatedString(when (e.kind) { STOCK_START -> "Started with"; STOCK_REFILL -> "Added"; else -> "Counted" }),
           lines = listOf(whenText(e.at, now)),
@@ -106,7 +106,7 @@ fun PillDetailScreen(pillId: String, onBack: () -> Unit, onEdit: () -> Unit) {
     }
     SectionHeading("Recent doses")
     if (doses.isEmpty()) SettingsNote("Nothing yet.", modifier = Modifier.padding(horizontal = 4.dp))
-    else RowBlock(doses) { d ->
+    else RowCard(doses) { d ->
       PillRow(
         AnnotatedString(whenText(d.dueAt, now)),
         lines = doseLines(d, pill.doseUnit).drop(1),

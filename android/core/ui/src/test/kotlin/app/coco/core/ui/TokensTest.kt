@@ -23,7 +23,7 @@ class TokensTest {
   }
 
   @Test fun theNeutralsAreTheSame() {
-    for ((mode, n) in mapOf("light" to LightNeutrals, "dark" to DarkNeutrals, "lightPaper" to LightPaper, "darkPaper" to DarkPaper)) {
+    for ((mode, n) in mapOf("light" to LightNeutrals, "dark" to DarkNeutrals)) {
       val colours = mapOf(
         "page" to n.page, "surface" to n.card, "sunken" to n.muted, "divider" to n.divider, "border" to n.border,
         "ink" to n.ink, "muted" to n.inkMuted, "danger" to n.error, "danger-tint" to n.errorTint,

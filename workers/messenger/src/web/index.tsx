@@ -12,7 +12,7 @@ import { signIn } from "./signin";
 /** The web app: plain forms and links, rendered here with the suite's components (@coco/web-ui). */
 export const web = new Hono<WebEnv>();
 
-web.route("/", webAssets(ACCENTS.red, "chat", "paper"));
+web.route("/", webAssets(ACCENTS.red, "chat"));
 web.use("*", pageHeaders());
 web.use("*", csrf());
 // The browser's Coco Auth session (HttpOnly cookies set by /login, refreshed transparently). Optional here so the

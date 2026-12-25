@@ -3,6 +3,7 @@
 import type { Handler } from "hono";
 import type { IconName } from "../icons";
 import type { Accent } from "../theme";
+import { FONTS } from "../fonts";
 import { script } from "./client";
 import { stylesheet } from "./styles";
 
@@ -33,6 +34,7 @@ export const CONTENT_SECURITY_POLICY = {
 	scriptSrc: ["'self'"],
 	styleSrc: ["'self'"],
 	imgSrc: ["'self'"],
+	fontSrc: ["'self'"],
 	connectSrc: ["'self'"],
 	formAction: ["'self'"],
 	baseUri: ["'none'"],
@@ -49,11 +51,12 @@ function hashOf(parts: readonly string[]): string {
 }
 
 export function webUi(brand: Brand): WebUi {
-	const files: Record<string, { type: string; body: string }> = {
+	const files: Record<string, { type: string; body: string | Uint8Array<ArrayBuffer> }> = {
 		"coco.css": { type: "text/css; charset=utf-8", body: stylesheet(brand.accent) },
 		"coco.js": { type: "text/javascript; charset=utf-8", body: script },
+		...Object.fromEntries(Object.entries(FONTS).map(([name, body]) => [name, { type: "font/woff2", body }])),
 	};
-	const version = hashOf(Object.values(files).map((f) => f.body));
+	const version = hashOf(Object.values(files).map((f) => (typeof f.body === "string" ? f.body : String(f.body.length))));
 	return {
 		...brand,
 		href: (file) => `/ui/${version}/${file}`,

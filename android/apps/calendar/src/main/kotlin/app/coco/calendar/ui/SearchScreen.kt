@@ -25,7 +25,7 @@ import app.coco.calendar.core.EventText
 import app.coco.calendar.core.Occurrence
 import app.coco.core.ui.EmptyState
 import app.coco.core.ui.SearchInputBar
-import app.coco.core.ui.rowBlocks
+import app.coco.core.ui.rowGroups
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -56,7 +56,7 @@ fun SearchScreen(onBack: () -> Unit, onOpen: (Occurrence) -> Unit) {
       if (all.isEmpty()) item { EmptyState("No events found") }
       val now = System.currentTimeMillis()
       val (past, coming) = all.partition { it.endAt < now }
-      rowBlocks(coming + past.asReversed(), key = { "${it.event.id} ${it.start}" }, group = { if (it.endAt < now) "Past" else "Coming" }) { o ->
+      rowGroups(coming + past.asReversed(), key = { "${it.event.id} ${it.start}" }, group = { if (it.endAt < now) "Past" else "Coming" }) { o ->
         EventRow(o, agenda!!.zone, { onOpen(o) }, date = EventText.dates(o.firstDay, o.lastDay, year = true))
       }
     }
