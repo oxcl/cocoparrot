@@ -12,7 +12,7 @@ import app.coco.jobs.data.Basics
 import app.coco.jobs.data.newId
 import app.coco.jobs.data.Intro
 
-/** Name, contact details, links and what forms always ask. Languages and introductions are edited on their own. */
+/** Name, contact details, links, what forms always ask, and the photo. Languages and introductions are edited on their own. */
 @Composable
 fun BasicsScreen(onBack: () -> Unit) = FormScaffold("Basics", onBack) {
   val repo = LocalData.current.profile
@@ -27,6 +27,7 @@ fun BasicsScreen(onBack: () -> Unit) = FormScaffold("Basics", onBack) {
   Line(b.visa, { b = b.copy(visa = it) }, "Visa", hint = "For forms only, never on a CV")
   Line(b.earliestStart, { b = b.copy(earliestStart = it) }, "Earliest start", hint = "For forms only, like one month after signing")
   }
+  PhotoCard(now.photo)
   FormEnd("Basics saved", onDone = onBack) { problem ->
     val links = cleanLinks(b.links)
     if (links == null) {

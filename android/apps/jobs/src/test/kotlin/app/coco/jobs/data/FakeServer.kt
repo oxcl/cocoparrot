@@ -60,6 +60,9 @@ class FakeServer {
   var sent = ""
   var offline = false
 
+  /** What Coco answers to a message on a job. */
+  var cocoSays: String? = null
+
   /** Runs while a change is on its way. */
   var onChange: () -> Unit = {}
 
@@ -124,8 +127,19 @@ class FakeServer {
         CocoJson.encodeToString(Resume.serializer(), saved)
       }
       req.method == HttpMethod.Put && path == "profile/basics" -> {
-        profile = profile.copy(basics = CocoJson.decodeFromString(Basics.serializer(), body).copy(languages = profile.basics.languages))
+        profile = profile.copy(basics = CocoJson.decodeFromString(Basics.serializer(), body).copy(languages = profile.basics.languages, photo = profile.basics.photo))
         CocoJson.encodeToString(Basics.serializer(), profile.basics)
+      }
+      path == "profile/photo" -> when (req.method) {
+        HttpMethod.Get -> profile.basics.photo
+        HttpMethod.Put -> {
+          profile = profile.copy(basics = profile.basics.copy(photo = body))
+          CocoJson.encodeToString(SavedPhoto.serializer(), SavedPhoto(body))
+        }
+        else -> {
+          profile = profile.copy(basics = profile.basics.copy(photo = ""))
+          """{"ok":true}"""
+        }
       }
       path.startsWith("activity/") -> {
         undone += path.split('/')[1].toLong()
@@ -178,7 +192,7 @@ class FakeServer {
       path == "jobs/$id/notes" -> {
         val new = CocoJson.decodeFromString(NewNote.serializer(), body)
         val job = jobs.getValue(id!!)
-        val note = job.notes.firstOrNull { it.id == new.id } ?: Note(new.id, new.text, createdAt = 1_766_300_000_000).also { jobs[id] = job.copy(notes = job.notes + it) }
+        val note = job.notes.firstOrNull { it.id == new.id } ?: Note(new.id, new.text, createdAt = 1_766_300_000_000).also { jobs[id] = job.copy(notes = job.notes + it + listOfNotNull(cocoSays?.let { says -> Note("${it.id}-answer", says, "Coco", createdAt = 1_766_300_001_000) })) }
         CocoJson.encodeToString(Note.serializer(), note)
       }
       path == "notes/$id" -> {
@@ -326,7 +340,7 @@ val MAPS = Job(
   run = RunRef("r1", "Morning search"), research = Research("Maps for hikers", "Kotlin", "unknown", contactsNote = "Only one person could be found", researchedAt = 1_766_210_000_000),
   contacts = listOf(Contact("c1", "Robin Example", "Lead developer", "https://example.org/robin", "Gives talks about maps", "You both made a map")),
   cv = Cv("jh-desk", "jh-desk@example.org", "https://alex.example.org/jh-desk", "Backend developer", Intro("i1", "Maps", "I make **maps**{circle} people use."), listOf(CvEntry("e1", "Backend developer", listOf(Bullet("b1", "e1", "Made checkout survive traffic peaks")))), pdf = PdfInfo("abc", 84_000)),
-  answers = listOf(FormAnswer("q1", "Why us?", "I walk a lot.", BY_OWNER)), notes = listOf(Note("n1", "They answer slowly", "Morning searcher", 1_766_220_000_000)),
+  answers = listOf(FormAnswer("q1", "Why us?", "I walk a lot.", BY_OWNER)), notes = listOf(Note("n1", "They answer slowly", "Morning searcher", createdAt = 1_766_220_000_000)),
   nextStep = "An agent judges it next.",
   activity = listOf(Activity(7, 1_766_200_000_000, "Morning searcher", "job.add", "found", "Found Kotlin developer for the maps team, Example Maps", "j1", "r1")),
 )

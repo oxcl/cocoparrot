@@ -68,6 +68,12 @@ class ProfileRepository(
     onProfile { it.copy(basics = saved.copy(languages = it.basics.languages)) }
   }
 
+  suspend fun savePhoto(jpeg: ByteArray): Change = change({ api().savePhoto(jpeg) }) { saved -> onProfile { it.copy(basics = it.basics.copy(photo = saved.photo)) } }
+
+  suspend fun deletePhoto(): Change = change({ api().deletePhoto() }) { onProfile { it.copy(basics = it.basics.copy(photo = "")) } }
+
+  suspend fun photoFile(): ByteArray = api().photo()
+
   suspend fun saveLanguage(language: Language, isNew: Boolean): Change =
     change({ if (isNew) changes.create(language.id, { api().addLanguage(language) }, { api().saveLanguage(language) }) else api().saveLanguage(language) }) { saved ->
       onLanguages { list -> if (list.any { it.id == saved.id }) list.map { if (it.id == saved.id) saved else it } else list + saved }

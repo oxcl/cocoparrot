@@ -23,6 +23,7 @@ const BASICS: Basics = {
 		{ id: "g1", name: "Languages", items: [{ id: "s1", name: "Kotlin", icon: "SECRET" }, { id: "s2", name: "C/C++" }, { id: "s3", name: "SECRET skill" }] },
 		{ id: "g2", name: "Other", items: [{ id: "s4", name: "Git" }] },
 	],
+	photo: "",
 	languages: [
 		{ id: "l1", language: "German", level: "B2" },
 		{ id: "l2", language: "Armenian", level: "native" },

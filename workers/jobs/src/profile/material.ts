@@ -1,6 +1,6 @@
 // Material: what is known about an entry (or about the owner in general), piece by piece. Agents only ever add to it.
 import { sha256Hex } from "@coco/worker-kit";
-import { agentId, isOwner, type Caller, type Owner } from "../caller";
+import { agentId, isOwner, type Agent, type Caller, type Owner } from "../caller";
 import { add, adding, edit, once, remove } from "../change";
 import { insert } from "../db";
 import { syncAnswered } from "../items";
@@ -179,6 +179,16 @@ export async function answering(env: AppEnv, owner: Owner, asked: { question: st
 		...(entryId === null ? [] : [entryId]),
 	);
 	return { id, statements: adding(env, owner, materialTarget, id, row, { text: words, entryId }, { summary: `Answered, kept with ${where}: ${asked.question}`, jobId }, at) };
+}
+
+/** What keeps a fact that an agent was told, for a batch that does more; nothing when it is kept already. */
+export async function keeping(env: AppEnv, agent: Agent, entryId: string | null, words: string, jobId: string, at: number): Promise<D1PreparedStatement[]> {
+	const { where } = await readEntryId(env, agent, entryId);
+	const hash = await sha256Hex(JSON.stringify([entryId, words]));
+	if (await env.DB.prepare("SELECT 1 FROM material WHERE agent_id = ? AND hash = ?").bind(agent.id, hash).first()) return [];
+	const id = newId();
+	const row = insert(env, "material", { id, entry_id: entryId, text: words, added_by: agent.name, agent_id: agent.id, hash, created_at: at, updated_at: at }, entryId === null ? "1" : entryExists(), ...(entryId === null ? [] : [entryId]));
+	return adding(env, agent, materialTarget, id, row, { text: words, entryId }, { summary: `Added material to ${where}`, jobId }, at);
 }
 
 export async function updateMaterial(env: AppEnv, caller: Caller, id: string, body: Fields): Promise<Material> {

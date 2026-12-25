@@ -1,9 +1,9 @@
-// Notes on a job, by the owner and the agents. Whoever works on the job reads them.
+// Notes on a job, by the owner and the agents. Whoever works on the job reads them, and Coco answers the owner's (talk.ts).
 import { sha256Hex } from "@coco/worker-kit";
-import { agentId, isOwner, type Caller } from "../caller";
-import { add, edit, once, remove } from "../change";
-import { insert } from "../db";
-import { HttpError, now, type AppEnv } from "../lib";
+import { agentId, isOwner, type Agent, type Caller } from "../caller";
+import { add, adding, edit, once, remove } from "../change";
+import { insert, mustChange } from "../db";
+import { HttpError, newId, now, type AppEnv } from "../lib";
 import { requestedId, usedId } from "../profile/ids";
 import { deleted, plain, type Fields, type Target } from "../target";
 import { requiredText } from "../validation";
@@ -17,6 +17,8 @@ export interface Note {
 	text: string;
 	/** `owner` or the agent's name. */
 	addedBy: string;
+	/** The owner wrote it and Coco hasn't read it yet (talk.ts). */
+	waiting: boolean;
 	createdAt: number;
 	updatedAt: number;
 }
@@ -29,17 +31,35 @@ interface NoteRow {
 	text: string;
 	added_by: string;
 	agent_id: string | null;
+	heard_at: number | null;
 	created_at: number;
 	updated_at: number;
 }
-const COLUMNS = "id, job_id, text, added_by, agent_id, created_at, updated_at";
-const toNote = (r: NoteRow): Note => ({ id: r.id, text: r.text, addedBy: r.added_by, createdAt: r.created_at, updatedAt: r.updated_at });
+const COLUMNS = "id, job_id, text, added_by, agent_id, heard_at, created_at, updated_at";
+const toNote = (r: NoteRow): Note => ({ id: r.id, text: r.text, addedBy: r.added_by, waiting: r.agent_id === null && r.heard_at === null, createdAt: r.created_at, updatedAt: r.updated_at });
 
 export async function listNotes(env: AppEnv, jobId: string): Promise<Note[]> {
 	return (await env.DB.prepare(`SELECT ${COLUMNS} FROM notes WHERE job_id = ? AND deleted_at IS NULL ORDER BY created_at, id`).bind(jobId).all<NoteRow>()).results.map(toNote);
 }
 
 const find = (env: AppEnv, id: string) => env.DB.prepare(`SELECT ${COLUMNS} FROM notes WHERE id = ? AND deleted_at IS NULL`).bind(id).first<NoteRow>();
+
+/** What the owner wrote before then that Coco didn't act on yet, oldest first. */
+export async function unheard(env: AppEnv, before: number): Promise<{ id: string; jobId: string; text: string; createdAt: number }[]> {
+	const { results } = await env.DB.prepare("SELECT id, job_id AS jobId, text, created_at AS createdAt FROM notes WHERE agent_id IS NULL AND heard_at IS NULL AND deleted_at IS NULL AND created_at < ? ORDER BY created_at, id LIMIT 10")
+		.bind(before)
+		.all<{ id: string; jobId: string; text: string; createdAt: number }>();
+	return results;
+}
+
+/** Marks the owner's note as heard and adds the answer to it, unless that is "". Rolls the batch back when it was heard, or deleted, before. */
+export async function answeringNote(env: AppEnv, agent: Agent, note: { id: string; jobId: string }, says: string, jobName: string, at: number): Promise<D1PreparedStatement[]> {
+	const heard = [env.DB.prepare("UPDATE notes SET heard_at = ? WHERE id = ? AND heard_at IS NULL AND deleted_at IS NULL").bind(at, note.id), mustChange(env)];
+	if (!says) return heard;
+	const id = newId();
+	const row = insert(env, "notes", { id, job_id: note.jobId, text: says, added_by: agent.name, agent_id: agent.id, hash: await sha256Hex(`${note.id} ${says}`), created_at: at, updated_at: at });
+	return [...heard, ...adding(env, agent, noteTarget, id, row, { text: says }, { summary: `Answered you on ${jobName}`, jobId: note.jobId }, at)];
+}
 
 /** The note, if this caller may change it: an agent only its own. */
 async function getMine(env: AppEnv, caller: Caller, id: string): Promise<NoteRow> {
@@ -57,7 +77,7 @@ export async function addNote(env: AppEnv, caller: Caller, jobId: string, body: 
 	const job = await jobRow(env, jobId);
 	// An agent repeats itself: known by what it sent the first time, whatever became of the note since.
 	const hash = await sha256Hex(words);
-	const as = (noteId: string, at: number): Note => ({ id: noteId, text: words, addedBy: caller.name, createdAt: at, updatedAt: at });
+	const as = (noteId: string, at: number): Note => ({ id: noteId, text: words, addedBy: caller.name, waiting: isOwner(caller), createdAt: at, updatedAt: at });
 	const repeated = async () => {
 		const row = await env.DB.prepare("SELECT id, created_at FROM notes WHERE agent_id = ? AND job_id = ? AND hash = ?").bind(agentId(caller), jobId, hash).first<{ id: string; created_at: number }>();
 		return row && as(row.id, row.created_at);

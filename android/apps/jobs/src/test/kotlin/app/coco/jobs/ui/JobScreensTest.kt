@@ -6,11 +6,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import app.coco.jobs.EditJob
+import app.coco.jobs.EditNote
 import app.coco.jobs.MainNavigation
 import app.coco.jobs.data.Activity
 import app.coco.jobs.data.Agent
@@ -132,7 +135,7 @@ class JobScreensTest : ScreenTest() {
     waitFor("Example Maps")
     listOf(
       "An agent judges it next.", "Kotlin is the main language", "You write Kotlin.", "Maps for hikers", "Only one person could be found", "Robin Example", "You both made a map",
-      "I walk a lot.", "They answer slowly", "Found by Morning searcher", "Found Kotlin developer for the maps team, Example Maps",
+      "I walk a lot.", "Found by Morning searcher", "Found Kotlin developer for the maps team, Example Maps",
     ).forEach { scrollTo(it) }
     rule.onNodeWithText("Skip").assertExists()
     rule.onNodeWithText("Approve").assertDoesNotExist()
@@ -171,24 +174,41 @@ class JobScreensTest : ScreenTest() {
     assertEquals(listOf<Any>(EditJob("j3")), opened)
   }
 
-  @Test fun aNoteIsWrittenAndDeleted() {
-    var left = 0
-    var screen by mutableStateOf(0)
-    show {
-      when (screen) {
-        0 -> NoteScreen("j1", null) { left++ }
-        else -> NoteScreen("j1", "n1") { left++ }
-      }
-    }
-    waitFor("Whoever works")
-    rule.onNode(hasSetTextAction()).performTextInput("Call them")
-    rule.onNodeWithText("Save").performScrollTo().performClick()
-    rule.waitUntil(PATIENCE) { left == 1 }
-    screen = 1
-    waitFor("Delete this note")
-    rule.onNodeWithText("Delete this note").performScrollTo().performClick()
-    rule.waitUntil(PATIENCE) { left == 2 }
-    assertEquals(listOf("Call them"), server.jobs.getValue("j1").notes.map { it.text })
+  @Test fun cocoIsToldSomethingAndAnswers() {
+    server.cocoSays = "It is being written anew."
+    val opened = mutableListOf<Any>()
+    show { JobScreen("j1", { opened += it }, onBack = {}) }
+    waitFor("Example Maps")
+    click("Talk to Coco")
+    scrollTo("They answer slowly")
+    rule.onNode(hasSetTextAction()).performTextInput("Put my photo on it")
+    rule.onNodeWithContentDescription("Send").performClick()
+    waitFor("It is being written anew.")
+    rule.onNode(hasSetTextAction()).assert(hasText("Put my photo on it", substring = true).not())
+    click("Put my photo on it")
+    assertEquals(EditNote("j1", server.jobs.getValue("j1").notes[1].id), opened.single())
+  }
+
+  @Test fun whatDidNotArriveCanBeSentAgainAndIsSaidOnce() {
+    show { JobScreen("j1", {}, onBack = {}) }
+    waitFor("Example Maps")
+    click("Talk to Coco")
+    rule.onNode(hasSetTextAction()).performTextInput("Shorter please")
+    server.loseNextAnswer = true
+    rule.onNodeWithContentDescription("Send").performClick()
+    waitFor("Not sent")
+    rule.onNodeWithContentDescription("Send").performClick()
+    rule.waitUntil(PATIENCE) { rule.onAllNodesWithText("Sending").fetchSemanticsNodes().isEmpty() }
+    assertEquals(1, server.jobs.getValue("j1").notes.count { it.text == "Shorter please" })
+  }
+
+  @Test fun aMessageIsDeleted() {
+    var left = false
+    show { NoteScreen("j1", "n1") { left = true } }
+    waitFor("Delete this message")
+    rule.onNodeWithText("Delete this message").performScrollTo().performClick()
+    rule.waitUntil(PATIENCE) { left }
+    assertEquals(emptyList<Any>(), server.jobs.getValue("j1").notes)
   }
 
   /** Shared before signing in: the draft is there when the app behind the sign-in opens. */

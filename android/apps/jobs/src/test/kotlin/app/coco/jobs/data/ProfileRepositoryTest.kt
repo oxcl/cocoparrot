@@ -37,6 +37,23 @@ class ProfileRepositoryTest {
     assertEquals(2, later.entries.value["e1"]?.material?.size)
   }
 
+  @Test fun thePhotoIsKeptApartFromTheBasics() = runBlocking {
+    val repo = repo().apply { refresh() }
+    repo.savePhoto("jpeg".toByteArray())
+    assertEquals("jpeg", repo.profile.value!!.basics.photo)
+    assertEquals("jpeg", repo.photoFile().decodeToString())
+    repo.saveBasics(repo.profile.value!!.basics.copy(name = "Alex"))
+    assertEquals(Basics("Alex", photo = "jpeg"), repo.profile.value!!.basics)
+    repo.deletePhoto()
+    assertEquals("", repo.profile.value!!.basics.photo)
+  }
+
+  @Test fun aPhotoIsCutToTheShapeOnTheResume() {
+    assertEquals(Photos.Part(0, 0, 720, 960), Photos.shape(720, 960))
+    assertEquals(Photos.Part(1250, 0, 1500, 2000), Photos.shape(4000, 2000))
+    assertEquals("more is cut below than above", Photos.Part(0, 500, 3000, 4000), Photos.shape(3000, 6000))
+  }
+
   @Test fun addedMaterialIsShownAndCanBeUndone() = runBlocking {
     val data = data()
     val repo = data.profile.apply { refresh(); refreshEntry("e1") }

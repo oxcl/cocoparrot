@@ -5,7 +5,8 @@ import { HttpError } from "../lib";
 import { cvFile } from "./application";
 import { setPriority, updateJob } from "./edit";
 import { FACTS, jobRow, type JobRow } from "./facts";
-import { addNote, deleteNote, updateNote } from "./notes";
+import { deleteNote, updateNote } from "./notes";
+import { say } from "./talk";
 import { SAVE_FIELDS, saveJob } from "./save";
 import { setStatus, STATUSES } from "./status";
 import { FILTERS, getJob, listJobs, toSummary } from "./view";
@@ -112,7 +113,7 @@ export const jobRoutes: Route[] = [
 		ownerTakes: ["id"],
 		handle: async (c) => {
 			const { body, runId } = await readWrite(c);
-			return made(c, await addNote(c.env, c.var.caller, idOf(c), body, runId));
+			return made(c, await say(c.env, c.var.caller, idOf(c), body, runId));
 		},
 	},
 	{

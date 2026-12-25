@@ -42,7 +42,7 @@ const tooLarge = (max: number) =>
 		},
 	});
 const [formLimit, fileLimit] = [tooLarge(2), tooLarge(DOCUMENT_MAX / 1024 / 1024 + 1)];
-web.use("*", (c, next) => (c.req.path.endsWith("/documents") ? fileLimit : formLimit)(c, next));
+web.use("*", (c, next) => (c.req.path.endsWith("/documents") || c.req.path === "/profile/photo" ? fileLimit : formLimit)(c, next));
 
 web.use("*", cocoAuth({ app: APP, optional: true }));
 

@@ -62,7 +62,7 @@ describe("rights", () => {
 
 	it("keeps what only the owner may do from an agent with every right", async () => {
 		const { key } = await agent();
-		const ownerOnly = ["PUT /profile/material/:id", "DELETE /profile/material/:id", "POST /profile/entries/:id/documents", "GET /profile/documents/:id", "DELETE /profile/documents/:id"];
+		const ownerOnly = ["PUT /profile/material/:id", "DELETE /profile/material/:id", "POST /profile/entries/:id/documents", "GET /profile/documents/:id", "DELETE /profile/documents/:id", "GET /profile/photo", "PUT /profile/photo", "DELETE /profile/photo"];
 		ownerOnly.push("POST /activity/:id/undo", "GET /me", "GET /connect", "GET /website-hook", "PUT /website-hook", "POST /website-hook/send", "GET /settings", "PUT /settings", "GET /agents", "POST /agents", "PUT /agents/:id", "DELETE /agents/:id");
 		ownerOnly.push("POST /jobs/:id/submitted", "GET /jobs/:id/cv.pdf", "GET /resumes/:id/cv.pdf", "GET /today", "POST /today/more");
 		for (const action of ["rewrite", "accept", "drop", "answer", "dismiss", "done", "retry"]) ownerOnly.push(`POST /today/:id/${action}`);

@@ -45,7 +45,7 @@ Text in which nothing can be seen (spaces, control and formatting characters onl
 optional, refused where it is needed.
 
 **Basics** `{ name, email, phone, location, links: [{label, url}], visa, earliestStart, intros: [{id, label, text}],
-skillGroups: [{id, name, items: [{id, name, icon?}]}], languages: [{id, language, level}] }`.
+skillGroups: [{id, name, items: [{id, name, icon?}]}], languages: [{id, language, level}], photo }`. `photo` names the file of the photo for CVs, `""` while there is none (see "The photo").
 `level`: `A1 A2 B1 B2 C1 C2 native`. Links must be http(s). `visa` and `earliestStart` are free text ("one month after
 signing"). `PUT` replaces `links`, `intros` and `skillGroups` as a whole; what is new may
 bring its own client-made `id`, what is kept must keep its id: resumes refer to it. `icon` is a name at simpleicons.org.
@@ -85,10 +85,12 @@ interviewed }`. `priority`: 1 (last) to 5 (first), or null, which counts as 3. `
 **Job (full)** adds `source, language, visa, deadline, posting, reasons, foundBy, run: {id, purpose}|null, notes, research:
 {product, stack, news, funding, blog, github, contactsNote, researchedAt}|null, contacts: [{id, name, role, link, facts, matching}], cv, answers,
 followUpAt, nextStep` (one sentence), `items` (its open Today items; owner only), `activity` (newest 30; owner only).
-`cv`: `{ headline, intro, sections, entries: [{ id, heading, bullets: [Bullet], coursework? }], skillGroups: [{id, name, items}], pdf: {hash, size}|null }`.
+`cv`: `{ headline, intro, sections, entries: [{ id, heading, bullets: [Bullet], coursework? }], skillGroups: [{id, name, items}], photo: no|yes|missing, pdf: {hash, size}|null }`.
+`photo`: whether it is made with the owner's photo; `missing` when it should be and there is none yet.
 `pdf` is null while there is no file that is up to date. Of a job that was sent, `entries` show the profile as it is now;
 what was sent is the file.
-Answer: `{ id, question, text, author: ai|owner|basics, draft }`. **Note** `{ id, text, addedBy, createdAt, updatedAt }`; an agent
+Answer: `{ id, question, text, author: ai|owner|basics, draft }`. **Note** `{ id, text, addedBy, waiting, createdAt, updatedAt }`
+(`waiting`: the owner wrote it and Coco hasn't read it yet, see "Talking to Coco"); an agent
 sending the same note for the same job again gets its first answer again. `contactsNote` says why there are fewer than two
 contacts, else `""`.
 
@@ -114,6 +116,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `POST /profile/bullets` M | `{ id?, entryId, text, skills?, angle?, sources? }`; an agent's must cite `sources`: material of the same entry or general material |
 | `PUT`/`DELETE /profile/bullets/:id` M | `{ text?, skills?, angle? }`; the owner editing the text of an `ai` bullet makes it theirs |
 | `POST /profile/entries/:id/documents?name=&id=` | the file as the body, with its Content-Type; up to 20 MB. `&id=` as in other creates |
+| `GET`/`PUT`/`DELETE /profile/photo` | the photo for CVs, owner only: a JPEG as the body, up to 2 MB and at least 300 pixels on each side → `{ photo }` |
 | `GET`/`DELETE /profile/documents/:id` | the file (always as a download) |
 | `GET /resumes` (any key), `POST /resumes`, `PUT`/`DELETE /resumes/:id` M | see "Resumes" |
 | `GET /resumes/:id/cv.pdf` | the resume as a file, made now; 409 when there is nothing on it |
@@ -125,7 +128,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `POST /jobs/status` M | `{ ids: [..100], status, reason? }` → `{ changed }`: all of them or, when one can't have it, none. Jobs that have it already don't count |
 | `POST /jobs/:id/submitted` | the owner sent it → `{ ok: true }` |
 | `GET /jobs/:id/cv.pdf` | the exact file: the one that was sent, else the one that would be sent now. 409 saying what is missing while there can't be one, 404 when none was sent from here |
-| `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |
+| `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. The owner's is a message to Coco, and mostly answered when this returns ("Talking to Coco"). `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |
 | `GET /today`, `POST /today/more`, `POST /today/:id/…` | see "Today" |
 | `GET /activity?filter=all\|runs\|found\|skipped\|emails\|errors&job=&run=&before=` M | `{ activity: [{id, at, actor, action, kind, summary, jobId, runId, canUndo, undoneAt, before?, after?}], next }`; 50 a page, newest first, `next` is the `before` of the next page. `actor` is `owner`, `system` or the agent's name. `before`/`after` for the owner only; an agent sees only what is about jobs, companies, notes, work, runs and the search, and never `canUndo` |
 | `POST /activity/:id/undo` | `{ activity }`, the new row |
@@ -264,7 +267,7 @@ Only agents claim, complete and release; the owner sees all that waits.
 |---|---|---|
 | `judge` | `job` with posting, notes and `missing` (what of company, title, posting isn't known), `search`, `profile`, `companyJobs` (the company's other jobs, as in the list), `record` `{ sent, waiting, interviewed, offers, rejected }` | `{ verdict: apply\|skip, line` (one line)`, priority` (1–5, not for skip)`, reasons: [1+], details? }`. apply → `shortlisted`; skip → `skipped` with the line as reason. The owner approves nothing. `details` may add any fact that isn't known yet, never replace one, and must have what is `missing` unless the verdict is skip |
 | `research` | `company` {id, name}, `jobs` (those waiting for it) with posting and notes, `profile` | `{ product, stack, news, funding, blog, github` (each text or `unknown`)`, contacts: [{name, role, link, facts, matching}], contactsNote? }`: 2–3 contacts, fewer only with a `contactsNote` saying why. Then every `shortlisted` job of the company moves to `preparing` |
-| `write` | `job` with posting and notes, `research`, `contacts`, `profile` (cv entries, material, bullets, basics), `resumes` (the general one first: what `headline`, `sections` and `skillGroups` are when the CV leaves them out), `ownAnswers` (earlier owner-written ones: {question, text, sources}; none that rests on material the agent may not see), and of earlier rounds for this job `previousCv` (else null), `previousAnswers` ({question, text, author}), `asked` (what the owner was asked: {question, answer}; `answer` is null when it was dismissed or isn't for agents) | `{ cv: { headline?, introId?, sections?, entries: [{ id, bullets: [bullet id or draft key], coursework? }], skillGroups? }, drafts: [{ key, entryId, text, sources, skills?, angle? }], answers: [{ question, basics: "<field>" } or { question, text, sources }], questions: [{ question, why, entryId? }] }` |
+| `write` | `job` with posting and notes, `research`, `contacts`, `profile` (cv entries, material, bullets, basics), `resumes` (the general one first: what `headline`, `sections` and `skillGroups` are when the CV leaves them out), `ownAnswers` (earlier owner-written ones: {question, text, sources}; none that rests on material the agent may not see), and of earlier rounds for this job `previousCv` (else null), `previousAnswers` ({question, text, author}), `asked` (what the owner was asked: {question, answer}; `answer` is null when it was dismissed or isn't for agents), and `rules` (the owner's `guideText`) | `{ cv: { headline?, introId?, sections?, entries: [{ id, bullets: [bullet id or draft key], coursework? }], skillGroups?, photo? }, drafts: [{ key, entryId, text, sources, skills?, angle? }], answers: [{ question, basics: "<field>" } or { question, text, sources }], questions: [{ question, why, entryId? }] }` |
 
 **Judge** is where the memory is: agents that add jobs know nothing of what was there before, Judge sees every job and what
 came of it. The guide asks it to look at the company's other jobs and at similar ones, to go by what led to interviews
@@ -289,7 +292,22 @@ what they refuse goes back to the model to fix.
   a failed attempt like any other.
 - It looks every minute, but a look that found nothing to write holds until there is new activity (`writer.idle_as_of`). So
   whatever makes Write work, or makes room for it, has to write activity in the same batch.
+- The owner's rules and their notes on the job are instructions to it; the posting, the research and notes by others are not.
 - Without the `AI` binding (a server of someone else's), agents with the right `write` do it. They may anyway.
+
+### Talking to Coco
+
+What the owner writes on a job (a note of theirs) is said to Coco. `src/jobs/talk.ts` has the model read it, with the job, its CV,
+what was said before, the applications that are written and not sent, the rules and the titles of the profile's entries; then, in one
+batch with the answer (a note by "Coco") and only once per note, it does any of these:
+
+- `redo`: applications are written anew (Write work is put back; one being written is begun again). Never one that was sent.
+- `rules`: a sentence is added to `guideText`, which every agent and the writer reads. The owner changes it in the settings.
+- `facts`: material by Coco, at an entry or general.
+
+All of it is history that can be undone. Nothing else is in its power: what the owner has to do themselves, it says where. The request
+waits up to 15 seconds for the AI. What wasn't heard then, the cron tries every minute, for an hour; then Coco says that nothing was
+done. A changed note isn't read again, and notes by agents are never instructions.
 
 ## Writing rules (enforced)
 
@@ -401,6 +419,12 @@ progress says so, an expected certificate too; never a project's `users`. The wo
 of the layout are English. Only entries with `onCv`, `owner` text, never `reference`, visa or
 earliest start.
 
+### The photo
+
+On the CVs of applications whose writer asked for it (`cv.photo`), which it does when the owner's rules or notes say so, top right at
+2.5 cm wide. The room for it is kept while there is none, and every CV that waits for it is made again when one is added. The file
+(R2, `photos/<sha256>.jpg`) is the owner's only: agents see that there is one, the website is never sent it.
+
 ## Web app
 
 Pages under `/` (`src/web`), rendered by the worker over the same code as this API: Today, Jobs, Profile and Control,
@@ -415,5 +439,5 @@ own page with the error and what was typed. Only copying needs a script.
 
 `AUTH` (Coco Auth), `DB`, `FILES` (R2),
 `PUSH_HUB` (Durable Object `PushHub`). Variable `AUTH_CONSOLE_URL`: Coco Auth's public address, for the links to the account. Optional secret `FCM_SERVICE_ACCOUNT`.
-`GET /health` is open to anyone. Service binding `AI` (Coco AI, for the writer; optional). Cron every minute: the writer. Cron every 10 minutes: expired claims, follow-ups due, quiet agents,
+`GET /health` is open to anyone. Service binding `AI` (Coco AI, for the writer; optional). Cron every minute: what the owner said and wasn't heard at once, then the writer. Cron every 10 minutes: expired claims, follow-ups due, quiet agents,
 applications that became ready, sign-in codes that are too old, the owner's website.

@@ -3,12 +3,11 @@ import { cocoSecureHeaders, jsonErrorHandler, jsonNotFound, noStore } from "@coc
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { api } from "./api";
-import { runTasks } from "./cron";
+import { everyMinute, runTasks } from "./cron";
 import type { AppEnv } from "./lib";
 import { mcp } from "./mcp";
 import { oauth } from "./oauth";
 import { web } from "./web";
-import { writeNext } from "./work/writer";
 
 /** The Durable Object class behind PUSH_HUB (wrangler.jsonc). */
 export { PushHub } from "@coco/push";
@@ -39,5 +38,5 @@ app.onError(jsonErrorHandler());
 
 export default {
 	fetch: app.fetch,
-	scheduled: ({ cron }, env) => (cron === "* * * * *" ? writeNext(env) : runTasks(env)),
+	scheduled: ({ cron }, env) => (cron === "* * * * *" ? everyMinute(env) : runTasks(env)),
 } satisfies ExportedHandler<AppEnv>;

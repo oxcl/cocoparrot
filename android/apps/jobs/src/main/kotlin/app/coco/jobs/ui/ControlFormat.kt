@@ -129,7 +129,7 @@ val SETTING_FIELDS = listOf(
     "Enter the domain, like example.com. Each application, and each resume but the general one, then shows an address of its own, like jh-desk@example.com. " +
       "Your mail has to accept every address there that begins with jh-. Empty: they all show the email in your basics.",
   ),
-  OwnerField(GUIDE_TEXT, "Your words for agents", "Added to the end of the guide that every agent reads first."),
+  OwnerField(GUIDE_TEXT, "Your words for agents", "What holds for every application, like which resumes get your photo. Every agent reads it, and Coco adds what you tell it on a job."),
 )
 
 fun Search.list(field: String): List<String> = when (field) {
