@@ -118,7 +118,7 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | Local first, set-up, reminders without an account: Birthday | done, the example to follow |
 | Coco Push, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)); Calendar still needs the `unified` transport |
 | Jobs, Mail: open without a wall | their sessions, after the set-up screens |
-| First start and account page (`core:onboarding`): Birthday | done |
+| First start and account page (`core:onboarding`): Birthday, Pills | done |
 | First start: the others | their sessions |
 | AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |
 | One build, reproducible, F-Droid | last |

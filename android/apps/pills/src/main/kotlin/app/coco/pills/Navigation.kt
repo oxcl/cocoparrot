@@ -12,16 +12,13 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.coco.core.auth.AccountState
-import app.coco.core.auth.CocoAccountScreen
-import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.SyncScreen
-import app.coco.core.cloud.ownServer
+import app.coco.core.onboarding.AccountPage
 import app.coco.pills.data.isOfAnotherThan
 import app.coco.pills.ui.HomeScreen
 import app.coco.pills.ui.OtherAccountDialog
 import app.coco.pills.ui.PillDetailScreen
 import app.coco.pills.ui.PillWizardScreen
+import app.coco.pills.ui.PillsOnboarding
 import app.coco.pills.ui.SignOutDialog
 import app.coco.pills.ui.app
 import app.coco.pills.ui.rememberSnapshot
@@ -36,11 +33,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class PillDetail(val pillId: String) : NavKey
 
-/** The Coco account, from Settings. */
+/** The account and sync, from Settings. */
 @Serializable data object Account : NavKey
-
-/** Turning on sync, for having the pills on other devices too. */
-@Serializable data object Sync : NavKey
 
 @Composable
 fun MainNavigation(account: AccountState) {
@@ -51,12 +45,12 @@ fun MainNavigation(account: AccountState) {
     backStack = backStack,
     onBack = back,
     entryProvider = entryProvider {
-      entry<Home> { HomeScreen(account, onOpenPill = { backStack.add(PillDetail(it)) }, onAdd = { backStack.add(PillEdit()) }, onAccount = { backStack.add(if (account is AccountState.SignedIn) Account else Sync) }) }
+      entry<Home> { HomeScreen(account, onOpenPill = { backStack.add(PillDetail(it)) }, onAdd = { backStack.add(PillEdit()) }, onAccount = { backStack.add(Account) }) }
       entry<Account> {
         // The page waits for the answer; null: not signing out after all.
         var asking by remember { mutableStateOf<CompletableDeferred<Boolean?>?>(null) }
         DisposableEffect(Unit) { onDispose { asking?.complete(null) } }
-        CocoAccountScreen(CocoAuth.account, onBack = back, ownServer = ownServer(CloudSync.shared), onSignOut = {
+        AccountPage(PillsOnboarding, onBack = back, onSignOut = {
           val answer = CompletableDeferred<Boolean?>()
           asking = answer
           val keep = answer.await()
@@ -68,7 +62,6 @@ fun MainNavigation(account: AccountState) {
           SignOutDialog(remember { !app.repo.dirty(1).isEmpty }, onDismiss = { answer.complete(null) }, onChoose = { answer.complete(it) })
         }
       }
-      entry<Sync> { SyncScreen(CocoAuth.account, PillsBrand.appName, "your pills", CloudSync.shared, onBack = back, onDone = back) }
       entry<PillEdit> { key -> PillWizardScreen(key.pillId, onBack = back) }
       entry<PillDetail> { key -> PillDetailScreen(key.pillId, onBack = back, onEdit = { backStack.add(PillEdit(key.pillId)) }) }
     },
