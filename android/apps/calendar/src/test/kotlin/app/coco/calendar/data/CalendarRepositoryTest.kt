@@ -8,6 +8,8 @@ import app.coco.calendar.core.Event
 import app.coco.calendar.core.Scope
 import app.coco.calendar.core.SeriesEdit
 import app.coco.calendar.core.WeekStart
+import app.coco.calendar.core.EventMark
+import app.coco.calendar.core.MarkIcon
 import app.coco.calendar.core.alertsKey
 import app.coco.calendar.event
 import app.coco.calendar.google
@@ -193,6 +195,25 @@ class CalendarRepositoryTest {
     run { setOwnAlerts(x, null) }
     assertEquals(listOf(Alert(60)), repo.state.value.alertsOf(events["x"]!!))
     assertTrue(""""alerts":null""" in Rows.Alerts.toJson(run { dirty(10) }.rows.alerts.single()).toString())
+  }
+
+  @Test fun whatTheMonthShowsIsKeptForTheSeriesAndGoesWithItsRest() {
+    withChanges()
+    run { setMark(events["s"]!!, MarkIcon.NIGHT, "") }
+    run { updateEvent("s", events["s"]!!.copy(title = "Later", start = "2026-12-21T10:00", end = "2026-12-21T11:00"), Scope.FOLLOWING, "2026-12-21T10:00") }
+    val marks = repo.state.value.marks
+    val rest = events.values.single { it.title == "Later" && it.seriesId == null }
+    assertEquals(setOf("s", rest.id), marks.keys)
+    assertEquals(MarkIcon.NIGHT, repo.state.value.markOf(rest)?.icon)
+    // Sent to the server, and there again after a restart.
+    val sent = run { dirty(50) }
+    assertEquals(2, sent.rows.marks.size)
+    assertTrue(""""icon":"night"""" in Rows.Marks.toJson(sent.rows.marks.first()).toString())
+    receive(RowSet(marks = listOf(Rows.Marks.put(EventMark("s", MarkIcon.NONE, "", now + 5000)))), sent)
+    assertEquals(0, run { dirty(50) }.rows.marks.size)
+    val again = CalendarRepository(db).also { runBlocking { it.load() } }.state.value
+    assertEquals(listOf(MarkIcon.NONE, MarkIcon.NIGHT), listOf(again.marks["s"]?.icon, again.marks[rest.id]?.icon))
+    assertNull(again.markOf(again.event("s")!!))
   }
 
   @Test fun calendarsChangeOnlyWhatTheyMay() {

@@ -16,6 +16,7 @@ in [`android/README.md`](../../android/README.md).
   ten seconds; without a connection the mail waits, and `OutboxWorker` sends it when there is one.
 - The text is written in `RichEditor.kt`: bold, italic, underline, strikethrough, large text, links, images and lists, from
   the bar above the keyboard. It keeps plain text and marks on it (`RichText.kt`); the server makes the mail of them.
+- What is answered or forwarded isn't in the text: it is the `quote` of the draft, a pill under it that opens.
 - It can be the phone's mail app: `mailto:` links, "Send mail" in other apps, and sharing text and files to it.
 - Connect Gmail, Outlook, Proton, IMAP and own domains; aliases. A new mail can go from any address of an own domain (the
   form asks which); the accounts and those addresses are kept on the phone, so that it can be written offline.

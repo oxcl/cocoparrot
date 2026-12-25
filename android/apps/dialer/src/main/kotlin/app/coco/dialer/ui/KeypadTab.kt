@@ -1,8 +1,8 @@
 package app.coco.dialer.ui
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.CallMade
 import androidx.compose.material.icons.automirrored.outlined.CallMissed
 import androidx.compose.material.icons.automirrored.outlined.CallReceived
@@ -26,30 +26,35 @@ import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CallEnd
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Voicemail
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.coco.core.ui.CocoAvatar
-import app.coco.core.ui.CocoCard
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
+import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.ListSelection
 import app.coco.core.ui.LocalBarSpace
@@ -68,62 +73,64 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * The keys at the bottom and the last calls above them, scrolling. What is typed shows whom it finds in the calls' place. On a wide,
+ * The keys at the bottom and the last calls above them, scrolling. What is typed shows whom it finds in the calls' place.
+ * Scrolling through them folds the keys away. On a wide,
  * low screen the two are beside each other.
  */
 @Composable
-fun KeypadTab(rows: List<RecentCall>?, people: PeopleIndex?, typed: String, onTyped: (String) -> Unit, selection: ListSelection, paths: Paths) = CocoScaffold(
-  topBar = { if (selection.active) SelectionTopBar(selection) else HomeBar("Keypad", paths) },
+fun KeypadTab(rows: List<RecentCall>?, people: PeopleIndex?, typed: String, onTyped: (String) -> Unit, open: Boolean, onOpen: (Boolean) -> Unit, selection: ListSelection, paths: Paths) = CocoScaffold(
+  topBar = { if (selection.active) SelectionTopBar(selection) else CocoTopBar("Keypad") },
   snackbarHost = { LocalMessages.current.Host() },
 ) { padding ->
   BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
     val bar = LocalBarSpace.current
+    val setOpen by rememberUpdatedState(onOpen)
+    val fold = remember {
+      object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+          if (source == NestedScrollSource.UserInput && available.y < 0) setOpen(false)
+          return Offset.Zero
+        }
+      }
+    }
     val list = @Composable { modifier: Modifier -> if (typed.isEmpty()) Recents(rows, people, selection, modifier, paths) else Matches(typed, people, modifier, paths) }
     if (maxWidth > maxHeight) Row {
       list(Modifier.weight(1f))
       // The keys keep their place under a finger: a selection covers them only below.
-      Dialler(typed, onTyped, Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = bar), paths)
+      Dialler(typed, onTyped, Modifier.weight(1f).fillMaxHeight(), bar, true, null, paths)
     } else Column {
-      CompositionLocalProvider(LocalBarSpace provides if (selection.active) bar else 0.dp) { list(Modifier.weight(1f)) }
-      if (!selection.active) Dialler(typed, onTyped, Modifier.padding(bottom = bar), paths)
+      CompositionLocalProvider(LocalBarSpace provides if (selection.active) bar else 0.dp) { list(Modifier.weight(1f).nestedScroll(fold)) }
+      if (!selection.active) Dialler(typed, onTyped, Modifier, bar, open, onOpen, paths)
     }
   }
 }
 
 @Composable
-fun HomeBar(title: String, paths: Paths) = CocoTopBar(title) { IconButton(paths.settings) { Icon(Icons.Outlined.Settings, "Settings") } }
-
-@Composable
-private fun Dialler(typed: String, onTyped: (String) -> Unit, modifier: Modifier, paths: Paths) {
+private fun Dialler(typed: String, onTyped: (String) -> Unit, modifier: Modifier, bar: Dp, open: Boolean, onOpen: ((Boolean) -> Unit)?, paths: Paths) {
   val tone = rememberKeyTones()
-  // The number, the keys and the call are one thing.
-  CocoCard(modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)) {
-    Column(Modifier.padding(8.dp)) {
-      if (typed.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-        // A long one scrolls with its end in sight: that is where the typing is.
-        Text(
-          typed, Modifier.weight(1f).horizontalScroll(rememberScrollState(), reverseScrolling = true).padding(start = 48.dp),
-          style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
-        )
-        Icon(
-          Icons.AutoMirrored.Outlined.Backspace, "Delete the last digit",
-          Modifier.combinedClickable(onLongClickLabel = "Clear", onLongClick = { onTyped("") }) { onTyped(typed.dropLast(1)) }.padding(12.dp).size(24.dp),
+  // The number, the keys and the call are one panel, from side to side and down behind the tabs.
+  Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), color = CocoTheme.colors.card, border = BorderStroke(1.dp, CocoTheme.colors.divider)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bar + 8.dp)) {
+      TypedBar(typed, "Number or name", onDelete = { onTyped(typed.dropLast(1)) }, onClear = { onTyped("") }, open = open, onFold = onOpen)
+      AnimatedVisibility(open) {
+        Keypad(
+          onKey = {
+            tone(it)
+            onTyped(typed + it)
+          },
+          onHold = { key ->
+            when {
+              key == '0' -> true.also { onTyped("$typed+") }
+              key == '1' && typed.isEmpty() -> true.also { paths.voicemail() }
+              else -> false
+            }
+          },
         )
       }
-      Keypad(
-        onKey = {
-          tone(it)
-          onTyped(typed + it)
-        },
-        onHold = { key ->
-          when {
-            key == '0' -> true.also { onTyped("$typed+") }
-            key == '1' && typed.isEmpty() -> true.also { paths.voicemail() }
-            else -> false
-          }
-        },
-      )
-      PrimaryButton({ paths.call(typed) }, Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 52.dp), enabled = typed.isNotEmpty(), icon = Icons.Outlined.Call) { Text("Call") }
+      // Folded, there is only a call to make when there is a number.
+      AnimatedVisibility(open || typed.isNotEmpty()) {
+        PrimaryButton({ paths.call(typed) }, Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 52.dp), enabled = typed.isNotEmpty(), icon = Icons.Outlined.Call) { Text("Call") }
+      }
     }
   }
 }

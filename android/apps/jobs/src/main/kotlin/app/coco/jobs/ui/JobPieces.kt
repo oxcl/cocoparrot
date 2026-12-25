@@ -62,33 +62,25 @@ fun PostingScreen(jobId: String, onBack: () -> Unit) = FormScaffold("The ad", on
   PaddedCard { SelectionContainer { Text(job.posting) } }
 }
 
-/** A note on a job: [noteId], or a new one. */
+/** Something that was said on a job, to be changed or deleted. */
 @Composable
-fun NoteScreen(jobId: String, noteId: String?, onBack: () -> Unit) = FormScaffold(if (noteId == null) "New note" else "Note", onBack) {
+fun NoteScreen(jobId: String, noteId: String, onBack: () -> Unit) = FormScaffold("Message", onBack) {
   val repo = LocalData.current.jobs
   val job = rememberJob(jobId) ?: return@FormScaffold Hint("Loading…")
-  val existing = noteId?.let { id -> rememberOpened(job.notes.firstOrNull { it.id == id }) ?: return@FormScaffold Hint("It isn't here any more.") }
-  val id = rememberSaveable { noteId ?: newId() }
-  var text by rememberSaveable { mutableStateOf(existing?.text.orEmpty()) }
+  val note = rememberOpened(job.notes.firstOrNull { it.id == noteId }) ?: return@FormScaffold Hint("It isn't here any more.")
+  var text by rememberSaveable { mutableStateOf(note.text) }
 
   Text(jobTitle(job.summary()), style = MaterialTheme.typography.titleMedium)
-  if (existing != null) Hint("${byWhom(existing.addedBy)}, ${momentText(existing.createdAt, use24Hour())}") else Hint(NOTE_HINT)
-  PaddedCard { LongText(text, { text = it }, "Note") }
-  FormEnd(
-    "Note saved",
-    deleteLabel = existing?.let { "Delete this note" },
-    delete = existing?.let { { repo.deleteNote(jobId, it.id) } },
-    onDone = onBack,
-  ) { problem ->
-    when {
-      text.isBlank() -> { problem("Write something first"); null }
-      existing == null -> repo.addNote(jobId, id, text.trim())
-      else -> repo.saveNote(jobId, id, text.trim())
-    }
+  Hint("${byWhom(note.addedBy)}, ${momentText(note.createdAt, use24Hour())}")
+  PaddedCard { LongText(text, { text = it }, "Message") }
+  Hint("Coco doesn't answer a change. To ask for something else, send another message.")
+  FormEnd("Saved", deleteLabel = "Delete this message", delete = { repo.deleteNote(jobId, noteId) }, onDone = onBack) { problem ->
+    if (text.isBlank()) {
+      problem("Write something first")
+      null
+    } else repo.saveNote(jobId, noteId, text.trim())
   }
 }
-
-const val NOTE_HINT = "Whoever works on this job next reads it too."
 
 /** The facts of a job that can be corrected, as the form holds them. */
 @Serializable

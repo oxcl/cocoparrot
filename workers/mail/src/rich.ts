@@ -30,10 +30,22 @@ const escaped = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<":
 /** The Content-ID of an image in the text. */
 export const cidOf = (file: string) => `${file}@cocomail`;
 
-/** What is sent: the plain text, and the HTML beside it when anything is marked. `inline`: the files that are in the text. */
-export function outgoing(text: string, marks: Mark[], files: FileOf[]): { text: string; html?: string; inline: Set<string> } {
+/** The mail that is answered or forwarded: who wrote it, the lines that introduce it, and its words. It goes out under the text. */
+export interface Quote { kind: "reply" | "forward"; name: string; head: string; text: string }
+
+export function quoteOf(v: any): Quote | null {
+  if (!v || (v.kind !== "reply" && v.kind !== "forward") || typeof v.text !== "string") return null;
+  const clean = (s: unknown) => (typeof s === "string" ? s.replaceAll(IMAGE, "") : "");
+  return { kind: v.kind, name: clean(v.name), head: clean(v.head), text: clean(v.text) };
+}
+
+const quoted = (q: Quote) => `\n\n${q.kind === "forward" ? "---------- Forwarded message ----------\n" : ""}${q.head}\n${q.kind === "reply" ? q.text.split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n") : `\n${q.text}`}`;
+
+/** What is sent: the plain text, and the HTML beside it when anything is marked or quoted. `inline`: the files that are in the text. */
+export function outgoing(words: string, marks: Mark[], files: FileOf[], quote?: Quote): { text: string; html?: string; inline: Set<string> } {
   const inline = new Set(marks.flatMap((m) => (m.type === "image" ? [m.file] : [])));
-  return marks.length ? { text: plain(text, marks, files), html: html(text, marks, files), inline } : { text, inline };
+  const text = quote ? words + quoted(quote) : words;
+  return marks.length || quote ? { text: plain(text, marks, files), html: html(text, marks, files), inline } : { text, inline };
 }
 
 const nameOf = (files: FileOf[], id: string) => files.find((f) => f.id === id)?.name ?? "image";

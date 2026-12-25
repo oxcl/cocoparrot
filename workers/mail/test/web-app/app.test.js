@@ -353,7 +353,21 @@ describe("an answer", () => {
 	it("goes on in its conversation, to where the sender wants it, over what it answers", async () => {
 		const mail = await answer("Reply");
 		expect(mail).toMatchObject({ account: 1, threadId: "thread-m2", inReplyTo: "<m2@x>", references: "<m1@x>", to: "list@example.com", cc: "", subject: "Re: Subject m2" });
-		expect(mail.text).toMatch(/^\n\nOn .*, m2@example.com wrote:\n> hello$/);
+		expect(mail.text).toBe("");
+		expect(mail.quote).toMatchObject({ kind: "reply", text: "hello", head: expect.stringMatching(/^On .*, m2@example.com wrote:$/) });
+	});
+
+	it("shows what it answers folded, as quotes and not as signs, and can go without it", async () => {
+		await open("m2");
+		button("Reply", $(".detail > .replybar")).click();
+		const pill = dialog().querySelector(".quote");
+		expect(pill.open).toBe(false);
+		expect(pill.querySelector("summary").textContent).toContain("Reply to");
+		expect(pill.querySelector("blockquote").textContent).toBe("hello");
+		button("Remove from this mail", dialog()).click();
+		dialog().querySelector("form").requestSubmit();
+		await until(() => expect(only()?.state).toBe("queued"));
+		expect(only().quote).toBeUndefined();
 	});
 
 	it("to all has everyone", async () => {

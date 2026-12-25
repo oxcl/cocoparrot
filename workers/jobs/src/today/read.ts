@@ -3,7 +3,7 @@ import type { Owner } from "../caller";
 import { getResearch, type Contact } from "../companies";
 import type { ItemType, Section } from "../items";
 import { getAnswers } from "../jobs/answers";
-import { getCv } from "../jobs/application";
+import { getCv, photoMissing } from "../jobs/application";
 import { jobRow, type JobRow } from "../jobs/facts";
 import { type AppEnv } from "../lib";
 import { getBullet } from "../profile/bullets";
@@ -73,8 +73,8 @@ const READ: Record<ItemType, Reader> = {
 		return { title: question, why: reason, data: { question, reason } };
 	},
 	async submit(env, owner, _item, job) {
-		const [cv, answers] = await Promise.all([getCv(env, owner, job), getAnswers(env, owner, job.id)]);
-		return { title: "Submit the application", why: "The CV and the answers are ready", data: { url: job.url, pdf: cv?.pdf ?? null, answers: answers.map(({ question, text }) => ({ question, text })), deadline: job.deadline } };
+		const [cv, answers, noPhoto] = await Promise.all([getCv(env, owner, job), getAnswers(env, owner, job.id), photoMissing(env, job.id)]);
+		return { title: "Submit the application", why: noPhoto ? "Everything is ready but your photo, which this CV should have. Add it in Profile, Basics" : "The CV and the answers are ready", data: { url: job.url, pdf: cv?.pdf ?? null, answers: answers.map(({ question, text }) => ({ question, text })), deadline: job.deadline } };
 	},
 	async message(env, _owner, item) {
 		const contact = (await contactOf(env, item.ref_id!))!;

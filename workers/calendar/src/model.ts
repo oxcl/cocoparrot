@@ -73,6 +73,22 @@ export interface EventAlerts {
 	updatedAt: number;
 }
 
+/** The icons an event can have in the month; the phones draw them (`MarkIcon`). */
+export const MARK_ICONS = [
+	"morning", "middle", "night", "birthday", "holiday", "meeting", "call", "interview", "work", "travel", "health", "study", "money", "food", "party", "sport", "home", "heart", "flower", "star",
+] as const; // prettier-ignore
+
+/** What the month shows of an event (of its whole series). */
+export interface EventMark {
+	/** The series' id, else the event's. */
+	key: string;
+	/** Null: whatever fits the event by itself. `none`: it isn't in the month. */
+	icon: (typeof MARK_ICONS)[number] | "none" | null;
+	/** Beside the icon; empty for the icon alone. */
+	label: string;
+	updatedAt: number;
+}
+
 /** A row that was deleted: only its id and when. */
 export interface Tombstone {
 	id: string;
@@ -83,7 +99,7 @@ export const isTombstone = (r: object): r is Tombstone => "deleted" in r;
 
 /** A row of a sync that was not saved. */
 export interface Rejected {
-	kind: "calendar" | "event" | "alerts";
+	kind: "calendar" | "event" | "alerts" | "mark";
 	/** The row's id (or key), "" when it has none that can be read. */
 	id: string;
 	error: string;
@@ -112,6 +128,8 @@ const bad = (message: string): never => {
 };
 export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
+const MARK_KEY = /^[A-Za-z0-9_-]{8,64}$/;
+const MAX_LABEL = 40;
 const KEY = /^[A-Za-z0-9_-]{8,64}:[A-Za-z0-9_-]{8,64}$/;
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -262,12 +280,24 @@ export function parseEventAlerts(raw: unknown): EventAlerts {
 	return { key: raw.key, alerts: (raw.alerts ?? null) === null ? null : parseAlerts(raw.alerts), updatedAt: time(raw.updatedAt, "updatedAt") };
 }
 
+export function parseEventMark(raw: unknown): EventMark {
+	if (!isObject(raw)) return bad("Every one of marks must be an object");
+	if (typeof raw.key !== "string" || !MARK_KEY.test(raw.key)) return bad("key must be the seriesId or id of an event");
+	return {
+		key: raw.key,
+		icon: (raw.icon ?? null) === null ? null : oneOf(raw.icon, ["none", ...MARK_ICONS] as const, "icon"),
+		label: text(raw.label, MAX_LABEL, "label"),
+		updatedAt: time(raw.updatedAt, "updatedAt"),
+	};
+}
+
 /** The body of POST /sync. Rows that can't be read are in `rejected`; only a body of the wrong shape is an error. */
 export interface SyncRequest {
 	cursor: number;
 	calendars: (CalendarInput | Tombstone)[];
 	events: (Event | Tombstone)[];
 	alerts: EventAlerts[];
+	marks: EventMark[];
 	rejected: Rejected[];
 }
 
@@ -295,6 +325,7 @@ export function parseSyncRequest(raw: Record<string, unknown>): SyncRequest {
 		calendars: rows("calendar", "calendars", "id", parseCalendar),
 		events: rows("event", "events", "id", parseEvent),
 		alerts: rows("alerts", "alerts", "key", parseEventAlerts),
+		marks: rows("mark", "marks", "key", parseEventMark),
 		rejected,
 	};
 }

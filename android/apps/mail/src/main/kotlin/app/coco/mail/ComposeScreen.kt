@@ -36,7 +36,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.AttachFile
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.outlined.FormatStrikethrough
 import androidx.compose.material.icons.outlined.FormatUnderlined
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.TextFormat
@@ -63,6 +66,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -74,12 +78,15 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -90,6 +97,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.CocoTextField
@@ -220,36 +228,82 @@ fun ComposeScreen(vm: AppViewModel, start: Draft) {
             BoxWithConstraints(Modifier.weight(1f)) {
                 val page = maxHeight
                 // All of the empty page is for writing: a tap anywhere on it is a tap into the text.
-                Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = page).clickable(remember { MutableInteractionSource() }, indication = null, onClick = text::focus)) {
-                    problem?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SettingsNote(it, error = true) } }
-                    if (vm.accountsLoaded && vm.accounts.isEmpty()) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SettingsNote("Connect a mail account first.", error = true) }
-                    FromLine(vm, start, draft, account, ::edit)
-                    AddressLine("To", draft.to, vm.people, first, trailing = {
-                        if (!copies) IconButton({ copies = true }) { Icon(Icons.Outlined.KeyboardArrowDown, "Add Cc or Bcc", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }) { edit(draft.copy(to = it)) }
-                    if (copies) {
-                        AddressLine("Cc", draft.cc, vm.people) { edit(draft.copy(cc = it)) }
-                        AddressLine("Bcc", draft.bcc, vm.people) { edit(draft.copy(bcc = it)) }
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()).heightIn(min = page).clickable(remember { MutableInteractionSource() }, indication = null, onClick = text::focus),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column {
+                        problem?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SettingsNote(it, error = true) } }
+                        if (vm.accountsLoaded && vm.accounts.isEmpty()) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SettingsNote("Connect a mail account first.", error = true) }
+                        FromLine(vm, start, draft, account, ::edit)
+                        AddressLine("To", draft.to, vm.people, first, trailing = {
+                            if (!copies) IconButton({ copies = true }) { Icon(Icons.Outlined.KeyboardArrowDown, "Add Cc or Bcc", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }) { edit(draft.copy(to = it)) }
+                        if (copies) {
+                            AddressLine("Cc", draft.cc, vm.people) { edit(draft.copy(cc = it)) }
+                            AddressLine("Bcc", draft.bcc, vm.people) { edit(draft.copy(bcc = it)) }
+                        }
+                        val subject = remember { FocusRequester() }
+                        FormLine(null, { subject.requestFocus() }) {
+                            LineField(draft.subject, { edit(draft.copy(subject = it.replace('\n', ' '))) }, "Subject", Modifier.fillMaxWidth().focusRequester(subject), hint = "Subject", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next))
+                        }
+                        if (draft.attached.isNotEmpty()) ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            draft.attached.forEach { f -> RemovableChip(f.name, "Remove ${f.name}") { edit(draft.copy(files = draft.files - f)) } }
+                        }
+                        RichEditor(
+                            text, "Write your mail",
+                            load = { id ->
+                                try { vm.box.content(draft.id, id).let { withContext(Dispatchers.IO) { decoded(ImageDecoder.createSource(ByteBuffer.wrap(it))) } } }
+                                catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                            },
+                            onImages = { picture(it) },
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        )
                     }
-                    val subject = remember { FocusRequester() }
-                    FormLine(null, { subject.requestFocus() }) {
-                        LineField(draft.subject, { edit(draft.copy(subject = it.replace('\n', ' '))) }, "Subject", Modifier.fillMaxWidth().focusRequester(subject), hint = "Subject", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next))
-                    }
-                    if (draft.attached.isNotEmpty()) ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        draft.attached.forEach { f -> RemovableChip(f.name, "Remove ${f.name}") { edit(draft.copy(files = draft.files - f)) } }
-                    }
-                    RichEditor(
-                        text, "Write your mail",
-                        load = { id ->
-                            try { vm.box.content(draft.id, id).let { withContext(Dispatchers.IO) { decoded(ImageDecoder.createSource(ByteBuffer.wrap(it))) } } }
-                            catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-                        },
-                        onImages = { picture(it) },
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    )
+                    draft.quote?.let { QuotePill(it) { edit(draft.copy(quote = null)) } }
                 }
             }
             WritingBar(text, onAttach = { files.launch(arrayOf("*/*")) }, onImage = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onLink = { linking = true })
+        }
+    }
+}
+
+/** What is answered or forwarded, at the bottom of the page: a pill, and the mail itself once it is tapped. */
+@Composable
+private fun QuotePill(quote: Quote, onRemove: () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val reply = quote.kind == "reply"
+    val line = CocoTheme.colors.divider
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface({ open = !open }, shape = MaterialTheme.shapes.extraLarge, color = CocoTheme.colors.quiet) {
+            Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Icon(if (reply) Icons.AutoMirrored.Outlined.Reply else Icons.AutoMirrored.Outlined.Forward, null, Modifier.size(18.dp), tint = muted)
+                Text("${if (reply) "Reply to" else "Forwarded from"} ${quote.name}", Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
+                Icon(if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, if (open) "Hide it" else "Show it", Modifier.size(18.dp), tint = muted)
+            }
+        }
+        if (open) {
+            Text(quote.head, style = MaterialTheme.typography.bodySmall, color = muted)
+            val parts = remember(quote.text) { quoteLevels(quote.text) }
+            Column {
+                parts.forEach { part ->
+                    // A line at the side for the mail itself, and one more for each time it quotes.
+                    val bars = part.depth + 1
+                    Text(
+                        part.text,
+                        Modifier.fillMaxWidth().drawBehind {
+                            repeat(bars) { i ->
+                                val x = (i * 12 + 1.5f).dp.toPx()
+                                drawLine(line, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - x else x, 0f), Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - x else x, size.height), 3.dp.toPx())
+                            }
+                        }.padding(start = (bars * 12 + 2).dp, top = 2.dp, bottom = 2.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (part.depth == 0) MaterialTheme.colorScheme.onSurface else muted,
+                    )
+                }
+            }
+            TextButton(onRemove) { Text("Remove from this mail") }
         }
     }
 }
@@ -425,7 +479,7 @@ private fun AddressLine(label: String, value: String, people: List<Person>, focu
                 val (name, address) = senderName(a) to emailOf(a)
                 RemovableChip(if (name == address) name else "$name <$address>", "Remove $name") { set(entered - a, typed) }
             }
-            LineField(typed, ::type, label, Modifier.weight(1f).widthIn(min = 120.dp).focusRequester(focus).onFocusChanged { if (!it.hasFocus && isRecipient(typed)) set((entered + typed.trim()).distinct(), "") })
+            LineField(typed, ::type, label, Modifier.weight(1f).widthIn(min = 64.dp).focusRequester(focus).onFocusChanged { if (!it.hasFocus && isRecipient(typed)) set((entered + typed.trim()).distinct(), "") })
         }
     }
 }

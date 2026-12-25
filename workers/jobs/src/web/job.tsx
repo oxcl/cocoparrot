@@ -6,8 +6,9 @@ import { useContext } from "hono/jsx";
 import { cvFile } from "../jobs/application";
 import { updateJob } from "../jobs/edit";
 import { FACTS, jobRow, type Fact } from "../jobs/facts";
-import { addNote, deleteNote, updateNote } from "../jobs/notes";
+import { deleteNote, updateNote } from "../jobs/notes";
 import { setStatus } from "../jobs/status";
+import { say } from "../jobs/talk";
 import { getJob, type Job } from "../jobs/view";
 import { HttpError, newId } from "../lib";
 import type { Fields } from "../target";
@@ -70,6 +71,7 @@ function Resume({ job }: { job: Job }) {
 						facts={[
 							...(cv.headline ? [{ label: "Title", value: cv.headline }] : []),
 							...(cv.email ? [{ label: "Email on it", value: cv.email, icon: "mail" as const }] : []),
+							...(cv.photo !== "no" && !sent ? [{ label: "Photo", value: cv.photo === "yes" ? "Your photo is on it" : <>It should have your photo: <a href="/profile/basics#photo">add one</a></>, icon: "user" as const }] : []),
 							...(cv.website ? [{ label: "Website on it", value: <Away href={cv.website} />, icon: "globe" as const }] : []),
 						]}
 					/>
@@ -124,34 +126,37 @@ const Answers = ({ job }: { job: Job }) =>
 		</Section>
 	) : null;
 
-function Notes({ job }: { job: Job }) {
+/** What was said about this job: by the owner, to Coco, who acts on it and answers here; and by the agents. */
+function Talk({ job }: { job: Job }) {
 	const action = `/jobs/${job.id}/notes`;
 	return (
-		<Section title="Notes" id="notes">
-			{job.notes.map((n) => (
-				<Card class="pad">
-					<Prose>{n.text}</Prose>
-					<div class="muted">
-						{byWhom(n.addedBy)}, <When at={n.createdAt} />
-					</div>
-					<Actions>
-						<Button href={`${action}/${n.id}`} icon="edit">
-							Change
-						</Button>
-						<Act action={`${action}/${n.id}/delete`} label="Delete" icon="trash" />
-					</Actions>
-				</Card>
-			))}
-			<Fold label="Write a note" icon="plus" button open={useRefused(action)}>
-				<Form action={action} card>
-					<input type="hidden" name="id" value={newId()} />
-					<Area name="text" label="Note" hint="Whoever works on this job next reads it too." rows={5} required />
-					<Button kind="primary" icon="check">
-						Save the note
-					</Button>
-				</Form>
-			</Fold>
-		</Section>
+		<>
+			<Section title="Talk to Coco">
+				{job.notes.map((n) => (
+					<Card class="pad">
+						<div class="muted">
+							{byWhom(n.addedBy)}, <When at={n.createdAt} />
+						</div>
+						<Prose>{n.text}</Prose>
+						{n.waiting && <p class="muted">Coco reads this within a minute or two. Open the page again for the answer.</p>}
+						<Actions>
+							<Button href={`${action}/${n.id}`} icon="edit">
+								Change
+							</Button>
+							<Act action={`${action}/${n.id}/delete`} label="Delete" icon="trash" />
+						</Actions>
+					</Card>
+				))}
+				{!job.notes.length && <p class="muted">Say what should be different on this resume or in an answer, what holds for every job like this one, or ask something. Coco does it and answers here.</p>}
+			</Section>
+			<Form action={action} card>
+				<input type="hidden" name="id" value={newId()} />
+				<Area name="text" label="Your message" rows={4} required />
+				<Button kind="primary" icon="send">
+					Send
+				</Button>
+			</Form>
+		</>
 	);
 }
 
@@ -191,8 +196,8 @@ function JobButtons({ job }: { job: Job }) {
 				<MenuLink href={change} icon="flag">
 					Change status
 				</MenuLink>
-				<MenuLink href="#notes" icon="note">
-					Notes
+				<MenuLink href={`/jobs/${job.id}/talk`} icon="note">
+					Talk to Coco
 				</MenuLink>
 			</Menu>
 		</Actions>
@@ -201,10 +206,11 @@ function JobButtons({ job }: { job: Job }) {
 
 /** Everything about a job. `level` of its heading: 2 beside a list that has its own. */
 /** The parts of its page. */
-export type JobPart = "job" | "resume";
+export type JobPart = "job" | "resume" | "talk";
 const PARTS: readonly (readonly [JobPart, string])[] = [
 	["job", "Job"],
 	["resume", "Resume"],
+	["talk", "Talk to Coco"],
 ];
 
 /** `at`: where a part of it is. */
@@ -232,12 +238,12 @@ export function JobView({ job, names, level, back, part, at }: { job: Job; names
 			</PageHead>
 
 			<TabLinks label="About this job" tabs={PARTS.map(([id, label]) => ({ label, href: at(id), current: id === part }))} />
-			{part === "resume" ? <Resume job={job} /> : <About job={job} names={names} />}
+			{part === "resume" ? <Resume job={job} /> : part === "talk" ? <Talk job={job} /> : <About job={job} names={names} />}
 		</>
 	);
 }
 
-/** All of it but the resume. */
+/** All of it but the resume and what was said. */
 function About({ job, names }: { job: Job; names: Map<string, string> }) {
 	const { research } = job;
 	return (
@@ -310,8 +316,6 @@ function About({ job, names }: { job: Job; names: Map<string, string> }) {
 					{research?.contactsNote && <p class="muted">{research.contactsNote}</p>}
 				</Section>
 			)}
-
-			<Notes job={job} />
 
 			<Section title="Where it came from">
 				<Card class="pad">
@@ -390,10 +394,10 @@ async function notePage(c: Ctx): Promise<Response> {
 	const path = `/jobs/${id}/notes/${note}`;
 	return show(
 		c,
-		{ title: "Note", path, section: "jobs", head: toJob(job, "#notes") },
+		{ title: "Note", path, section: "jobs", head: toJob(job, "/talk") },
 		<Form action={path} card>
-			<Area name="text" label="Note" value={n.text} hint="Whoever works on this job next reads it too." rows={10} required />
-			<FormEnd save="Save the note" cancel={`/jobs/${id}#notes`} />
+			<Area name="text" label="Note" value={n.text} rows={10} required />
+			<FormEnd save="Save the note" cancel={`/jobs/${id}/talk`} />
 		</Form>,
 	);
 }
@@ -403,10 +407,11 @@ export function jobPages(web: Web): void {
 	/** The page of the job as it was, with the same list beside it. */
 	const here = (c: Ctx, form: FormData) => {
 		const back = backTo(form.get("back"), "");
-		return [`/jobs/${id(c)}`, `/jobs/${id(c)}/resume`].includes(back.split("?")[0]) ? back : `/jobs/${id(c)}`;
+		return [`/jobs/${id(c)}`, `/jobs/${id(c)}/resume`, `/jobs/${id(c)}/talk`].includes(back.split("?")[0]) ? back : `/jobs/${id(c)}`;
 	};
 	web.get("/jobs/:id", (c) => jobPage(c));
 	web.get("/jobs/:id/resume", (c) => jobPage(c, id(c), "resume"));
+	web.get("/jobs/:id/talk", (c) => jobPage(c, id(c), "talk"));
 	web.get("/jobs/:id/cv.pdf", async (c) => cvFile(c.env, await jobRow(c.env, id(c))));
 
 	web.get("/jobs/:id/edit", editPage);
@@ -440,10 +445,10 @@ export function jobPages(web: Web): void {
 		web,
 		"/jobs/:id/notes",
 		async (c, form) => {
-			await addNote(c.env, c.var.owner, id(c), { id: textOf(form, "id"), text: textOf(form, "text") }, null);
-			return { to: `/jobs/${id(c)}#notes`, says: "Note saved" };
+			await say(c.env, c.var.owner, id(c), { id: textOf(form, "id"), text: textOf(form, "text") }, null);
+			return { to: `/jobs/${id(c)}/talk`, says: "Sent" };
 		},
-		(c) => jobPage(c),
+		(c) => jobPage(c, id(c), "talk"),
 	);
 	web.get("/jobs/:id/notes/:note", notePage);
 	onPost(
@@ -451,12 +456,12 @@ export function jobPages(web: Web): void {
 		"/jobs/:id/notes/:note",
 		async (c, form) => {
 			await updateNote(c.env, c.var.owner, c.req.param("note")!, { text: textOf(form, "text") }, null);
-			return { to: `/jobs/${id(c)}#notes`, says: "Note saved" };
+			return { to: `/jobs/${id(c)}/talk`, says: "Note saved" };
 		},
 		notePage,
 	);
 	onPost(web, "/jobs/:id/notes/:note/delete", async (c) => {
 		await deleteNote(c.env, c.var.owner, c.req.param("note")!, null);
-		return { to: `/jobs/${id(c)}#notes`, says: "Note deleted" };
+		return { to: `/jobs/${id(c)}/talk`, says: "Note deleted" };
 	});
 }

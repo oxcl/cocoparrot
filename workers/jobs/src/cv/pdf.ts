@@ -38,6 +38,8 @@ const DOT_INDENT = 12;
 /** The names of the skills stand in a column of their own, no wider than this. */
 const SKILL_COLUMN = 150;
 const SEPARATOR = "  ·  ";
+/** The photo, beside the name in the corner, and the space around it. */
+const PHOTO = { width: 72, height: 92, beside: 18, below: 2 };
 
 interface Piece extends Linked {
 	x: number;
@@ -50,6 +52,8 @@ interface Row {
 	pieces: Piece[];
 	/** A thin line below, the width of the page. */
 	rule?: true;
+	/** It begins no higher than this far below the top of the page: under the photo. */
+	under?: number;
 }
 
 type Doc = PDFKit.PDFDocument;
@@ -101,16 +105,16 @@ function paragraph(widthOf: Ruler, text: string, style: Style, { indent = 0, gap
 }
 
 /** Short texts next to each other with dots between, going on in the next line where the line is full. */
-function inline(widthOf: Ruler, items: readonly Linked[], style: Style, gap: number): Row[] {
+function inline(widthOf: Ruler, items: readonly Linked[], style: Style, gap: number, narrower = 0): Row[] {
 	const rows: Row[] = [];
 	const dot = widthOf(SEPARATOR, style);
 	let x = 0;
 	const add = (piece: Omit<Piece, "style">) => rows.at(-1)!.pieces.push({ ...piece, style });
 	for (const item of items) {
-		const parts = wrap(widthOf, item.text, style, WIDTH);
+		const parts = wrap(widthOf, item.text, style, WIDTH - narrower);
 		for (const [i, text] of parts.entries()) {
 			const width = widthOf(text, style);
-			if (!rows.length || i || x + dot + width > WIDTH) {
+			if (!rows.length || i || x + dot + width > WIDTH - narrower) {
 				rows.push({ height: style.leading, gap: rows.length ? 0 : gap, pieces: [] });
 				x = 0;
 			} else {
@@ -164,11 +168,14 @@ function rowsOf(widthOf: Ruler, cv: CvContent): Row[] {
 		rows[0].gap = 7;
 		return [{ height: HEADING.leading, gap: 17, rule: true, pieces: [{ text: title, x: 0, style: HEADING }] }, ...rows];
 	};
+	const narrower = cv.photo ? PHOTO.width + PHOTO.beside : 0;
+	const body = cv.parts.flatMap(section);
+	if (cv.photo && body.length) body[0].under = PHOTO.height + PHOTO.below;
 	return [
-		...paragraph(widthOf, cv.name, NAME),
-		...(cv.headline ? paragraph(widthOf, cv.headline, HEADLINE) : []),
-		...inline(widthOf, cv.contact, CONTACT, 2),
-		...cv.parts.flatMap(section),
+		...paragraph(widthOf, cv.name, NAME, { narrower }),
+		...(cv.headline ? paragraph(widthOf, cv.headline, HEADLINE, { narrower }) : []),
+		...inline(widthOf, cv.contact, CONTACT, 2, narrower),
+		...body,
 	];
 }
 
@@ -176,7 +183,7 @@ function rowsOf(widthOf: Ruler, cv: CvContent): Row[] {
 function place(rows: readonly Row[], squeeze: number): { row: Row; y: number }[] | null {
 	let y = PAGE.top;
 	const placed = rows.map((row, i) => {
-		y += i ? row.gap * (2 * squeeze - 1) : 0;
+		y = Math.max(y, PAGE.top + (row.under ?? 0)) + (i ? row.gap * (2 * squeeze - 1) : 0);
 		const at = { row, y };
 		y += row.height * squeeze;
 		return at;
@@ -283,8 +290,19 @@ function missing(doc: Doc, rows: readonly Row[]): Map<string, string> {
 	return found;
 }
 
-/** The CV as a PDF file of exactly one page, or in plain words why there can't be one. The same content always gives the same bytes. */
-export async function renderCv(cv: CvContent): Promise<{ file: Uint8Array<ArrayBuffer>; leftOut: LeftOut[] } | { problem: string }> {
+/** The photo in its corner. One of another shape is cut to it, never at the top: there is the head. */
+function drawPhoto(doc: Doc, file: ArrayBuffer): void {
+	const [x, y] = [PAGE.width - PAGE.right - PHOTO.width, PAGE.top];
+	doc.save().roundedRect(x, y, PHOTO.width, PHOTO.height, 4).clip();
+	doc.image(file, x, y, { cover: [PHOTO.width, PHOTO.height], align: "center" });
+	doc.restore();
+}
+
+/**
+ * The CV as a PDF file of exactly one page, or in plain words why there can't be one. The same content always gives the
+ * same bytes. `photo`: the file of the one it names; without it its place stays empty.
+ */
+export async function renderCv(cv: CvContent, photo?: ArrayBuffer): Promise<{ file: Uint8Array<ArrayBuffer>; leftOut: LeftOut[] } | { problem: string }> {
 	const title = `${cv.name} – CV`;
 	const doc = new PDFDocument({
 		size: [PAGE.width, PAGE.height],
@@ -317,6 +335,7 @@ export async function renderCv(cv: CvContent): Promise<{ file: Uint8Array<ArrayB
 	const fitted = onePage(widthOf, cv);
 	if (!fitted) return { problem: "It doesn't fit on one page, however much is left out. Make the intro or the texts of its entries shorter" };
 	for (const { row, y } of fitted.page) draw(doc, widthOf, row, y);
+	if (photo) drawPhoto(doc, photo);
 	doc.end();
 	await done;
 	return { file: new Uint8Array(await new Blob(chunks).arrayBuffer()), leftOut: fitted.leftOut };

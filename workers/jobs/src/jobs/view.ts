@@ -6,7 +6,7 @@ import { getResearch, type Contact, type Research } from "../companies";
 import { HttpError, type AppEnv } from "../lib";
 import { jobItems, type Item } from "../today/read";
 import { getAnswers, type Answer } from "./answers";
-import { getCv, type Cv } from "./application";
+import { getCv, photoMissing, type Cv } from "./application";
 import { SELECT_JOB, type JobRow } from "./facts";
 import { NO_PRIORITY, priorityOf } from "./known";
 import { listNotes, type Note } from "./notes";
@@ -74,7 +74,7 @@ export interface Job extends JobSummary {
 	activity?: Activity[];
 }
 
-async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
+export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 	const work = await env.DB.prepare("SELECT status FROM work WHERE status IN ('waiting', 'claimed', 'failed') AND (job_id = ? OR company_id = ?)").bind(r.id, r.status === "shortlisted" ? r.company_id : null).first<string>("status");
 	if (work === "failed") {
 		const asks = await env.DB.prepare("SELECT 1 FROM items JOIN work ON work.id = items.ref_id WHERE items.type = 'failed' AND items.state = 'open' AND (work.job_id = ? OR work.company_id = ?)").bind(r.id, r.company_id).first();
@@ -98,7 +98,7 @@ async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 			return problem ? `Its CV can't be made. ${problem}.` : "Its application isn't finished yet.";
 		}
 		case "ready":
-			return "Submit it, then mark it submitted.";
+			return `${(await photoMissing(env, r.id)) ? "Its CV should have your photo: add one in Profile, Basics. Then submit it" : "Submit it"}, then mark it submitted.`;
 		case "submitted":
 			return "Wait for an answer; Today reminds you to follow up.";
 		case "interview":

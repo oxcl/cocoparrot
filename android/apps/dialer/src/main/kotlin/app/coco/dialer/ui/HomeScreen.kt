@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Dialpad
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import kotlinx.coroutines.launch
 
 const val KEYPAD = 0
 const val CONTACTS = 1
+const val SETTINGS = 2
 
 /** Where the screens lead. */
 class Paths(
@@ -35,13 +37,15 @@ class Paths(
   val add: (number: String) -> Unit,
   /** This number for a contact that is there already. */
   val addToContact: (number: String) -> Unit,
-  val settings: () -> Unit,
   val signIn: () -> Unit,
+  val account: () -> Unit,
+  /** Asks to be the phone's phone app. */
+  val makePhoneApp: () -> Unit,
   val call: (number: String) -> Unit,
   val voicemail: () -> Unit,
 )
 
-/** The two tabs: the keypad with the last calls above it, and the contacts. [typed] is the number on the keypad. */
+/** The tabs: the keypad with the last calls above it, the contacts, and the settings. [typed] is the number on the keypad. */
 @Composable
 fun HomeScreen(tab: Int, onTab: (Int) -> Unit, typed: String, onTyped: (String) -> Unit, paths: Paths) {
   val data = LocalData.current
@@ -50,6 +54,8 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, typed: String, onTyped: (String) 
   val calls by data.calls.collectAsStateWithLifecycle()
   val signedIn by data.signedIn.collectAsStateWithLifecycle()
   var query by rememberSaveable { mutableStateOf("") }
+  // Whether the keys are unfolded.
+  var keys by rememberSaveable { mutableStateOf(true) }
   var confirm by remember { mutableStateOf<List<Person>>(emptyList()) }
 
   LifecycleResumeEffect(tab) {
@@ -100,10 +106,13 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, typed: String, onTyped: (String) 
     else -> null
   }
 
-  val tabs = listOf(BottomTab("Keypad", Icons.Outlined.Dialpad), BottomTab("Contacts", Icons.Outlined.Contacts))
-  TabbedHome(tabs, tab, { onTab(it); callSelection.clear(); personSelection.clear() }, actions) { shown ->
-    if (shown == KEYPAD) KeypadTab(rows, people, typed, onTyped, callSelection, paths)
-    else ContactsTab(found, people, query, { query = it }, personSelection, onStar = { change("Not saved") { data.star(listOf(it), !it.card.starred) } }, paths)
+  val tabs = listOf(BottomTab("Keypad", Icons.Outlined.Dialpad), BottomTab("Contacts", Icons.Outlined.Contacts), BottomTab("Settings", Icons.Outlined.Settings))
+  TabbedHome(tabs, tab, { onTab(it); callSelection.clear(); personSelection.clear() }, actions, onTap = { if (it == KEYPAD) keys = true }) { shown ->
+    when (shown) {
+      KEYPAD -> KeypadTab(rows, people, typed, onTyped, keys, { keys = it }, callSelection, paths)
+      CONTACTS -> ContactsTab(found, people, query, { query = it }, personSelection, onStar = { change("Not saved") { data.star(listOf(it), !it.card.starred) } }, paths)
+      else -> SettingsTab(paths)
+    }
   }
 
   if (confirm.isNotEmpty()) {

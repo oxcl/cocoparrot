@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -115,13 +117,14 @@ fun rememberLoading(key: Any?, load: suspend () -> Unit): String? {
 
 /** A screen that is one scrolling list, with a back arrow (none without [onBack]: a tab) and why it couldn't be refreshed. */
 @Composable
-fun ListScreen(title: String, onBack: (() -> Unit)?, offline: String? = null, bottomBar: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) = CocoScaffold(
+fun ListScreen(title: String, onBack: (() -> Unit)?, offline: String? = null, bottomBar: @Composable () -> Unit = {}, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) = CocoScaffold(
   topBar = { CocoTopBar(title, onBack) },
   snackbarHost = { LocalUndo.current.Host() },
   bottomBar = bottomBar,
 ) { padding ->
   LazyColumn(
     Modifier.padding(padding).fillMaxSize(),
+    state = state,
     contentPadding = aboveBar(PaddingValues(12.dp)),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {

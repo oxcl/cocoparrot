@@ -23,6 +23,8 @@ data class Occurrence(
   /** The day numbers (core:calendar) it touches on this phone, both inclusive. */
   val firstDay: Long,
   val lastDay: Long,
+  /** How it looks in the month; null when it isn't there. */
+  val mark: Mark? = null,
 ) {
   /** What to pass to the repository, with [start], to change it. */
   val eventId get() = series?.id ?: event.id
@@ -179,7 +181,7 @@ class Agenda(val snapshot: Snapshot, val zone: String) {
 
   private fun occurrence(event: Event, series: Event?, start: String, startAt: Long, endAt: Long, calendar: EventCalendar? = snapshot.calendar(event.calendarId)): Occurrence? {
     val first = dayAt(startAt)
-    return Occurrence(event, series, calendar ?: return null, start, startAt, endAt, first, if (endAt > startAt) maxOf(first, dayAt(endAt - 1)) else first)
+    return Occurrence(event, series, calendar ?: return null, start, startAt, endAt, first, if (endAt > startAt) maxOf(first, dayAt(endAt - 1)) else first, snapshot.markOf(event))
   }
 
   /** The first of [singles] that starts at [from] or later. */

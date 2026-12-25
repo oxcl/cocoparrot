@@ -1,6 +1,7 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { agent, application, BASE, entry, job, lastActivity, material, ok, phone, posting, signIn, unique, uuid } from "./helpers";
+import { PHOTO } from "./jpeg";
 
 const FORM = { origin: BASE, "content-type": "application/x-www-form-urlencoded" };
 const send = (path: string, body: string | URLSearchParams, headers: Record<string, string> = {}) => SELF.fetch(`${BASE}${path}`, { method: "POST", headers: { ...FORM, ...headers }, body: body.toString(), redirect: "manual" });
@@ -192,6 +193,19 @@ describe("jobs on the web", () => {
 		const box = new RegExp(`<input type="checkbox" name="ids" value="${j.id}"[^>]*>`);
 		expect(box.exec(await html(cookie, "/jobs"))![0]).not.toContain("checked");
 		expect(box.exec(await html(cookie, "/jobs?all=1"))![0]).toContain("checked");
+	});
+
+	it("takes the photo for CVs, shows it and takes it away", async () => {
+		const cookie = await login();
+		const body = new FormData();
+		body.append("file", new File([PHOTO], "me.jpg", { type: "image/jpeg" }));
+		const res = await SELF.fetch(`${BASE}/profile/photo`, { method: "POST", headers: { cookie, origin: BASE }, body, redirect: "manual" });
+		const shown = await follow(cookie, res);
+		const file = await page(cookie, /src="(\/profile\/photo[^"]*)"/.exec(shown)![1]);
+		expect(file.headers.get("content-type")).toBe("image/jpeg");
+		expect(new Uint8Array(await file.arrayBuffer())).toEqual(PHOTO);
+		expect((await page("", "/profile/photo")).status).toBe(302);
+		expect(await follow(cookie, await post(cookie, "/profile/photo/delete", {}))).not.toContain("Take it away");
 	});
 
 	it("keeps notes", async () => {

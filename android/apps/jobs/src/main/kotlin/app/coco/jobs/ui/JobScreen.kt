@@ -6,17 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +42,7 @@ import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SectionHeading
 import app.coco.core.ui.Tones
+import app.coco.jobs.EditBasics
 import app.coco.jobs.EditJob
 import app.coco.jobs.EditNote
 import app.coco.jobs.OpenActivity
@@ -67,12 +68,15 @@ private const val PDF = "application/pdf"
 /** The list of history a job's page carries ends here. */
 private const val HISTORY = 30
 
-private enum class JobPart(val label: String) { Job("Job"), Resume("Resume") }
+/** More than there is on a job's page above what was said; the list stops at its end. */
+private const val ABOVE = 10
+
+private enum class JobPart(val label: String) { Job("Job"), Resume("Resume"), Talk("Talk to Coco") }
 
 /**
  * Everything about one job, in the order that serves before an interview: where it stands, why it fits, what they ask
- * for, who they are, whom to talk to, the answers to their form, the notes; then where it came
- * from and what happened. The resume for it is a tab of its own.
+ * for, who they are, whom to talk to, the answers to their form; then where it came
+ * from and what happened. The resume for it and the talk about it with Coco are tabs of their own.
  */
 @Composable
 fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
@@ -86,12 +90,20 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   var choosing by remember { mutableStateOf(false) }
   var submitting by remember { mutableStateOf(false) }
 
+  /** What is on its way to Coco. */
+  var sending by remember { mutableStateOf<String?>(null) }
+  val list = rememberLazyListState()
+  val said = job?.notes.orEmpty().size
+  // The newest of what was said is at the end.
+  LaunchedEffect(part, said, sending) { if (part == JobPart.Talk) list.scrollToItem(said + ABOVE) }
+
   fun set(status: String, reason: String = "", done: String = jobStatus(status).label) = undo.setStatus(data.jobs, listOf(jobId), status, reason, done)
 
   ListScreen(
     "Job", onBack, error,
     bottomBar = {
-      if (job != null) JobActions(
+      if (job != null && part == JobPart.Talk) TalkComposer(job) { sending = it }
+      else if (job != null) JobActions(
         job,
         onSkip = { skipping = true },
         onFillIn = { go(EditJob(jobId)) },
@@ -99,6 +111,7 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
         onBringBack = { set(FOUND, done = "Brought back") },
       )
     },
+    state = list,
   ) {
     if (job == null) {
       if (error == null) item { Hint("Loading…") }
@@ -107,13 +120,13 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
     item { Head(job, onStatus = { choosing = true }, onEdit = { go(EditJob(jobId)) }) }
     item { PartTabs(JobPart.entries.map { it to it.label }, part) { part = it } }
     if (part == JobPart.Resume) return@ListScreen resume(job, go)
+    if (part == JobPart.Talk) return@ListScreen talk(job, sending) { go(EditNote(jobId, it.id)) }
     item { KeyFacts(job) }
     verdict(job)
     posting(job) { go(OpenPosting(jobId)) }
     company(job)
     contacts(job)
     answers(job)
-    notes(job, go)
     origin(job, go)
     history(job, onOpen = { row -> data.control.open(row); go(OpenActivity(row.id)) })
   }
@@ -274,6 +287,13 @@ private fun LazyListScope.resume(job: Job, go: (NavKey) -> Unit) {
         Text("Website on it", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OpenLink(cv.website)
       }
+      if (!sent) when (cv.photo) {
+        "yes" -> Fact("Photo", "Your photo is on it")
+        "missing" -> {
+          Fact("Photo", "It should have your photo, and there is none yet")
+          SecondaryButton(onClick = { go(EditBasics) }) { Text("Add a photo") }
+        }
+      }
       CvFile(job.id, cv.pdf)
       if (sent) Hint("What was sent is the file. Below is your profile as it is now.")
     }
@@ -336,16 +356,6 @@ private fun AnswerText(a: FormAnswer) = PaddedCard {
     BY_OWNER -> Unit
     BY_BASICS -> Hint("Filled in from your profile")
     else -> LabelPill("Drafted by AI, not accepted by you yet", tone = Tones.Amber)
-  }
-}
-
-private fun LazyListScope.notes(job: Job, go: (NavKey) -> Unit) {
-  item { SectionHeading("Notes") }
-  items(job.notes) { note ->
-    ItemCard(title = byWhom(note.addedBy), onClick = { go(EditNote(job.id, note.id)) }, subtitle = momentText(note.createdAt, use24Hour()), snippet = note.text)
-  }
-  item {
-    SecondaryButton(onClick = { go(EditNote(job.id)) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Edit) { Text("Write a note") }
   }
 }
 

@@ -10,7 +10,7 @@ private fun prefixed(subject: String, prefix: String, has: Regex) = if (has.cont
 fun replySubject(subject: String?) = prefixed(subject.orEmpty(), "Re:", Regex("^re:", RegexOption.IGNORE_CASE))
 fun forwardSubject(subject: String?) = prefixed(subject.orEmpty(), "Fwd:", Regex("^fwd?:", RegexOption.IGNORE_CASE))
 
-/** An answer to [m] over what it answers; [all] when everyone gets it. [sentAt] is its date in words. */
+/** An answer to [m], with what it answers under it; [all] when everyone gets it. [sentAt] is its date in words. */
 fun replyTo(item: MailItem, m: FullMessage, all: Boolean, sentAt: String): Draft {
   val people = m.reply.all.takeIf { all }
   return Draft(
@@ -18,7 +18,7 @@ fun replyTo(item: MailItem, m: FullMessage, all: Boolean, sentAt: String): Draft
     to = people?.to ?: m.reply.to,
     cc = people?.cc.orEmpty(),
     subject = replySubject(m.subject ?: item.subject),
-    text = "\n\nOn $sentAt, ${m.from ?: item.from_addr ?: ""} wrote:\n" + words(m).lines().joinToString("\n") { if (it.isEmpty()) ">" else "> $it" },
+    quote = Quote("reply", senderName(m.from ?: item.from_addr), "On $sentAt, ${m.from ?: item.from_addr ?: ""} wrote:", words(m)),
     inReplyTo = m.messageId,
     references = m.references,
     threadId = m.threadId ?: item.thread_id,
@@ -34,10 +34,20 @@ fun forwardOf(item: MailItem, m: FullMessage, sentAt: String): Draft {
   return Draft(
     id = newDraftId(),
     subject = forwardSubject(m.subject ?: item.subject),
-    text = "\n\n---------- Forwarded message ----------\n${head.joinToString("\n")}\n\n${words(m)}",
+    quote = Quote("forward", senderName(m.from ?: item.from_addr), head.joinToString("\n"), words(m)),
     files = m.attachments.map { DraftFile(newDraftId(), it.filename, it.mimeType, it.size, FileSource(item.account_id, item.id, it.attachmentId)) },
   )
 }
+
+/** Lines of a mail that were quoted equally often: [depth] times. */
+data class QuotedPart(val depth: Int, val text: String)
+
+/** A mail's words by how deep they are quoted in it, without the "> " that says so. */
+fun quoteLevels(text: String): List<QuotedPart> = text.lines()
+  .map { line -> SIGNS.find(line)!!.value.let { QuotedPart(it.count { c -> c == '>' }, line.drop(it.length)) } }
+  .fold(emptyList()) { parts, l -> parts.lastOrNull()?.takeIf { it.depth == l.depth }?.let { parts.dropLast(1) + it.copy(text = it.text + "\n" + l.text) } ?: (parts + l) }
+
+private val SIGNS = Regex("^(> ?)*")
 
 /** A mail's words, for quoting. */
 private fun words(m: FullMessage) = stripPgpSigned(m.text?.ifBlank { null } ?: m.html?.let(TextCleanup::htmlToText).orEmpty()).trim()

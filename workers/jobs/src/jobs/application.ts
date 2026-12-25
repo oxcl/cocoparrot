@@ -27,6 +27,8 @@ export interface Cv {
 	/** `coursework`: what of it was chosen; left out when all of it is. */
 	entries: { id: string; heading: string; bullets: Bullet[]; coursework?: string[] }[];
 	skillGroups: SkillGroup[];
+	/** Whether it is made with the owner's photo: `missing` when it should be and there is none yet. */
+	photo: "no" | "yes" | "missing";
 	/** Null while there is none that is up to date. */
 	pdf: { hash: string; size: number } | null;
 }
@@ -46,6 +48,7 @@ export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<C
 		headline: selection.headline,
 		intro: basics.intros.find((i) => i.id === row.intro_id) ?? null,
 		sections: selection.sections,
+		photo: !selection.photo ? "no" : basics.photo ? "yes" : "missing",
 		skillGroups: skillsOf(selection.skillGroups, basics.skillGroups),
 		entries: selection.entries.flatMap((s) => {
 			const entry = entries.find((e) => e.id === s.id && (e.onCv || job.submitted_at !== null));
@@ -54,6 +57,10 @@ export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<C
 		pdf: row.hash ? { hash: row.hash, size: row.pdf_size! } : null,
 	};
 }
+
+/** The CV of this job should have the owner's photo and there is none. */
+export const photoMissing = async (env: AppEnv, jobId: string): Promise<boolean> =>
+	!!(await env.DB.prepare("SELECT 1 FROM cvs, basics WHERE cvs.job_id = ? AND cvs.photo = 1 AND basics.id = 1 AND basics.photo = ''").bind(jobId).first());
 
 /** What is still open in the application of the job with the id `job` (SQL), each with the words for it. */
 const gaps = (job: string): { is: string; says: string }[] => [

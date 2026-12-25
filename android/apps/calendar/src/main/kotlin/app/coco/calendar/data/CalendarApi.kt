@@ -73,7 +73,7 @@ class CalendarApi(
   override fun close() = http.close()
 }
 
-@Serializable data class SyncBody(val cursor: Long, val calendars: List<JsonElement>, val events: List<JsonElement>, val alerts: List<JsonElement>)
+@Serializable data class SyncBody(val cursor: Long, val calendars: List<JsonElement>, val events: List<JsonElement>, val alerts: List<JsonElement>, val marks: List<JsonElement>)
 
 @Serializable data class SyncAnswer(
   val cursor: Long,
@@ -82,6 +82,7 @@ class CalendarApi(
   val calendars: List<JsonElement> = emptyList(),
   val events: List<JsonElement> = emptyList(),
   val alerts: List<JsonElement> = emptyList(),
+  val marks: List<JsonElement> = emptyList(),
   val rejected: List<Rejected> = emptyList(),
 )
 

@@ -2,22 +2,38 @@ package app.coco.dialer.ui
 
 import android.media.AudioManager
 import android.media.ToneGenerator
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.outlined.Dialpad
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -25,10 +41,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.CompositionLocalProvider
+import app.coco.core.ui.CocoTheme
 
 private val KEYS = listOf(
   listOf('1' to "", '2' to "ABC", '3' to "DEF"),
@@ -37,18 +54,20 @@ private val KEYS = listOf(
   listOf('*' to "", '0' to "+", '#' to ""),
 )
 
-/** The twelve keys, as one surface without lines or boxes: it lies on a card with what belongs to it. A held one can mean something else ([onHold] says whether it did). */
+/** The twelve keys, as one surface without lines or boxes: it lies on a panel with what belongs to it. A held one can mean something else ([onHold] says whether it did). [low] leaves room for more above them. */
 @Composable
-fun Keypad(onKey: (Char) -> Unit, modifier: Modifier = Modifier, onHold: (Char) -> Boolean = { false }) {
+fun Keypad(onKey: (Char) -> Unit, modifier: Modifier = Modifier, low: Boolean = false, onHold: (Char) -> Boolean = { false }) {
   val haptic = LocalHapticFeedback.current
+  // Nearly square where the screen is tall enough, lower on a small or lying one.
+  val height = (LocalConfiguration.current.screenHeightDp * 0.082f).coerceIn(54f, if (low) 66f else 76f).dp
   // 1 is at the left, whatever way the phone's language is written.
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 312.dp)) {
       KEYS.forEach { row ->
         Row {
           row.forEach { (key, under) ->
             Column(
-              Modifier.weight(1f).clip(CircleShape).combinedClickable(
+              Modifier.weight(1f).clip(MaterialTheme.shapes.large).combinedClickable(
                 role = Role.Button,
                 onLongClick = {
                   haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -58,14 +77,37 @@ fun Keypad(onKey: (Char) -> Unit, modifier: Modifier = Modifier, onHold: (Char) 
                   haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                   onKey(key)
                 },
-              ).heightIn(min = 54.dp).semantics(mergeDescendants = true) { contentDescription = keyName(key) },
+              ).heightIn(min = height).semantics(mergeDescendants = true) { contentDescription = keyName(key) },
               horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
-              Text(key.toString(), style = MaterialTheme.typography.titleLarge.copy(fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal))
+              Text(key.toString(), style = MaterialTheme.typography.titleLarge.copy(fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Normal))
               if (under.isNotEmpty()) Text(under, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }
+      }
+    }
+  }
+}
+
+/** The bar above the keys with what was typed; it keeps its place, with a [hint], when that is nothing. [onFold] is for keys that can be folded away and are [open] or not. */
+@Composable
+fun TypedBar(typed: String, hint: String, onDelete: (() -> Unit)? = null, onClear: () -> Unit = {}, open: Boolean = true, onFold: ((Boolean) -> Unit)? = null) {
+  Surface(Modifier.fillMaxWidth().padding(bottom = 6.dp), shape = CircleShape, color = CocoTheme.colors.quiet, contentColor = MaterialTheme.colorScheme.onSurface) {
+    Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+      // As wide at the left as deleting is at the right, so that the number is in the middle.
+      if (onFold != null) IconButton({ onFold(!open) }) { Icon(if (open) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.Dialpad, if (open) "Hide the keys" else "Show the keys") }
+      if (typed.isEmpty()) Text(hint, Modifier.weight(1f).then(if (!open && onFold != null) Modifier.clickable { onFold(true) } else Modifier).padding(start = if (onFold != null) 0.dp else 16.dp, end = if (onFold != null) 48.dp else 16.dp, top = 12.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+      else {
+        // A long one scrolls with its end in sight: that is where the typing is.
+        Text(
+          typed, Modifier.weight(1f).padding(start = if (onFold != null) 0.dp else 16.dp, end = if (onDelete != null) 0.dp else 16.dp).horizontalScroll(rememberScrollState(), reverseScrolling = true),
+          style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Normal), textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+        )
+        if (onDelete != null) Icon(
+          Icons.AutoMirrored.Outlined.Backspace, "Delete the last digit",
+          Modifier.clip(CircleShape).combinedClickable(onLongClickLabel = "Clear", onLongClick = onClear, onClick = onDelete).padding(12.dp).size(24.dp),
+        )
       }
     }
   }

@@ -38,6 +38,8 @@ export interface CvContent {
 	/** Below the name: "Backend Developer". */
 	headline: string;
 	contact: Linked[];
+	/** What the file of the photo is named by (profile/photo.ts); left out without one. */
+	photo?: string;
 	parts: Part[];
 	/** When the CV was put together; the date in the file. */
 	at: number;
@@ -134,6 +136,7 @@ export function cvContent(selection: Selection, source: Source, { email, website
 			...links,
 			...site,
 		],
+		...(selection.photo && basics.photo && { photo: basics.photo }),
 		parts: c.sections.map((name, i) => part(name, !i)),
 		at,
 	};
