@@ -33,4 +33,4 @@ rootProject.name = "coco-android"
 include(":core:common", ":core:model", ":core:items", ":core:store", ":core:search", ":core:network", ":core:auth", ":core:ui", ":core:push", ":core:push-fcm", ":core:push-socket", ":core:calendar", ":core:ai", ":core:alarm", ":core:reminders", ":core:handover")
 
 // Apps. A new app is one more line here (see README.md "Adding an app").
-include(":apps:mail", ":apps:messenger", ":apps:birthday", ":apps:pills", ":apps:calendar", ":apps:assistant", ":apps:jobs")
+include(":apps:mail", ":apps:messenger", ":apps:birthday", ":apps:pills", ":apps:calendar", ":apps:assistant", ":apps:jobs", ":apps:dialer")

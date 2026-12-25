@@ -239,7 +239,7 @@ npx wrangler secret delete SETUP_TOKEN           # the owner exists; /v1/setup n
 ```
 
 Then deploy the product workers with the `AUTH` service binding. Vars: `ISSUER`, `REQUIRE_OWNER_MFA` (`"false"`),
-`APPS` (`"mail,messenger,birthday,pills,assistant,jobs"`; add new apps here). A daily cron cleans old throttling rows, used TOTP steps, finished
+`APPS` (`"mail,messenger,birthday,pills,assistant,jobs,dialer"`; add new apps here). A daily cron cleans old throttling rows, used TOTP steps, finished
 challenges and long-dead sessions. Local development: `npm run keygen -- --dev-vars > .dev.vars`,
 `npm run db:migrate:local`, `npm run dev`.
 
