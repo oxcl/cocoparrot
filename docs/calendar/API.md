@@ -191,8 +191,8 @@ listed in `rejected`, and the server's version of the row (or a tombstone) is in
 one is saved. For external, birthday and pills calendars only `visible`, `color`, `name`, `alerts` and `allDayAlerts` of a sent
 row are read. When something changed, the user's other phones get a `kind=sync` push.
 
-A sync also starts a refresh of the user's external calendars in the background when the last is over 5 minutes ago, and
-reads the birthdays and the pills again when that is over a minute ago.
+A sync also reads the birthdays and the pills again when that is over a minute ago. It leaves the external calendars to
+the cron and to `POST /refresh`.
 
 ## Web app
 
@@ -269,8 +269,8 @@ starts are compared as moments, so the zones needn't match.
 
 ## External calendars
 
-A cron (`*/5 * * * *`) refreshes the calendars that were refreshed longest ago, a bounded number per run, so many
-accounts never exceed a worker's limits. Every known user's list of calendars is read again every 6 hours and on
+Each calendar is read once an hour: little happens in them, and `POST /refresh` asks at once. A cron (`*/5 * * * *`) takes
+those that are due, longest first, a bounded number per run, so many accounts never exceed a worker's limits. Every known user's list of calendars is read again every 6 hours and on
 `POST /refresh`; a calendar or account that is gone at the provider or in Mail is removed here.
 
 - **Google**: `events.list` with `singleEvents=true` over the window, then its `syncToken`; `410` starts over.

@@ -7,7 +7,7 @@ import { APP, type AppEnv } from "./lib";
 import { parseSyncRequest } from "./model";
 import { refreshProducts } from "./products";
 import { pushToUser, syncPush } from "./push";
-import { refreshInBackground, refreshNow } from "./refresh";
+import { refreshNow } from "./refresh";
 import { respondToEvent } from "./respond";
 import { createEvent, deleteEvent, eventsInRange, getEvent, getEventAlerts, listCalendars, createCalendar, updateCalendar, deleteCalendar, setEventAlerts, SCOPES, updateEvent, type Scope, type Where } from "./service";
 import { getSettings, updateSettings, validTimeZone } from "./settings";
@@ -47,7 +47,6 @@ api.post("/sync", async (c) => {
 	const products = await refreshProducts(c.env, userId(c));
 	const { changed, ...answer } = await sync(c.env, userId(c), req);
 	if (changed || products) await tellPhones(c);
-	c.executionCtx.waitUntil(refreshInBackground(c.env, userId(c)).catch((err) => console.error("background refresh failed", String(err))));
 	return c.json({ ...answer, settings });
 });
 
