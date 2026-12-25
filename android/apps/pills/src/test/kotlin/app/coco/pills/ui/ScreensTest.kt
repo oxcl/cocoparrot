@@ -8,7 +8,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -63,6 +65,47 @@ class ScreensTest {
     repo.createPill(cold(now - 7 * 3_600_000L), 12.0)
     show(repo) { HomeScreen(onOpenPill = {}, onAdd = {}, onAccount = {}) }
     rule.waitForIdle()
+  }
+
+  @Test fun holdingAPillSelectsItToArchiveBringBackOrDelete() {
+    // A change asks for a sync.
+    WorkManager.initialize(context, Configuration.Builder().build())
+    val repo = repo()
+    val opened = ArrayList<String>()
+    repo.createPill(cold(System.currentTimeMillis()), 12.0)
+    repo.createPill(cold(System.currentTimeMillis()).copy(id = "pill-0002", name = "Iron"), 12.0)
+    show(repo) { HomeScreen(onOpenPill = { opened += it }, onAdd = {}, onAccount = {}) }
+    rule.onNodeWithContentDescription("Pills").performClick()
+    fun archived() = repo.state.value.pills.filter { !it.isActive }.map { it.name }
+
+    rule.onNodeWithText("Cold").performTouchInput { longClick() }
+    rule.onNodeWithText("1 selected").assertExists()
+    rule.onNodeWithText("Iron").performClick()
+    rule.onNodeWithText("2 selected").assertExists()
+    rule.onNodeWithText("Iron").performClick()
+    rule.onNodeWithText("Archive").performClick()
+    rule.waitUntil(30_000) { archived() == listOf("Cold") }
+    rule.onNodeWithText("1 selected").assertDoesNotExist()
+
+    // One of each: only the one still taken is archived, the other keeps its day.
+    val since = repo.state.value.pill("pill-0001")!!.archivedAt
+    rule.onNodeWithText("Cold").performTouchInput { longClick() }
+    rule.onNodeWithText("All").performClick()
+    rule.onNodeWithText("Archive").performClick()
+    rule.waitUntil(30_000) { archived() == listOf("Cold", "Iron") }
+    assertEquals(since, repo.state.value.pill("pill-0001")!!.archivedAt)
+
+    rule.onNodeWithText("Iron").performTouchInput { longClick() }
+    rule.onNodeWithText("Bring back").performClick()
+    rule.waitUntil(30_000) { archived() == listOf("Cold") }
+
+    rule.onNodeWithText("Cold").performTouchInput { longClick() }
+    rule.onNodeWithText("Delete").performClick()
+    rule.onNodeWithText("Delete Cold?").assertExists()
+    assertEquals(2, repo.state.value.pills.size)
+    rule.onAllNodesWithText("Delete")[1].performClick()
+    rule.waitUntil(30_000) { repo.state.value.pills.map { it.name } == listOf("Iron") }
+    assertEquals(emptyList<String>(), opened)
   }
 
   @Test fun theDetailScreenOpens() {

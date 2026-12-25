@@ -18,10 +18,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -52,19 +50,15 @@ import app.coco.pills.core.TAKEN
 import app.coco.pills.core.Timetable
 import app.coco.pills.core.amountText
 import app.coco.pills.core.formatAmount
-import app.coco.pills.data.SyncWorker
 import java.time.ZoneId
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /** One pill: its stock (add some, count, take back a mistake), schedule, recent doses, archive and delete. */
 @Composable
 fun PillDetailScreen(pillId: String, onBack: () -> Unit, onEdit: () -> Unit) {
-  val context = LocalContext.current
   val repo = rememberRepo()
   val snap = rememberSnapshot()
   val now by rememberNow()
-  val scope = rememberCoroutineScope()
+  val change = rememberChange()
   val pill = snap.pill(pillId)
   var dialog by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(pill == null) { if (pill == null) onBack() }
@@ -74,13 +68,6 @@ fun PillDetailScreen(pillId: String, onBack: () -> Unit, onEdit: () -> Unit) {
   val entries = snap.stock[pillId].orEmpty().filter { !it.deleted }.sortedByDescending { it.at }
   val doses = snap.records(pillId).values.sortedByDescending { it.dueAt }.take(30)
   val next = if (pill.isActive) Timetable.nextDose(pill, snap.records(pillId), zone, now) else null
-
-  fun change(block: () -> Unit) {
-    scope.launch(Dispatchers.IO) {
-      block()
-      SyncWorker.request(context)
-    }
-  }
 
   when (dialog) {
     "refill" -> AmountDialog("Add to stock", "How many did you buy?", "Add", onDismiss = { dialog = null }) { n -> dialog = null; change { repo.addStock(pillId, STOCK_REFILL, n) } }
