@@ -89,11 +89,11 @@ fun ChatGptSection() {
       }
       connected == true -> {
         Text("Connected.")
-        SettingsNote("Talking uses your ChatGPT plan.")
+        SettingsNote("Talking and writing with Coco uses your ChatGPT plan.")
         SecondaryButton({ attempt { connected = api.disconnectChatGpt().connected } }) { Text("Disconnect") }
       }
       connected == false -> {
-        Text("Coco talks through your ChatGPT plan. Connect it once.")
+        Text("Coco talks and thinks with your ChatGPT plan. Connect it once.")
         SecondaryButton({ attempt { login = api.connectChatGpt() } }) { Text("Connect ChatGPT") }
       }
       error == null -> SettingsNote("Loading…")

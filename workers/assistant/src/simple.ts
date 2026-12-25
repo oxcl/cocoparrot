@@ -11,7 +11,7 @@ const MAX_ANSWER_TOKENS = 600;
 
 export type Turn = { role: "user" | "assistant"; text: string };
 /** With `text` when the phone wrote down by itself what was said. */
-export type AskRequest = Choices & { turns?: Turn[]; text?: string };
+export type AskRequest = Choices & { conversation: string; text?: string; locked?: unknown };
 
 export async function dictate(headers: Record<string, string>, recording: Blob): Promise<string> {
 	const body = new FormData();
@@ -22,11 +22,11 @@ export async function dictate(headers: Record<string, string>, recording: Blob):
 	return String(JSON.parse(answer).text ?? "").trim();
 }
 
-export async function answerTo(env: AppEnv, userId: number, said: string, { turns, ...choices }: AskRequest, done?: string): Promise<{ text: string; language?: string }> {
-	const before = (Array.isArray(turns) ? turns : []).filter((t) => typeof t?.text === "string" && (t.role === "user" || t.role === "assistant")).slice(-MAX_TURNS);
+/** Answers what was `said`, knowing what was said `before` it and the `memory` of other conversations. `done`: what the phone did about it. */
+export async function answerTo(env: AppEnv, userId: number, said: string, choices: Choices, { before, memory }: { before: Turn[]; memory?: string }, done?: string): Promise<{ text: string; language?: string }> {
 	const messages: ChatMessage[] = [
-		{ role: "system", content: simpleInstructions(choices, done) },
-		...before.map((t) => ({ role: t.role, content: t.text.slice(0, MAX_TURN_CHARS) })),
+		{ role: "system", content: simpleInstructions(choices, memory, done) },
+		...before.slice(-MAX_TURNS).map((t) => ({ role: t.role, content: t.text.slice(0, MAX_TURN_CHARS) })),
 		{ role: "user", content: said },
 	];
 	const r = await env.AI.step({ userId, feature: "assistant", messages, tools: [], maxTokens: MAX_ANSWER_TOKENS });

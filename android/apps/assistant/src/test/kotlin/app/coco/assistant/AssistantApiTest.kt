@@ -52,19 +52,19 @@ class AssistantApiTest {
     val got = mutableListOf<CallEvent>()
     val both = CompletableDeferred<Unit>()
     val call = launch {
-      api.call(Offer("v=0 offer", "Asia/Yerevan", locked = false, voice = "cove")) {
+      api.call(Offer("c1", "v=0 offer", "Asia/Yerevan", locked = false, voice = "cove")) {
         got += it
         if (got.size == 2) both.complete(Unit)
       }
     }
     withTimeout(10_000) { both.await() }
     assertEquals(listOf(CallEvent.Answer("v=0"), CallEvent.Speaking(Role.User, "Hé")), got)
-    assertEquals("""Bearer t {"sdp":"v=0 offer","timeZone":"Asia/Yerevan","locked":false,"voice":"cove","languages":[]}""", asked.await())
+    assertEquals("""Bearer t {"conversation":"c1","sdp":"v=0 offer","timeZone":"Asia/Yerevan","locked":false,"voice":"cove","languages":[]}""", asked.await())
     call.cancelAndJoin()
     withTimeout(10_000) { left.await() }
   }
 
-  @Test fun `a recording is sent as a file, with what was said before`() = runBlocking {
+  @Test fun `a recording is sent as a file, with the conversation it belongs to`() = runBlocking {
     var type = ""
     var body = ""
     server.createContext("/api/v1/ask") { x ->
@@ -75,11 +75,11 @@ class AssistantApiTest {
     }
     server.start()
     val got = mutableListOf<CallEvent>()
-    api.ask("RIFFsound".encodeToByteArray(), Question(listOf(Question.Turn(Role.User, "Before")), "UTC")) { got += it }
+    api.ask("RIFFsound".encodeToByteArray(), Question("c1", "UTC", locked = true)) { got += it }
     assertEquals(listOf(CallEvent.Said(Role.User, "Hi"), CallEvent.Said(Role.Assistant, "Hello", "en")), got)
     assertTrue(type, type.startsWith("multipart/form-data; boundary="))
     assertTrue(body, Regex("name=\"?file\"?; filename=\"audio.wav\"").containsMatchIn(body) && "RIFFsound" in body)
-    assertTrue(body, """{"turns":[{"role":"user","text":"Before"}],"timeZone":"UTC","languages":[]}""" in body)
+    assertTrue(body, """{"conversation":"c1","timeZone":"UTC","locked":true,"languages":[]}""" in body)
   }
 
   @Test fun `warming up never fails`() = runBlocking {

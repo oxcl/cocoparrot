@@ -121,10 +121,10 @@ const TOOLS: Record<string, { description: string; properties: Record<string, ob
 /** Heard wrongly too easily to be learned: they have numbers in them. */
 const NOT_LEARNED = ["set_timer", "set_alarm"];
 
-/** The phone as one more app of the text model. */
-export const phoneTools = (act: (action: Action, always: boolean) => Promise<Outcome>): Offered => ({
+/** The phone as one more app of the text model, but for the actions `without`. */
+export const phoneTools = (act: (action: Action, always: boolean) => Promise<Outcome>, without: string[] = []): Offered => ({
 	about: "The user's phone (tools phone__…). What the conversation says the phone has already done isn't to be done again.",
-	tools: Object.entries(TOOLS).map(([name, { description, properties, required, action }]) => ({
+	tools: Object.entries(TOOLS).filter(([name]) => !without.includes(name)).map(([name, { description, properties, required, action }]) => ({
 		name: `phone__${name}`,
 		description,
 		parameters: { type: "object", properties: NOT_LEARNED.includes(name) ? properties : { ...properties, always }, required: NOT_LEARNED.includes(name) ? required : [...required, "always"], additionalProperties: false },

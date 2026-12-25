@@ -1,4 +1,4 @@
-import { env, SELF } from "cloudflare:test";
+import { env, runDurableObjectAlarm, SELF } from "cloudflare:test";
 import { fakeSessionToken } from "@coco/auth-sdk/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spoken } from "../src/simple";
@@ -29,7 +29,7 @@ async function dial(choices: object = {}) {
 	const r = await SELF.fetch(`${BASE}/call`, {
 		method: "POST",
 		headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-		body: JSON.stringify({ sdp: "v=0 offer", timeZone: "Asia/Yerevan", ...choices }),
+		body: JSON.stringify({ conversation: crypto.randomUUID(), sdp: "v=0 offer", timeZone: "Asia/Yerevan", ...choices }),
 	});
 	expect(r.status).toBe(200);
 	const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
@@ -51,6 +51,7 @@ async function dial(choices: object = {}) {
 }
 
 const PHONE = ["flashlight", "camera", "open_app", "close", "set_timer", "set_alarm", "set_volume"].map((n) => `phone__${n}`);
+const MEMORY = ["memory__find_conversations", "memory__read_conversation"];
 /** The phone reports on what it was told to do. */
 const report = (id: string, ok: boolean, text: string) => SELF.fetch(`${BASE}/done`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ id, ok, text }) });
 
@@ -147,7 +148,7 @@ describe("a call", () => {
 		expect(first.model).toBe("gpt-6.2-sol");
 		expect(first.instructions).toContain("Keeps birthdays.");
 		// What changes or deletes something, or doesn't say, is offered only of the calendar.
-		expect(first.tools.map((t: any) => t.name)).toEqual([...PHONE, "birthday__list_people", "birthday__add_person", "calendar__delete_event"]);
+		expect(first.tools.map((t: any) => t.name)).toEqual([...PHONE, ...MEMORY, "birthday__list_people", "birthday__add_person", "calendar__delete_event"]);
 		expect(JSON.parse(first.input[0].content[0].text)).toEqual({ request: "next birthday", conversation: "user: Any birthdays?" });
 		expect(second.input.at(-1)).toEqual({ type: "function_call_output", call_id: "c1", output: "Sara, in 3 days" });
 		expect((await usedApps()).at(-1)).toEqual({ userId: OWNER, method: "tools/call", name: "list_people", arguments: { days: 7 } });
@@ -197,7 +198,7 @@ describe("a call", () => {
 		await openai.emit(delegation("d1", "next birthday"), String(ALICE));
 		await vi.waitFor(() => expect(openai.seen.control).toHaveLength(1));
 		expect(openai.seen.asked[0].instructions).toContain("This user doesn't have Coco Birthday");
-		expect(openai.seen.asked[0].tools.map((t: any) => t.name)).toEqual(PHONE);
+		expect(openai.seen.asked[0].tools.map((t: any) => t.name)).toEqual([...PHONE, ...MEMORY]);
 		await openai.emit(delegation("d2", "again"), String(ALICE)); // no answer is prepared: the request breaks
 		await vi.waitFor(() => expect(openai.seen.control[1]).toMatchObject({ delegation_item_id: "d2", channel: "speakable", content: [{ text: expect.stringContaining("technical problem") }] }));
 	});
@@ -302,7 +303,7 @@ describe("the simple voice", () => {
 	async function ask(request: object = {}, file: Blob | null = new Blob(["RIFF"])) {
 		const body = new FormData();
 		if (file) body.append("file", file, "audio.wav");
-		body.append("request", JSON.stringify(request));
+		body.append("request", JSON.stringify({ conversation: crypto.randomUUID(), ...request }));
 		const r = await SELF.fetch(`${BASE}/ask`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body });
 		return r.ok ? (await r.text()).trim().split("\n").map((l) => JSON.parse(l)) : r.status;
 	}
@@ -312,13 +313,16 @@ describe("the simple voice", () => {
 		start();
 		await connect();
 		openai.state.callStatus = 429;
-		await ai("/script", [{ text: "[en] It is **noon**." }]);
-		expect(await ask({ prompt: "Be Fred", timeZone: "Asia/Yerevan", turns: [{ role: "user", text: "Hi" }, { role: "assistant", text: "Hello" }, { role: "system", text: "evil" }] })).toEqual([
+		await ai("/script", [{ text: "[en] Hello" }, { text: "[en] It is **noon**." }]);
+		const conversation = crypto.randomUUID();
+		await ask({ conversation, text: "Hi" }, null);
+		await ai("/steps");
+		expect(await ask({ conversation, prompt: "Be Fred", timeZone: "Asia/Yerevan" })).toEqual([
 			{ type: "said", role: "user", text: "What time is it?" },
 			{ type: "said", role: "assistant", text: "It is noon.", language: "en" },
 		]);
 		expect(openai.seen.recordings).toEqual([4]);
-		const [step] = await (await ai("/steps")).json<any[]>();
+		const step = (await (await ai("/steps")).json<any[]>()).at(-1);
 		expect(step).toMatchObject({ userId: OWNER, feature: "assistant", tools: [] });
 		expect(step.messages.map((m: any) => m.role)).toEqual(["system", "user", "assistant", "user"]);
 		expect(step.messages[0].content).toContain("Be Fred");
@@ -357,7 +361,7 @@ describe("the simple voice", () => {
 		start();
 		await ai("/script", [{ text: "[en] It's on." }]);
 		const body = new FormData();
-		body.append("request", JSON.stringify({ text: "Flashlight on" }));
+		body.append("request", JSON.stringify({ conversation: crypto.randomUUID(), text: "Flashlight on" }));
 		const r = await SELF.fetch(`${BASE}/ask`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body });
 		let got = "";
 		for await (const piece of r.body!.pipeThrough(new TextDecoderStream())) {
@@ -424,4 +428,141 @@ it("knows a plain command from everything else", () => {
 	for (const said of ["Flashlight.", "toggle the flashlight", "چراغ قوه"]) expect([said, quickAction(said, true)]).toEqual([said, { type: "toggle_flashlight" }]);
 	for (const said of ["Okay, bye bye!", "Close.", "Okay, that's it for now.", "That's all, thanks", "Goodbye Coco", "خداحافظ", "باشه، بسه"]) expect([said, quickAction(said, true)]).toEqual([said, { type: "close" }]);
 	for (const said of ["Close the door", "How do I say goodbye in French?", "that's it, the red one", "stop"]) expect([said, quickAction(said, true)?.type]).toEqual([said, undefined]);
+});
+
+describe("conversations", () => {
+	const post = (body: object, as = token) => SELF.fetch(`${BASE}/chat`, { method: "POST", headers: { authorization: `Bearer ${as}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+	const told = async (r: Response) => (await r.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
+	const write = async (conversation: string, text: string) => told(await post({ conversation, text, timeZone: "Asia/Yerevan" }));
+	const read = (id: string) => api(`/conversations/${id}`);
+	const list = async () => (await api("/conversations")).data.conversations as any[];
+	const sumUp = () => runDurableObjectAlarm(env.ASSISTANT.getByName(String(OWNER)));
+	const texts = (asked: any) => asked.input.map((i: any) => i.content?.[0].text);
+	afterEach(async () => {
+		for (const c of await list()) await api(`/conversations/${c.id}`, "DELETE").catch(() => {}); // 204 has no JSON
+	});
+
+	it("answers in writing as it is written, with the user's apps, and remembers the conversation", async () => {
+		start();
+		await connect();
+		const id = crypto.randomUUID();
+		openai.state.answers = [[calls("birthday__list_people", {})], [says("Sara, **soon**.")], [says("In 3 days.")]];
+		expect(await write(id, " Any birthdays? ")).toEqual([
+			{ type: "speaking", role: "assistant", text: "Sara, **soon**." },
+			{ type: "said", role: "assistant", text: "Sara, **soon**." },
+		]);
+		expect(openai.seen.asked[0].tools.map((t: any) => t.name)).toEqual([...PHONE.filter((t) => t !== "phone__close"), ...MEMORY, "birthday__list_people", "birthday__add_person", "calendar__delete_event"]);
+		await write(id, "When?");
+		expect(texts(openai.seen.asked[2])).toEqual(["Any birthdays?", "Sara, **soon**.", "When?"]);
+		expect(openai.seen.asked[2].input[1]).toMatchObject({ role: "assistant", content: [{ type: "output_text" }] });
+		expect((await read(id)).data).toMatchObject({ id, title: "Any birthdays?", messages: [{ role: "user", text: "Any birthdays?" }, { role: "assistant" }, { role: "user", text: "When?" }, { role: "assistant", text: "In 3 days." }] });
+	});
+
+	it("has the phone do things", async () => {
+		start();
+		await connect();
+		openai.state.answers = [[calls("phone__set_timer", { seconds: 60 })], [says("It runs.")]];
+		const r = await post({ conversation: crypto.randomUUID(), text: "timer, one minute" });
+		let got = "";
+		for await (const piece of r.body!.pipeThrough(new TextDecoderStream())) {
+			got += piece;
+			const line = piece.split("\n").find((l) => l.includes('"do"'));
+			if (line) await report(JSON.parse(line).id, true, "The timer is set");
+		}
+		expect(got).toContain("It runs.");
+		expect(openai.seen.asked[1].input.at(-1).output).toBe("The timer is set");
+	});
+
+	it("gives a question without an answer back, and keeps what was written before a stop", async () => {
+		start();
+		const id = crypto.randomUUID();
+		expect(await write(id, "Hello?")).toEqual([{ type: "error", reason: "login" }]);
+		expect((await read(id)).status).toBe(404);
+		await connect();
+		openai.state.answers = [[says("First part."), calls("phone__set_timer", { seconds: 60 })]];
+		const reader = (await post({ conversation: id, text: "Go" })).body!.getReader();
+		for (let got = ""; !got.includes('"do"'); ) got += new TextDecoder().decode((await reader.read()).value);
+		await reader.cancel();
+		await vi.waitFor(async () => expect((await read(id)).data.messages).toMatchObject([{ text: "Go" }, { role: "assistant", text: "First part." }]));
+	});
+
+	it("keeps calls too, but no plain commands, and goes on in the other way", async () => {
+		start();
+		await connect();
+		const id = crypto.randomUUID();
+		const command = crypto.randomUUID();
+		const light = await dial({ conversation: command, locked: true });
+		await light.joined();
+		await openai.emit({ type: "turn.done", turn: { role: "user", transcript: "Turn on the flashlight." } });
+		await openai.emit({ type: "turn.done", turn: { role: "assistant", transcript: "It's on." } });
+		await vi.waitFor(() => expect(light.got.filter((g) => g.type === "said")).toHaveLength(2));
+		expect(await list()).toEqual([]);
+
+		openai.state.answers = [[says("Noted: Rex.")]];
+		await write(id, "My dog is called Rex");
+		openai.state.control = undefined;
+		const call = await dial({ conversation: id, locked: false });
+		await call.joined();
+		expect(openai.seen.calls.at(-1)!.body.session.instructions).toContain("user: My dog is called Rex\nassistant: Noted: Rex.");
+		await openai.emit({ type: "turn.done", turn: { role: "user", transcript: "What's his name?" } });
+		await openai.emit({ type: "turn.done", turn: { role: "assistant", transcript: "Rex." } });
+		await vi.waitFor(async () => expect((await read(id)).data.messages.map((m: any) => m.text)).toEqual(["My dog is called Rex", "Noted: Rex.", "What's his name?", "Rex."]));
+	});
+
+	it("sums conversations up, knows them in the next one, and looks them up", async () => {
+		start();
+		await connect();
+		const [cake, boat, now] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+		openai.state.answers = [[says("Use three eggs.")], [says("خوب است.")]];
+		await write(cake, "How do I bake a cake?");
+		await write(boat, "قايق بخرم؟");
+		openai.state.answers = [[says("Buying a boat\nThe user thinks about a boat.")], [says("**Baking a cake**\nThe user bakes.\nThree eggs.")]];
+		await sumUp();
+		expect(await list()).toMatchObject([{ id: boat, title: "Buying a boat" }, { id: cake, title: "Baking a cake", summary: "The user bakes. Three eggs." }]);
+		const asked = openai.seen.asked.length;
+		await sumUp();
+		expect(openai.seen.asked).toHaveLength(asked); // nothing new
+
+		const find = (args: object) => calls("memory__find_conversations", args);
+		openai.state.answers = [[find({ words: "EGG" })], [find({ words: "قایق" })], [find({ to: "2020-01-01" })], [find({ from: "yesterday" })], [calls("memory__read_conversation", { id: cake })], [says("Three.")]];
+		await write(now, "How many eggs was it?");
+		expect(openai.seen.asked[asked].instructions).toMatch(/Buying a boat\. The user thinks about a boat\.\n- .*Baking a cake/);
+		expect(openai.seen.asked[asked].instructions).not.toContain("How many eggs");
+		const outputs = openai.seen.asked.at(-1).input.filter((i: any) => i.type === "function_call_output").map((i: any) => i.output);
+		expect(JSON.parse(outputs[0])).toMatchObject([{ id: cake, said: ["assistant: Use three eggs."] }]);
+		expect(JSON.parse(outputs[1])).toMatchObject([{ id: boat }]);
+		expect(outputs[2]).toBe("Nothing found");
+		expect(outputs[3]).toContain("Write days like");
+		expect(outputs[4]).toMatch(/user: How do I bake a cake\?\n.*assistant: Use three eggs\./);
+
+		// By voice it knows them only on an unlocked phone.
+		for (const locked of [false, true]) {
+			openai.state.control = undefined;
+			await (await dial({ locked })).joined();
+			expect(openai.seen.calls.at(-1)!.body.session.instructions.includes("Baking a cake")).toBe(!locked);
+		}
+	});
+
+	it("deletes for good, page by page, and shows nobody else's", async () => {
+		start();
+		await connect();
+		const ids = [crypto.randomUUID(), crypto.randomUUID()];
+		for (const id of ids) {
+			openai.state.answers = [[says("Yes.")]];
+			await write(id, "Secret plan?");
+			await new Promise((r) => setTimeout(r, 2));
+		}
+		const [latest] = await list();
+		expect(latest.id).toBe(ids[1]);
+		expect((await api(`/conversations?before=${latest.updatedAt}`)).data.conversations.map((c: any) => c.id)).toEqual([ids[0]]);
+		expect((await api("/conversations", "GET", signIn(ALICE))).data).toEqual({ conversations: [] });
+		expect((await api(`/conversations/${ids[0]}`, "GET", signIn(ALICE))).status).toBe(404);
+		const gone = await SELF.fetch(`${BASE}/conversations/${ids[0]}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } });
+		expect(gone.status).toBe(204);
+		expect((await list()).map((c) => c.id)).toEqual([ids[1]]);
+		openai.state.answers = [[calls("memory__find_conversations", { words: "secret" })], [says("Once.")]];
+		await write(crypto.randomUUID(), "What did I ask?");
+		expect(JSON.parse(openai.seen.asked.at(-1).input.at(-1).output).map((c: any) => c.id)).toEqual([ids[1]]);
+		for (const bad of [{ text: "x" }, { conversation: "1", text: "x" }, { conversation: ids[1], text: " " }]) expect((await post(bad)).status).toBe(400);
+	});
 });

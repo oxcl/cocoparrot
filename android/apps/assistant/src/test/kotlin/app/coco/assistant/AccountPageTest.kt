@@ -1,5 +1,6 @@
 package app.coco.assistant
 
+import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
+import app.coco.assistant.chat.ChatModel
 import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
@@ -57,11 +60,15 @@ class AccountPageTest {
   private fun there(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
   @Test fun settingsKeepsOneRow_andBackReturnsToIt() {
+    val chat = ChatModel(ApplicationProvider.getApplicationContext<Application>())
     rule.setContent {
       CocoTheme(AssistantBrand) {
-        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) { MainNavigation() }
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) { MainNavigation(chat) }
       }
     }
+    rule.waitUntil(5_000) { there("Couldn't load your conversations.") }
+    rule.onNodeWithContentDescription("Menu").performClick()
+    rule.onNodeWithText("Settings").assertIsDisplayed().performClick()
     rule.waitUntil(5_000) { there("Couldn't reach the server.") }
     listOf("Change password", "Sign out", "Signed-in devices", "Server:").forEach { assertTrue(it, !there(it)) }
     rule.onNodeWithText("Signed in as ann").performScrollTo().assertIsDisplayed().performClick()

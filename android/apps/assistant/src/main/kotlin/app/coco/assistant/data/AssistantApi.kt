@@ -10,6 +10,7 @@ import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.preparePost
@@ -34,13 +35,21 @@ import java.io.OutputStream
 /** Enter [userCode] at [url]; ask every [intervalSec] seconds whether that was done. */
 @Serializable data class LoginCode(val userCode: String, val url: String, val intervalSec: Int)
 
-/** What goes to the simple voice: what was said before ([turns]), who Coco should be, and the [text] if there is no recording. */
-@Serializable data class Question(val turns: List<Turn>, val timeZone: String, val prompt: String? = null, val text: String? = null, val languages: List<String> = emptyList()) {
-  @Serializable data class Turn(val role: Role, val text: String)
+/** What was said in one go, or written. [title]: what it was about, or its first words until that is known. */
+@Serializable data class Conversation(val id: String, val title: String, val updatedAt: Long)
+
+@Serializable data class Transcript(val messages: List<Message>) {
+  @Serializable data class Message(val role: Role, val text: String)
 }
 
-/** Asks for a call. Without [voice] or [prompt] (who Coco should be) the server's own are used; while the phone is [locked], Coco can't use the user's apps. */
-@Serializable data class Offer(val sdp: String, val timeZone: String, val locked: Boolean, val voice: String? = null, val prompt: String? = null, val languages: List<String> = emptyList())
+/** What the user wrote in a [conversation]: a UUID, which the phone makes up for a new one. */
+@Serializable data class Written(val conversation: String, val text: String, val timeZone: String, val prompt: String? = null)
+
+/** What goes to the simple voice: who Coco should be, and the [text] if there is no recording. While the phone is [locked], Coco doesn't tell of earlier conversations. */
+@Serializable data class Question(val conversation: String, val timeZone: String, val locked: Boolean, val prompt: String? = null, val text: String? = null, val languages: List<String> = emptyList())
+
+/** Asks for a call. Without [voice] or [prompt] (who Coco should be) the server's own are used; while the phone is [locked], Coco can't use the user's apps or earlier conversations. */
+@Serializable data class Offer(val conversation: String, val sdp: String, val timeZone: String, val locked: Boolean, val voice: String? = null, val prompt: String? = null, val languages: List<String> = emptyList())
 
 @Serializable
 enum class Role {
@@ -68,6 +77,8 @@ sealed interface Action {
   @Serializable @SerialName("alarm") data class Alarm(val hour: Int, val minute: Int, val label: String) : Action
   @Serializable @SerialName("volume") data class Volume(val percent: Int) : Action
 }
+
+@Serializable private data class Conversations(val conversations: List<Conversation>)
 
 @Serializable private data class Done(val id: String, val ok: Boolean, val text: String)
 
@@ -114,6 +125,18 @@ class AssistantApi(private val serverUrl: () -> String, private val auth: Bearer
 
   suspend fun disconnectChatGpt(): ChatGptState = http.delete("chatgpt").body()
 
+  /** The latest ones, or those before the one last said something in at [before]. */
+  suspend fun conversations(before: Long? = null): List<Conversation> = http.get("conversations") { parameter("before", before) }.body<Conversations>().conversations
+
+  suspend fun conversation(id: String): Transcript = http.get("conversations/$id").body()
+
+  suspend fun deleteConversation(id: String) {
+    http.delete("conversations/$id")
+  }
+
+  /** Sends what the user wrote and hands [onEvent] the answer as it comes. Cancel to stop it. */
+  suspend fun chat(written: Written, onEvent: suspend (CallEvent) -> Unit) = stream("chat", written, onEvent)
+
   /** Opens the connection to the server and renews the access token if it is old, so that [call] needn't wait for either. */
   suspend fun warmUp() = coroutineScope {
     launch { quietly { http.get("/health") { attributes.put(SkipAuth, true) } } }
@@ -122,9 +145,11 @@ class AssistantApi(private val serverUrl: () -> String, private val auth: Bearer
   }
 
   /** Opens a call and hands [onEvent] what happens until the server hangs up. Cancel to hang up. */
-  suspend fun call(offer: Offer, onEvent: suspend (CallEvent) -> Unit) {
-    val request = http.preparePost("call") {
-      setBody(offer)
+  suspend fun call(offer: Offer, onEvent: suspend (CallEvent) -> Unit) = stream("call", offer, onEvent)
+
+  private suspend inline fun <reified T> stream(path: String, body: T, noinline onEvent: suspend (CallEvent) -> Unit) {
+    val request = http.preparePost(path) {
+      setBody(body)
       timeout {
         requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
         socketTimeoutMillis = 25_000 // the server sends an empty line every 10 s

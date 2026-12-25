@@ -6,10 +6,12 @@ import { APP, type AppEnv } from "./lib";
 import { OpenAiError } from "./lib";
 import { quickAction, type Outcome } from "./phone";
 import { answerTo, type AskRequest } from "./simple";
-import type { CallRequest, OwnedCall } from "./assistant";
+import type { CallRequest, ChatRequest, OwnedCall, OwnedChat } from "./assistant";
 export { Assistant } from "./assistant";
 
 const MAX_OFFER_CHARS = 64 * 1024;
+const MAX_TEXT_CHARS = 32_000;
+const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/;
 const MAX_RECORDING_BYTES = 8 * 1024 * 1024;
 
 type Env = { Bindings: AppEnv; Variables: { identity: Identity } };
@@ -41,12 +43,43 @@ http.delete("/chatgpt", async (c) => {
 	return c.json({ connected: false });
 });
 
+/** The phone names a conversation when it begins one, so that everything said in it goes to the same place. */
+function conversationOf(id: unknown): string {
+	if (typeof id !== "string" || !UUID.test(id)) throw new HttpError(400, "Expected the conversation's id, a UUID");
+	return id;
+}
+
+http.get("/conversations", async (c) => {
+	const before = c.req.query("before");
+	if (before !== undefined && !/^\d{1,15}$/.test(before)) throw new HttpError(400, "before is a time in milliseconds");
+	return c.json({ conversations: await mine(c).conversations(before === undefined ? undefined : Number(before)) });
+});
+http.get("/conversations/:id", async (c) => {
+	const found = await mine(c).conversation(conversationOf(c.req.param("id")));
+	if (!found) throw new HttpError(404, "There is no such conversation");
+	return c.json(found);
+});
+http.delete("/conversations/:id", async (c) => {
+	await mine(c).forget(conversationOf(c.req.param("id")));
+	return c.body(null, 204);
+});
+
+// What the user writes, answered by a stream of JSON lines.
+http.post("/chat", async (c) => {
+	const wanted = await c.req.json<Partial<ChatRequest>>().catch(() => ({}) as Partial<ChatRequest>);
+	const text = typeof wanted.text === "string" ? wanted.text.trim() : "";
+	if (!text || text.length > MAX_TEXT_CHARS) throw new HttpError(400, `Expected a text of at most ${MAX_TEXT_CHARS} characters`);
+	const owned = { ...wanted, text, conversation: conversationOf(wanted.conversation), userId: c.var.identity.userId } satisfies OwnedChat;
+	const chat = await mine(c).fetch("https://assistant/chat", { method: "POST", body: JSON.stringify(owned) });
+	return new Response(chat.body, chat);
+});
+
 // The call: the phone's WebRTC offer, answered by a stream of JSON lines with the answer first, then what is said. One
 // request on a connection the phone has open already, because every round trip here is waiting time.
 http.post("/call", async (c) => {
 	const wanted = await c.req.json<Partial<CallRequest>>().catch(() => ({}) as Partial<CallRequest>);
 	if (typeof wanted.sdp !== "string" || !wanted.sdp.startsWith("v=0") || wanted.sdp.length > MAX_OFFER_CHARS) throw new HttpError(400, "Expected a WebRTC offer");
-	const owned = { ...(wanted as CallRequest), userId: c.var.identity.userId } satisfies OwnedCall;
+	const owned = { ...(wanted as CallRequest), conversation: conversationOf(wanted.conversation), userId: c.var.identity.userId } satisfies OwnedCall;
 	const call = await mine(c).fetch("https://assistant/call", { method: "POST", body: JSON.stringify(owned) });
 	return new Response(call.body, call); // whose headers can be added to
 });
@@ -62,7 +95,8 @@ http.post("/ask", async (c) => {
 	} catch {
 		throw new HttpError(400, "Expected a request");
 	}
-	const own = typeof wanted?.text === "string" ? wanted.text.trim().slice(0, 4000) : "";
+	const conversation = conversationOf(wanted?.conversation);
+	const own = typeof wanted.text === "string" ? wanted.text.trim().slice(0, 4000) : "";
 	const recording = file instanceof File && file.size && file.size <= MAX_RECORDING_BYTES ? await file.arrayBuffer() : undefined;
 	if (!own && !recording) throw new HttpError(400, "Expected a recording or a text");
 	return new Response(
@@ -73,6 +107,7 @@ http.post("/ask", async (c) => {
 			tell({ type: "said", role: "user", text });
 			if (!text) return;
 			const action = quickAction(text, true);
+			const known = await mine(c).heard(conversation, text, { command: action !== undefined, locked: wanted.locked !== false, timeZone: wanted.timeZone });
 			let outcome: Outcome | undefined;
 			if (action) {
 				const id = crypto.randomUUID();
@@ -80,7 +115,9 @@ http.post("/ask", async (c) => {
 				tell({ type: "do", id, action });
 				outcome = await coming;
 			}
-			tell({ type: "said", role: "assistant", ...(await answerTo(c.env, c.var.identity.userId, text, wanted, outcome?.ok ? outcome.text : undefined)) });
+			const answer = await answerTo(c.env, c.var.identity.userId, text, wanted, known, outcome?.ok ? outcome.text : undefined);
+			await mine(c).answered(conversation, answer.text);
+			tell({ type: "said", role: "assistant", ...answer });
 		}),
 		{ headers: { "content-type": "application/x-ndjson", "cache-control": "no-store, no-transform" } },
 	);

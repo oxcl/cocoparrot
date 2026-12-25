@@ -13,6 +13,8 @@
 	"dependencies": {
 		"@coco/ai-sdk": "*",
 		"@coco/auth-sdk": "*",
+		"@coco/calendar": "*",
+		"@coco/items": "*",
 		"@coco/worker-kit": "*",
 		"hono": "^5.0.3"
 	},
