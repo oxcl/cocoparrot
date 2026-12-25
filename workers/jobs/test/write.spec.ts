@@ -149,7 +149,7 @@ describe("becoming ready", () => {
 		expect(job.activity[0]).toMatchObject({ actor: "system", action: "job.status", summary: `Engineer, ${a.job.company} is ready to submit` });
 		const file = await pdf(a.job.id);
 		expect(file.headers.get("content-type")).toBe("application/pdf");
-		expect(file.headers.get("content-disposition")).toContain('inline; filename="CV Mika Beispiel.pdf"');
+		expect(file.headers.get("content-disposition")).toContain('inline; filename="CV Mika Beispiel, ');
 		for (const said of ["Mika Beispiel", INTRO.text, a.bullet.text]) expect(file.text).toContain(said);
 		for (const never of ["Blue Card", "In May"]) expect(file.text).not.toContain(never);
 	});

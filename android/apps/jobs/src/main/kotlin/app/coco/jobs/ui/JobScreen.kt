@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,7 +64,7 @@ import app.coco.jobs.data.SKIPPED
 import app.coco.jobs.data.failure
 import kotlinx.coroutines.launch
 
-private const val PDF = "application/pdf"
+const val PDF = "application/pdf"
 
 /** The list of history a job's page carries ends here. */
 private const val HISTORY = 30
@@ -294,7 +295,7 @@ private fun LazyListScope.resume(job: Job, go: (NavKey) -> Unit) {
           SecondaryButton(onClick = { go(EditBasics) }) { Text("Add a photo") }
         }
       }
-      CvFile(job.id, cv.pdf)
+      CvFile(job.id, job.company, cv.pdf)
       if (sent) Hint("What was sent is the file. Below is your profile as it is now.")
     }
   }
@@ -319,21 +320,21 @@ private fun LazyListScope.resume(job: Job, go: (NavKey) -> Unit) {
   }
 }
 
-/** The file of a CV, to look at or to hand to the form's app; or why there is none. */
+/** The file of a CV, to save for the form's upload, to look at or to hand to another app; or why there is none. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CvFile(jobId: String, pdf: PdfInfo?) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+fun CvFile(jobId: String, company: String, pdf: PdfInfo?) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
   val context = LocalContext.current
   val data = LocalData.current
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
-  val name = cvName(rememberProfile()?.basics?.name.orEmpty())
+  val name = cvName(rememberProfile()?.basics?.name.orEmpty(), company)
   var busy by remember { mutableStateOf(false) }
 
-  fun fetch(use: (Uri) -> Unit) {
+  fun fetch(failed: String = "The PDF can't be opened", use: suspend (Uri) -> Unit) {
     busy = true
     scope.launch {
-      failure { use(Documents.file(context, "cv-${pdf!!.hash}", name) { data.jobs.cvFile(jobId) }) }?.let { undo.tell("The PDF can't be opened: $it", problem = true) }
+      failure { use(Documents.file(context, "cv-${pdf!!.hash}", name) { data.jobs.cvFile(jobId) }) }?.let { undo.tell("$failed: $it", problem = true) }
       busy = false
     }
   }
@@ -342,6 +343,15 @@ fun CvFile(jobId: String, pdf: PdfInfo?) = Column(verticalArrangement = Arrangem
   else {
     Hint(if (busy) "Fetching the PDF…" else "PDF, ${sizeText(pdf.size)}")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      SecondaryButton(
+        enabled = !busy, icon = Icons.Outlined.Download,
+        onClick = {
+          fetch("Not saved") {
+            Documents.download(context, it, name, PDF)
+            undo.tell("Saved in Downloads as $name")
+          }
+        },
+      ) { Text("Download the PDF") }
       SecondaryButton(enabled = !busy, onClick = { fetch { Documents.view(context, it, PDF) } }) { Text("Open the PDF") }
       SecondaryButton(enabled = !busy, onClick = { fetch { Documents.share(context, it, PDF) } }) { Text("Share the PDF") }
     }

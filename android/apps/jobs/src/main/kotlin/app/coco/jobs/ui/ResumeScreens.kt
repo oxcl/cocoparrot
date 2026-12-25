@@ -1,10 +1,14 @@
 package app.coco.jobs.ui
 
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -98,16 +102,23 @@ fun ResumeScreen(resumeId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
       )
     }
     if (on.isNotEmpty()) item {
-      SecondaryButton(
-        {
-          run("The PDF can't be opened") {
-            val file = repo.resumeFile(resumeId)
-            // The same content is the same file: an older one stays what it was.
-            Documents.view(context, Documents.file(context, "resume-$resumeId-${file.contentHashCode()}", cvName(profile.basics.name)) { file }, "application/pdf")
-          }
-        },
-        Modifier.fillMaxWidth(), enabled = !busy,
-      ) { Text("Open the PDF") }
+      val name = cvName(profile.basics.name, if (resume.general) "" else resume.name)
+      suspend fun file(): Uri = repo.resumeFile(resumeId).let { bytes ->
+        // The same content is the same file: an older one stays what it was.
+        Documents.file(context, "resume-$resumeId-${bytes.contentHashCode()}", name) { bytes }
+      }
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SecondaryButton(
+          {
+            run("Not saved") {
+              Documents.download(context, file(), name, PDF)
+              undo.tell("Saved in Downloads as $name")
+            }
+          },
+          Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Outlined.Download,
+        ) { Text("Download the PDF") }
+        SecondaryButton({ run("The PDF can't be opened") { Documents.view(context, file(), PDF) } }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Open the PDF") }
+      }
     }
 
     sections.forEachIndexed { i, section ->

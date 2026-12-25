@@ -2,9 +2,11 @@ package app.coco.jobs.data
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import app.coco.jobs.JobsApp
@@ -63,6 +65,29 @@ object Documents {
     context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(file, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
   } catch (_: ActivityNotFoundException) {
     error("No app on this phone opens this kind of file")
+  }
+
+  /**
+   * Puts the file into the phone's Downloads, where every upload button finds it. One that was put there under the same name
+   * before is replaced, so that there is never an old one to pick by mistake.
+   */
+  suspend fun download(context: Context, file: Uri, name: String, mime: String) = withContext(Dispatchers.IO) {
+    val resolver = context.contentResolver
+    val downloads = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+    // Without a permission an app finds and deletes only what it saved itself.
+    resolver.delete(downloads, "${MediaStore.Downloads.DISPLAY_NAME} = ?", arrayOf(fileName(name)))
+    val made = resolver.insert(downloads, ContentValues().apply {
+      put(MediaStore.Downloads.DISPLAY_NAME, fileName(name))
+      put(MediaStore.Downloads.MIME_TYPE, mime)
+      put(MediaStore.Downloads.IS_PENDING, 1)
+    }) ?: error("The phone doesn't let it be saved")
+    try {
+      resolver.openInputStream(file)!!.use { from -> resolver.openOutputStream(made)!!.use { from.copyTo(it) } }
+      resolver.update(made, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+    } catch (e: Exception) {
+      resolver.delete(made, null, null)
+      throw e
+    }
   }
 
   /** Lets the owner send the file with another app, or save it. */

@@ -179,7 +179,7 @@ private fun ColumnScope.Submitting(item: TodayItem, go: (NavKey) -> Unit) {
     icon = Icons.AutoMirrored.Outlined.OpenInNew,
   ) { Text("Open on ${hostOf(url) ?: "the web"}") }
   else Hint("The address of the form isn't known. Look where you saw the ad.")
-  Inset("The CV") { CvFile(job.id, item.data.pdf) }
+  Inset("The CV") { CvFile(job.id, job.company, item.data.pdf) }
   if (item.data.answers.isNotEmpty()) Text("Answers for the form", style = MaterialTheme.typography.titleSmall)
   item.data.answers.forEach { AnswerToCopy(it) }
   PrimaryButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text("I submitted it") }

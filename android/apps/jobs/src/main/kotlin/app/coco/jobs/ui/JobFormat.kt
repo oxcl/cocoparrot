@@ -152,7 +152,8 @@ fun researchParts(r: Research): List<Pair<String, String>> = listOf(
 ).filter { it.second.isNotBlank() }.map { (name, text) -> name to if (text == UNKNOWN) "Unknown" else text }
 
 /** What the file of a CV is called when it leaves the app: the reader sees it, so it says nothing about other jobs. */
-fun cvName(owner: String): String = if (owner.isBlank()) "CV.pdf" else "CV ${owner.trim()}.pdf"
+fun cvName(owner: String, whatFor: String = ""): String =
+  listOf("CV ${owner.trim()}".trim(), whatFor.trim()).filter { it.isNotEmpty() }.joinToString(", ") + ".pdf"
 
 /** Who did something, as history names them. */
 fun byWhom(actor: String): String = when (actor) {

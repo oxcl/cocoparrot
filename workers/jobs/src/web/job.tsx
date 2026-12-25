@@ -412,7 +412,7 @@ export function jobPages(web: Web): void {
 	web.get("/jobs/:id", (c) => jobPage(c));
 	web.get("/jobs/:id/resume", (c) => jobPage(c, id(c), "resume"));
 	web.get("/jobs/:id/talk", (c) => jobPage(c, id(c), "talk"));
-	web.get("/jobs/:id/cv.pdf", async (c) => cvFile(c.env, await jobRow(c.env, id(c))));
+	web.get("/jobs/:id/cv.pdf", async (c) => cvFile(c.env, await jobRow(c.env, id(c)), c.req.query("save") !== undefined));
 
 	web.get("/jobs/:id/edit", editPage);
 	onPost(

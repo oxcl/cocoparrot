@@ -55,7 +55,7 @@ export const FormAnswers = ({ answers }: { answers: readonly { question: string;
 	</>
 );
 
-export const CvLink = ({ jobId, about }: { jobId: string; about?: Child }) => <FileLink href={`/jobs/${jobId}/cv.pdf`} name="Open the CV (PDF)" about={about} tone="red" away />;
+export const CvLink = ({ jobId, about }: { jobId: string; about?: Child }) => <FileLink href={`/jobs/${jobId}/cv.pdf`} name="Open the CV (PDF)" about={about} tone="red" away end={<Button href={`/jobs/${jobId}/cv.pdf?save`} icon="download">Download</Button>} />;
 
 function Rewrite({ item }: { item: Item }) {
 	const d = item.data as { kind: "bullet" | "answer"; draft: string; sources: Material[]; entry?: { id: string; title: string }; question?: string };

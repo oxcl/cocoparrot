@@ -89,6 +89,7 @@ class JobFormatTest {
   @Test fun smallThings() {
     assertEquals("CV Alex Example.pdf", cvName("Alex Example "))
     assertEquals("CV.pdf", cvName(""))
+    assertEquals("CV Alex Example, Example Maps.pdf", cvName("Alex Example", "Example Maps "))
     assertEquals("Apply", verdictWord("apply"))
     assertNull(verdictWord(null))
     assertEquals(listOf("Lowest priority", "Top priority", null, null), listOf(1, 5, null, 9).map(::priorityWord))

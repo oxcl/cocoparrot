@@ -127,8 +127,8 @@ export const restoreFiles = (env: AppEnv, jobIds: string): D1PreparedStatement =
 		 WHERE cvs.job_id = f.job AND f.job IN (SELECT value FROM json_each(?))`,
 	).bind(jobIds);
 
-/** The very file: the one that was sent, or else the one that would be sent now. */
-export async function cvFile(env: AppEnv, job: JobRow): Promise<Response> {
+/** The very file: the one that was sent, or else the one that would be sent now; to look at, or with `save` to be saved. */
+export async function cvFile(env: AppEnv, job: JobRow, save = false): Promise<Response> {
 	const sent = job.submitted_at !== null;
 	const open = sent ? [] : await gapsOf(env, job.id);
 	const problem = sent || open.length ? open.join("; ") : await makeFile(env, job.id);
@@ -136,5 +136,5 @@ export async function cvFile(env: AppEnv, job: JobRow): Promise<Response> {
 	const row = await env.DB.prepare("SELECT pdf_key, (SELECT name FROM basics WHERE id = 1) AS name FROM cvs WHERE job_id = ?").bind(job.id).first<{ pdf_key: string | null; name: string }>();
 	const file = row?.pdf_key && (await env.FILES.get(row.pdf_key));
 	if (!row || !file) throw new HttpError(404, "No CV was sent from here for this job");
-	return new Response(file.body, { headers: { "Content-Type": "application/pdf", "Content-Length": String(file.size), "Content-Disposition": disposition("inline", `CV ${row.name}.pdf`) } });
+	return new Response(file.body, { headers: { "Content-Type": "application/pdf", "Content-Length": String(file.size), "Content-Disposition": disposition(save ? "attachment" : "inline", `${[`CV ${row.name}`.trim(), job.company].filter(Boolean).join(", ")}.pdf`) } });
 }

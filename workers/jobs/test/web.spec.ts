@@ -245,6 +245,8 @@ describe("Today on the web", () => {
 		expect(resume).toContain("The resume for this job");
 		expect(await html(cookie, `/jobs/${a.job.id}`)).not.toContain("The resume for this job");
 		const pdf = await page(cookie, `/jobs/${a.job.id}/cv.pdf`);
+		expect(resume).toContain(`href="/jobs/${a.job.id}/cv.pdf?save"`);
+		expect((await page(cookie, `/jobs/${a.job.id}/cv.pdf?save`)).headers.get("content-disposition")).toMatch(/^attachment; .*\.pdf/);
 		expect(pdf.headers.get("content-type")).toBe("application/pdf");
 		await follow(cookie, await post(cookie, `/jobs/${a.job.id}/submitted`, { back: "/" }));
 		expect((await a.get()).status).toBe("submitted");

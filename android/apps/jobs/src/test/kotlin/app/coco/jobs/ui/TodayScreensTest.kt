@@ -150,7 +150,7 @@ class TodayScreensTest : ScreenTest() {
   @Test fun submittingCopiesTheAnswersAndAsksBeforeItIsMarked() {
     today(TO_SUBMIT)
     open(TO_SUBMIT)
-    listOf("31 January 2027", "Open on jobs.example.org", "Open the PDF", "Share the PDF").forEach { rule.onNode(hasText(it, substring = true)).performScrollTo() }
+    listOf("31 January 2027", "Open on jobs.example.org", "Download the PDF", "Open the PDF", "Share the PDF").forEach { rule.onNode(hasText(it, substring = true)).performScrollTo() }
     press("Copy")
     assertEquals("I walk a lot.", context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text)
     press("I submitted it")

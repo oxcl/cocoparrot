@@ -9,7 +9,7 @@ android {
   sourceSets.getByName("test").kotlin.srcDir("../../core/store/src/testShared/kotlin")
   defaultConfig {
     applicationId = "com.cocoparrot.jobs"
-    minSdk = 28
+    minSdk = 29 // saving to Downloads without a permission
     buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://jobs.cocoparrot.com\"")
   }
   flavorDimensions += "distribution"

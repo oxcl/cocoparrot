@@ -166,11 +166,11 @@ export async function deleteResume(env: AppEnv, caller: Caller, id: string, runI
 	await remove(env, caller, resumeTarget, id, fields, { summary: `Deleted the resume ${fields.name}`, runId });
 }
 
-/** The resume as a file, made now: so it is what the profile says now. */
-export async function resumeFile(env: AppEnv, id: string): Promise<Response> {
+/** The resume as a file, made now: so it is what the profile says now. `save`: to be saved, not looked at. */
+export async function resumeFile(env: AppEnv, id: string, save = false): Promise<Response> {
 	const [resume, source, site] = await Promise.all([getResume(env, id), publicSource(env), website(env)]);
 	const content = cvContent(resume, source, { email: resume.email, website: site(resume.path) }, resume.updatedAt);
 	const drawn = await renderCv(content);
 	if ("problem" in drawn) throw new HttpError(409, `There is no PDF of this resume: ${drawn.problem}`);
-	return new Response(drawn.file, { headers: { "Content-Type": "application/pdf", "Content-Length": String(drawn.file.byteLength), "Content-Disposition": disposition("inline", `CV ${content.name}.pdf`) } });
+	return new Response(drawn.file, { headers: { "Content-Type": "application/pdf", "Content-Length": String(drawn.file.byteLength), "Content-Disposition": disposition(save ? "attachment" : "inline", `${[`CV ${content.name}`.trim(), ...(resume.general ? [] : [resume.name])].join(", ")}.pdf`) } });
 }

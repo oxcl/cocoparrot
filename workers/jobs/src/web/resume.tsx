@@ -99,7 +99,7 @@ async function resumePage(c: Ctx): Promise<Response> {
 			},
 		},
 		<>
-			{now.entries.length > 0 && <FileLink href={`${path}/cv.pdf`} name="Open the PDF" about="One page, made from your profile as it is now. What has no room there is only on the website" tone="red" away />}
+			{now.entries.length > 0 && <FileLink href={`${path}/cv.pdf`} name="Open the PDF" about="One page, made from your profile as it is now. What has no room there is only on the website" tone="red" away end={<Button href={`${path}/cv.pdf?save`} icon="download">Download</Button>} />}
 			{now.sections.map((name, i) => (
 				<Section title={SECTION_NAMES[name]} id={name} action={i > 0 ? <Up action={`${path}/up`} what={name} /> : undefined}>
 					{part(name)}
@@ -245,7 +245,7 @@ export function resumePages(web: Web): void {
 		formPage,
 	);
 	web.get("/profile/resumes/:id", resumePage);
-	web.get("/profile/resumes/:id/cv.pdf", (c) => resumeFile(c.env, idOf(c)));
+	web.get("/profile/resumes/:id/cv.pdf", (c) => resumeFile(c.env, idOf(c), c.req.query("save") !== undefined));
 	web.get("/profile/resumes/:id/edit", formPage);
 	onPost(
 		web,
