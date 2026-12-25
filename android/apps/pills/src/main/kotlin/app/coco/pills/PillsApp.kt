@@ -8,6 +8,7 @@ import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
+import app.coco.core.cloud.CloudSync
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.InstallationId
 import app.coco.core.common.KeyValueStore
@@ -76,6 +77,7 @@ class PillsApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
+    CloudSync.init(this, account, APP_ID).check()
     CalendarReminders.install(this, PillReminders { repo })
     // Notices from the server (the test notification) use core:push's notifier.
     CocoNotifier.install(
@@ -130,6 +132,7 @@ class PillsApp : Application() {
     registration.signOut {
       sync.between {
         CocoAuth.account.signOut()
+        CloudSync.shared.forget()
         when (keep) {
           true -> repo.release()
           false -> repo.clear()

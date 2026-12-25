@@ -107,6 +107,8 @@ The rules for every app are in [`docs/OPEN.md`](../OPEN.md) §1. In Pills:
   stay, and the person archives one.
 - **Signing out** asks: keep the pills on this phone (they have no owner then) or remove them. When another account signs in, the
   same question comes before anything is synced; Cancel signs out again.
+- **Sync in Settings** sets up a server on the person's own Cloudflare account (Coco Auth and this worker are packed into the app,
+  `docs/OPEN.md` §2) or signs in to one they have. Signing out only makes the app forget its access; the server stays.
 - How the server reaches the phone is asked after signing in, not before: the reminders don't need it.
 
 ## API

@@ -1,6 +1,7 @@
 package app.coco.pills.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.coco.core.auth.AccountState
+import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.SyncRow
 import app.coco.core.handover.CalendarReminders
 import app.coco.core.ui.AllDone
 import app.coco.core.ui.CocoCard
@@ -81,7 +84,9 @@ fun TodayScreen(account: AccountState, onOpenPill: (String) -> Unit, onAccount: 
     }
     rowGroups(later, { "later-${it.key}" }, { "Later today" }) { DoseOfToday(it, onOpenPill) }
     rowGroups(done, { "done-${it.key}" }, { "Earlier today" }) { DoseOfToday(it, onOpenPill) }
-    if (account is AccountState.SignedOut && account.ended != null) item(key = "sync") { SyncRow(account, onAccount, Block.padding(top = 10.dp)) }
+    if (account is AccountState.SignedOut && account.ended != null) item(key = "sync") {
+      Box(Block.padding(top = 10.dp)) { SyncRow(CocoAuth.account, "your pills", onSetUp = onAccount, onAccount = onAccount) }
+    }
   }
 }
 

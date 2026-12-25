@@ -14,7 +14,13 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.AuthUser
+import app.coco.core.auth.CocoAccount
+import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.EndedSession
+import app.coco.core.auth.SecureTokenStore
+import app.coco.core.auth.ServerUrls
+import app.coco.core.auth.TokenCipher
+import app.coco.core.common.MemoryKeyValueStore
 import app.coco.core.store.AndroidSqlDb
 import app.coco.core.ui.CocoTheme
 import app.coco.pills.PillsBrand
@@ -24,6 +30,8 @@ import app.coco.pills.core.Schedule
 import app.coco.pills.data.LocalDb
 import app.coco.pills.data.PillsRepository
 import app.coco.pills.data.TestPushResult
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +52,18 @@ class ScreensTest {
   private fun repo(): PillsRepository = PillsRepository(AndroidSqlDb(context, "screens.db", 1, LocalDb.SCHEMA))
 
   private val nobody = AccountState.SignedOut()
+
+  /** The app's account, with nobody signed in. The app makes it in Application.onCreate, which these tests leave out. */
+  private fun signedOut(ended: EndedSession? = null): AccountState {
+    val cipher = object : TokenCipher {
+      override fun encrypt(plain: ByteArray) = plain
+      override fun decrypt(sealed: ByteArray) = sealed
+    }
+    val store = SecureTokenStore(MemoryKeyValueStore(), cipher, ServerUrls("https://auth.test", "https://p.test")).apply { this.ended = ended }
+    val account = CocoAccount(store, "pills", "Test phone", engine = MockEngine { respond("{}") })
+    CocoAuth::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(CocoAuth, account)
+    return account.state.value
+  }
 
   private fun cold(now: Long) = Pill("pill-0001", "Cold", schedule = Schedule.Interval(360, "taken", now), startAt = 0, restockThreshold = 28.0, updatedAt = 0)
 
@@ -114,9 +134,10 @@ class ScreensTest {
   }
 
   @Test fun withoutAnAccountSettingsOfferSyncAndNothingThatNeedsOne() {
+    val account = signedOut()
     var signIn = 0
-    show(repo()) { SettingsScreen(nobody, onAccount = { signIn++ }) }
-    rule.onNodeWithText("Off. Your pills are only on this phone.").performScrollTo().performClick()
+    show(repo()) { SettingsScreen(account, onAccount = { signIn++ }) }
+    rule.onNodeWithText("Off. Have your pills on your other phones and in the browser.").performScrollTo().performClick()
     assertEquals(1, signIn)
     listOf("Sync now", "Notifications", "Send a test notification").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
   }
@@ -124,10 +145,10 @@ class ScreensTest {
   @Test fun aSessionTheServerEndedIsSaidAndThePillsStay() {
     val repo = repo()
     repo.createPill(cold(System.currentTimeMillis()), 12.0)
-    val ended = AccountState.SignedOut(EndedSession(AuthUser(id = 1, username = "tester"), "You were signed out."))
+    val ended = signedOut(EndedSession(AuthUser(id = 1, username = "tester"), "You were signed out."))
     show(repo) { HomeScreen(ended, onOpenPill = {}, onAdd = {}, onAccount = {}) }
     rule.onNodeWithText("Cold").assertExists()
-    rule.onNodeWithText("You were signed out. Your pills are still here", substring = true).assertExists()
+    rule.onNodeWithText("Stopped: tester was signed out. Everything is still on this phone.").assertExists()
   }
 
   @Test fun signingOutKeepsThePillsUnlessThePersonSaysOtherwise() {
