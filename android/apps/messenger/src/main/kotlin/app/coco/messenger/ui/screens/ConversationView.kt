@@ -65,7 +65,6 @@ import app.coco.core.ai.TranslateBar
 import app.coco.core.ai.TranslateWhatShows
 import app.coco.core.ai.TranslatingPill
 import app.coco.core.ai.rememberConversationTranslation
-import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.MessageComposer
@@ -79,6 +78,7 @@ import app.coco.core.ui.colors
 import app.coco.core.ui.rememberListSelection
 import app.coco.messenger.CocoApp
 import app.coco.messenger.cloud.Cloud
+import app.coco.messenger.cloud.hasLines
 import app.coco.messenger.cloud.CloudMessage
 import app.coco.messenger.cloud.StateRequest
 import app.coco.messenger.cloud.canReceive
@@ -193,7 +193,10 @@ fun ConversationView(
 
   val number = conv?.address ?: address
   val title = contactName(number)
-  val subtitle = listOfNotNull(number.takeIf { it != title }, conv?.let { it.line + if (it.lineOnline) "" else " · offline" }).joinToString("\n")
+  val views by Cloud.sidebar.sidebar.collectAsStateWithLifecycle()
+  // Which of the own lines it is on, for someone with more than one; that its phone is offline, for everyone.
+  val ownLine = conv?.let { listOfNotNull(it.line.takeIf { views?.hasLines == true }, "phone offline".takeIf { _ -> !it.lineOnline }).joinToString(" · ") }
+  val subtitle = listOfNotNull(number.takeIf { it != title }, ownLine?.ifEmpty { null }).joinToString("\n")
   val current = remember(thread) { thread?.let(::withoutResent) }
   val messages = current?.messages.orEmpty()
   // Chrome-style translation of what the other side wrote (core:ai): the bar asks, the bubbles show the answer.
@@ -237,7 +240,7 @@ fun ConversationView(
         state = list,
         modifier = Modifier.fillMaxSize(),
         reverseLayout = true,
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         items(pending.asReversed(), key = { "p" + it.id }) { p ->
@@ -286,7 +289,6 @@ fun ConversationView(
         title,
         onBack = onClose,
         subtitle = subtitle,
-        avatar = { CocoAvatar(title, size = 38.dp) },
         actions = {
           CallButton(number)
           StarButton(conv?.starred == true, starAction)
@@ -368,7 +370,7 @@ fun NoReplies(name: String) =
 fun smsNote(text: String): String? = SmsMessage.calculateLength(text, false)[0].takeIf { it > 1 }?.let { "Goes out as $it SMS" }
 
 /**
- * One message: theirs white at the left, yours on a tint of the accent at the right, one that couldn't be sent outlined in the
+ * One message: theirs on a quiet grey at the left, yours on a tint of the accent at the right, one that couldn't be sent outlined in the
  * error colour, with a button to send it again ([onResend]). [links] can be opened and copied. [sent] is what really went out, when [body] is what was typed before translating. In selection mode [selected] is true or false (a tick circle at the row's start), otherwise null.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -388,13 +390,12 @@ fun Bubble(
 ) {
   val context = LocalContext.current
   val scheme = MaterialTheme.colorScheme
-  val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromMe) 18.dp else 10.dp, bottomEnd = if (fromMe) 10.dp else 18.dp)
-  val fill = if (fromMe && !failed) scheme.primaryContainer else CocoTheme.colors.card
+  val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromMe) 18.dp else 6.dp, bottomEnd = if (fromMe) 6.dp else 18.dp)
+  val fill = if (fromMe && !failed) scheme.primaryContainer else CocoTheme.colors.quiet
   val edge = when {
     failed -> scheme.error
     selected == true -> scheme.primary
-    fromMe -> Color.Transparent
-    else -> CocoTheme.colors.divider
+    else -> Color.Transparent
   }
   // A selected message is tinted across the row; its text can then be selected (long-press again: the two handles).
   val row = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)

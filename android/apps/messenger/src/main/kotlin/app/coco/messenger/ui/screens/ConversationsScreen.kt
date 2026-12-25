@@ -1,7 +1,6 @@
 package app.coco.messenger.ui.screens
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
@@ -24,7 +23,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.items.CocoItem
 import app.coco.core.ui.BrandTopBar
 import app.coco.core.ui.CenteredProgress
-import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoCard
 import app.coco.core.ui.CocoFab
 import app.coco.core.ui.CocoListRow
@@ -41,7 +39,7 @@ import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.data.contactName
 
 /**
- * A conversation in a list: the shared Coco row (core:ui CocoListRow) with the contact's avatar, pinned / starred marks before
+ * A conversation in a list: the shared Coco row (core:ui CocoListRow) with pinned / starred marks before
  * the name, the draft in red and, when there are several, the phone line as a label. Used for the cloud lists and the
  * offline list.
  */
@@ -68,7 +66,6 @@ fun ConversationRow(
     modifier = modifier,
     unread = unread,
     snippet = if (draft) "Draft: $snippet" else snippet,
-    snippetMinLines = 2, // every conversation is as tall as a two-line one
     snippetColor = if (draft) MaterialTheme.colorScheme.error else null,
     labels = listOfNotNull(line),
     leading = if (!pinned && !starred) null else {
@@ -79,7 +76,6 @@ fun ConversationRow(
     },
     selected = selected,
     onLongClick = onLongClick,
-    start = { CocoAvatar(title) },
   )
 }
 
@@ -100,10 +96,12 @@ fun LocalConversationsContent(
   onSettings: () -> Unit,
   onOpenHit: (CocoItem) -> Unit,
 ) {
-  val settings: @Composable RowScope.() -> Unit = { IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings") } }
-  MessengerHome(rememberHomeTab(), null, onOpenHit) {
+  MessengerHome(onOpenHit) { openSearch ->
     CocoScaffold(
-      topBar = { BrandTopBar(actions = settings) },
+      topBar = { BrandTopBar(actions = {
+        SearchButton(openSearch)
+        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings") }
+      }) },
       floatingActionButton = { CocoFab(Icons.Outlined.Edit, "New message", onNewMessage) },
     ) { padding ->
       if (conversations == null) {

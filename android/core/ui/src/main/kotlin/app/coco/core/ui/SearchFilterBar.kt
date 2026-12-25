@@ -144,6 +144,8 @@ private fun Chip(label: String, active: Boolean, onClick: () -> Unit, onRemove: 
     // A long name or a range of dates wraps inside its chip rather than making one wider than the screen.
     label = { Text(label, Modifier.widthIn(max = 240.dp).padding(vertical = 6.dp)) },
     modifier = Modifier.heightIn(min = 36.dp),
+    shape = CocoTheme.buttonShape,
+    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = active, borderColor = if (CocoTheme.colors.paper) CocoTheme.colors.divider else MaterialTheme.colorScheme.outline),
     trailingIcon = when {
       active -> {
         { Icon(Icons.Outlined.Close, "Remove $label", Modifier.clickable(onClick = onRemove).size(18.dp)) }

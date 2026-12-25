@@ -205,7 +205,7 @@ fun AddDomainScreen(vm: AppViewModel) {
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     AccountScaffold(vm, "Add your own domain") {
-        Text("Mail for the domain arrives through Cloudflare Email Routing. The domain becomes one account and every address on it is an alias. Replies go out from the alias the mail came to.", style = MaterialTheme.typography.bodySmall)
+        Text("Mail for the domain arrives through Cloudflare Email Routing. The domain becomes one account and every address on it is an alias. Replies go out from the alias the mail came to. A new mail can go out from any address there.", style = MaterialTheme.typography.bodySmall)
         CocoTextField(domain, { domain = it }, label = { Text("Domain, e.g. example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
         SwitchRow("Catch-all (accept any address)", catchAll, { catchAll = it })
         TierPicker(vm, tier, { tier = it })

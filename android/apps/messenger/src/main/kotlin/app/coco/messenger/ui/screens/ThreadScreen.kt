@@ -37,7 +37,6 @@ import app.coco.core.ai.TranslateWhatShows
 import app.coco.core.ai.TranslatingPill
 import app.coco.core.ai.rememberConversationTranslation
 import app.coco.core.push.CocoNotifier
-import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.MessageComposer
 import app.coco.core.ui.NoticeCard
@@ -102,7 +101,7 @@ fun ThreadScreen(threadId: Long, address: String, onBack: () -> Unit, onSettings
   }
 
   Scaffold(
-    topBar = { CocoTopBar(title, onBack, number.takeIf { it != title }, avatar = { CocoAvatar(title, size = 38.dp) }) { CallButton(number) } },
+    topBar = { CocoTopBar(title, onBack, number.takeIf { it != title }) { CallButton(number) } },
   ) { padding ->
     Column(Modifier.padding(padding).fillMaxSize().imePadding()) {
       if (translation != null) TranslateBar(translation, what = "conversation", contact = title, onSettings = onSettings)

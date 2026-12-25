@@ -62,8 +62,6 @@ class JobScreensTest : ScreenTest() {
     rule.onNodeWithText(tab).performClick()
   }
 
-  private fun click(text: String) = rule.onNodeWithText(text).performClick()
-
   @Test fun theListShowsEveryFactAndIsNarrowedByChips() {
     app("Jobs")
     waitFor("Kotlin developer for the maps team")

@@ -15,7 +15,8 @@ in [`android/README.md`](../../android/README.md).
 - Everything written is a draft, on the phone at once and then on the server (`Drafts.kt`). Sending can be taken back for
   ten seconds; without a connection the mail waits, and `OutboxWorker` sends it when there is one.
 - It can be the phone's mail app: `mailto:` links, "Send mail" in other apps, and sharing text and files to it.
-- Connect Gmail, Outlook, Proton, IMAP and own domains; aliases.
+- Connect Gmail, Outlook, Proton, IMAP and own domains; aliases. A new mail can go from any address of an own domain (the
+  form asks which); the accounts and those addresses are kept on the phone, so that it can be written offline.
 - Translation of mail and of notifications (`core:ai`).
 - Live updates over `/ws` while the app is open.
 
