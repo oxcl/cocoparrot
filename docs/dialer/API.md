@@ -6,7 +6,8 @@ contacts on the web.
 - Android: `android/apps/dialer` (`com.cocoparrot.dialer`). Web: `https://dialer.cocoparrot.com`. Worker: `workers/dialer`
   (`coco-dialer-api`, D1 `coco-dialer`). Sign-in is Coco Auth, app id `dialer`. Anyone can run their own:
   [`docs/DEPLOY.md`](../DEPLOY.md), "Your own server".
-- Without an account the app is a complete dialer. Signing in only adds the web and the sync.
+- Without an account the app is a complete dialer. Sync only adds the web and the other phones; the app sets up the server for it
+  itself ([`docs/OPEN.md`](../OPEN.md)).
 - Not in it: spam lists, recording, blocking, video calls. The list of calls never leaves the phone.
 
 ## Calls

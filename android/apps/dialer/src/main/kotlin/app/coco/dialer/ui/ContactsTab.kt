@@ -1,6 +1,8 @@
 package app.coco.dialer.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
@@ -15,8 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,7 +71,7 @@ fun ContactsTab(
       group = ::letterOf,
       header = {
         item(key = "search") { PeopleSearch(query, onQuery) }
-        syncNotice(status.gone, status.error, ended, paths.signIn) { choice -> data.scope.launch { data.syncContacts(choice) } }
+        syncNotice(status.gone, status.error, ended, paths.sync) { choice -> data.scope.launch { data.syncContacts(choice) } }
         if (number != null) item(key = "dial") {
           PrimaryButton({ paths.call(number) }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp), icon = Icons.Outlined.Call) { Text("Call $number") }
         }
@@ -99,7 +99,7 @@ fun PeopleSearch(query: String, onQuery: (String) -> Unit) = SearchInputBar(
   atBottom = true,
 )
 
-private fun LazyListScope.syncNotice(gone: Int, error: String?, ended: String?, onSignIn: () -> Unit, onGone: (ManyGone) -> Unit) {
+private fun LazyListScope.syncNotice(gone: Int, error: String?, ended: String?, onSync: () -> Unit, onGone: (ManyGone) -> Unit) {
   val place = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
   if (gone > 0) item(key = "gone") {
     Column(place, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,6 +112,6 @@ private fun LazyListScope.syncNotice(gone: Int, error: String?, ended: String?, 
   }
   else if (error != null) item(key = "error") { NoticeCard("Not synced", place, text = error, tone = Tones.Amber, icon = Icons.Outlined.CloudOff) }
   else if (ended != null) item(key = "ended") {
-    NoticeCard("Sync has stopped", place, text = ended, icon = Icons.Outlined.CloudSync, action = "Sign in again", onAction = onSignIn)
+    NoticeCard("Sync has stopped", place, text = ended, icon = Icons.Outlined.CloudSync, action = "Turn on again", onAction = onSync)
   }
 }

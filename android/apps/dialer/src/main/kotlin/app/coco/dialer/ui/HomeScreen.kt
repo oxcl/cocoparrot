@@ -37,7 +37,7 @@ class Paths(
   val add: (number: String) -> Unit,
   /** This number for a contact that is there already. */
   val addToContact: (number: String) -> Unit,
-  val signIn: () -> Unit,
+  val sync: () -> Unit,
   val account: () -> Unit,
   /** Asks to be the phone's phone app. */
   val makePhoneApp: () -> Unit,

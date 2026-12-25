@@ -6,35 +6,25 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.SyncRow
 import app.coco.core.common.CocoTime
 import app.coco.core.common.Xiaomi
 import app.coco.core.ui.AboutSection
 import app.coco.core.ui.NoticeCard
-import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
@@ -80,26 +70,9 @@ fun SettingsTab(paths: Paths) {
       tone = Tones.Amber, icon = Icons.Outlined.LockOpen, action = "Open settings",
     ) { Xiaomi.openSettings(context) }
     val signedIn by LocalData.current.signedIn.collectAsStateWithLifecycle()
-    if (signedIn) {
-      SyncSection()
-      CocoAccountRow(CocoAuth.account, onClick = paths.account)
-    } else SyncRow(paths.signIn)
+    if (signedIn) SyncSection()
+    SyncRow(CocoAuth.account, "your contacts", onSetUp = paths.sync, onAccount = paths.account)
     AboutSection(DialerBrand.appName, BuildConfig.VERSION_NAME)
-  }
-}
-
-/** In place of the account while there is none. */
-@Composable
-private fun SyncRow(onClick: () -> Unit) {
-  val ended by LocalData.current.ended.collectAsStateWithLifecycle()
-  PaddedCard(onClick = onClick) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Column(Modifier.weight(1f)) {
-        Text("Sync", style = MaterialTheme.typography.bodyLarge)
-        SettingsNote(ended?.let { "Stopped. $it" } ?: "The same contacts on your other devices and on the web, if you like.")
-      }
-      Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
   }
 }
 
