@@ -2,6 +2,9 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import type { BirthdayDate, PillDose } from "@coco/calendar-sdk";
 import { describe, expect, it } from "vitest";
+import { importEvents, readIcs } from "../src/ics";
+import { refreshProducts } from "../src/products";
+import { refreshNow } from "../src/refresh";
 import { CalendarService } from "../src/rpc";
 import { alert, appEnv, byId, capturePushes, MALLORY, phone, sync, userPool, v1 } from "./helpers";
 
@@ -417,5 +420,19 @@ describe("CalendarService", () => {
 		await env.MAIL.setRoutes(user, [{ path: "calendars/primary/events/ev", status: 403, body: { error: { code: "forbidden" } } }, { path: "calendars/primary/events?", body: { items: [{ id: "ev" }] } }]);
 		expect(await respond(1)).toMatchObject({ status: 502 });
 		expect((await v1(p.token, "/calendars")).status).toBe(200);
+	});
+});
+
+describe("a server that has only Coco Calendar", () => {
+	it("syncs, refreshes and imports without the other apps' workers", async () => {
+		const alone = { ...appEnv, MAIL: undefined, BIRTHDAY: undefined, PILLS: undefined };
+		const user = newUser();
+		const p = await phone(user);
+		await sync(p.token);
+		expect(await refreshProducts(alone, user, true)).toBe(false);
+		await refreshNow(alone, user);
+		expect((await sync(p.token)).calendars.map((c: any) => [c.kind, c.error ?? null])).toEqual([["own", null]]);
+		const ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nDTSTART:20270111T100000Z\nATTENDEE:mailto:bo@example.com\nEND:VEVENT\nEND:VCALENDAR";
+		expect(await importEvents(alone, user, readIcs(ics, "UTC"))).toMatchObject({ created: 1 });
 	});
 });

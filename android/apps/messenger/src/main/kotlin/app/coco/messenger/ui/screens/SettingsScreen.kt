@@ -14,7 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.ai.TranslationSettingsSection
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
-import app.coco.core.ui.AboutSection
+import app.coco.core.update.AboutSection
 import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton

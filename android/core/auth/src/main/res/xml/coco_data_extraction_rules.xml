@@ -5,11 +5,13 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="coco_auth.xml" />
+        <exclude domain="sharedpref" path="coco_cloud.xml" />
         <exclude domain="sharedpref" path="coco_push.xml" />
         <exclude domain="sharedpref" path="coco_push_socket.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="coco_auth.xml" />
+        <exclude domain="sharedpref" path="coco_cloud.xml" />
         <exclude domain="sharedpref" path="coco_push.xml" />
         <exclude domain="sharedpref" path="coco_push_socket.xml" />
     </device-transfer>

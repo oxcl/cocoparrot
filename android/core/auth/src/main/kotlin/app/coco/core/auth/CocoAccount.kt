@@ -100,6 +100,12 @@ class CocoAccount(
   suspend fun signInWithCode(code: String): AuthUser =
     save(api.loginAppCode(AppCodeLogin(code, app, ClientInfo("android", clientName))))
 
+  /** Takes over a session that was made for this app on the person's own server (core:cloud); [refreshToken] is its first. */
+  suspend fun signInWithSession(refreshToken: String): AuthUser {
+    val tokens = api.refresh(refreshToken)
+    return save(tokens.copy(user = api.me(tokens.accessToken).user))
+  }
+
   /** A one-time code that signs this account in to [otherApp] on this phone. */
   suspend fun codeFor(otherApp: String): String = refreshLock.withLock { // no refresh may swap the token meanwhile
     val current = store.session ?: throw ApiException(401, "invalid_grant", "Not signed in")

@@ -29,7 +29,7 @@ export interface Imported {
 /** The addresses the user has in Coco Mail, to find them among the attendees. */
 async function ownAddresses(env: AppEnv, userId: number): Promise<string[]> {
 	try {
-		return (await env.MAIL.ownAddresses(userId)).map((a) => a.toLowerCase());
+		return ((await env.MAIL?.ownAddresses(userId)) ?? []).map((a) => a.toLowerCase());
 	} catch (err) {
 		console.error("addresses for an import failed", String(err));
 		return [];

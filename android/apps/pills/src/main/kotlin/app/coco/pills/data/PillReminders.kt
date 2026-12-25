@@ -21,9 +21,9 @@ import java.time.ZoneId
 
 /**
  * What Coco Calendar rings for Pills (docs/pills/API.md "Reminders on the phone"): the doses of the next weeks, and the
- * low-stock notices. [onAnswered]: a dose was taken or skipped in Calendar (sync it).
+ * low-stock notices.
  */
-class PillReminders(repo: () -> PillsRepository, private val onAnswered: () -> Unit) : ReminderSource {
+class PillReminders(repo: () -> PillsRepository) : ReminderSource {
   private val repo by lazy(repo)
   private val zone get() = ZoneId.systemDefault()
 
@@ -88,7 +88,6 @@ class PillReminders(repo: () -> PillsRepository, private val onAnswered: () -> U
       if (known != null && known.status != MISSED && known.at >= a.at) continue
       repo.answer(a.id, a.dueAt, if (a.button == TAKE) TAKEN else SKIPPED, zone, a.at)
     }
-    onAnswered()
   }
 
   companion object {

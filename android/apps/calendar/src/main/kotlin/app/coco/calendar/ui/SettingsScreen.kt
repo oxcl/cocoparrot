@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -35,26 +32,24 @@ import app.coco.calendar.core.calendarNameProblem
 import app.coco.core.alarm.AlarmSettingsSection
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.AccountState
-import app.coco.core.auth.CocoAccountSection
 import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.SyncRow
 import app.coco.core.push.CocoPush
-import app.coco.core.ui.AboutSection
 import app.coco.core.ui.ChipChoice
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.CocoTextField
 import app.coco.core.ui.FormDialog
-import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.SettingsSection
-import kotlinx.coroutines.CompletableDeferred
+import app.coco.core.update.AboutSection
 import kotlinx.coroutines.launch
 
 private val FIRST_GROUPS = listOf("Mine", "Birthdays", "Pills")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCalendar: (String) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onSync: () -> Unit, onAccount: () -> Unit, onCalendar: (String) -> Unit) {
   val agenda = rememberAgenda()
   val repo = rememberRepo()
   val context = LocalContext.current
@@ -63,7 +58,6 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCalendar: (String
   var note by remember { mutableStateOf<String?>(null) }
   val account by CocoAuth.account.state.collectAsStateWithLifecycle()
   val signedIn = account is AccountState.SignedIn
-  var leaving by remember { mutableStateOf<CompletableDeferred<Boolean?>?>(null) }
   var adding by rememberSaveable { mutableStateOf(false) }
   val snapshot = agenda?.snapshot
   val state by repo.state.collectAsStateWithLifecycle()
@@ -105,16 +99,10 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCalendar: (String
       }
     }
     AlarmSettingsSection()
-    if (signedIn) SettingsSection("Sync") { SyncState() } else SyncRow((account as? AccountState.SignedOut)?.ended?.reason, onSignIn)
-    if (signedIn) CocoAccountSection(CocoAuth.account, onSignOut = {
-      val answer = CompletableDeferred<Boolean?>().also { leaving = it }
-      val keep = answer.await()
-      leaving = null
-      if (keep != null) app.signOut(keep)
-    })
+    SyncRow(CocoAuth.account, "your events", onSetUp = onSync, onAccount = onAccount)
+    if (signedIn) SettingsSection("Sync") { SyncState() }
     AboutSection(CalendarBrand.appName, BuildConfig.VERSION_NAME)
   }
-  leaving?.let { SignOutDialog(it::complete) }
   if (adding) NewCalendarDialog(onDismiss = { adding = false }) { name, color ->
     adding = false
     scope.launch { repo.createCalendar(name, color) }
@@ -122,20 +110,6 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onCalendar: (String
 }
 
 private fun weekdayName(monday0: Int) = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[monday0]
-
-/** In place of the account while there is none; [stopped] says why the server ended the session. */
-@Composable
-private fun SyncRow(stopped: String?, onClick: () -> Unit) {
-  PaddedCard(onClick = onClick) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Column(Modifier.weight(1f)) {
-        Text("Sync", style = MaterialTheme.typography.bodyLarge)
-        SettingsNote(if (stopped != null) "Stopped. $stopped" else "The same calendar on your other devices and on the web, if you like.")
-      }
-      Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-  }
-}
 
 @Composable
 private fun CalendarRow(calendar: EventCalendar, onOpen: () -> Unit, onVisible: (Boolean) -> Unit) {

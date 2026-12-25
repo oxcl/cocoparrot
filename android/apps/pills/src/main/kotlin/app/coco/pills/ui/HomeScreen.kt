@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.coco.core.auth.AccountState
 import app.coco.core.handover.CalendarBanner
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.BottomTab
@@ -47,13 +48,14 @@ private val TABS = listOf(
 
 private const val PILLS = 1
 
-/** The three lists and the settings, with adding a pill in the middle. A selection of pills puts its actions where the tabs are. */
+/** The three lists and the settings, with adding a pill in the middle, for whoever is signed in or nobody ([account]). A selection of pills puts its actions where the tabs are. */
 @Composable
-fun HomeScreen(onOpenPill: (String) -> Unit, onAdd: () -> Unit, onAccount: () -> Unit) {
+fun HomeScreen(account: AccountState, onOpenPill: (String) -> Unit, onAdd: () -> Unit, onAccount: () -> Unit) {
   var tab by rememberSaveable { mutableIntStateOf(0) }
   val repo = rememberRepo()
   val change = rememberChange()
-  val pills = rememberSnapshot().pills
+  val snap = rememberSnapshot()
+  val pills = snap.pills
   val ids = remember(pills, tab) { if (tab == PILLS) pills.map { it.id } else emptyList() }
   val selection = rememberListSelection(ids)
   val chosen = pills.filter { it.id in selection }
@@ -63,7 +65,7 @@ fun HomeScreen(onOpenPill: (String) -> Unit, onAdd: () -> Unit, onAccount: () ->
     val one = targets.singleOrNull()
     ConfirmDelete(
       if (one != null) "Delete ${one.name}?" else "Delete ${targets.size} pills?",
-      "${if (one != null) "Its" else "Their"} doses and stock history are deleted too, on every device.",
+      deletedText(targets.size, snap),
       onDismiss = { confirmDelete = emptyList() },
     ) {
       change { targets.forEach { repo.deletePill(it.id) } }
@@ -86,10 +88,10 @@ fun HomeScreen(onOpenPill: (String) -> Unit, onAdd: () -> Unit, onAccount: () ->
 
   TabbedHome(TABS, tab, { tab = it; selection.clear() }, actions, action = TabAction("Add a pill", Icons.Outlined.Add, onAdd)) { shown ->
     when (shown) {
-      0 -> TodayScreen(onOpenPill)
+      0 -> TodayScreen(account, onOpenPill, onAccount)
       PILLS -> PillsScreen(selection, onOpenPill)
       2 -> HistoryScreen(onOpenPill)
-      else -> SettingsScreen(onAccount)
+      else -> SettingsScreen(account, onAccount)
     }
   }
 }

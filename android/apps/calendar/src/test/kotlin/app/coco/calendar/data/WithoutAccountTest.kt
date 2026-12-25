@@ -75,7 +75,7 @@ class WithoutAccountTest {
     })
   }
 
-  private fun sync(server: Server, who: String? = account) = runBlocking { SyncEngine(repo, { who }) { server.api }.sync() }
+  private fun sync(server: Server, who: String? = account) = runBlocking { SyncEngine(repo, { who?.let { Owner(it, it) } }) { server.api }.sync() }
   private fun <T> run(block: suspend CalendarRepository.() -> T): T = runBlocking { repo.block() }
   private val here get() = repo.state.value
   private fun titles() = here.events.values.map { it.title }.toSet()
@@ -154,7 +154,7 @@ class WithoutAccountTest {
     start()
     val server = Server()
     sync(server, "me")
-    assertEquals("me", repo.owner.value)
+    assertEquals("me", repo.owner.value?.key)
     assertEquals(listOf(own, google), here.calendars)
     assertEquals(listOf(0), server.sent)
   }
@@ -167,19 +167,19 @@ class WithoutAccountTest {
     sync(other, "you")
     assertEquals(emptyList<Int>(), other.sent)
     assertEquals(setOf("Trip"), titles())
-    runBlocking { SyncEngine(repo, { "you" }) { other.api }.apply { leave(keep = true); sync() } }
+    runBlocking { SyncEngine(repo, { Owner("you", "you") }) { other.api }.apply { leave(keep = true); sync() } }
     assertEquals(setOf("Trip", "Theirs"), titles())
     assertEquals(setOf("Trip", "Theirs"), other.titles("o").toSet())
-    assertEquals("you", repo.owner.value)
+    assertEquals("you", repo.owner.value?.key)
   }
 
   @Test fun signingOutKeepsOrRemoves() {
     run { applySync(dirty(0), Remote(rows(listOf(own, google), listOf(event("a", "2026-12-24"), event("g", "2026-12-24", calendarId = "google"))), null, 7)) }
-    run { claim("me") }
+    run { claim(Owner("me", "me")) }
     run { release() }
     assertEquals(setOf("a"), titles())
     assertEquals(listOf("own"), here.calendars.map { it.id })
-    assertNull(repo.owner.value)
+    assertNull(repo.owner.value?.key)
     assertEquals(0L, run { cursor() })
     // Back to the same account: the same rows, once.
     val server = Server(own, google).apply { tables["events"]!!["a"] = Rows.Events.toJson(Rows.Events.put(event("a", "2026-12-24"))) }
@@ -191,7 +191,7 @@ class WithoutAccountTest {
     run { clear() }
     assertTrue(titles().isEmpty())
     assertEquals(listOf("Calendar"), here.calendars.map { it.name })
-    assertNull(repo.owner.value)
+    assertNull(repo.owner.value?.key)
   }
 
   @Test fun anInterruptedFirstSyncGoesOnWhereItWas() {
@@ -199,7 +199,7 @@ class WithoutAccountTest {
     mine("Trip")
     val server = Server(own.copy(id = "s")).apply { add("s", "Old") }
     // Everything has been read, and the app was closed before the calendars became one.
-    run { claim("me") }
+    run { claim(Owner("me", "me")) }
     runBlocking { repo.applySync(repo.dirty(0), Remote(rows(listOf(own.copy(id = "s")), listOf(event("Old", "2026-12-20", calendarId = "s"))), null, 7)) }
     sync(server, "me")
     assertEquals(listOf("s"), here.calendars.map { it.id })

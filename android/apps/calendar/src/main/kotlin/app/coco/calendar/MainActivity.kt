@@ -18,14 +18,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import app.coco.calendar.ui.AnothersDataDialog
 import app.coco.calendar.ui.LocalRefresh
 import app.coco.calendar.ui.LocalRepository
+import app.coco.calendar.ui.OtherAccountsEvents
 import app.coco.core.alarm.AskAlarmPermissions
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.common.CrashReporter
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CrashDialog
+import app.coco.core.update.NewVersionDialog
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           // A crash from last time is shown on its own first: if the app itself crashes while opening, this still comes up.
           var crash by remember { mutableStateOf(CrashReporter.takeUnseen(this@MainActivity)) }
+          if (crash == null) NewVersionDialog(CalendarBrand.appName)
           if (crash != null) {
             CrashDialog(crash!!, CalendarBrand.appName, onDismiss = { crash = null })
           } else {
@@ -55,7 +57,7 @@ class MainActivity : ComponentActivity() {
               }
             }
             CompositionLocalProvider(LocalRepository provides app.repo, LocalRefresh provides app::refresh) { MainNavigation(app.incoming) }
-            AnothersDataDialog(app)
+            OtherAccountsEvents(app)
           }
         }
       }

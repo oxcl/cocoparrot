@@ -13,9 +13,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 KEY=4852d9ae1b8f36ff1a64a5ad986943795e817783b5774a0606bb930f61e04ad1 # SHA-256 of the shared key's certificate
 
-# Whether app $1 changed since its last release: its own folder, or anything every app is built from.
+# Whether app $1 changed since its last release: its own folder, anything every app is built from, or the server it carries.
 changed() {
   git rev-parse -q --verify "refs/tags/$1" > /dev/null || return 0
+  if grep -q 'plugins.coco.server' "apps/$1/build.gradle.kts" && ! git diff --quiet "$1" HEAD -- ../packages ../workers/auth "../workers/$1" ../package-lock.json ../scripts/bundle-server.mjs \
+    ':(exclude)*.md' ':(exclude)*/test/*'; then return 0; fi
   [ -n "$(git diff --name-only "$1" HEAD -- . ':(exclude)apps' ':(exclude)*.md')$(git diff --name-only "$1" HEAD -- "apps/$1" ':(exclude)*.md')" ]
 }
 

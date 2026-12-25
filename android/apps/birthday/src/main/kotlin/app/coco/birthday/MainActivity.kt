@@ -17,16 +17,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.birthday.ui.ContactImportOffer
 import app.coco.birthday.ui.LocalData
 import app.coco.birthday.ui.LocalMessages
+import app.coco.birthday.ui.OtherAccountsPeople
 import app.coco.birthday.ui.rememberMessages
-import app.coco.core.auth.AccountState
-import app.coco.core.auth.CocoAuth
-import app.coco.core.auth.CocoSignInScreen
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
+import app.coco.core.update.NewVersionDialog
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,10 +35,8 @@ class MainActivity : ComponentActivity() {
       CocoTheme(BirthdayBrand) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           UnseenCrashDialog(BirthdayBrand.appName)
-          val state by CocoAuth.account.state.collectAsStateWithLifecycle()
-          when {
-            state !is AccountState.SignedIn -> CocoSignInScreen(CocoAuth.account, BirthdayBrand.appName, onSignedIn = {})
-            else -> CompositionLocalProvider(LocalData provides app.data, LocalMessages provides rememberMessages()) {
+          NewVersionDialog(BirthdayBrand.appName)
+          CompositionLocalProvider(LocalData provides app.data, LocalMessages provides rememberMessages()) {
               var asked by rememberSaveable { mutableStateOf(false) }
               val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { asked = true }
               // Contacts: names are looked up in them as you type, and a birthday can be written back. What is declined is not used.
@@ -50,8 +46,8 @@ class MainActivity : ComponentActivity() {
               MainNavigation()
               // After the system's question, not under it.
               if (asked) ContactImportOffer()
+              OtherAccountsPeople(app)
             }
-          }
         }
       }
     }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.coco.core.auth.AccountState
 import app.coco.core.handover.CalendarReminders
 import app.coco.core.ui.AllDone
 import app.coco.core.ui.CocoCard
@@ -45,9 +46,9 @@ data class DoseRow(val pill: Pill, val occurrence: Occurrence) {
   val key get() = "${pill.id}-${occurrence.dueAt}"
 }
 
-/** What is due now, what comes later today, and what was answered today. */
+/** What is due now, what comes later today, and what was answered today. Says so at the end when the server ended the session. */
 @Composable
-fun TodayScreen(onOpenPill: (String) -> Unit) {
+fun TodayScreen(account: AccountState, onOpenPill: (String) -> Unit, onAccount: () -> Unit) {
   val snap = rememberSnapshot()
   val now by rememberNow()
   val zone = ZoneId.systemDefault()
@@ -80,6 +81,7 @@ fun TodayScreen(onOpenPill: (String) -> Unit) {
     }
     rowGroups(later, { "later-${it.key}" }, { "Later today" }) { DoseOfToday(it, onOpenPill) }
     rowGroups(done, { "done-${it.key}" }, { "Earlier today" }) { DoseOfToday(it, onOpenPill) }
+    if (account is AccountState.SignedOut && account.ended != null) item(key = "sync") { SyncRow(account, onAccount, Block.padding(top = 10.dp)) }
   }
 }
 

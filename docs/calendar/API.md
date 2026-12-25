@@ -241,9 +241,12 @@ What it writes reaches the phones with a push; the phone sets the alarm itself.
   phone's stays as a further calendar. Moved events keep ringing as they did. Then all of it is sent. An account that is
   already in use keeps its own calendar and settings as they are.
 - **Whose the data is** is kept with it (user id and Coco Auth server). Signed in to another account, nothing is synced until
-  the person chose "Add them" or "Remove them".
+  the person chose whether they are kept or removed.
 - **Signing out** asks: keep the own calendars on this phone (they go to the next account as new) or remove everything.
   A session the server ended changes nothing.
+- **Sync in Settings** sets up a server on the person's own Cloudflare account (Coco Auth and this worker are packed into the app,
+  `docs/OPEN.md` §2) or signs in to one they have. Such a server has no Coco Mail, Birthday or Pills until those are set up
+  too: the worker does without them, and then there are just no such calendars.
 - **.ics files** are read, imported and written on the phone, with or without an account (`app.coco.calendar.ics`).
 
 ## Reminders from other apps on the phone

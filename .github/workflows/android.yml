@@ -3,7 +3,8 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/android.yml", ".github/actions/android-setup/**", "!**/*.md"]
+    # The workers too: the apps carry them (coco.server).
+    paths: ["android/**", "workers/**", "packages/**", "package-lock.json", "scripts/bundle-server.mjs", ".github/actions/npm-setup/**", ".github/workflows/android.yml", ".github/actions/android-setup/**", "!**/*.md"]
   workflow_dispatch:
     inputs:
       apps:
@@ -46,6 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/android-setup
+      - uses: ./.github/actions/npm-setup
       # Robolectric's Android jars (a few hundred MB), fetched at test time and not part of Gradle's cache.
       - uses: actions/cache@v4
         with:
@@ -68,6 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/android-setup
+      - uses: ./.github/actions/npm-setup
       - working-directory: android
         env:
           VERSION_CODE: ${{ needs.plan.outputs.version }}

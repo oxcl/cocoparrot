@@ -74,7 +74,7 @@ const calendarOf = (i: Invitation) => (i.mine ? i.calendar : "primary");
  * answered. False: the account's calendars don't have it.
  */
 export async function respondInAccount(env: AppEnv, userId: number, accountId: number, uid: string, occurrence: Occurrence | null, response: InviteResponse): Promise<boolean> {
-	const account = (await env.MAIL.calendarAccounts(userId)).find((a) => a.id === accountId);
+	const account = (await env.MAIL?.calendarAccounts(userId))?.find((a) => a.id === accountId);
 	if (!account) return false;
 	const { results: known } = await env.DB.prepare(`${INVITATION} AND s.account_id = ?2 AND e.uid = ?3 AND e.response IS NOT NULL ORDER BY s.mine DESC, e.start_at`).bind(userId, accountId, uid).all<Invitation>();
 	const call = callsTo(env, userId, accountId);

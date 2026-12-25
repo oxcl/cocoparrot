@@ -4,6 +4,7 @@ import app.coco.core.network.SkipAuth
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -33,6 +34,9 @@ class AuthApi(private val http: HttpClient) {
   }
 
   suspend fun me(): MeResponse = http.get("v1/me").body()
+
+  /** Whose [accessToken] is, before the account has it. */
+  suspend fun me(accessToken: String): MeResponse = http.get("v1/me") { anonymous(); bearerAuth(accessToken) }.body()
 
   suspend fun sessions(): List<AuthSession> = http.get("v1/sessions").body<SessionsResponse>().sessions
 

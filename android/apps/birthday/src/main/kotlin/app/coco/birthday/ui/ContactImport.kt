@@ -41,7 +41,7 @@ fun rememberContactImport(): ContactImport {
   }
 }
 
-/** Offers the import once per account, on the first start. Later it is in the settings. */
+/** Offers the import once, on the first start. Later it is in the settings. */
 @Composable
 fun ContactImportOffer() {
   val birthdays = LocalData.current.birthdays

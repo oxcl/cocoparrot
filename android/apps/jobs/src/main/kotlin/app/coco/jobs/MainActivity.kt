@@ -29,6 +29,7 @@ import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.NotificationSetupScreen
 import app.coco.core.ui.UnseenCrashDialog
+import app.coco.core.update.NewVersionDialog
 import app.coco.jobs.ui.LocalData
 import app.coco.jobs.ui.LocalDrafts
 import app.coco.jobs.ui.LocalNewJob
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
       CocoTheme(JobsBrand) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           UnseenCrashDialog(JobsBrand.appName)
+          NewVersionDialog(JobsBrand.appName)
           val state by CocoAuth.account.state.collectAsStateWithLifecycle()
           // Kept until the setup screen is done with its questions, which come after the choice.
           var chosen by rememberSaveable { mutableStateOf(CocoPush.choice.value != null) }

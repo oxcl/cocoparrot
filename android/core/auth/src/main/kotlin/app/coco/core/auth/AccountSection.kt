@@ -61,10 +61,12 @@ fun CocoAccountRow(account: CocoAccount, onClick: () -> Unit) {
  * The "Coco account" page, a destination of its own behind [CocoAccountRow]: who is signed in, two-step verification, the
  * server, change password, sign out, and the signed-in devices (each can be signed out remotely). [onSignOut] does the
  * product's cleanup and then calls [CocoAccount.signOut]. [onBack] leaves the page; it is also called when nobody is
- * signed in any more, so that the page doesn't stay behind.
+ * signed in any more, so that the page doesn't stay behind. [what] is what the app also has without an account
+ * ("birthdays"): signing out then asks whether it stays on the phone, else `remove` is true. [ownServer] is about a server the app set up itself
+ * (core:cloud), whose owner has no password.
  */
 @Composable
-fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspend () -> Unit) {
+fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspend (remove: Boolean) -> Unit, what: String? = null, ownServer: (@Composable ColumnScope.() -> Unit)? = null) {
   val state by account.state.collectAsStateWithLifecycle()
   val user = (state as? AccountState.SignedIn)?.user
   if (user == null) {
@@ -72,8 +74,9 @@ fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspe
     return
   }
   FormScaffold("Coco account", onBack) {
-    AccountContents(account, user, onSignOut) { details, devices ->
+    AccountContents(account, user, onSignOut, what, hasPassword = ownServer == null) { details, devices ->
       PaddedCard(content = details)
+      ownServer?.let { SettingsSection("Your server", it) }
       SettingsSection("Signed-in devices", devices)
     }
   }
@@ -84,7 +87,7 @@ fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspe
  * [CocoAccountRow] and the page yet. It goes when the last app has switched.
  */
 @Composable
-fun CocoAccountSection(account: CocoAccount, onSignOut: suspend () -> Unit) {
+fun CocoAccountSection(account: CocoAccount, onSignOut: suspend (remove: Boolean) -> Unit) {
   val state by account.state.collectAsStateWithLifecycle()
   val user = (state as? AccountState.SignedIn)?.user ?: return
   AccountContents(account, user, onSignOut) { details, devices ->
@@ -101,7 +104,9 @@ fun CocoAccountSection(account: CocoAccount, onSignOut: suspend () -> Unit) {
 private fun AccountContents(
   account: CocoAccount,
   user: AuthUser,
-  onSignOut: suspend () -> Unit,
+  onSignOut: suspend (remove: Boolean) -> Unit,
+  what: String? = null,
+  hasPassword: Boolean = true,
   layout: @Composable (details: @Composable ColumnScope.() -> Unit, devices: @Composable ColumnScope.() -> Unit) -> Unit,
 ) {
   val context = LocalContext.current
@@ -111,6 +116,13 @@ private fun AccountContents(
   var devicesMessage by remember { mutableStateOf<String?>(null) }
   var changingPassword by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
+  var askingWhat by remember { mutableStateOf(false) }
+
+  fun signOut(remove: Boolean) {
+    busy = true
+    // Seen through even if the page is left meanwhile: half a sign-out would leave the phone half set up.
+    scope.launch { try { withContext(NonCancellable) { onSignOut(remove) } } finally { busy = false } }
+  }
 
   suspend fun loadSessions() {
     runCatching { account.api.sessions() }
@@ -122,15 +134,11 @@ private fun AccountContents(
   layout(
     {
       Text("Signed in as ${user.username.breakable()} (${user.kind})", style = MaterialTheme.typography.bodyLarge)
-      SettingsNote(if (user.mfa) "Two-step verification is on." else "Two-step verification is off. Turn it on from the Coco account page on the web.")
+      if (hasPassword) SettingsNote(if (user.mfa) "Two-step verification is on." else "Two-step verification is off. Turn it on from the Coco account page on the web.")
       SettingsNote("Server: ${account.servers.authUrl}")
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SecondaryButton(onClick = { changingPassword = true }) { Text("Change password") }
-        SecondaryButton(enabled = !busy, onClick = {
-          busy = true
-          // Seen through even if the page is left meanwhile: half a sign-out would leave the phone half set up.
-          scope.launch { try { withContext(NonCancellable) { onSignOut() } } finally { busy = false } }
-        }) { Text(if (busy) "Signing out…" else "Sign out") }
+        if (hasPassword) SecondaryButton(onClick = { changingPassword = true }) { Text("Change password") }
+        SecondaryButton(enabled = !busy, onClick = { if (what == null) signOut(remove = true) else askingWhat = true }) { Text(if (busy) "Signing out…" else "Sign out") }
       }
       message?.let { SettingsNote(it) }
     },
@@ -163,6 +171,12 @@ private fun AccountContents(
     },
   )
 
+  if (askingWhat) KeepOrRemove(
+    title = "Sign out?",
+    text = "Your $what stop syncing with this phone. Keep the ones that are on it, or remove them from it? On the server nothing changes.",
+    onDismiss = { askingWhat = false },
+  ) { keep -> askingWhat = false; signOut(remove = !keep) }
+
   if (changingPassword) {
     ChangePasswordDialog(
       onDismiss = { changingPassword = false },
@@ -174,6 +188,30 @@ private fun AccountContents(
     )
   }
 }
+
+/**
+ * Asked when someone signs in while [what] ("birthdays") of another account, [owner]'s, are still on the phone. It has to
+ * be answered: until then nothing may be sent.
+ */
+@Composable
+fun OtherAccountsData(what: String, owner: String, signedInAs: String, onAnswer: (keep: Boolean) -> Unit) = KeepOrRemove(
+  title = "Whose $what are these?",
+  text = "The $what on this phone are from the account ${owner.breakable()}. Keep them and add them to ${signedInAs.breakable()}, or remove them from this phone?",
+  onDismiss = null,
+  onAnswer = onAnswer,
+)
+
+@Composable
+private fun KeepOrRemove(title: String, text: String, onDismiss: (() -> Unit)?, onAnswer: (keep: Boolean) -> Unit) = AlertDialog(
+  onDismissRequest = { onDismiss?.invoke() },
+  title = { Text(title) },
+  text = { Text(text) },
+  confirmButton = { TextButton({ onAnswer(true) }) { Text("Keep") } },
+  dismissButton = {
+    TextButton({ onAnswer(false) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+    if (onDismiss != null) TextButton(onDismiss) { Text("Cancel") }
+  },
+)
 
 /** Current password, new password twice. The server checks strength; the app checks length and the repeat. */
 @Composable

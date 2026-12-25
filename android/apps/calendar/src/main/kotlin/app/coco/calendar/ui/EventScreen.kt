@@ -37,7 +37,6 @@ import androidx.core.content.FileProvider
 import app.coco.calendar.core.Agenda
 import app.coco.calendar.core.AlertText
 import app.coco.calendar.core.CalendarKind
-import app.coco.core.handover.AppLink
 import app.coco.calendar.core.Draft
 import app.coco.calendar.core.Event
 import app.coco.calendar.core.EventStatus
@@ -51,6 +50,7 @@ import app.coco.calendar.data.CalendarRepository
 import app.coco.calendar.data.Saved
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.Calendar
+import app.coco.core.handover.AppLink
 import app.coco.core.ui.ActionBar
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.ChoiceChip

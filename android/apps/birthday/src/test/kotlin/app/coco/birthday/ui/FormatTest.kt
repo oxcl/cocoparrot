@@ -4,7 +4,7 @@ import app.coco.birthday.data.BIRTHDAY
 import app.coco.birthday.data.DEATH
 import app.coco.birthday.data.EventDto
 import app.coco.birthday.data.PersonDto
-import app.coco.birthday.data.SettingsDto
+import app.coco.birthday.data.ReminderTimes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,7 +48,7 @@ class FormatTest {
   }
 
   @Test fun saysWhenRemindersGoOut() {
-    val settings = SettingsDto("UTC", listOf(8, 18), daysBefore = 3)
+    val settings = ReminderTimes(listOf(8, 18), daysBefore = 3)
     assertEquals("3~days before and on the day, at 08:00 and 18:00.".spaced, reminderText(true, settings))
     assertEquals("On the day, at 08:00 and 18:00.", reminderText(false, settings))
   }

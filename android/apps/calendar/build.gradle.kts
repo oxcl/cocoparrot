@@ -1,6 +1,7 @@
 plugins {
   alias(libs.plugins.coco.android.application)
   alias(libs.plugins.coco.android.compose)
+  alias(libs.plugins.coco.server)
 }
 
 android {
@@ -26,6 +27,7 @@ dependencies {
   implementation(project(":core:network"))
   implementation(project(":core:auth"))
   implementation(project(":core:ui"))
+  implementation(project(":core:update"))
   implementation(project(":core:push"))
   implementation(project(":core:reminders"))
   implementation(project(":core:handover"))

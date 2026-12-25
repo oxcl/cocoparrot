@@ -2,6 +2,7 @@
 <!-- Android 11 and older: same rule as coco_data_extraction_rules.xml. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="coco_auth.xml" />
+    <exclude domain="sharedpref" path="coco_cloud.xml" />
     <exclude domain="sharedpref" path="coco_push.xml" />
     <exclude domain="sharedpref" path="coco_push_socket.xml" />
 </full-backup-content>

@@ -15,6 +15,7 @@ export const birthdays: Product = {
 	color: "#d9467a",
 	readAt: "birthdays_at",
 	async events(env, userId, calendarId, at) {
+		if (!env.BIRTHDAY) return null;
 		const dates = await env.BIRTHDAY.dates(userId);
 		if (!dates.length && !(await env.AUTH.getUsers([userId]))[0]?.apps.includes(BIRTHDAY_APP)) return null;
 		return Promise.all(dates.filter((d) => validMonthDay(d.calendar, d.month, d.day)).map((d) => birthdayEvent(d, calendarId, at)));

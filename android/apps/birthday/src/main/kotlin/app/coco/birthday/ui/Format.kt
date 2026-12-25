@@ -5,7 +5,7 @@ import app.coco.birthday.data.BIRTHDAY
 import app.coco.birthday.data.DEATH
 import app.coco.birthday.data.EventDto
 import app.coco.birthday.data.PersonDto
-import app.coco.birthday.data.SettingsDto
+import app.coco.birthday.data.ReminderTimes
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.CalDate
 import app.coco.core.calendar.Calendar
@@ -85,7 +85,7 @@ fun hourText(hour: Int) = "%02d:00".format(Locale.ROOT, hour)
 private fun listText(items: List<String>) = if (items.size < 2) items.joinToString("") else "${items.dropLast(1).joinToString(", ")} and ${items.last()}"
 
 /** When a person is announced. */
-fun reminderText(starred: Boolean, s: SettingsDto): String {
+fun reminderText(starred: Boolean, s: ReminderTimes): String {
   val ahead = if (starred && s.daysBefore > 0) "${plural(s.daysBefore, "day")} before and on" else "On"
   return "$ahead the day, at ${listText(s.notifyHours.map(::hourText))}."
 }

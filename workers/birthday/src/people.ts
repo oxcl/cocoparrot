@@ -70,7 +70,7 @@ export function parsePresents(raw: unknown): string[] {
 	});
 }
 
-/** A person as sent by a client (create, replace, import). Anything unexpected is a 400 saying what. */
+/** A person as sent by a client (create, replace, sync). Anything unexpected is a 400 saying what. */
 export function parsePerson(raw: unknown): PersonInput {
 	if (!isObject(raw)) return bad("Expected a person object");
 	const name = typeof raw.name === "string" ? raw.name.trim() : "";
@@ -149,7 +149,7 @@ export async function getPerson(env: AppEnv, userId: number, id: string): Promis
 	return toPerson(row, results.map(toEvent));
 }
 
-const insertEvents = (env: AppEnv, userId: number, personId: string, events: PersonInput["events"]) =>
+export const insertEvents = (env: AppEnv, userId: number, personId: string, events: PersonInput["events"]) =>
 	events.map((e) =>
 		env.DB.prepare("INSERT INTO events (id, person_id, user_id, kind, label, calendar, month, day, year) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
 			crypto.randomUUID(),
@@ -164,10 +164,10 @@ const insertEvents = (env: AppEnv, userId: number, personId: string, events: Per
 		),
 	);
 
-const insertPerson = (env: AppEnv, userId: number, id: string, p: PersonInput, t: number) =>
+export const insertPerson = (env: AppEnv, userId: number, id: string, p: PersonInput, t: number, createdAt = t) =>
 	env.DB.prepare(
 		"INSERT INTO people (id, user_id, name, starred, contact_key, notes, presents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-	).bind(id, userId, p.name, p.starred ? 1 : 0, p.contactKey, p.notes, JSON.stringify(p.presents), t, t);
+	).bind(id, userId, p.name, p.starred ? 1 : 0, p.contactKey, p.notes, JSON.stringify(p.presents), createdAt, t);
 
 /** The unique index on (user, contact) says one phone contact is one person. */
 const contactTaken = (err: unknown) => {
@@ -235,33 +235,4 @@ export async function deletePeople(env: AppEnv, userId: number, ids: string[]): 
 	]);
 	if (gone.meta.changes) tellCalendar(env, userId);
 	return gone.meta.changes;
-}
-
-export const MAX_IMPORT = 100;
-
-/** Adds many people at once (the phone's contacts with a birthday). Contacts that are already added are left alone. */
-export async function importPeople(env: AppEnv, userId: number, raw: unknown): Promise<{ created: number; skipped: number }> {
-	if (!Array.isArray(raw) || raw.length > MAX_IMPORT) bad(`Expected a list of at most ${MAX_IMPORT} people`);
-	const inputs = (raw as unknown[]).map(parsePerson);
-	const { results } = await env.DB.prepare("SELECT contact_key FROM people WHERE user_id = ? AND contact_key IS NOT NULL").bind(userId).all<{ contact_key: string }>();
-	const have = new Set(results.map((r) => r.contact_key));
-	const t = now();
-	const statements: D1PreparedStatement[] = [];
-	let created = 0;
-	for (const p of inputs) {
-		if (p.contactKey && have.has(p.contactKey)) continue;
-		if (p.contactKey) have.add(p.contactKey);
-		const id = crypto.randomUUID();
-		statements.push(insertPerson(env, userId, id, p, t), ...insertEvents(env, userId, id, p.events));
-		created++;
-	}
-	if (statements.length) {
-		try {
-			await env.DB.batch(statements);
-		} catch (err) {
-			contactTaken(err);
-		}
-		tellCalendar(env, userId);
-	}
-	return { created, skipped: inputs.length - created };
 }

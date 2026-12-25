@@ -2,7 +2,6 @@ package app.coco.calendar.data
 
 import app.coco.calendar.core.Agenda
 import app.coco.calendar.core.Alert
-import app.coco.calendar.core.CalendarKind
 import app.coco.calendar.core.CalendarSettings
 import app.coco.calendar.core.Event
 import app.coco.calendar.core.EventAlerts
@@ -13,10 +12,10 @@ import app.coco.calendar.core.MarkIcon
 import app.coco.calendar.core.Scope
 import app.coco.calendar.core.SeriesEdit
 import app.coco.calendar.core.Snapshot
+import app.coco.calendar.core.WeekStart
 import app.coco.calendar.core.alertsKey
 import app.coco.calendar.core.alertsProblem
 import app.coco.calendar.core.calendarNameProblem
-import app.coco.calendar.core.WeekStart
 import app.coco.calendar.core.markKey
 import app.coco.calendar.ics.IcsImport
 import app.coco.calendar.ics.IcsPlan
@@ -26,6 +25,8 @@ import app.coco.core.alarm.AlarmStyle
 import app.coco.core.calendar.Zones
 import app.coco.core.network.CocoJson
 import app.coco.core.store.SqlDb
+import java.time.ZoneId
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,8 +40,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
-import java.time.ZoneId
-import java.util.UUID
 
 /** Saved, or why not (a sentence for the person). */
 sealed interface Saved {
@@ -48,6 +47,9 @@ sealed interface Saved {
   data class Done(val event: Event? = null) : Saved
   data class Refused(val reason: String) : Saved
 }
+
+/** An account: [key] tells it from those of every server, [name] is what the person calls it. */
+data class Owner(val key: String, val name: String)
 
 /**
  * The phone's calendars, events and alerts. Written to the local database first (so nothing depends on the network or an
@@ -68,10 +70,10 @@ class CalendarRepository(
   /** Changes the server refused (its version is back on this phone), to tell the person; kept until [clearRejected]. */
   val rejected: StateFlow<List<Rejected>> = _rejected.asStateFlow()
 
-  private val _owner = MutableStateFlow<String?>(null)
+  private val _owner = MutableStateFlow<Owner?>(null)
 
   /** The account the data belongs to ([claim]); null while it is nobody's, and until it has been read. */
-  val owner: StateFlow<String?> = _owner.asStateFlow()
+  val owner: StateFlow<Owner?> = _owner.asStateFlow()
 
   /** Counts up when the phone is emptied, so an answer to the account before is not stored. */
   private var session = 0
@@ -98,7 +100,7 @@ class CalendarRepository(
     val alerts = all(Rows.Alerts)
     val marks = all(Rows.Marks)
     val settings = getKv(KEY_SETTINGS)?.let { CocoJson.decodeFromString(CalendarSettings.serializer(), it) }
-    _owner.value = getKv(KEY_OWNER)
+    _owner.value = getKv(KEY_OWNER)?.let { Owner(it.substringBefore('\n'), it.substringAfter('\n')) }
     _rejected.value = getKv(KEY_REJECTED)?.let { CocoJson.decodeFromString(ListSerializer(Rejected.serializer()), it) }.orEmpty()
     _state.value = Snapshot(true, sorted(calendars), events.associateBy { it.id }, alerts.associateBy { it.key }, marks.associateBy { it.key }, settings ?: CalendarSettings(), since)
   }
@@ -460,12 +462,12 @@ class CalendarRepository(
   // ---------- Accounts ----------
 
   /** Whether the data is [account]'s, or nobody's yet and so its from now on. False: another's, and nothing may be synced. */
-  suspend fun claim(account: String): Boolean = work {
+  suspend fun claim(account: Owner): Boolean = work {
     if (_owner.value == null) {
-      setKv(KEY_OWNER, account)
+      setKv(KEY_OWNER, "${account.key}\n${account.name}")
       _owner.value = account
     }
-    _owner.value == account
+    _owner.value?.key == account.key
   }
 
   /** There is data that was made without an account: before any of it is sent, the server's has to be here ([join]). */

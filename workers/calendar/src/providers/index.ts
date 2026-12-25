@@ -10,6 +10,7 @@ export const PROVIDERS: Record<string, Provider> = { google, microsoft };
 export const callsTo =
 	(env: AppEnv, userId: number, accountId: number): Call =>
 	async (request) => {
+		if (!env.MAIL) throw new ProviderError(503, "Coco Mail is not on this server", true);
 		const answer = await env.MAIL.calendarRequest(userId, accountId, request);
 		if (isServiceError(answer)) throw new ProviderError(answer.status, answer.error, true);
 		if (answer.status >= 200 && answer.status < 300) return answer.body;

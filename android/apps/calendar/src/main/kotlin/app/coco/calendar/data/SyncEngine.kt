@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonElement
  */
 class SyncEngine(
   private val repo: CalendarRepository,
-  private val account: () -> String?,
+  private val account: () -> Owner?,
   private val onBadRow: (Exception) -> Unit = {},
   private val api: () -> CalendarApi,
 ) {
