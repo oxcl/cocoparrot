@@ -54,7 +54,7 @@ data class Mark(val icon: MarkIcon, val label: String) {
   companion object {
     private const val GOOGLE_HOLIDAYS = "#holiday@group.v.calendar.google.com"
     private val BIRTHDAY = Regex("""(.+)['’]s birthday\W*""", RegexOption.IGNORE_CASE)
-    private val WORDS = listOf(MarkIcon.INTERVIEW, MarkIcon.MEETING, MarkIcon.CALL).associateWith { Regex("""\b${it.title}\b""", RegexOption.IGNORE_CASE) }
+    private val WORDS = mapOf(MarkIcon.INTERVIEW to "interview", MarkIcon.MEETING to "meet(?:ing)?", MarkIcon.CALL to "call")
 
     /** The mark an event has by itself: people's dates, holidays, and what its title calls a meeting, call or interview. */
     fun automatic(e: Event, calendar: EventCalendar): Mark? {
@@ -71,7 +71,7 @@ data class Mark(val icon: MarkIcon, val label: String) {
         calendar.kind == CalendarKind.EXTERNAL && calendar.name.contains("holidays", ignoreCase = true) -> MarkIcon.HOLIDAY
         e.isReminder -> null
         BIRTHDAY.matches(e.title) -> MarkIcon.BIRTHDAY
-        else -> WORDS.entries.firstOrNull { it.value.containsMatchIn(e.title) }?.key
+        else -> WORDS.entries.firstOrNull { Regex("""\b${it.value}\b""", RegexOption.IGNORE_CASE).containsMatchIn(e.title) }?.key
       } ?: return null
       return Mark(icon, name(icon, e.title))
     }
@@ -81,7 +81,7 @@ data class Mark(val icon: MarkIcon, val label: String) {
       val short = when {
         icon.isShift || icon == MarkIcon.NONE -> ""
         icon == MarkIcon.BIRTHDAY -> BIRTHDAY.matchEntire(title)?.groupValues?.get(1) ?: title
-        else -> title.replace(Regex("""^${icon.title} (with|at|:) *""", RegexOption.IGNORE_CASE), "")
+        else -> title.replace(Regex("""^${WORDS[icon] ?: icon.title} (with|at) +""", RegexOption.IGNORE_CASE), "")
       }
       return short.trim().take(EventMark.MAX_LABEL)
     }

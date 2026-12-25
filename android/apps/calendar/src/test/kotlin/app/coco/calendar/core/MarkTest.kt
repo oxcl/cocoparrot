@@ -20,6 +20,7 @@ class MarkTest {
   @Test fun onlySomeEventsHaveAMarkByThemselves() {
     assertNull(automatic(titled("Sleep (after Night1)")))
     assertEquals(Mark(MarkIcon.MEETING, "Anna"), automatic(titled("Meeting with Anna")))
+    assertEquals(Mark(MarkIcon.MEETING, "Anna"), automatic(titled("Meet with Anna")))
     assertEquals(Mark(MarkIcon.CALL, "Sam"), automatic(titled("Call with Sam")))
     assertEquals(Mark(MarkIcon.INTERVIEW, "TCF interview"), automatic(titled("TCF interview")))
     assertEquals("not a word of it", null, automatic(titled("Recall the parcel")))
