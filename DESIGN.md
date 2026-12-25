@@ -106,7 +106,7 @@ on the page), and only its dot or icon is faded. Never fade a whole card with `a
 - **Never cut text the app writes itself**: names, dates, ages, counts, statuses, buttons, settings. If it doesn't fit,
   it wraps or the row gets taller. "19 December · 28…" is a bug, not a style. On `CocoListRow` use `wrap = true`.
 - Only a *preview of long content* may end in "…": a message's text, a mail's sender, subject and snippet, a search
-  excerpt. The whole thing is one tap away.
+  excerpt. The whole thing is one tap away. The names in Calendar's month too (the owner's choice): an icon says what it is.
 - Separate facts go on separate lines. Don't chain them on one line with dots until it overflows; a dot joins two short
   things that belong together ("14 July · 23 Tir").
 - A screen's title (`CocoTopBar`) gets smaller letters before a word of a long name is broken in two.

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import type { CalendarAccount } from "@coco/calendar-sdk";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { runCron } from "../src/refresh";
 import { originalUid } from "../src/providers/microsoft";
 import { alert, appEnv, byId, phone, sync, userPool, v1, type Route } from "./helpers";
@@ -250,6 +250,12 @@ describe("Microsoft", () => {
 });
 
 describe("the cron", () => {
+	// It does everybody's work: that of the users of other tests waits.
+	beforeEach(async () => {
+		const later = Date.now() + DAY;
+		await appEnv.DB.batch(["UPDATE settings SET accounts_due = ?", "UPDATE accounts SET due = ?", "UPDATE sources SET due = ?"].map((sql) => appEnv.DB.prepare(sql).bind(later)));
+	});
+
 	it("is bounded per run, gets to everything in time, and a failing account doesn't hold up the others", async () => {
 		const names = Array.from({ length: 20 }, (_, i) => `c${i}`);
 		const t = await connected(
@@ -260,7 +266,6 @@ describe("the cron", () => {
 			],
 			[account(3), account(1)],
 		);
-		// Nothing else is due: the users of the tests above were all read just now.
 		let runs = 0;
 		for (; runs < 12; runs++) {
 			await env.MAIL.takeCalls(t.user);

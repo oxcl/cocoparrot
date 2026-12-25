@@ -283,6 +283,7 @@ export async function updateEvent(env: AppEnv, userId: number, id: string, input
 	const before = split ? [{ ...series, rrule: split.before, exdates: series.exdates.filter((d) => d < occurrence!), updatedAt: later(series) }] : [];
 	changes.putEvents([...before, result.series, ...rows].map((e) => eventRow(e)));
 	changes.deleteEvents(tombstones(result.drop));
+	if (newId) changes.copyEventMark(series.id, newId);
 	return save(result.series);
 }
 

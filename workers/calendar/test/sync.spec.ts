@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { alert, BASE, byId, calendar, capturePushes, event, MALLORY, phone, signIn, sync, userPool, v1 } from "./helpers";
 
 const newUser = userPool(100);
+const byKey = (rows: { key: string }[], key: string) => rows.find((r) => r.key === key);
 
 describe("access", () => {
 	it("needs a session of a user with the app", async () => {
@@ -55,6 +56,26 @@ describe("sync", () => {
 		// An old deletion doesn't delete.
 		const late = await sync(p.token, { cursor: tie.cursor, events: [{ id: e.id, deleted: true, updatedAt: e.updatedAt - 1 }] });
 		expect(byId(late.events, e.id).title).toBe("Tie");
+	});
+
+	it("carries what the month shows of an event, also to the rest of a series that is split", async () => {
+		const user = newUser();
+		const [a, b] = [await phone(user), await phone(user)];
+		const shift = event(a.calendarId, { rrule: "FREQ=DAILY;INTERVAL=5" });
+		const mark = { key: shift.id, icon: "night", label: "", updatedAt: Date.now() };
+		const sent = await sync(a.token, { cursor: a.cursor, events: [shift], marks: [mark, { ...mark, key: "another-event", icon: "nonsense" }] });
+		expect(sent.rejected).toEqual([{ kind: "mark", id: "another-event", error: expect.stringContaining("icon") }]);
+		expect(byKey(sent.marks, "another-event")).toMatchObject({ icon: null, label: "" });
+		const got = await sync(b.token, { cursor: b.cursor });
+		expect(got.marks).toEqual([mark]);
+
+		// The newest wins; an older one is answered with what counts.
+		const none = { ...mark, icon: "none", updatedAt: mark.updatedAt + 5 };
+		const { cursor } = await sync(b.token, { cursor: got.cursor, marks: [none] });
+		expect((await sync(a.token, { cursor, marks: [mark] })).marks).toEqual([none]);
+
+		const rest = await v1(a.token, `/events/${shift.id}?scope=following&occurrence=2026-12-29T18:00`, { method: "PUT", body: { title: "Later" } });
+		expect(byKey((await sync(b.token, { cursor })).marks, rest.data.id)).toMatchObject({ icon: "none" });
 	});
 
 	it("saves the valid rows and lists the others with the server's version", async () => {

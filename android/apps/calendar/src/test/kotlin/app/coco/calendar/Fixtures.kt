@@ -5,6 +5,7 @@ import app.coco.calendar.core.CalendarKind
 import app.coco.calendar.core.Alert
 import app.coco.calendar.core.Event
 import app.coco.calendar.core.EventKind
+import app.coco.calendar.core.EventMark
 import app.coco.calendar.core.EventCalendar
 import app.coco.calendar.core.Snapshot
 import app.coco.calendar.data.RowSet
@@ -26,7 +27,7 @@ fun event(id: String, start: String, end: String = start, rrule: String? = null,
 fun reminder(id: String, at: String, rrule: String? = null, style: AlarmStyle = AlarmStyle.NAG) =
   event(id, at, rrule = rrule).copy(kind = EventKind.REMINDER, busy = false, alerts = listOf(Alert(0, style)))
 
-fun agenda(vararg events: Event, calendars: List<EventCalendar> = listOf(own, google, birthdays), zone: String = BERLIN) =
-  Agenda(Snapshot(true, calendars, events.associateBy { it.id }), zone)
+fun agenda(vararg events: Event, calendars: List<EventCalendar> = listOf(own, google, birthdays), zone: String = BERLIN, marks: List<EventMark> = emptyList()) =
+  Agenda(Snapshot(true, calendars, events.associateBy { it.id }, marks = marks.associateBy { it.key }), zone)
 
 fun rows(calendars: List<EventCalendar> = emptyList(), events: List<Event> = emptyList()) = RowSet(calendars.map(Rows.Calendars::put), events.map(Rows.Events::put))

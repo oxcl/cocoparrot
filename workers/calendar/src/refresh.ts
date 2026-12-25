@@ -23,7 +23,7 @@ const HOLIDAYS = "#holiday@group.v.calendar.google.com";
 /** They are read this often, in full. */
 const HOLIDAYS_EVERY = DAY;
 /** The accounts of a user and their lists of calendars are read again. */
-const LIST_EVERY = 6 * HOUR;
+const LIST_EVERY = DAY;
 /** A full read replaces the incremental one, so that the window moves on. */
 const FULL_EVERY = 7 * DAY;
 /** The window, from now. */
@@ -112,9 +112,9 @@ async function run(env: AppEnv, budget: Budget, userId?: number): Promise<Set<nu
 		note(user, await refreshAccounts(env, budget, user));
 		if (userId !== undefined) break;
 	}
-	// Reading lists may take half of the calls, and leaves the queries for a calendar: with many accounts the events have
-	// to get their turn as well.
-	const forLists = budget.calls / 2;
+	// All lists come due together, and one takes a third of the queries: the cron reads one per run, so that with many
+	// accounts the events get their turn as well. A person who refreshes waits for them: up to half of the calls.
+	const forLists = userId === undefined ? budget.calls - 1 : budget.calls / 2;
 	while (budget.enoughAfter(LIST_QUERIES) && budget.calls > forLists) {
 		const account = await take<AccountRow>(env, budget, "accounts", "account_id", "ok = 1", LIST_EVERY + HOUR, userId);
 		if (!account) break;

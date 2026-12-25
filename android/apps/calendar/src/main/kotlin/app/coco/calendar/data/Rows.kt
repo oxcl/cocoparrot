@@ -4,6 +4,7 @@ import app.coco.calendar.core.CalendarSettings
 import app.coco.calendar.core.Event
 import app.coco.calendar.core.EventAlerts
 import app.coco.calendar.core.EventCalendar
+import app.coco.calendar.core.EventMark
 import app.coco.core.network.CocoJson
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
@@ -24,7 +25,7 @@ sealed interface Change<out T> {
   data class Delete(override val id: String, override val updatedAt: Long) : Change<Nothing>
 }
 
-/** One of the three kinds of synced rows: its table and its JSON. */
+/** One of the four kinds of synced rows: its table and its JSON. */
 class Rows<T>(val table: String, private val idField: String, private val json: Json, private val serializer: KSerializer<T>, val id: (T) -> String, val updatedAt: (T) -> Long) {
   fun encode(row: T): String = json.encodeToString(serializer, row)
   fun decode(text: String): T = CocoJson.decodeFromString(serializer, text)
@@ -46,23 +47,25 @@ class Rows<T>(val table: String, private val idField: String, private val json: 
   }
 
   companion object {
-    /** In events and own alerts null says something ("the calendar's alerts"), so it is sent. */
+    /** In events, own alerts and marks null says something ("the calendar's alerts"), so it is sent. */
     private val withNulls = Json(CocoJson) { explicitNulls = true }
 
     // A calendar's optional fields are left out when they are null.
     val Calendars = Rows("calendars", "id", CocoJson, EventCalendar.serializer(), { it.id }, { it.updatedAt })
     val Events = Rows("events", "id", withNulls, Event.serializer(), { it.id }, { it.updatedAt })
     val Alerts = Rows("event_alerts", "key", withNulls, EventAlerts.serializer(), { it.key }, { it.updatedAt })
+    val Marks = Rows("event_marks", "key", withNulls, EventMark.serializer(), { it.key }, { it.updatedAt })
   }
 }
 
-/** Rows of the three kinds. */
+/** Rows of the four kinds. */
 data class RowSet(
   val calendars: List<Change<EventCalendar>> = emptyList(),
   val events: List<Change<Event>> = emptyList(),
   val alerts: List<Change<EventAlerts>> = emptyList(),
+  val marks: List<Change<EventMark>> = emptyList(),
 ) {
-  val size get() = calendars.size + events.size + alerts.size
+  val size get() = calendars.size + events.size + alerts.size + marks.size
   val isEmpty get() = size == 0
 }
 

@@ -10,6 +10,8 @@ class Snapshot(
   val events: Map<String, Event> = emptyMap(),
   /** Own alerts on external and birthday events, by [Event.alertsKey]. */
   val ownAlerts: Map<String, EventAlerts> = emptyMap(),
+  /** What the person chose for the month, by [Event.markKey]. */
+  val marks: Map<String, EventMark> = emptyMap(),
   val settings: CalendarSettings = CalendarSettings(),
   /**
    * Since when the alerts of a calendar, an event (by id) or own alerts (by key) are as they are now: one whose time had
@@ -39,6 +41,21 @@ class Snapshot(
     if (!calendar.isOwn) ownAlerts[event.alertsKey]?.alerts?.let { return it }
     return event.alerts ?: if (event.allDay) calendar.allDayAlerts else calendar.alerts
   }
+
+  /** How an event looks in the month; null when it isn't there. */
+  fun markOf(event: Event): Mark? {
+    val calendar = calendar(event.calendarId) ?: return null
+    if (event.response == Response.DECLINED) return null
+    val chosen = marks[event.markKey]
+    return when (chosen?.icon) {
+      null -> Mark.automatic(event, calendar)
+      MarkIcon.NONE -> null
+      else -> Mark(chosen.icon, chosen.label)
+    }
+  }
+
+  /** What a copy of [event] in another calendar starts with, so that it looks the same. */
+  fun markToCopy(event: Event): EventMark? = marks[event.markKey] ?: markOf(event)?.let { EventMark(event.markKey, it.icon, it.label) }
 
   /** Birthdays are reminded of also while their calendar is hidden: Coco Birthday relies on it, and hiding is about the views. */
   fun canRing(event: Event) = calendar(event.calendarId)?.let { it.visible || it.kind == CalendarKind.BIRTHDAYS } == true

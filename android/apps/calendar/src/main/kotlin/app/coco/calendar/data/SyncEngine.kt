@@ -22,9 +22,10 @@ class SyncEngine(private val repo: CalendarRepository, private val onBadRow: (Ex
           calendars = dirty.rows.calendars.map(Rows.Calendars::toJson),
           events = dirty.rows.events.map(Rows.Events::toJson),
           alerts = dirty.rows.alerts.map(Rows.Alerts::toJson),
+          marks = dirty.rows.marks.map(Rows.Marks::toJson),
         ),
       )
-      val rows = RowSet(read(Rows.Calendars, answer.calendars), read(Rows.Events, answer.events), read(Rows.Alerts, answer.alerts))
+      val rows = RowSet(read(Rows.Calendars, answer.calendars), read(Rows.Events, answer.events), read(Rows.Alerts, answer.alerts), read(Rows.Marks, answer.marks))
       repo.applySync(dirty, Remote(rows, answer.settings, answer.cursor, answer.rejected))
       // A calendar that could not be deleted comes back, but its events are gone here: read everything again.
       fromStart = dirty.rows.calendars.any { c -> c is Change.Delete && answer.rejected.any { it.id == c.id } }

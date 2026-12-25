@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -202,7 +203,7 @@ private fun DoneButton(o: Occurrence) {
 }
 
 /**
- * An event in a list, inside a block of [rowGroups]: its colour, the whole title, the time, the place and the calendar. A
+ * An event in a list, inside a block of [rowGroups]: its icon or colour, the whole title, the time, the place and the calendar. A
  * reminder of our own has a circle to tap instead of the colour.
  */
 @Composable
@@ -213,7 +214,11 @@ fun EventRow(o: Occurrence, zone: String, onClick: () -> Unit, date: String? = n
   subtitle = AnnotatedString(listOfNotNull(date, timeText(o, zone)).distinct().joinToString("\n")),
   snippet = o.event.location.takeIf { it.isNotBlank() }?.let(::AnnotatedString),
   footer = o.calendar.name,
-  leading = if (o.event.isReminder && o.calendar.isOwn) null else { { Box(Modifier.padding(end = 10.dp)) { ColorDot(o.color) } } },
+  leading = if (o.event.isReminder && o.calendar.isOwn) null else {
+    {
+      Box(Modifier.padding(end = 10.dp).size(20.dp), contentAlignment = Alignment.Center) { if (o.mark != null) MarkImage(o.mark.icon, 20.dp) else ColorDot(o.color) }
+    }
+  },
   start = if (o.event.isReminder && o.calendar.isOwn) { { DoneButton(o) } } else null,
   wrap = true,
 )
