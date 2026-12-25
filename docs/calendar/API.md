@@ -275,6 +275,8 @@ accounts never exceed a worker's limits. Every known user's list of calendars is
 
 - **Google**: `events.list` with `singleEvents=true` over the window, then its `syncToken`; `410` starts over.
 - **Microsoft**: `calendarView/delta` over the window with `Prefer: outlook.timezone="UTC"`, then its `deltaLink`.
+- **Public holidays** (Google's `…#holiday@group.v.calendar.google.com`) are read once a day, always in full: Google forgets
+  their `syncToken` within minutes. `POST /refresh` reads them too, after the other calendars.
 - The window moves: a full read replaces the incremental one every 7 days.
 - A row is only written (and given a new revision) when something in it changed.
 - An account that must be connected again, or a provider that refuses, sets `error` on its calendars; their events stay.

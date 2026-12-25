@@ -18,6 +18,10 @@ const DAY = 24 * HOUR;
 
 /** A calendar is polled this long after the last time, or as soon after as the budget allows. */
 const POLL_EVERY = 5 * MINUTE;
+/** Google's calendars of public holidays, by the end of their id. They change about once a year, and Google forgets their syncTokens within minutes. */
+const HOLIDAYS = "#holiday@group.v.calendar.google.com";
+/** They are read this often, in full. */
+const HOLIDAYS_EVERY = DAY;
 /** The accounts of a user and their lists of calendars are read again. */
 const LIST_EVERY = 6 * HOUR;
 /** A full read replaces the incremental one, so that the window moves on. */
@@ -139,7 +143,7 @@ export async function refreshInBackground(env: AppEnv, userId: number): Promise<
 	const at = now();
 	const due = await env.DB.prepare("UPDATE settings SET refreshed_at = ? WHERE user_id = ? AND refreshed_at < ?").bind(at, userId, at - SYNC_REFRESH_AFTER).run();
 	if (!due.meta.changes) return;
-	await makeDue(env, userId, "failures = 0");
+	await makeDue(env, userId, `failures = 0 AND remote_id NOT LIKE '%${HOLIDAYS}'`);
 	const changed = await run(env, new Budget(8, 20), userId);
 	if (changed.size) await pushToUser(env, userId, syncPush);
 }
@@ -154,10 +158,13 @@ export async function refreshNow(env: AppEnv, userId: number): Promise<boolean> 
 	return (await run(env, new Budget(10, 38), userId)).size > 0;
 }
 
-/** Due since they were last read, so that the oldest still goes first. Accounts that have to be connected again stay out. */
+/**
+ * Due since they were last read, so that the oldest still goes first; holidays, which were read long ago, after the others.
+ * Accounts that have to be connected again stay out.
+ */
 const makeDue = (env: AppEnv, userId: number, which: string) =>
-	env.DB.prepare(`UPDATE sources SET due = MIN(due, read_at) WHERE user_id = ?1 AND ${which} AND account_id IN (SELECT account_id FROM accounts WHERE user_id = ?1 AND ok = 1)`)
-		.bind(userId)
+	env.DB.prepare(`UPDATE sources SET due = MIN(due, CASE WHEN remote_id LIKE '%${HOLIDAYS}' THEN ?2 ELSE read_at END) WHERE user_id = ?1 AND ${which} AND account_id IN (SELECT account_id FROM accounts WHERE user_id = ?1 AND ok = 1)`)
+		.bind(userId, now())
 		.run();
 
 /** Takes the user whose accounts are longest due. */
@@ -376,6 +383,7 @@ async function writePage(env: AppEnv, budget: Budget, source: SourceRow, page: P
 	if (events.some((e) => e.inherits && !series.has(e.remoteSeriesId!))) source.missing_series = 1;
 	changes.putRemoteEvents(await Promise.all(events.map((e) => remoteRow(source, e, series.get(e.remoteSeriesId ?? ""), at))));
 
+	const holidays = source.remote_id.endsWith(HOLIDAYS);
 	source.page = page.next;
 	const done = !page.next;
 	if (done) {
@@ -387,7 +395,7 @@ async function writePage(env: AppEnv, budget: Budget, source: SourceRow, page: P
 			source.reading_full = 0;
 		}
 		// Without a cursor the next time is a full read again.
-		source.cursor = page.cursor;
+		source.cursor = holidays ? null : page.cursor;
 	}
 	if (source.failures) setError(changes, null, "id = ?3", calendarId);
 	source.failures = 0;
@@ -396,7 +404,7 @@ async function writePage(env: AppEnv, budget: Budget, source: SourceRow, page: P
 
 	const progress = `UPDATE sources SET cursor = ?3, page = ?4, run = ?5, reading_full = ?6, window_from = ?7, window_to = ?8, full_at = ?9, missing_series = ?10, failures = 0, lease = ?11, due = ?12 WHERE user_id = ?1 AND calendar_id = ?2`;
 	const goesOn = !done && budget.enoughAfter(changes.size);
-	const state = [calendarId, source.cursor, source.page, source.run, source.reading_full, source.window_from, source.window_to, source.full_at, source.missing_series, goesOn ? at + LEASE : 0, done ? at + POLL_EVERY : at];
+	const state = [calendarId, source.cursor, source.page, source.run, source.reading_full, source.window_from, source.window_to, source.full_at, source.missing_series, goesOn ? at + LEASE : 0, done ? at + (holidays ? HOLIDAYS_EVERY : POLL_EVERY) : at];
 	if (changes.size === 1) {
 		// Nothing new, the usual case: one statement.
 		budget.queries--;
