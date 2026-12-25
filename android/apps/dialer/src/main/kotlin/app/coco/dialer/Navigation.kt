@@ -12,11 +12,9 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import app.coco.core.auth.CocoAccountScreen
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.SyncScreen
-import app.coco.core.cloud.ownServer
+import app.coco.core.onboarding.AccountPage
 import app.coco.dialer.call.dial
 import app.coco.dialer.call.dialVoicemail
 import app.coco.dialer.call.sendSecretCode
@@ -24,6 +22,7 @@ import app.coco.dialer.data.Card
 import app.coco.dialer.data.Entry
 import app.coco.dialer.ui.CONTACTS
 import app.coco.dialer.ui.ChooseScreen
+import app.coco.dialer.ui.DialerOnboarding
 import app.coco.dialer.ui.EditPersonScreen
 import app.coco.dialer.ui.HomeScreen
 import app.coco.dialer.ui.KEYPAD
@@ -42,8 +41,8 @@ import kotlinx.serialization.Serializable
 /** Which contact gets [start]. */
 @Serializable data class ChoosePage(val start: Card) : NavKey
 
-@Serializable data object AccountPage : NavKey
-@Serializable data object SyncPage : NavKey
+/** The account and sync, from Settings. */
+@Serializable data object Account : NavKey
 
 /** What another app or the phone asked this one to show. */
 sealed interface Wanted {
@@ -90,8 +89,7 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, onMakePhone
     openPerson = { backStack.add(PersonPage(it.id)) },
     add = { backStack.add(EditPage(start = known(it))) },
     addToContact = { backStack.add(ChoosePage(known(it))) },
-    sync = { backStack.add(SyncPage) },
-    account = { backStack.add(AccountPage) },
+    account = { backStack.add(Account) },
     makePhoneApp = onMakePhoneApp,
     call = {
       phone(it)
@@ -121,14 +119,13 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, onMakePhone
           backStack.add(EditPage(it.id, key.start))
         })
       }
-      entry<AccountPage> {
+      entry<Account> {
         // The contacts are the phone's: signing out leaves them there, without a question.
-        CocoAccountScreen(CocoAuth.account, onBack = back, onSignOut = {
+        AccountPage(DialerOnboarding, onBack = back, onSignOut = {
           CocoAuth.account.signOut()
           CloudSync.shared.forget()
-        }, ownServer = ownServer(CloudSync.shared))
+        })
       }
-      entry<SyncPage> { SyncScreen(CocoAuth.account, DialerBrand.appName, "your contacts", CloudSync.shared, onBack = back, onDone = back) }
     },
   )
 }
