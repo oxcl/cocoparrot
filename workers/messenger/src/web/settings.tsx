@@ -99,7 +99,7 @@ settings.get("/settings", requireLogin, async (c) => {
 			<Card title={owner ? "API keys" : "Your API keys"}>
 				<p class="muted">
 					Keys let agents, CLIs and other apps use the API as a user. See{" "}
-					<a href="https://github.com/oxcl/cocoparrot/blob/main/docs/messenger/API.md">docs/messenger/API.md</a>.
+					<a href="https://github.com/oxcl/coco/blob/main/docs/messenger/API.md">docs/messenger/API.md</a>.
 				</p>
 				{keys.map((k) => (
 					<Item
