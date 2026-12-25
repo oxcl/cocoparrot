@@ -222,7 +222,7 @@ class ConversationTranslation(
 fun rememberConversationTranslation(client: TranslateClient, prefs: TranslationPrefs, sent: SentTranslations, contactKey: String, received: List<String>): ConversationTranslation {
   val scope = rememberCoroutineScope()
   val translation = remember(client, prefs, contactKey) { ConversationTranslation(client, prefs, sent, scope, contactKey) }
-  remember(translation, received) { translation.open(received) }
+  remember(translation, received) { received.also(translation::open) }
   LaunchedEffect(translation, received) { translation.update(received) }
   return translation
 }
