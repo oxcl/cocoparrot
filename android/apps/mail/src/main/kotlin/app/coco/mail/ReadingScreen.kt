@@ -149,7 +149,7 @@ private fun OtherMail(vm: AppViewModel, mail: OpenMail, dark: Boolean) {
         )
         if (mail.unfolded) {
             MailContent(vm, mail, dark)
-            mail.message?.let { m -> if (vm.canAnswer(m)) ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            mail.message?.let { m -> ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 SecondaryButton({ vm.reply(item, m, all = false) }, icon = Icons.AutoMirrored.Outlined.Reply, compact = true) { Text("Reply") }
                 if (m.reply.all != null) SecondaryButton({ vm.reply(item, m, all = true) }, icon = Icons.AutoMirrored.Outlined.ReplyAll, compact = true) { Text("Reply all") }
                 SecondaryButton({ vm.forward(item, m) }, icon = Icons.AutoMirrored.Outlined.ForwardToInbox, compact = true) { Text("Forward") }
@@ -158,8 +158,6 @@ private fun OtherMail(vm: AppViewModel, mail: OpenMail, dark: Boolean) {
         }
     }
 }
-
-private fun AppViewModel.canAnswer(m: FullMessage) = sendable.isNotEmpty() || m.alias != null
 
 /** A mail in full: who it is from, its files and what it asks, and its body. */
 @Composable
@@ -271,7 +269,7 @@ private fun ReadingActions(vm: AppViewModel, item: MailItem, m: FullMessage, dar
                 leadingIcon = { Icon(if (m.unread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread, null) },
                 onClick = { open = false; vm.markSeen(item, m.unread) },
             )
-            if (vm.canAnswer(m)) DropdownMenuItem({ Text("Forward") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ForwardToInbox, null) }, onClick = { open = false; vm.forward(item, m) })
+            DropdownMenuItem({ Text("Forward") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ForwardToInbox, null) }, onClick = { open = false; vm.forward(item, m) })
             if (onDark != null) DropdownMenuItem(
                 { Text(if (dark) "Turn off dark mode" else "Turn on dark mode") },
                 leadingIcon = { Icon(if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, null) },
@@ -285,11 +283,10 @@ private fun ReadingActions(vm: AppViewModel, item: MailItem, m: FullMessage, dar
 /** The floating bar over an open mail: Reply, then what else is done with a mail. Its buttons wait for the mail ([m]). */
 @Composable
 private fun ReadingBar(vm: AppViewModel, item: MailItem, m: FullMessage?) {
-    val canSend = if (m != null) vm.canAnswer(m) else vm.sendable.isNotEmpty()
     ItemActionBar(
-        primary = if (canSend) SelectionAction("Reply", Icons.AutoMirrored.Outlined.Reply, enabled = m != null) { if (m != null) vm.reply(item, m, all = false) } else null,
+        primary = SelectionAction("Reply", Icons.AutoMirrored.Outlined.Reply, enabled = m != null) { if (m != null) vm.reply(item, m, all = false) },
         others = buildList {
-            if (canSend && m?.reply?.all != null) add(SelectionAction("Reply all", Icons.AutoMirrored.Outlined.ReplyAll) { vm.reply(item, m, all = true) })
+            if (m?.reply?.all != null) add(SelectionAction("Reply all", Icons.AutoMirrored.Outlined.ReplyAll) { vm.reply(item, m, all = true) })
             add(SelectionAction("Archive", Icons.Outlined.Archive, enabled = m != null) { vm.move(item, Move.Archive) })
             add(SelectionAction("Delete", Icons.Outlined.Delete, enabled = m != null, danger = true) { vm.move(item, Move.Delete) })
         },

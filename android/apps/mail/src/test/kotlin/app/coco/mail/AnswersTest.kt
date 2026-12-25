@@ -47,6 +47,16 @@ class AnswersTest {
     for (bad in listOf("ann", "a@b", "Ann <a>", "a b@c.de", "")) assertFalse(bad, isRecipient(bad))
   }
 
+  @Test fun aMailFromAnOwnDomainNeedsAnAddressThere() {
+    fun from(address: String?, domain: String? = "b.co") = missing(Draft(to = "ann@x.y", from = address), domain)
+    assertEquals("Which address @b.co should it come from?", from(null))
+    assertNull(from("jobs-2026@b.co"))
+    assertNull(from(null, domain = null))
+    for (bad in listOf("two words@b.co", "a@b@b.co", "-x@b.co", "me@evilb.co")) assertTrue(bad, from(bad)!!.contains(bad))
+    assertEquals("“ann” is not an email address.", missing(Draft(to = "ann"), null))
+    assertEquals(listOf("me", "me", ""), listOf(" Me@b.co ", "ME", " ").map { localPart(it, "b.co") })
+  }
+
   @Test fun suggestions() {
     val people = listOf(Person("Doe, Jané", "jane@x.y"), Person("", "janitor@z.w"), Person("Bob", "bob@x.y"))
     assertEquals(listOf("jane@x.y", "janitor@z.w"), suggest(people, "jan", emptyList()).map { it.address })
