@@ -37,7 +37,7 @@ const toWork = (r: WorkRow): Work => ({
 const mayDo = (caller: Caller): WorkKind[] => WORK_KINDS.filter((kind) => isOwner(caller) || caller.rights.has(kind));
 
 /** SQL: when the job was posted, or else found. */
-const FRESH = "COALESCE(unixepoch(j.posted_on) * 1000, j.created_at)";
+export const freshnessOf = (jobs: string): string => `COALESCE(unixepoch(${jobs}.posted_on) * 1000, ${jobs}.created_at)`;
 
 /** What waits and this caller may do: the highest priority first, then the freshest job. Research counts as the best of the jobs waiting for it. */
 export async function listWork(env: AppEnv, caller: Caller): Promise<Work[]> {
@@ -45,7 +45,7 @@ export async function listWork(env: AppEnv, caller: Caller): Promise<Work[]> {
 	const best = (what: string) => `(SELECT MAX(${what}) FROM jobs j WHERE j.id = work.job_id OR (j.company_id = work.company_id AND j.status = 'shortlisted'))`;
 	const { results } = await env.DB.prepare(
 		`${SELECT_WORK} WHERE work.status = 'waiting' AND work.kind IN (SELECT value FROM json_each(?))
-		 ORDER BY ${best(priorityOf("j"))} DESC, ${best(FRESH)} DESC, work.created_at, work.id LIMIT 200`,
+		 ORDER BY ${best(priorityOf("j"))} DESC, ${best(freshnessOf("j"))} DESC, work.created_at, work.id LIMIT 200`,
 	)
 		.bind(JSON.stringify(mayDo(caller)))
 		.all<WorkRow>();

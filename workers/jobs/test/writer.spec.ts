@@ -19,11 +19,30 @@ async function refs(a: Awaited<ReturnType<typeof application>>) {
 	return { brief, entry: entry.id as string, bullet: entry.bullets[0].id as string, material: entry.material[0].id as string };
 }
 
+/** The writer as if it had never run. */
+const fresh = () => env.DB.prepare("UPDATE writer SET failures = 0, paused_until = 0, idle_as_of = NULL").run();
+
 /** Runs once with a model that is out of order, to see the brief, and puts the work back. */
 async function peek(a: Awaited<ReturnType<typeof application>>) {
+	await fresh();
 	await script({ error: "ai_unavailable" });
 	await writeNext(e);
+	await fresh();
 	return refs(a);
+}
+
+const MINUTE = 60_000;
+/** The database, counting the statements that are run. */
+function counting() {
+	const seen: string[] = [];
+	const DB = new Proxy(env.DB, {
+		get(db, name) {
+			if (name === "prepare") return (sql: string) => (seen.push(sql), db.prepare(sql));
+			const value = Reflect.get(db, name);
+			return typeof value === "function" ? value.bind(db) : value;
+		},
+	});
+	return { env: { ...e, DB } as AppEnv, seen };
 }
 
 /** An application of a job worth writing for. */
@@ -36,6 +55,7 @@ async function wanted() {
 beforeEach(async () => {
 	await ai("/reset", {});
 	for (const table of ["work", "items", "cvs", "names"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
+	await fresh();
 });
 
 describe("Coco's writer", () => {
@@ -107,6 +127,7 @@ describe("Coco's writer", () => {
 		const writeOne = async () => {
 			await script({ error: "ai_unavailable" });
 			await writeNext(e);
+			await env.DB.prepare("UPDATE writer SET paused_until = 0").run();
 			const brief = JSON.parse((await steps()).at(-1)!.messages[1].content);
 			const entry = brief.profile.entries.find((x: { bullets: object[] }) => x.bullets.length);
 			await script(handIn({ cv: { entries: [{ id: entry.id, bullets: [entry.bullets[0].id] }] }, questions: [{ question: `Q ${(await steps()).length}?`, why: "W" }] }));
@@ -117,6 +138,11 @@ describe("Coco's writer", () => {
 		const before = (await steps()).length;
 		await writeNext(e);
 		expect((await steps()).length).toBe(before);
+		// From now on it knows that without looking through the work, until something happens.
+		const idle = counting();
+		await writeNext(idle.env);
+		expect(idle.seen).toHaveLength(2);
+		expect(idle.seen.join()).not.toMatch(/JOIN cvs|COUNT/);
 
 		const asked = (await env.DB.prepare("SELECT id, job_id FROM items WHERE type = 'answer' AND state = 'open'").first<{ id: string; job_id: string }>())!;
 		expect((await act(asked.id, "answer", { text: "Ten", entryId: null })).status).toBe(200);
@@ -131,14 +157,53 @@ describe("Coco's writer", () => {
 		const a = await wanted();
 		await script({ error: "ai_unavailable" }, { error: "ai_unavailable" });
 		await writeNext(e);
-		await writeNext(e);
+		await writeNext(e, Date.now() + 2 * MINUTE);
+		expect(await steps()).toHaveLength(2);
 		expect(await workFor("write", a.job.id)).toMatchObject({ status: "waiting", attempts: 0 });
 		expect(pushes.filter((p) => p.data.message?.includes("can't be reached"))).toHaveLength(1);
 		await script({ toolCalls: [{ name: "give_up", arguments: { problem: "The posting is empty" } }] });
-		await writeNext(e);
+		await writeNext(e, Date.now() + 3 * MINUTE);
 		expect(await workFor("write", a.job.id)).toMatchObject({ status: "waiting", attempts: 1 });
 		expect((await a.get()).activity[0].summary).toContain("It gave up: The posting is empty");
 	}));
+
+	it("waits longer after every time in a row that the AI can't be reached, and starts over once it answers", async () => {
+		const a = await wanted();
+		const until = async () => (await env.DB.prepare("SELECT paused_until FROM writer").first<number>("paused_until"))!;
+		const wait = async () => Math.round(((await until()) - Date.now()) / MINUTE);
+		const minutes = [];
+		for (let i = 0; i < 10; i++) {
+			await script({ error: "ai_unavailable" });
+			// A moment before the wait is over nothing is asked of the AI.
+			await writeNext(e, (await until()) - 1);
+			expect(await steps()).toHaveLength(i);
+			await writeNext(e, await until());
+			expect(await steps()).toHaveLength(i + 1);
+			minutes.push(await wait());
+		}
+		expect(minutes).toEqual([1, 2, 4, 8, 16, 32, 64, 128, 240, 240]);
+		expect(await workFor("write", a.job.id)).toMatchObject({ status: "waiting", attempts: 0 });
+
+		await script({ toolCalls: [{ name: "give_up", arguments: { problem: "No" } }] });
+		await writeNext(e, Date.now() + 241 * MINUTE);
+		await script({ error: "ai_unavailable" });
+		await writeNext(e, Date.now() + 241 * MINUTE);
+		expect(await wait()).toBe(1);
+	});
+
+	it("takes the best job first, and notices what changes after it found nothing", async () => {
+		const [low, high] = [await application(), await application()];
+		await writeNext(e);
+		expect(await steps()).toHaveLength(0);
+		await ok(signIn(), "PUT", `/jobs/${low.job.id}/priority`, { priority: 4 });
+		await ok(signIn(), "PUT", `/jobs/${high.job.id}/priority`, { priority: 5 });
+		await script({ delayMs: 300, error: "ai_unavailable" });
+		const run = writeNext(e);
+		await new Promise((r) => setTimeout(r, 100));
+		expect(await workFor("write", high.job.id)).toMatchObject({ status: "claimed" });
+		expect(await workFor("write", low.job.id)).toMatchObject({ status: "waiting" });
+		await run;
+	});
 
 	it("writes for jobs of high and top priority only", async () => {
 		const a = await application();

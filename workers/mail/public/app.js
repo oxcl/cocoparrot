@@ -13,6 +13,28 @@ import { can, isOwner, st } from "./state.js";
 
 const { h } = coco;
 
+/** What the server doesn't announce (a mail read on another device, a notice) is asked for this often, by a tab on screen. */
+const CHECK_MS = 5 * 60_000;
+/** A tab shown again sooner than this after the last check, with nothing announced meanwhile, is still up to date. */
+const FRESH_MS = 60_000;
+let checkedAt = 0;
+let missed = false; // something was announced while the tab was hidden
+
+/** Everything again: the accounts, the counts, the list and the notices. */
+function check() {
+	checkedAt = Date.now();
+	missed = false;
+	accountsChanged().catch(() => {});
+	loadNotices();
+}
+
+/** Runs `update` for a tab on screen. A hidden one only keeps the count in its title right and checks when it is shown. */
+function changed(update) {
+	if (!document.hidden) return update();
+	missed = true;
+	loadViews();
+}
+
 /** Accounts again; a list of another account is opened anew, else it only takes over what changed. */
 async function accountsChanged() {
 	const before = st.accounts.map((a) => a.id).join();
@@ -35,15 +57,17 @@ function connect() {
 		renderNav();
 		setTimeout(() => {
 			connect();
-			refresh(); // catch up with what the gap held
+			changed(refresh); // catch up with what the gap held
 		}, 3000);
 	};
 	ws.onmessage = (e) => {
 		if (e.data === "pong") return;
 		const m = JSON.parse(e.data);
-		if (m.type === "accounts") accountsChanged().catch(() => {});
-		else if (st.tier || m.accountId === st.account) refresh();
-		else loadViews();
+		changed(() => {
+			if (m.type === "accounts") accountsChanged().catch(() => {});
+			else if (st.tier || m.accountId === st.account) refresh();
+			else loadViews();
+		});
 	};
 }
 
@@ -89,11 +113,11 @@ async function start() {
 	loadList();
 	connect();
 	loadNotices();
-	// Keeps the banner and the counts honest.
-	setInterval(() => {
-		accountsChanged().catch(() => {});
-		loadNotices();
-	}, 60_000);
+	checkedAt = Date.now();
+	setInterval(() => document.hidden || check(), CHECK_MS);
+	document.addEventListener("visibilitychange", () => {
+		if (!document.hidden && (missed || Date.now() - checkedAt > FRESH_MS)) check();
+	});
 }
 
 // Escape ends a selection before anything else it would close.
