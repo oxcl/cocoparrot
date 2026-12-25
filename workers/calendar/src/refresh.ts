@@ -16,8 +16,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** A calendar is polled this long after the last time, or as soon after as the budget allows. */
-const POLL_EVERY = 5 * MINUTE;
+/** A calendar is polled this long after the last time, or as soon after as the budget allows: little happens in them, and a refresh asks at once. */
+const POLL_EVERY = HOUR;
 /** Google's calendars of public holidays, by the end of their id. They change about once a year, and Google forgets their syncTokens within minutes. */
 const HOLIDAYS = "#holiday@group.v.calendar.google.com";
 /** They are read this often, in full. */
@@ -31,8 +31,6 @@ const PAST = 92 * DAY;
 const FUTURE = 457 * DAY;
 /** Longer than any run lives. */
 const LEASE = 2 * MINUTE;
-/** A sync starts a refresh of its own when the last is this long ago. */
-const SYNC_REFRESH_AFTER = 5 * MINUTE;
 /** Passing trouble is only shown after this many failures in a row. */
 const SHOW_AFTER = 3;
 /** What reading one account's list of calendars takes of D1. */
@@ -138,23 +136,13 @@ export async function runCron(env: AppEnv): Promise<{ changed: number; callsLeft
 	return { changed: changed.size, callsLeft: budget.calls };
 }
 
-/** After a sync: polls the user's calendars when that was a while ago, and tells their phones when something changed. */
-export async function refreshInBackground(env: AppEnv, userId: number): Promise<void> {
-	const at = now();
-	const due = await env.DB.prepare("UPDATE settings SET refreshed_at = ? WHERE user_id = ? AND refreshed_at < ?").bind(at, userId, at - SYNC_REFRESH_AFTER).run();
-	if (!due.meta.changes) return;
-	await makeDue(env, userId, `failures = 0 AND remote_id NOT LIKE '%${HOLIDAYS}'`);
-	const changed = await run(env, new Budget(8, 20), userId);
-	if (changed.size) await pushToUser(env, userId, syncPush);
-}
-
 /**
  * POST /refresh: the user's accounts, lists and calendars are all due at once, also those that wait after a failure. What
  * one request can't do is left to the next runs of the cron.
  */
 export async function refreshNow(env: AppEnv, userId: number): Promise<boolean> {
-	await env.DB.prepare("UPDATE settings SET refreshed_at = ?, accounts_due = 0 WHERE user_id = ?").bind(now(), userId).run();
-	await makeDue(env, userId, "true");
+	await env.DB.prepare("UPDATE settings SET accounts_due = 0 WHERE user_id = ?").bind(userId).run();
+	await makeDue(env, userId);
 	return (await run(env, new Budget(10, 38), userId)).size > 0;
 }
 
@@ -162,8 +150,8 @@ export async function refreshNow(env: AppEnv, userId: number): Promise<boolean> 
  * Due since they were last read, so that the oldest still goes first; holidays, which were read long ago, after the others.
  * Accounts that have to be connected again stay out.
  */
-const makeDue = (env: AppEnv, userId: number, which: string) =>
-	env.DB.prepare(`UPDATE sources SET due = MIN(due, CASE WHEN remote_id LIKE '%${HOLIDAYS}' THEN ?2 ELSE read_at END) WHERE user_id = ?1 AND ${which} AND account_id IN (SELECT account_id FROM accounts WHERE user_id = ?1 AND ok = 1)`)
+const makeDue = (env: AppEnv, userId: number) =>
+	env.DB.prepare(`UPDATE sources SET due = MIN(due, CASE WHEN remote_id LIKE '%${HOLIDAYS}' THEN ?2 ELSE read_at END) WHERE user_id = ?1 AND account_id IN (SELECT account_id FROM accounts WHERE user_id = ?1 AND ok = 1)`)
 		.bind(userId, now())
 		.run();
 

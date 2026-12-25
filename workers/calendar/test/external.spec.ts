@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import type { CalendarAccount } from "@coco/calendar-sdk";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { runCron } from "../src/refresh";
 import { originalUid } from "../src/providers/microsoft";
 import { alert, appEnv, byId, phone, sync, userPool, v1, type Route } from "./helpers";
@@ -277,17 +277,14 @@ describe("the cron", () => {
 		expect(failing!.due).toBeGreaterThan(Date.now());
 	});
 
-	it("reads public holidays once a day, in full, and when asked to after the user's own calendars", async () => {
+	it("reads calendars once an hour, public holidays once a day and in full, and all when asked to, the holidays last", async () => {
 		const holidays = "en.am#holiday@group.v.calendar.google.com";
 		const t = await connected([gList(gCalendar(holidays), gCalendar("main")), gPage(holidays, { items: [gEvent("New Year")], nextSyncToken: "s" }), gPage("main", { items: [gEvent("a")], nextSyncToken: "s" })]);
 		/** The calendars whose events were asked for since the last time, in that order. */
 		const read = async () => (await env.MAIL.takeCalls(t.user)).filter((c) => c.path.includes("/events?")).map((c) => (decodeURIComponent(c.path).includes(holidays) ? `holidays${c.path.includes("syncToken") ? " by token" : ""}` : "main"));
 		/** As if everything had happened that much earlier. */
 		const later = (ms: number) =>
-			appEnv.DB.batch([
-				appEnv.DB.prepare("UPDATE sources SET due = due - ?2, read_at = read_at - ?2, full_at = full_at - ?2 WHERE user_id = ?1").bind(t.user, ms),
-				appEnv.DB.prepare("UPDATE settings SET refreshed_at = refreshed_at - ?2 WHERE user_id = ?1").bind(t.user, ms),
-			]);
+			appEnv.DB.prepare("UPDATE sources SET due = due - ?2, read_at = read_at - ?2, full_at = full_at - ?2 WHERE user_id = ?1").bind(t.user, ms).run();
 		await t.refresh();
 		// What one request can't do, the next runs do.
 		await runCron(appEnv);
@@ -295,15 +292,16 @@ describe("the cron", () => {
 		expect(titles((await t.all()).events)).toEqual(["New Year", "a"]);
 		await read();
 
-		await later(DAY / 2);
+		// The others once an hour; a phone's sync asks for nothing.
+		await later(50 * 60_000);
+		await t.all();
+		await runCron(appEnv);
+		expect(await read()).toEqual([]);
+		await later(11 * 60_000);
 		await runCron(appEnv);
 		expect(await read()).toEqual(["main"]);
-		// A phone's sync starts a refresh of its own, in the background.
-		await later(DAY / 4);
-		await t.all();
-		await vi.waitFor(async () => expect(await read()).toEqual(["main"]));
 
-		await later(DAY / 8);
+		await later(DAY / 2);
 		await t.refresh();
 		expect(await read()).toEqual(["main", "holidays"]);
 
