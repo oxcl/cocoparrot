@@ -40,11 +40,11 @@ function readDetails(job: JobRow, v: unknown, verdict: string): Fields {
 export const judge: Kind = {
 	about:
 		"Decide whether a job fits the owner and the search, and how much it is worth the owner's time next to the other jobs. The agents that add jobs know nothing of each other or of what was there before; you see all of it: every job, what was decided about it, and what came of the applications.",
-	gives: "job (with posting, notes, and `missing`: what isn't known about it yet), search, profile, `companyJobs` (the other jobs of this company, as GET /jobs answers them) and `record` (of all applications: sent, waiting for an answer, interviewed, offers, rejected)",
+	gives: "in each piece job (with posting, notes, and `missing`: what isn't known about it yet) and `companyJobs` (the other jobs of this company, as `GET /jobs` answers them); for all of them search, profile and `record` (of all applications: sent, waiting for an answer, interviewed, offers, rejected)",
 	fields: {
 		verdict: `${VERDICTS.join(", ")}. apply: its company is researched next. skip: it is put away, with your line as the reason`,
 		line: "the verdict in one line, which the owner reads first (up to 300 characters)",
-		priority: `a whole number from ${PRIORITIES[0]} (last) to ${PRIORITIES.at(-1)} (first), needed unless the verdict is skip: what the owner and the other agents do first`,
+		priority: `a whole number from ${PRIORITIES[0]} (last) to ${PRIORITIES.at(-1)} (first), needed unless the verdict is skip: what is done first`,
 		reasons: "list of texts, at least one: what speaks for and against it, with what the posting says and what earlier jobs show",
 		details: `optional object with facts that aren't known yet: ${DETAILS.join(", ")}. When \`missing\` isn't empty it must have those, unless the verdict is skip`,
 	},
@@ -64,10 +64,15 @@ export const judge: Kind = {
 		"The decision is yours: the owner isn't asked. When you are in doubt, the verdict is apply with a low priority, and the line says what the doubt is.",
 	],
 
-	async payload(env, agent, work) {
+	async shared(env, agent) {
+		const [search, profile, record] = await Promise.all([activeSearch(env), getProfile(env, agent), trackRecord(env)]);
+		return { search, profile, record };
+	},
+
+	async payload(env, _agent, work) {
 		const row = await jobRow(env, work.job_id!);
-		const [job, search, profile, companyJobs, record] = await Promise.all([jobForWork(env, row), activeSearch(env), getProfile(env, agent), jobsBeside(env, row), trackRecord(env)]);
-		return { job, search, profile, companyJobs, record };
+		const [job, companyJobs] = await Promise.all([jobForWork(env, row), jobsBeside(env, row)]);
+		return { job, companyJobs };
 	},
 
 	async complete(env: AppEnv, agent, work, body, runId, at) {

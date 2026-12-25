@@ -55,7 +55,7 @@ describe("search and settings", () => {
 		const s = await ok(t, "POST", "/searches", { title: " Dream\n job ", kinds: ["Cartography"], countries: ["Sweden"] });
 		expect(s.title).toBe("Dream job");
 		expect((await lastActivity()).summary).toBe("Added the search Dream job");
-		const guide = await ok((await agent(["jobs"])).key, "GET", "/guide");
+		const guide = await ok((await agent(["search"])).key, "GET", "/guide");
 		expect(guide).toMatch(/### \d+\. Dream job\n\n- Cartography jobs in Sweden\n/);
 		expect((await call(t, "PUT", `/searches/${s.id}`, { title: "x".repeat(101) })).status).toBe(400);
 		expect((await ok(t, "PUT", `/searches/${s.id}`, { title: "" })).title).toBe("");
@@ -70,7 +70,7 @@ describe("search and settings", () => {
 		expect(s).toMatchObject({ companies: ["Kartenwerk"], avoid: ["Ads"] });
 		expect(await lastActivity()).toMatchObject({ actor: manager.name, action: "searchLists.edit", before: { avoid: [] }, after: { avoid: ["Ads"] } });
 		const mine = await ok(manager.key, "POST", "/searches", { kinds: ["IT"] });
-		const { key } = await agent(["mail"]);
+		const { key } = await agent(["search"]);
 		expect(await ok(key, "GET", "/search")).toEqual({ ...s, searches: [mine] });
 		for (const [method, path] of [["PUT", "/search"], ["POST", "/searches"], ["PUT", `/searches/${mine.id}`], ["DELETE", `/searches/${mine.id}`]] as const) {
 			expect((await call(key, method, path, method === "DELETE" ? undefined : {})).data.error).toBe("This key may not do this: it needs the right manage.");

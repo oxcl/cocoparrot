@@ -88,9 +88,9 @@ export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 		case "preparing": {
 			if (work === "claimed") return "Its application is being written.";
 			if (work) {
-				if (!env.AI) return "An agent writes the CV next.";
-				if ((r.priority ?? NO_PRIORITY) < WRITES_FROM && !(await env.DB.prepare("SELECT 1 FROM cvs WHERE job_id = ?").bind(r.id).first())) return "Coco writes applications for jobs of high and top priority. Raise its priority to have one written.";
-				return `Coco writes its application. The best jobs come first, and at most ${AT_ONCE} wait for you at a time.`;
+				if (await env.DB.prepare("SELECT 1 FROM cvs WHERE job_id = ?").bind(r.id).first()) return "Your assistant writes its application anew when it works next.";
+				if ((r.priority ?? NO_PRIORITY) < WRITES_FROM) return "Applications are written for jobs of high and top priority. Raise its priority to have one written.";
+				return `Your assistant writes its application when it works next. The best jobs come first, and at most ${AT_ONCE} wait for you at a time.`;
 			}
 			const open = await env.DB.prepare("SELECT 1 FROM items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')").bind(r.id).first();
 			if (open) return "Write what Today asks for this job.";

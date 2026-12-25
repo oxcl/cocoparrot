@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { nameFor } from "../src/cv/names";
 import type { AppEnv } from "../src/lib";
 import { tellWebsite } from "../src/website";
-import { application, BASE, call, entry, ok, signIn, unique, uuid } from "./helpers";
+import { application, BASE, call, entry, ok, signIn, unique, uuid, LETTER } from "./helpers";
 import { readPdf } from "./pdf";
 
 const t = signIn();
@@ -39,7 +39,7 @@ describe("the name of an application", () => {
 		const a = await application();
 		const w = await a.claim();
 		expect(w.email).toMatch(/^jh-[a-z]+@example\.com$/);
-		await call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, cv: a.cv(), answers: [{ question: "Your email?", basics: "email" }] });
+		await call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, letter: LETTER, cv: a.cv(), answers: [{ question: "Your email?", basics: "email" }] });
 		const { cv, answers, status } = await a.get();
 		expect(status).toBe("ready");
 		expect(cv).toMatchObject({ email: w.email, alias: w.email.split("@")[0], website: "https://robin.example.com/" });

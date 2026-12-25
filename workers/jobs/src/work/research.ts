@@ -36,7 +36,7 @@ function readContacts(v: unknown, note: string) {
 
 export const research: Kind = {
 	about: `Find out about a company whose jobs fit. All of its jobs share the result, for ${RESEARCH_DAYS} days.`,
-	gives: "company { id, name }, jobs (those waiting, with posting and notes), profile",
+	gives: "in each piece company { id, name } and jobs (those waiting, with posting and notes); for all of them profile",
 	fields: {
 		product: "what the company makes and for whom",
 		stack: "the technology it uses",
@@ -64,9 +64,11 @@ export const research: Kind = {
 		"Name where a fact is from. Only public information about people, and only about their work.",
 	],
 
-	async payload(env, agent, work) {
-		const [jobs, profile] = await Promise.all([waiting(env, work.company_id!).then((rows) => Promise.all(rows.map((r) => jobForWork(env, r)))), getProfile(env, agent)]);
-		return { company: { id: work.company_id, name: work.company }, jobs, profile };
+	shared: async (env, agent) => ({ profile: await getProfile(env, agent) }),
+
+	async payload(env, _agent, work) {
+		const jobs = await Promise.all((await waiting(env, work.company_id!)).map((r) => jobForWork(env, r)));
+		return { company: { id: work.company_id, name: work.company }, jobs };
 	},
 
 	async complete(env, agent, work, body, runId, at) {

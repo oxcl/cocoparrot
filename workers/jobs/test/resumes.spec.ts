@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { agent, application, BASE, call, entry, lastActivity, material, ok, signIn, undo, unique, uuid } from "./helpers";
+import { agent, application, BASE, call, entry, lastActivity, material, ok, signIn, undo, unique, uuid, LETTER } from "./helpers";
 import { readPdf } from "./pdf";
 
 const t = signIn();
@@ -65,7 +65,7 @@ describe("resumes", () => {
 	});
 
 	it("are read by every agent and changed by those that manage", async () => {
-		const [reader, manager] = [await agent(["judge"]), await agent(["manage"])];
+		const [reader, manager] = [await agent(["work"]), await agent(["manage"])];
 		const r = await add();
 		expect((await ok(reader.key, "GET", "/resumes")).resumes.length).toBeGreaterThan(1);
 		expect(await refused(reader.key, "PUT", `/resumes/${r.id}`, { headline: "x" })).toContain("403");
@@ -99,7 +99,7 @@ describe("the CV for a job", () => {
 		const a = await application();
 		const w = await a.claim();
 		expect(w.resumes[0]).toMatchObject({ id: general.id, headline: "Engineer" });
-		const send = (cv: object) => call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, cv: { ...a.cv(), ...cv } });
+		const send = (cv: object) => call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, letter: LETTER, cv: { ...a.cv(), ...cv } });
 		expect((await send({ skillGroups: [{ id: group, items: [uuid()] }] })).status).toBe(400);
 		expect((await send({ headline: "Android Developer" })).status).toBe(200);
 		expect((await a.get()).cv).toMatchObject({ headline: "Android Developer", sections: ["skills", "experience"], skillGroups: [{ id: group, name: "Tools", items: [{ id: git, name: "Git" }] }] });

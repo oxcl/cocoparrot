@@ -22,7 +22,7 @@ export function connecting(url: string): { address: string; ways: Way[] } {
 					"Name it Coco Jobs, paste the address as the Server URL and choose OAuth.",
 					"Accept the warning and press “Create as a plugin”. Then install and connect it.",
 					APPROVE,
-					"In a chat, type @, pick Coco Jobs and say what to do, such as: look for new jobs for me.",
+					"In a chat, type @, pick Coco Jobs and say what to do, such as: look for new jobs for me. Or: do the next work until nothing is left.",
 				],
 			},
 			{
@@ -31,7 +31,7 @@ export function connecting(url: string): { address: string; ways: Way[] } {
 					"Open claude.ai/customize/connectors, press Add and choose “Add custom connector”.",
 					"Paste the address, press Continue, leave the settings as they are and press Add. Then press Connect.",
 					APPROVE,
-					"In a chat, say what to do, such as: look for new jobs for me in Coco Jobs.",
+					"In a chat, say what to do, such as: do the next work in Coco Jobs until nothing is left. Or: look for new jobs for me in Coco Jobs.",
 				],
 			},
 			{ title: "Claude Code", steps: ["Run the command, start Claude Code, type /mcp and choose coco-jobs to sign in.", APPROVE], command: `claude mcp add --transport http coco-jobs ${address}` },

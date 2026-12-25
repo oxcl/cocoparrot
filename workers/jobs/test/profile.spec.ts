@@ -112,7 +112,7 @@ describe("entries", () => {
 		const e = await entry();
 		const [m, g] = [await material(e.id), await material(null)];
 		const b = await ok(t, "POST", "/profile/bullets", { entryId: e.id, text: "x", sources: [m.id, g.id] });
-		for (const right of ["jobs", "judge", "research", "write", "mail", "material", "manage"] as const) {
+		for (const right of ["search", "work", "manage"] as const) {
 			const p = await ok((await agent([right])).key, "GET", "/profile");
 			expect(p.entries.find((x: { id: string }) => x.id === e.id)).toMatchObject({ material: [m], bullets: [b] });
 			expect(p.general).toContainEqual(g);
@@ -184,7 +184,7 @@ describe("material", () => {
 		const text = unique();
 		const twice = [await material(e.id, text), await material(e.id, text)];
 		expect(twice[0].id).not.toBe(twice[1].id);
-		const [a, b] = [await agent(["material"]), await agent(["material"])];
+		const [a, b] = [await agent(["manage"]), await agent(["manage"])];
 		const say = (key: string, entryId: string | null, words = text) => call(key, "POST", "/profile/material", { entryId, text: words, source: { repository: "coco", commit: "abc" } });
 		const first = await say(a.key, e.id);
 		expect(first).toMatchObject({ status: 201, data: { addedBy: a.name, source: { repository: "coco", commit: "abc" } } });

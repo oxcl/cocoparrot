@@ -384,7 +384,7 @@ The same with `workers/jobs` in place of `workers/messenger`, or beside it (`APP
 - Take **Workers Paid**: making a CV takes more CPU time than the Free plan allows. Turn **R2** on once in the dashboard.
 - In `workers/jobs/wrangler.jsonc`: your `database_id` (`npx wrangler d1 create coco-jobs`), `AUTH_CONSOLE_URL` and `routes` /
   `workers_dev`. Remove the `AI` line of `services`, or deploy `workers/ai` first (step 1a, with an OpenCode key of your own):
-  with it Coco writes the applications, without it an agent with that right does.
+  with it Coco answers what you write on a job. The applications are written by the assistant you connect.
 - In `workers/jobs`: `npx wrangler r2 bucket create coco-jobs` (keep it private), `npx wrangler d1 migrations apply coco-jobs
   --remote`, `npx wrangler deploy`. No secret is needed.
 - Coco Jobs is for one person: only the owner of that Coco Auth can sign in to it. Agents get their keys under Control.

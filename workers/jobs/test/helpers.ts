@@ -2,7 +2,10 @@ import { env, SELF } from "cloudflare:test";
 import { fakeSessionToken } from "@coco/auth-sdk/testing";
 import { expect, vi } from "vitest";
 import type { Activity } from "../src/activity";
-import { RIGHTS, type Right } from "../src/caller";
+import { effectiveRights, RIGHTS, type Agent, type Right } from "../src/caller";
+import type { AppEnv } from "../src/lib";
+import { handOut, hold } from "../src/work/claims";
+import { SELECT_WORK, type WorkRow } from "../src/work/lifecycle";
 
 export const BASE = "https://jobs.test";
 let seq = 0;
@@ -52,8 +55,22 @@ export const send = (token: string, path: string, bytes: Uint8Array<ArrayBuffer>
 export async function agent(rights: readonly Right[] = RIGHTS): Promise<{ id: string; name: string; key: string }> {
 	const name = `Agent ${unique()}`;
 	const r = await ok(signIn(), "POST", "/agents", { name, rights });
+	agents.set(r.key, { kind: "agent", id: r.agent.id, name, rights: effectiveRights(rights) });
 	return { id: r.agent.id, name, key: r.key };
 }
+const agents = new Map<string, Agent>();
+
+/** Gives this very piece of work to the agent, as `POST /work/next` does when it is its turn: the piece, with what is for all of its kind beside it. */
+export async function given(key: string, id: string): Promise<any> {
+	const [e, by] = [env as unknown as AppEnv, agents.get(key)!];
+	await hold(e, by, [id]);
+	const row = (await e.DB.prepare(`${SELECT_WORK} WHERE work.id = ?`).bind(id).first<WorkRow>())!;
+	expect({ status: row.status, agent: row.agent_id }).toEqual({ status: "claimed", agent: by.id });
+	const { work, ...rest } = await handOut(e, by, [row]);
+	return { ...rest, ...(work as object[])[0] };
+}
+
+export const LETTER = { text: "Dear team,\n\nI built it.\n\nKind regards,", sources: [] };
 
 export const JOB = { organization: "Acme GmbH", title: "Engineer", start: "2023-01", end: "2024-06" };
 
@@ -92,11 +109,11 @@ export async function application(contacts = 0) {
 	const j = await job();
 	await researched(j.id, 1, contacts);
 	await ok(owner, "POST", "/jobs/status", { ids: [j.id], status: "shortlisted" });
-	const { key } = await agent(["write"]);
+	const { key } = await agent(["work"]);
 	const get = () => ok(owner, "GET", `/jobs/${j.id}`);
 	const claim = async () => {
 		const { id } = await workFor("write", j.id);
-		return { id, ...(await ok(key, "POST", `/work/${id}/claim`)) };
+		return given(key, id);
 	};
 	const draft = (name: string, over: object = {}) => ({ key: name, entryId: e.id, text: `Draft ${name}`, sources: [m.id], ...over });
 	/** The CV: the owner's bullet, and these. */
@@ -104,7 +121,7 @@ export async function application(contacts = 0) {
 	/** Hands in a result for the open work. */
 	const complete = async (result: object) => {
 		const w = await claim();
-		return call(key, "POST", `/work/${w.id}/complete`, { claim: w.claim, ...result });
+		return call(key, "POST", `/work/${w.id}/complete`, { claim: w.claim, letter: LETTER, ...result });
 	};
 	/** The open item of a type, the first or the one about `text`. */
 	const item = async (type: string, text = "") => (await get()).items.find((i: { type: string; data: object }) => i.type === type && JSON.stringify(i.data).includes(text));

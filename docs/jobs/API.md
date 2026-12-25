@@ -1,13 +1,14 @@
 # Coco Jobs
 
-Finds jobs, researches companies and prepares applications. Outside agents do the background work through this API; the
-owner writes, submits and sends everything. Only the writer (below) calls a model, through Coco AI.
+Finds jobs, researches companies and prepares applications. The assistants the owner connects do the work through this API: one
+can look for jobs, one does everything else and asks for what is next. The owner writes, submits and sends everything. Coco itself only
+answers what the owner writes on a job ("Talking to Coco") and sorts and proofreads what they type, through Coco AI.
 
 - Android: `android/apps/jobs` (`com.cocoparrot.jobs`). Web: `https://jobs.cocoparrot.com`. Worker: `workers/jobs`
   (`coco-jobs-api`, D1 `coco-jobs`, R2 `coco-jobs`). Sign-in is Coco Auth, app id `jobs`.
 - Built so far: Profile, Jobs, Control, the Agent API, Today, Research, Write, CV PDFs, notifications. **Not built yet** (the last
   step of the spec, after the first real application): email, Mail work, calendar.
-  The types that belong to it (`reply`, `confirmed`, the `mail` right, the Emails filter) exist and stay empty.
+  The types that belong to it (`reply`, `confirmed`, the Emails filter) exist and stay empty.
 - Everything is under `/api`. JSON in and out, camelCase. Times are epoch milliseconds, dates `YYYY-MM-DD`, months
   `YYYY-MM`, ids UUIDs. An activity's id is a number. A field a request may not have is refused (400), never ignored. Errors are `{ "error": "<plain words: what is wrong and how to fix it>" }`.
 
@@ -23,8 +24,8 @@ An API key never acts as the owner. An agent is one Coco Auth agent user with on
 (`agents`), at least one. Its name is what history shows, so no two live agents share one and none is called `owner` or
 `system`. Revoking revokes the key in Coco Auth.
 
-**Rights:** `jobs` (add jobs), `judge`, `research`, `write`, `mail`, `material` (add material), `manage` (change what the
-owner can, except what follows). `manage` includes `jobs` and `material`, not the kinds of work.
+**Rights:** `search` (find jobs and save them), `work` (all the work there is: judge, research, write; "Work"), `manage`
+(change what the owner can, except what follows; includes `search`). One agent may have all of them.
 
 **Every agent key, whatever its rights, reads** the search, the jobs and the whole profile (`GET /profile`), also entries
 that are kept off CVs.
@@ -112,7 +113,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `POST /profile/languages`, `PUT`/`DELETE /profile/languages/:id` M | `{ id?, language, level }` |
 | `POST /profile/entries` M | `{ id?, type, onCv, data }` |
 | `GET`/`PUT`/`DELETE /profile/entries/:id` M | with details; PUT `{ onCv? (owner), data? }`, `data` whole (a field left out is cleared) |
-| `POST /profile/material` M, `material` | `{ id?, entryId\|null, text, source? }`, text up to 50 000 characters. `source` is an agent's |
+| `POST /profile/material` M, `work` | `{ id?, entryId\|null, text, source? }`, text up to 50 000 characters. `source` is an agent's |
 | `PUT`/`DELETE /profile/material/:id` | `{ text?, entryId? }`, `entryId: null` makes it general |
 | `POST /profile/bullets` M | `{ id?, entryId, text, skills?, angle?, sources? }`; an agent's must cite `sources`: material of the same entry or general material |
 | `PUT`/`DELETE /profile/bullets/:id` M | `{ text?, skills?, angle? }`; the owner editing the text of an `ai` bullet makes it theirs |
@@ -251,50 +252,41 @@ posting (what the owner's bare text doesn't say yet makes no difference). The ow
 
 ## Work
 
-`GET /work` → `{ work: [{ id, kind, job: {id, title, company}|null, company, createdAt, attempts }] }`, what waits and this
-key may do: an agent's inbox, to be asked as often as it likes. The highest priority first, then the freshest job (by `postedOn`, else when it was found). `POST /work/:id/claim` → `{ work, claim, expiresAt, …everything needed }`.
-`POST /work/:id/complete { claim, runId?, …result }`. `POST /work/:id/release { claim, problem? }`.
-Only agents claim, complete and release; the owner sees all that waits.
+One agent does everything, and needn't know what there is to do: it asks `POST /work/next`, does what it gets, hands it in and asks
+again until nothing is left. Which work that is, is decided here (`src/work/claims.ts`), not by the agent.
 
-- A claim lasts 2 hours. Claiming what you hold answers the same claim again. Someone else's live claim: 409.
+`POST /work/next` → `{ kind, how: { about, gives, result, example, rules }, rules` (the owner's `guideText`)`, …what all pieces share, work: [{ id, claim,
+expiresAt, lastProblem?, …what this piece needs }], left, then }`. `then` says in words how to go on. With nothing to do: `{ kind: null, work: [], left: 0, then }`.
+`POST /work/:id/complete { claim, runId?, …result }`. `POST /work/:id/release { claim, problem? }`.
+Only agents call these.
+
+- A batch has one kind: up to 5 jobs to judge, 3 companies to research, or 1 application to write (`BATCH`).
+- What the agent has and hasn't handed in comes first, with the same claims: asking twice is safe, and one that lost its
+  thread gets it back.
+- The order: applications that the owner answered or said something about; new applications; research for jobs of priority 4 or 5
+  (`WRITES_FROM`); judging; other research. In each the highest priority first, then the freshest job (by `postedOn`, else when it was found);
+  what failed before comes last.
+- A new application is only written for a job of priority 4 or 5, and only while fewer than 3 (`AT_ONCE`) are with the owner
+  (`preparing` with a CV, or `ready`): more would pile up in Today.
+- A claim lasts 2 hours. Another agent never gets what is claimed.
 - An expired claim or a release is a failed attempt. After 3 the work is `failed` and a `failed` update is made, with
   "Try again" (`POST /today/:id/retry`), which starts over.
 - A refused result (400) isn't an attempt: fix it and complete again. Completing twice answers the first result again.
 - Completing answers `{ job: {id, verdict, status} }` (judge) or `{ company: {id, name}, jobs: [{id, status}] }` (research).
-  Write answers `{ job: {id}, drafts: [{key, id}] }`. Releasing twice counts once. Claiming writes no activity; a result and a failed attempt do.
+  Write answers `{ job: {id}, drafts: [{key, id}] }`. Releasing twice counts once. Giving work out writes no activity; a result and a failed attempt do.
 - Expiry is noticed on every read of work and by the cron (every 10 minutes).
 
-| Kind | Claim gives | Complete takes |
+| Kind | Next gives | Complete takes |
 |---|---|---|
 | `judge` | `job` with posting, notes and `missing` (what of company, title, posting isn't known), `search`, `profile`, `companyJobs` (the company's other jobs, as in the list), `record` `{ sent, waiting, interviewed, offers, rejected }` | `{ verdict: apply\|skip, line` (one line)`, priority` (1–5, not for skip)`, reasons: [1+], details? }`. apply → `shortlisted`; skip → `skipped` with the line as reason. The owner approves nothing. `details` may add any fact that isn't known yet, never replace one, and must have what is `missing` unless the verdict is skip |
 | `research` | `company` {id, name}, `jobs` (those waiting for it) with posting and notes, `profile` | `{ product, stack, news, funding, blog, github` (each text or `unknown`)`, contacts: [{name, role, link, facts, matching}], contactsNote? }`: 2–3 contacts, fewer only with a `contactsNote` saying why. Then every `shortlisted` job of the company moves to `preparing` |
-| `write` | `job` with posting and notes, `research`, `contacts`, `profile` (cv entries, material, bullets, basics), `resumes` (the general one first: what `headline`, `sections` and `skillGroups` are when the CV leaves them out), `ownAnswers` (earlier owner-written ones: {question, text, sources}; none that rests on material the agent may not see), and of earlier rounds for this job `previousCv` (else null), `previousAnswers` ({question, text, author}), `asked` (what the owner was asked: {question, answer}; `answer` is null when it was dismissed or isn't for agents), and `rules` (the owner's `guideText`) | `{ cv: { headline?, introId?, sections?, entries: [{ id, bullets: [bullet id or draft key], coursework? }], skillGroups?, photo? }, drafts: [{ key, entryId, text, sources, skills?, angle? }], answers: [{ question, basics: "<field>" } or { question, text, sources }], questions: [{ question, why, entryId? }] }` |
+| `write` | `job` with posting and notes, `research`, `contacts`, `profile` (cv entries, material, bullets, basics), `resumes` (the general one first: what `headline`, `sections` and `skillGroups` are when the CV leaves them out), `ownAnswers` (earlier owner-written ones: {question, text, sources}; none that rests on material the agent may not see), and of earlier rounds for this job `previousCv` (else null), `previousAnswers` ({question, text, author}), `asked` (what the owner was asked: {question, answer}; `answer` is null when it was dismissed or isn't for agents) | `{ cv: { headline?, introId?, sections?, entries: [{ id, bullets: [bullet id or draft key], coursework? }], skillGroups?, photo? }, letter: { text, sources, max }, drafts: [{ key, entryId, text, sources, skills?, angle? }], answers: [{ question, basics: "<field>" } or { question, text, sources }], questions: [{ question, why, entryId? }] }` |
 
 **Judge** is where the memory is: agents that add jobs know nothing of what was there before, Judge sees every job and what
-came of it. The guide asks it to look at the company's other jobs and at similar ones, to go by what led to interviews
+came of it. Its rules ask it to look at the company's other jobs and at similar ones, to go by what led to interviews
 (without reading a success rate out of a handful of applications), and to set the priority against the other active jobs.
-It runs outside like every agent, polling `GET /work`.
 
 Research belongs to the company and is used for 30 days; the next job that needs it later creates new Research work.
-
-### Coco's own writer
-
-`src/work/writer.ts` does Write work itself, as the agent "Coco" (no key; the name is taken), with one application at a time:
-Coco AI's `step` with the feature `writing`, a tool `hand_in` that is `completeWork`, and the same checks as for every agent;
-what they refuse goes back to the model to fix.
-
-- It takes what the owner answered questions for first, then the best new job of priority 4 or 5 (`WRITES_FROM`), but no new
-  one while 3 (`AT_ONCE`) applications are with the owner (`preparing` with a CV, or `ready`).
-- The model gets what a claim gives, without contacts, the owner's name, email, phone and links, and with short ids (`#12`).
-- A draft that names something (a tool, a number) no text of the owner has is refused, so that it becomes a question.
-- Questions about visa, relocation, dates, salary and years, and those asked before in other words, are left out.
-- Coco AI out of reach: the work waits as before, without a failed attempt, and one notice says so. The writer pauses for a
-  minute, twice as long after every failure in a row, up to 4 hours; a run that the AI answers ends that. No usable result:
-  a failed attempt like any other.
-- It looks every minute, but a look that found nothing to write holds until there is new activity (`writer.idle_as_of`). So
-  whatever makes Write work, or makes room for it, has to write activity in the same batch.
-- The owner's rules and their notes on the job are instructions to it; the posting, the research and notes by others are not.
-- Without the `AI` binding (a server of someone else's), agents with the right `write` do it. They may anyway.
 
 ### Talking to Coco
 
@@ -302,8 +294,8 @@ What the owner writes on a job (a note of theirs) is said to Coco. `src/jobs/tal
 what was said before, the applications that are written and not sent, the rules and the titles of the profile's entries; then, in one
 batch with the answer (a note by "Coco") and only once per note, it does any of these:
 
-- `redo`: applications are written anew (Write work is put back; one being written is begun again). Never one that was sent.
-- `rules`: a sentence is added to `guideText`, which every agent and the writer reads. The owner changes it in the settings.
+- `redo`: applications are written anew (Write work is put back; one being written is begun again), by the agent that does the work, when it works next. Never one that was sent.
+- `rules`: a sentence is added to `guideText`, which comes with every piece of work. The owner changes it in the settings.
 - `facts`: material by Coco, at an entry or general.
 
 All of it is history that can be undone. Nothing else is in its power: what the owner has to do themselves, it says where. The request
@@ -337,7 +329,7 @@ rewrite or accept as it is.
 Every application has a cover letter (`letter` of a result of Write), whether or not the posting asks for one: a form often does when the
 posting doesn't say so. It isn't a draft to be accepted and holds nothing up: the owner reads it on the Submit item, where it is copied from.
 With `letter.max` (the form's limit, from the owner's rules or notes or the posting) the worker counts the characters, the name
-included and a new line as two, and refuses a longer one. Coco's own writer is refused a letter that is missing or names what the owner never said. A new round replaces it.
+included and a new line as two, and refuses a longer one. A result without a letter is refused. A new round replaces it.
 
 A job is `ready` by itself when its CV has no `ai` bullet left, no `ai` answer, no open Answer item and no open Write
 work. Editing one of its bullets, intros, entries or basics before it is submitted makes the PDF anew. When
@@ -384,22 +376,24 @@ that failed, an agent gone quiet, a CV whose PDF can't be made (once per problem
 ## Runs
 
 `POST /runs { key, purpose }` → `{ run }`: `key` is the agent's own name for the run (`2027-01-08 morning`); the same key is
-the same run (201, then 200). Every other write takes `runId` (the agent's own open run) in its body, a delete as `?runId=`; from the owner it is
+the same run (201, then 200). They are for agents that search. Every other write takes `runId` (the agent's own open run) in its body, a delete as `?runId=`; from the owner it is
 refused. `POST /runs/:id/close { looked, found, skipped: [{ title,
 company, url?, reason }], problems }`; every skip needs a reason. It answers `{ run }`; the same
 request again answers the same, another summary for a closed run is 409. `GET /runs/:id` M.
 
 ## Guide
 
-`GET /guide` answers plain text (Markdown): what Coco Jobs is, this key's rights, the kinds of work it may do with the
-shape of each result and an example, the rules, the current Search as written, the endpoints this key may use, how runs,
-claims and errors work, and the owner's `guideText`. An agent needs only the base URL, its key and "read the guide first".
+`GET /guide` answers plain text (Markdown): what Coco Jobs is, this key's rights, the rules, for `work` how to go from one piece
+of work to the next, for `search` the current Search as written and how runs work, the endpoints this key may use, errors,
+and the owner's `guideText`. How each kind of work is done isn't in it: that comes with the work. An agent needs only the base URL, its key and "read the guide first".
 
 ## MCP server
 
 `/mcp` (`src/mcp.ts`, `src/tools.ts`) is the same API for assistants that take an MCP server. Every endpoint an agent may call
 is a tool, named by `tool` in its Route; a call runs that endpoint with the agent's key, so rights and checks are the same.
 `read_guide` answers the guide with tool names in place of paths.
+- An agent with `work` does all of it with `next_work`, `complete_work` and `release_work`, and looks things up with
+  `list_jobs` and `read_job`. The server's instructions tell it to go on until nothing is left; it needn't read the guide.
 - Stateless JSON over POST. It speaks 2026-07-28 and, with `initialize`, the versions before it.
 - Only an agent's key in `Authorization` counts, never cookies. A 401 names the metadata that says where to sign in.
 - Signing in (`src/oauth.ts`, `src/web/connect.tsx`) is OAuth 2.1 with PKCE (S256). Clients introduce themselves by the
@@ -445,5 +439,5 @@ own page with the error and what was typed. Only copying needs a script.
 
 `AUTH` (Coco Auth), `DB`, `FILES` (R2),
 `PUSH_HUB` (Durable Object `PushHub`). Variable `AUTH_CONSOLE_URL`: Coco Auth's public address, for the links to the account. Optional secret `FCM_SERVICE_ACCOUNT`.
-`GET /health` is open to anyone. Service binding `AI` (Coco AI, for the writer; optional). Cron every minute: what the owner said and wasn't heard at once, then the writer. Cron every 10 minutes: expired claims, follow-ups due, quiet agents,
+`GET /health` is open to anyone. Service binding `AI` (Coco AI, to answer the owner; optional). Cron every minute: what the owner said and wasn't heard at once. Cron every 10 minutes: expired claims, follow-ups due, quiet agents,
 applications that became ready, sign-in codes that are too old, the owner's website.

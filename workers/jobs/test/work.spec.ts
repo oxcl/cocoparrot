@@ -1,16 +1,16 @@
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import type { Right } from "../src/caller";
+import { beforeEach, describe, expect, it } from "vitest";
 import { runTasks } from "../src/cron";
 import { commit, Conflict } from "../src/db";
 import type { AppEnv } from "../src/lib";
-import { KINDS } from "../src/work/claims";
-import { SELECT_WORK, type WorkRow } from "../src/work/lifecycle";
-import { agent, call, capturePushes, entry, job, JOB, lastActivity, material, ok, phone, posting, send, signIn, undo, unique, uuid, workFor } from "./helpers";
+import { BATCH, KINDS } from "../src/work/claims";
+import { AT_ONCE, SELECT_WORK, type WorkKind, type WorkRow } from "../src/work/lifecycle";
+import { agent, application, call, capturePushes, entry, given, job, JOB, lastActivity, material, ok, phone, posting, send, signIn, undo, unique, uuid, workFor } from "./helpers";
 
 const t = signIn();
 const get = (id: string) => ok(t, "GET", `/jobs/${id}`);
-const claim = (key: string, id: string) => call(key, "POST", `/work/${id}/claim`);
+const next = (key: string) => ok(key, "POST", "/work/next");
+const ids = (answer: { work: { id: string }[] }) => answer.work.map((w) => w.id);
 const complete = (key: string, id: string, body: object) => call(key, "POST", `/work/${id}/complete`, body);
 const release = (key: string, id: string, body: object) => call(key, "POST", `/work/${id}/release`, body);
 /** The claim runs out: two hours pass. */
@@ -18,66 +18,105 @@ const runOut = (id: string) => env.DB.prepare("UPDATE work SET expires_at = 1 WH
 const APPLY = { verdict: "apply", line: "Fits", priority: 4, reasons: ["TypeScript"] };
 const RESEARCH = KINDS.research.example;
 
-/** Claims the open work of a kind for a job. */
-async function taken(kind: Right, jobId: string, key?: string) {
-	const by = key ?? (await agent([kind])).key;
+/** Gives out the open work of a kind for a job. */
+async function taken(kind: WorkKind, jobId: string, key?: string) {
+	const by = key ?? (await agent(["work"])).key;
 	const { id } = await workFor(kind, jobId);
-	const r = await claim(by, id);
-	expect(r.status, JSON.stringify(r.data)).toBe(200);
-	return { key: by, id, claim: r.data.claim as string, data: r.data };
+	const data = await given(by, id);
+	return { key: by, id, claim: data.claim as string, data };
 }
 
-describe("the list of work", () => {
-	it("has only what the key may do, the freshest job first", async () => {
-		const [old, fresh] = [await job({ postedOn: "2099-01-01" }), await job({ postedOn: "2099-01-02" })];
-		const { key } = await agent(["judge"]);
-		const { work } = await ok(key, "GET", "/work");
-		expect(work.slice(0, 2).map((w: { job: { id: string } }) => w.job.id)).toEqual([fresh.id, old.id]);
-		expect(work[0]).toEqual({ id: (await workFor("judge", fresh.id)).id, kind: "judge", job: { id: fresh.id, title: "Engineer", company: fresh.company }, company: fresh.company, createdAt: expect.any(Number), attempts: 0 });
-		expect((await ok((await agent(["research"])).key, "GET", "/work")).work.every((w: { kind: string }) => w.kind === "research")).toBe(true);
-		const { id } = await workFor("judge", old.id);
-		expect((await claim((await agent(["research", "manage"])).key, id)).data.error).toContain("needs the right judge");
-		await ok(key, "POST", `/work/${id}/claim`);
-		expect((await ok(key, "GET", "/work")).work.some((w: { id: string }) => w.id === id)).toBe(false);
+describe("next work", () => {
+	/** Nothing else waits, and no application is with the owner. */
+	beforeEach(async () => {
+		await env.DB.batch([env.DB.prepare("UPDATE work SET status = 'cancelled' WHERE status IN ('waiting', 'claimed')"), env.DB.prepare("UPDATE jobs SET status = 'closed' WHERE status IN ('preparing', 'ready')")]);
+	});
+	const shortlist = async (priority: number) => {
+		const j = await job();
+		await call((await agent(["work"])).key, "PUT", `/jobs/${j.id}/priority`, { priority });
+		await ok(t, "POST", "/jobs/status", { ids: [j.id], status: "shortlisted" });
+		return j;
+	};
+
+	it("gives a small batch with all it needs, the same again until it is handed in, then the rest, then nothing", async () => {
+		const jobs = [];
+		for (let i = 0; i <= BATCH.judge; i++) jobs.push(await job({ postedOn: `2099-01-0${i + 1}` }));
+		const { key } = await agent(["work"]);
+		const first = await next(key);
+		expect(Object.keys(first)).toEqual(["kind", "how", "rules", "search", "profile", "record", "work", "left", "then"]);
+		expect(first).toMatchObject({ kind: "judge", left: 1, how: { result: { verdict: expect.any(String) } } });
+		expect(first.work.map((w: { job: { id: string } }) => w.job.id).sort()).toEqual(jobs.slice(1).map((j) => j.id).sort());
+		expect(first.work[0].expiresAt).toBeGreaterThan(Date.now() + 119 * 60_000);
+		expect(await next(key)).toEqual(first);
+
+		for (const w of first.work.slice(1)) await complete(key, w.id, { claim: w.claim, ...first.how.example, details: undefined, verdict: "skip" });
+		expect(ids(await next(key))).toEqual([first.work[0].id]);
+		await complete(key, first.work[0].id, { claim: first.work[0].claim, verdict: "skip", line: "No", reasons: ["No"] });
+		const last = await next(key);
+		expect(last.work.map((w: { job: { id: string } }) => w.job.id)).toEqual([jobs[0].id]);
+		await complete(key, last.work[0].id, { claim: last.work[0].claim, verdict: "skip", line: "No", reasons: ["No"] });
+		expect(await next(key)).toEqual({ kind: null, work: [], left: 0, then: expect.stringContaining("Nothing is left") });
 	});
 
-	it("isn't done by the owner", async () => {
-		const { id } = await workFor("judge", (await job()).id);
-		expect((await claim(t, id)).status).toBe(403);
-		expect((await call(t, "POST", "/runs", { key: "x", purpose: "y" })).status).toBe(403);
+	it("goes by what matters: applications, research that leads to one, judging, other research", async () => {
+		const [low, high] = [await shortlist(2), await shortlist(5)];
+		const found = await job();
+		const e = await entry();
+		const { key } = await agent(["work"]);
+		const seen = [];
+		for (;;) {
+			const { kind, work } = await next(key);
+			if (!kind) break;
+			seen.push([kind, ...work.map((w: any) => w.job?.id ?? w.jobs[0].id)]);
+			for (const w of work) expect((await complete(key, w.id, { claim: w.claim, ...(kind === "judge" ? { verdict: "skip", line: "No", reasons: ["No"] } : kind === "research" ? RESEARCH : { letter: { text: "Dear team,", sources: [] }, cv: { entries: [{ id: e.id, bullets: [] }] } }) })).status).toBe(200);
+		}
+		// The application for the job of low priority isn't written.
+		expect(seen).toEqual([["research", high.id], ["write", high.id], ["judge", found.id], ["research", low.id]]);
+		expect(await get(low.id)).toMatchObject({ status: "preparing", nextStep: expect.stringContaining("Raise its priority") });
 	});
-});
 
-describe("claiming", () => {
-	it("gives the work to one of two agents asking at once", async () => {
-		const [a, b] = [await agent(["judge"]), await agent(["judge"])];
+	it("writes nothing new while enough waits for the owner, but goes on with what they answered", async () => {
+		const { key } = await agent(["work"]);
+		const all = [];
+		for (let i = 0; i <= AT_ONCE; i++) {
+			const a = await application();
+			await call(key, "PUT", `/jobs/${a.job.id}/priority`, { priority: 5 });
+			all.push(a);
+		}
+		for (const a of all.slice(1)) await a.complete({ cv: a.cv(), questions: [{ question: "How many users?", why: "Scale" }] });
+		expect(await next(key)).toMatchObject({ kind: null, then: expect.stringContaining(`${AT_ONCE} applications are with the owner`) });
+		await ok(t, "POST", `/today/${(await all[1].item("answer")).id}/answer`, { text: "Ten" });
+		expect(await next(key)).toMatchObject({ kind: "write", work: [{ job: { id: all[1].job.id }, asked: [{ question: "How many users?" }] }] });
+	});
+
+	it("gives each piece to one of two agents asking at once", async () => {
+		const [a, b] = [await agent(["work"]), await agent(["work"])];
 		for (let i = 0; i < 5; i++) {
 			const { id } = await workFor("judge", (await job()).id);
-			const both = await Promise.all([claim(a.key, id), claim(b.key, id)]);
-			expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
-			expect(both.find((r) => r.status === 409)!.data.error).toContain("Another agent is on this work until");
+			const both = await Promise.all([next(a.key), next(b.key)]);
+			expect(both.flatMap(ids)).toEqual([id]);
+			const [by, held] = both[0].kind ? [a, both[0]] : [b, both[1]];
+			expect((await complete(by === a ? b.key : a.key, id, { claim: held.work[0].claim, ...APPLY })).status).toBe(409);
+			await complete(by.key, id, { claim: held.work[0].claim, verdict: "skip", line: "No", reasons: ["No"] });
 		}
 	});
 
-	it("answers the same claim to the agent that holds it, however often it asks", async () => {
-		const { key } = await agent(["judge"]);
-		const { id } = await workFor("judge", (await job()).id);
-		const all = await Promise.all([claim(key, id), claim(key, id), claim(key, id)]);
-		expect(all.map((r) => r.status)).toEqual([200, 200, 200]);
-		expect(new Set(all.map((r) => `${r.data.claim} ${r.data.expiresAt}`)).size).toBe(1);
-		expect(all[0].data.expiresAt).toBeGreaterThan(Date.now() + 119 * 60_000);
+	it("puts what failed before last, and says what went wrong", async () => {
+		const [a, b] = [await job({ postedOn: "2099-01-02" }), await job({ postedOn: "2099-01-01" })];
+		const { key } = await agent(["work"]);
+		const w = await taken("judge", a.id, key);
+		await release(key, w.id, { claim: w.claim, problem: "The page is down" });
+		const { work } = await next(key);
+		expect(work.find((x: { id: string }) => x.id === w.id)).toMatchObject({ lastProblem: "The page is down" });
+		expect(work).toHaveLength(2);
+		expect((await workFor("judge", b.id)).status).toBe("claimed");
 	});
 
-	it("says what became of work that can't be claimed", async () => {
-		const { key } = await agent(["judge"]);
-		const j = await job();
-		const { id } = await workFor("judge", j.id);
-		await ok(t, "POST", "/jobs/status", { ids: [j.id], status: "closed" });
-		expect((await claim(key, id)).data.error).toContain("isn't needed any more");
-		expect((await claim(key, uuid())).status).toBe(404);
-		const done = await taken("judge", (await job()).id);
-		await complete(done.key, done.id, { claim: done.claim, ...APPLY });
-		expect((await claim(key, done.id)).data.error).toContain("done already");
+	it("is for agents that work, not for one that searches, nor the owner", async () => {
+		expect((await call((await agent(["search", "manage"])).key, "POST", "/work/next")).data.error).toContain("needs the right work");
+		expect((await call(t, "POST", "/work/next")).status).toBe(403);
+		expect((await call(t, "POST", "/runs", { key: "x", purpose: "y" })).status).toBe(403);
+		expect((await complete((await agent(["work"])).key, uuid(), { claim: uuid(), ...APPLY })).status).toBe(404);
 	});
 });
 
@@ -88,7 +127,7 @@ describe("claims that run out", () => {
 		await runOut(first.id);
 		const late = await complete(first.key, first.id, { claim: first.claim, ...APPLY });
 		expect(late.status).toBe(409);
-		expect(late.data.error).toContain("Claim the work again");
+		expect(late.data.error).toContain("which gives the work out again");
 		expect(await workFor("judge", j.id)).toMatchObject({ status: "waiting", attempts: 1 });
 		expect((await get(j.id)).status).toBe("found");
 		expect((await ok(t, "GET", `/activity?job=${j.id}&filter=errors`)).activity).toMatchObject([{ actor: "system", action: "work.fail" }]);
@@ -112,18 +151,18 @@ describe("claims that run out", () => {
 	it("fail for good after three attempts, and the owner is told once", async () => {
 		await capturePushes(async (pushes) => {
 			await phone();
-			const { key, name } = await agent(["judge"]);
+			const { key, name } = await agent(["work"]);
 			const j = await job();
 			for (let i = 0; i < 3; i++) {
 				expect(pushes.filter((p) => p.data.notice === "failed")).toHaveLength(0);
 				const w = await taken("judge", j.id, key);
 				if (i === 1) await runOut(w.id);
 				else expect((await release(key, w.id, { claim: w.claim, problem: `Broken ${i}` })).data).toEqual({ ok: true });
-				await ok(key, "GET", "/work");
+				await runTasks(env as unknown as AppEnv);
 			}
 			const { id, status, attempts } = await workFor("judge", j.id);
 			expect({ status, attempts }).toEqual({ status: "failed", attempts: 3 });
-			expect((await claim(key, id)).data.error).toContain("failed 3 times");
+			expect((await complete(key, id, { claim: uuid(), ...APPLY })).data.error).toContain("failed 3 times");
 			const full = await get(j.id);
 			expect(full.items).toMatchObject([{ type: "failed", section: "update", data: { text: `Judge for Engineer, ${j.company} failed 3 times. Broken 2` } }]);
 			expect(full.nextStep).toContain("failed");
@@ -136,7 +175,7 @@ describe("claims that run out", () => {
 	});
 
 	it("failed research starts over when another job of the company is approved", async () => {
-		const { key } = await agent(["research"]);
+		const { key } = await agent(["work"]);
 		const a = await job();
 		await ok(t, "POST", "/jobs/status", { ids: [a.id], status: "shortlisted" });
 		for (let i = 0; i < 3; i++) {
@@ -185,7 +224,7 @@ describe("Judge", () => {
 
 		const w = await taken("judge", j.id, key);
 		expect(w.data.job).toMatchObject({ id: j.id, posting: j.posting, missing: [], notes: [{ text: "Know someone there" }] });
-		expect(Object.keys(w.data)).toEqual(["work", "claim", "expiresAt", "job", "search", "profile", "companyJobs", "record"]);
+		expect(Object.keys(w.data)).toEqual(["kind", "how", "rules", "search", "profile", "record", "id", "claim", "expiresAt", "job", "companyJobs"]);
 		expect(w.data.profile.entries.filter((e: { id: string }) => [shown.id, off.id].includes(e.id))).toHaveLength(2);
 		await complete(key, w.id, { claim: w.claim, ...APPLY });
 		const r = await taken("research", j.id, key);
@@ -218,7 +257,7 @@ describe("Judge", () => {
 	});
 
 	it("sees the other jobs of the company and what came of the applications", async () => {
-		const { key } = await agent(["judge"]);
+		const { key } = await agent(["work"]);
 		const move = (id: string, status: string) => ok(t, "POST", "/jobs/status", { ids: [id], status });
 		const before = (await taken("judge", (await job()).id, key)).data.record;
 		const company = `Again ${unique()}`;
@@ -244,9 +283,9 @@ describe("Judge", () => {
 		expect(one).not.toHaveProperty("activity");
 	});
 
-	it("orders what is active and the work that follows, and moves other jobs", async () => {
+	it("orders what is active, and moves other jobs", async () => {
 		const company = `Order ${unique()}`;
-		const { key } = await agent(["judge", "research"]);
+		const { key } = await agent(["work"]);
 		const [low, none, high] = [await job({ company }), await job({ company }), await job({ company: `${company} high`, postedOn: "2020-01-01" })];
 		for (const [j, priority] of [[low, 1], [high, 5]] as const) {
 			const w = await taken("judge", j.id, key);
@@ -254,12 +293,6 @@ describe("Judge", () => {
 		}
 		const order = async () => (await ok(t, "GET", `/jobs?q=${encodeURIComponent(company)}`)).jobs.map((j: { id: string }) => j.id);
 		expect(await order()).toEqual([high.id, none.id, low.id]);
-		const waits = async (...jobs: string[]) => {
-			const ids = await Promise.all(jobs.map(async (id) => (await workFor("research", id)).id));
-			return (await ok(key, "GET", "/work")).work.map((w: { id: string }) => w.id).filter((id: string) => ids.includes(id)).map((id: string) => jobs[ids.indexOf(id)]);
-		};
-		expect(await waits(low.id, high.id)).toEqual([high.id, low.id]);
-
 		expect((await call(key, "PUT", `/jobs/${low.id}/priority`, { priority: 5 })).data).toEqual({ id: low.id, priority: 5 });
 		expect(await order()).toEqual([high.id, low.id, none.id]);
 		const last = await lastActivity();
@@ -269,7 +302,7 @@ describe("Judge", () => {
 		expect((await call(key, "PUT", `/jobs/${low.id}/priority`, { priority: 9 })).status).toBe(400);
 		await ok(t, "POST", "/jobs/status", { ids: [low.id], status: "closed" });
 		expect((await call(key, "PUT", `/jobs/${low.id}/priority`, { priority: 2 })).status).toBe(409);
-		expect((await call((await agent(["jobs", "research"])).key, "PUT", `/jobs/${high.id}/priority`, { priority: 2 })).status).toBe(403);
+		expect((await call((await agent(["search"])).key, "PUT", `/jobs/${high.id}/priority`, { priority: 2 })).status).toBe(403);
 	});
 
 	it("refuses a wrong result with what to fix, which costs no attempt", async () => {
@@ -414,8 +447,8 @@ describe("Research", () => {
 		const { id } = await workFor("research", a.id);
 		const e = env as unknown as AppEnv;
 		const row = (await e.DB.prepare(`${SELECT_WORK} WHERE work.id = ?`).bind(id).first<WorkRow>())!;
-		const by = await agent(["research"]);
-		const planned = await KINDS.research.complete(e, { kind: "agent", id: by.id, name: by.name, rights: new Set(["research"]) }, row, RESEARCH, null, Date.now());
+		const by = await agent(["work"]);
+		const planned = await KINDS.research.complete(e, { kind: "agent", id: by.id, name: by.name, rights: new Set(["work"]) }, row, RESEARCH, null, Date.now());
 		await approve(b.id);
 		await expect(commit(e, planned.statements)).rejects.toBeInstanceOf(Conflict);
 		expect(await get(a.id)).toMatchObject({ status: "shortlisted", research: null });
@@ -441,7 +474,7 @@ describe("Research", () => {
 
 describe("runs", () => {
 	it("open once per key, take what is written in them, and close once", async () => {
-		const a = await agent(["jobs", "judge"]);
+		const a = await agent(["search", "work"]);
 		const open = () => call(a.key, "POST", "/runs", { key: "2027-01-08 morning", purpose: "Morning round" });
 		const all = await Promise.all([open(), open(), open()]);
 		expect(all.map((r) => r.status).sort()).toEqual([200, 200, 201]);
@@ -449,7 +482,7 @@ describe("runs", () => {
 		expect(all[1].data).toEqual(all[0].data);
 		expect(run).toEqual({ id: run.id, agent: a.name, key: "2027-01-08 morning", purpose: "Morning round", openedAt: run.openedAt, closedAt: null, looked: null, found: null, skipped: null, problems: null });
 		// The same key of another agent is another run.
-		const b = await agent(["jobs"]);
+		const b = await agent(["search"]);
 		expect((await ok(b.key, "POST", "/runs", { key: "2027-01-08 morning", purpose: "x" })).run.id).not.toBe(run.id);
 
 		const { job: j } = await ok(a.key, "POST", "/jobs", { ...posting(), runId: run.id });

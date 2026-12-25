@@ -46,7 +46,7 @@ const BODIES: Record<string, unknown> = {
 	"PUT /profile/bullets/:id": { text: "X" },
 	"PUT /profile/languages/:id": { level: "A1" },
 	"PUT /profile/material/:id": { text: "X" },
-	"PUT /agents/:id": { rights: ["jobs"] },
+	"PUT /agents/:id": { rights: ["search"] },
 };
 
 describe("an agent with every right", () => {

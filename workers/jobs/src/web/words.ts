@@ -169,13 +169,9 @@ export const COUNTRY_IDEAS = ["Germany", "Netherlands", "Austria", "Switzerland"
 export const LANGUAGE_IDEAS = ["English", "German", "Dutch", "French"];
 
 export const RIGHTS: readonly { id: Right; label: string; meaning: string }[] = [
-	{ id: "jobs", label: "Add jobs", meaning: "Saves the jobs it finds." },
-	{ id: "judge", label: "Judge jobs", meaning: "Says which jobs fit you and which come first, looking at all your jobs and what came of them. The ones it would skip are skipped, the ones it would apply for are prepared." },
-	{ id: "research", label: "Research companies", meaning: "Finds out about a company and who to write to there." },
-	{ id: "write", label: "Prepare applications", meaning: "Chooses what goes on a CV and drafts what is missing. You write the final text." },
-	{ id: "material", label: "Add material", meaning: "Adds what it finds out about your work, for example from a repository." },
-	{ id: "mail", label: "Mail", meaning: "Email isn't part of Coco Jobs yet, so this allows nothing for now." },
-	{ id: "manage", label: "Manage", meaning: "Changes what you can: jobs, their status, the search, your profile. Never your own words, never “submitted”. Includes adding jobs and material." },
+	{ id: "search", label: "Find jobs", meaning: "Looks for jobs that fit your searches and saves them." },
+	{ id: "work", label: "Do the work", meaning: "Asks what is next and does it: judges the jobs, researches the companies and prepares the applications. You write the final text." },
+	{ id: "manage", label: "Manage", meaning: "Changes what you can: jobs, their status, the search, your profile. Never your own words, never “submitted”. Includes finding jobs." },
 ];
 const rightName = (id: string): string => RIGHTS.find((r) => r.id === id)?.label ?? id;
 

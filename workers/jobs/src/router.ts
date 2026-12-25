@@ -27,8 +27,8 @@ interface Endpoint {
 	aboutRuns?: true;
 	/** The parts of its query that agents use, besides `runId`. */
 	query?: readonly string[];
-	/** More fields of its body, by what the agent may do, with what they mean. */
-	alsoTakes?: (agent: Agent) => Record<string, string>;
+	/** More fields of its body, with what they mean. */
+	alsoTakes?: Record<string, string>;
 	handle(c: Ctx): Response | Promise<Response>;
 }
 

@@ -134,7 +134,7 @@ export const profileRoutes: Route[] = [
 	{
 		method: "POST",
 		path: "/profile/material",
-		access: ["material"],
+		access: ["work", "manage"],
 		tool: "add_material",
 		guide: "Adds material: facts about an entry, or about the owner in general (entryId null). source: {repository?, commit?, link?}. You can add to material but never change it; the same text again adds nothing",
 		takes: ["entryId", "text", "source"],

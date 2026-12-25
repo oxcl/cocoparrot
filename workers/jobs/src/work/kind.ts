@@ -11,11 +11,11 @@ export interface Outcome {
 	after?(): Promise<void>;
 }
 
-/** A kind of work. The endpoints and the agents' guide are both made from this, so they can't say different things. */
+/** A kind of work. What agents are told and what is checked are both made from this, so they can't say different things. */
 export interface Kind {
-	/** What the work is, for the guide. */
+	/** What the work is. */
 	about: string;
-	/** What a claim answers next to `work`, `claim` and `expiresAt`. */
+	/** What comes with it: in each piece, and for all of them. */
 	gives: string;
 	/** The fields of the result: no others are taken. Each with what it has to be. */
 	fields: Record<string, string>;
@@ -23,7 +23,9 @@ export interface Kind {
 	example: Record<string, unknown>;
 	/** How to do it well, and what is enforced. */
 	rules: readonly string[];
-	/** Everything needed to do it, as this agent may see it. */
+	/** What every piece of this kind needs, as this agent may see it. */
+	shared(env: AppEnv, agent: Agent): Promise<Record<string, unknown>>;
+	/** What this piece needs besides. */
 	payload(env: AppEnv, agent: Agent, work: WorkRow): Promise<Record<string, unknown>>;
 	/** Checks a result (a 400 says what to fix) and plans what it changes. The claim is checked, and the work marked done, around it. */
 	complete(env: AppEnv, agent: Agent, work: WorkRow, body: Fields, runId: string | null, at: number): Promise<Outcome>;

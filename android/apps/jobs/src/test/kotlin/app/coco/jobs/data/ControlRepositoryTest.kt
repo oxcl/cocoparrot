@@ -100,7 +100,7 @@ class ControlRepositoryTest {
     listOf("agents", "search", "settings", "phones", "activity").forEach { assertFalse(store.value("jobs", it).orEmpty().contains(key)) }
     repo.forgetKey()
     assertNull(repo.newKey.value)
-    repo.saveAgent("a1", AgentChange("Finder", listOf("jobs", "judge")))
+    repo.saveAgent("a1", AgentChange("Finder", listOf("search", "work")))
     assertEquals("Finder", repo.agents.value!!.agents.single().name)
     repo.revokeAgent("a1")
     assertNotNull(repo.agents.value!!.agents.single().revokedAt)

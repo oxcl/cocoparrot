@@ -1,35 +1,27 @@
 import { agentOf, idOf, made, readWrite, type Route } from "../router";
 import { closeRun, getRun, openRun } from "../runs";
-import { claimWork, completeWork, kindOf, KINDS, listWork, releaseWork, WORK_KINDS } from "./claims";
+import { BATCH, completeWork, kindOf, KINDS, nextWork, releaseWork } from "./claims";
 import { CLAIM_MS } from "./lifecycle";
 
 export const workRoutes: Route[] = [
 	{
-		method: "GET",
-		path: "/work",
-		access: WORK_KINDS,
-		tool: "list_work",
-		guide: "Your inbox: what waits and this key may do, the highest priority first, then the freshest job. Ask as often as every few minutes: { work: [{ id, kind, job, company, createdAt, attempts }] }",
-		handle: async (c) => c.json({ work: await listWork(c.env, c.var.caller) }),
-	},
-	{
 		method: "POST",
-		path: "/work/:id/claim",
-		access: WORK_KINDS,
-		tool: "claim_work",
-		guide: `Takes a piece of work for ${CLAIM_MS / 3_600_000} hours. Answers { work, claim, expiresAt } and everything needed to do it. Needs no body`,
-		handle: async (c) => c.json(await claimWork(c.env, agentOf(c), idOf(c))),
+		path: "/work/next",
+		access: ["work"],
+		tool: "next_work",
+		guide: `What you do next, chosen for you: up to ${BATCH.judge} jobs to judge, up to ${BATCH.research} companies to research, or one application to write, yours for ${CLAIM_MS / 3_600_000} hours. Answers { kind, how (what to do, the rules, the fields of the result, an example), rules (the owner's words), everything needed, work: [{ id, claim, expiresAt, … }], left (how much waits after this), then }. What you haven't handed in yet comes again. With kind null nothing is left. Needs no body`,
+		handle: async (c) => c.json(await nextWork(c.env, agentOf(c))),
 	},
 	{
 		method: "POST",
 		path: "/work/:id/complete",
-		access: WORK_KINDS,
+		access: ["work"],
 		tool: "complete_work",
-		guide: "Hands in the result: claim and the fields of the kind of work (see The work)",
+		guide: "Hands in the result of one piece of work: its claim, and the fields that how.result names for its kind. An error says what to fix; then send it again",
 		takes: ["claim"],
-		alsoTakes: (agent) => Object.assign({}, ...WORK_KINDS.filter((kind) => agent.rights.has(kind)).map((kind) => KINDS[kind].fields)),
+		alsoTakes: Object.assign({}, ...Object.values(KINDS).map((kind) => kind.fields)),
 		handle: async (c) => {
-			const kind = await kindOf(c.env, agentOf(c), idOf(c));
+			const kind = await kindOf(c.env, idOf(c));
 			const { body, runId } = await readWrite(c, Object.keys(kind.fields));
 			return c.json(await completeWork(c.env, agentOf(c), idOf(c), body, runId));
 		},
@@ -37,7 +29,7 @@ export const workRoutes: Route[] = [
 	{
 		method: "POST",
 		path: "/work/:id/release",
-		access: WORK_KINDS,
+		access: ["work"],
 		tool: "release_work",
 		guide: "Gives work back that you can't finish. problem says what went wrong, for the next one and the owner",
 		takes: ["claim", "problem"],
@@ -52,7 +44,7 @@ export const workRoutes: Route[] = [
 	{
 		method: "POST",
 		path: "/runs",
-		access: "any",
+		access: ["search"],
 		tool: "open_run",
 		guide: "Opens a run, or answers the one you opened with this key before. key: your own name for it, such as 2027-01-08 morning; purpose: what it is for, in one line. Answers { run }",
 		takes: ["key", "purpose"],
@@ -74,7 +66,7 @@ export const workRoutes: Route[] = [
 	{
 		method: "POST",
 		path: "/runs/:id/close",
-		access: "any",
+		access: ["search"],
 		tool: "close_run",
 		guide: "Closes your run. looked and found: how many jobs you looked at and saved; skipped: [{ title, company, url?, reason }], those you didn't save, each with a reason; problems: what went wrong, or an empty text. Answers { run }",
 		takes: ["looked", "found", "skipped", "problems"],

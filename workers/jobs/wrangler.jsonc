@@ -15,7 +15,7 @@
 	],
 	// Public static files (favicon/icon only). Everything else goes through the Worker.
 	"assets": { "directory": "./public" },
-	// Every 10 minutes: what time alone brings about (src/cron.ts). Every minute: the next application (src/work/writer.ts).
+	// Every 10 minutes: what time alone brings about (src/cron.ts). Every minute: what the owner said and wasn't heard at once (src/jobs/talk.ts).
 	"triggers": { "crons": ["*/10 * * * *", "* * * * *"] },
 	"vars": {
 		"APP_ENV": "production",
@@ -25,7 +25,7 @@
 	"services": [
 		// Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
 		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
-		// Coco AI writes the applications. Deploy coco-ai first, or remove this line and let an agent write them. docs/ai/API.md
+		// Coco AI answers what the owner writes on a job. Deploy coco-ai first, or remove this line: then nobody answers. docs/ai/API.md
 		{ "binding": "AI", "service": "coco-ai", "entrypoint": "AiService" },
 	],
 	"d1_databases": [

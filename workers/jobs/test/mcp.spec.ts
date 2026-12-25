@@ -26,11 +26,11 @@ async function use(key: string, name: string, args: object = {}): Promise<{ text
 
 describe("the MCP server", () => {
 	it("greets both kinds of assistants", async () => {
-		const { key, name } = await agent(["jobs"]);
+		const { key, name } = await agent(["search"]);
 		const hello = await rpc(key, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
 		expect(hello).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "coco-jobs" } });
 		expect(hello.instructions).toContain(name);
-		expect(hello.instructions.slice(0, 512)).toContain("Call read_guide first");
+		expect(hello.instructions.slice(0, 512)).toContain("call read_guide first");
 		expect((await rpc(key, "initialize", { protocolVersion: "1999-01-01" })).protocolVersion).toBe("2025-11-25");
 		expect((await raw(key, { jsonrpc: "2.0", method: "notifications/initialized" })).status).toBe(202);
 
@@ -40,7 +40,7 @@ describe("the MCP server", () => {
 	});
 
 	it("holds what 2026-07-28 says about headers, versions and methods", async () => {
-		const { key } = await agent(["jobs"]);
+		const { key } = await agent(["search"]);
 		const ask = async (method: string, extra: object, headers: Record<string, string>, version = NOW) => {
 			const res = await raw(key, { jsonrpc: "2.0", id: 1, method, params: { _meta: { "io.modelcontextprotocol/protocolVersion": version }, ...extra } }, headers);
 			const body = await res.json<any>();
@@ -58,7 +58,7 @@ describe("the MCP server", () => {
 	});
 
 	it("refuses what isn't a request", async () => {
-		const { key } = await agent(["jobs"]);
+		const { key } = await agent(["search"]);
 		for (const [body, code] of [["{", -32700], ["[]", -32600], [{ id: 1, method: "ping" }, -32600]] as const) {
 			const res = await raw(key, body);
 			expect([res.status, (await res.json<any>()).error.code]).toEqual([400, code]);
@@ -97,8 +97,8 @@ describe("the MCP server", () => {
 				expect(t.annotations.readOnlyHint, t.name).toBe(/^(read|list)_/.test(t.name));
 			}
 		}
-		const { key } = await agent(["jobs"]);
-		expect((await rpc(key, "tools/call", { name: "claim_work", arguments: { id: "x" } })).error.code).toBe(-32602);
+		const { key } = await agent(["search"]);
+		expect((await rpc(key, "tools/call", { name: "next_work" })).error.code).toBe(-32602);
 		expect((await rpc(key, "tools/call", { name: "toString" })).error.code).toBe(-32602);
 	});
 
@@ -106,10 +106,10 @@ describe("the MCP server", () => {
 		const { key } = await agent();
 		const { text } = await use(key, "read_guide");
 		expect(text).toContain("`open_run`");
-		expect(text).toContain("`list_work`");
+		expect(text).toContain("`next_work`");
 		expect(text).not.toMatch(/\b(GET|POST|PUT|DELETE) \/|\/api|Bearer|User-Agent|1010|## Endpoints|\?runId/);
 		expect(text).not.toMatch(/\b(undefined|false|null)\n/);
-		expect(await ok<string>(key, "GET", "/guide")).toContain("`GET /work`");
+		expect(await ok<string>(key, "GET", "/guide")).toContain("`POST /work/next`");
 	});
 
 	it("does a whole run, with the checks of the API", async () => {
@@ -122,10 +122,13 @@ describe("the MCP server", () => {
 		const found = JSON.parse((await use(key, "list_jobs", { q: wanted.company })).text);
 		expect(found.jobs.map((j: any) => j.id)).toEqual([saved.job.id]);
 
-		const { work } = JSON.parse((await use(key, "list_work")).text);
-		const mine = work.find((w: any) => w.kind === "judge" && w.job.id === saved.job.id);
-		const { claim } = JSON.parse((await use(key, "claim_work", { id: mine.id })).text);
-		const done = await use(key, "complete_work", { id: mine.id, claim, runId: run.id, verdict: "apply", line: "Made up", priority: 3, reasons: ["Made up"], details: { salary: "unknown", language: "English", visa: "unknown" } });
+		const next = await use(key, "next_work");
+		const { work, how, then } = JSON.parse(next.text);
+		expect(then).toContain("`complete_work`");
+		expect(JSON.stringify(how)).toContain("`list_jobs`");
+		expect(JSON.stringify([how, then])).not.toMatch(/\b(GET|POST|PUT|DELETE) \//);
+		const mine = work.find((w: any) => w.job.id === saved.job.id);
+		const done = await use(key, "complete_work", { id: mine.id, claim: mine.claim, runId: run.id, verdict: "apply", line: "Made up", priority: 3, reasons: ["Made up"], details: { salary: "unknown", language: "English", visa: "unknown" } });
 		expect(done.isError, done.text).toBe(false);
 
 		const note = JSON.parse((await use(key, "add_note", { id: saved.job.id, text: "Made up", runId: run.id })).text);
@@ -140,14 +143,15 @@ describe("the MCP server", () => {
 		expect(await use(key, "read_job", {})).toEqual({ isError: true, text: "Error 400: id is missing" });
 		expect((await use(key, "read_job", { id: j.id, more: 1 })).text).toContain("takes no more");
 		expect((await use(key, "read_job", { id: "../agents" })).text).toMatch(/^Error 4/);
-		expect((await use(key, "claim_work", { id: crypto.randomUUID() })).text).toMatch(/^Error 404/);
+		expect((await use(key, "release_work", { id: crypto.randomUUID(), claim: crypto.randomUUID() })).text).toMatch(/^Error 404/);
 	});
 
-	it("names the fields of the work an agent may do", async () => {
-		const { key } = await agent(["judge"]);
+	it("tells an agent that works all it needs, without the guide", async () => {
+		const { key } = await agent(["work"]);
+		expect((await rpc(key, "initialize", {})).instructions).toMatch(/call next_work: .* until it says that nothing is left/);
 		const complete = (await toolsOf(key)).find((t) => t.name === "complete_work").inputSchema;
-		expect(complete.properties).toMatchObject({ id: { type: "string" }, claim: { type: "string" }, priority: { type: "integer" }, reasons: { type: "array" }, runId: { type: "string" } });
-		expect(complete.properties).not.toHaveProperty("contacts");
+		expect(complete.properties).toMatchObject({ id: { type: "string" }, claim: { type: "string" }, priority: { type: "integer" }, reasons: { type: "array" }, contacts: { type: "array" }, letter: { type: "object" } });
+		expect(complete.properties).not.toHaveProperty("runId");
 	});
 });
 
@@ -187,7 +191,7 @@ describe("signing in to the MCP server", () => {
 		expect(shown).not.toMatch(/name="rights"[^>]*checked/);
 
 		const name = `Assistant ${unique()}`;
-		const res = await form(path, { name, rights: "jobs" }, cookie);
+		const res = await form(path, { name, rights: "search" }, cookie);
 		expect(res.status, await res.clone().text()).toBe(200);
 		const back = backOf(res);
 		expect(back.origin + back.pathname).toBe(BACK);
@@ -211,7 +215,7 @@ describe("signing in to the MCP server", () => {
 	it("gives nothing for a code of somebody else, a wrong verifier or one that is too old, and burns it", async () => {
 		const client_id = await newClient();
 		const cookie = await login();
-		const code = async () => backOf(await form(await authorize({ client_id }), { name: `A ${unique()}`, rights: "jobs" }, cookie)).searchParams.get("code")!;
+		const code = async () => backOf(await form(await authorize({ client_id }), { name: `A ${unique()}`, rights: "search" }, cookie)).searchParams.get("code")!;
 		for (const wrong of <Record<string, string>[]>[{ client_id: await newClient([BACK], "Other") }, { code_verifier: `${VERIFIER}x` }, { redirect_uri: "https://assistant.example/other" }]) {
 			const c = await code();
 			expect((await (await token({ code: c, client_id, ...wrong })).json<any>()).error).toBe("invalid_grant");
@@ -224,7 +228,7 @@ describe("signing in to the MCP server", () => {
 	});
 
 	it("connects an agent there is again, and locks its old key out", async () => {
-		const a = await agent(["jobs"]);
+		const a = await agent(["search"]);
 		const client_id = await newClient();
 		const cookie = await login();
 		const res = await form((await authorize({ client_id })).replace("authorize?", "authorize/again?"), { agent: a.id }, cookie);
@@ -240,10 +244,10 @@ describe("signing in to the MCP server", () => {
 		expect(to).toBe(`/login?next=${encodeURIComponent(path)}`);
 		expect((await form(to, { username: "owner", password: "password" })).headers.get("location")).toBe(path);
 		for (const elsewhere of ["https://evil.example/", "//evil.example", "/oauth/authorize.evil", "/logout"]) expect((await form(`/login?next=${encodeURIComponent(elsewhere)}`, { username: "owner", password: "password" })).headers.get("location")).toBe("/");
-		expect((await form(path, { name: "X", rights: "jobs" })).status).toBe(401);
+		expect((await form(path, { name: "X", rights: "search" })).status).toBe(401);
 		const member = sessionIn(await form("/login", { username: "alice", password: "password" }));
-		expect((await form(path, { name: "X", rights: "jobs" }, member)).status).toBe(403);
-		const foreign = await SELF.fetch(`${BASE}${path}`, { method: "POST", headers: { ...FORM, origin: "https://evil.example", cookie: await login() }, body: "name=X&rights=jobs" });
+		expect((await form(path, { name: "X", rights: "search" }, member)).status).toBe(403);
+		const foreign = await SELF.fetch(`${BASE}${path}`, { method: "POST", headers: { ...FORM, origin: "https://evil.example", cookie: await login() }, body: "name=X&rights=search" });
 		expect(foreign.status).toBe(403);
 	});
 
@@ -286,7 +290,7 @@ describe("signing in to the MCP server", () => {
 		expect(address).toBe(MCP);
 		expect(ways.map((w: any) => w.title)).toEqual(["ChatGPT", "Claude", "Claude Code", "Another assistant"]);
 		expect(await (await page("/control/connect", await login())).text()).toContain(MCP);
-		const made = await ok(signIn(), "POST", "/agents", { name: unique(), rights: ["jobs"] });
+		const made = await ok(signIn(), "POST", "/agents", { name: unique(), rights: ["search"] });
 		expect(made.mcp).toContain(`Authorization: Bearer ${made.key}`);
 	});
 });

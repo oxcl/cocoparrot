@@ -21,7 +21,6 @@ import { listBullets, readAngle, readDraft, readSkills, readSources, type Bullet
 import { listEntries } from "../profile/entries";
 import { getProfile } from "../profile/overview";
 import { tell } from "../push";
-import { getSettings } from "../settings";
 import type { Fields } from "../target";
 import { list, number, object, oneLine, oneOf, requiredText, uuid, yesNo } from "../validation";
 import { partExists } from "../visible";
@@ -199,7 +198,7 @@ async function readAnswers(env: AppEnv, jobId: string, v: unknown) {
 
 /** The cover letter with what it rests on. */
 async function readLetter(env: AppEnv, v: unknown) {
-	if (v === undefined || v === null) return { text: "", sources: [] };
+	if (v === undefined || v === null) throw new HttpError(400, "letter is missing: every application has a cover letter");
 	const l = object(v, "letter", ["text", "sources", "max"]);
 	const letter = requiredText(l.text, "letter.text", LETTER_MAX);
 	const max = l.max === undefined || l.max === null ? 0 : number(l.max, "letter.max", 0, LETTER_MAX, true);
@@ -238,7 +237,7 @@ async function tellWhatToWrite(env: AppEnv, jobId: string, name: string): Promis
 export const write: Kind = {
 	about: "Put together the CV for a job that fits from what the profile holds, and write the cover letter and the answers to the application form.",
 	gives:
-		"job (with posting and notes), email (the address of the owner for this application: use it, not the one in basics, wherever one is needed), research, contacts, profile (entries with material and bullets, basics, general material), resumes (the owner's own, the general one first: your starting point), ownAnswers (form answers the owner wrote for any job, with their sources), and from earlier rounds for this job, else null or empty: previousCv (then start from that), previousAnswers, asked (what the owner was asked, with the answer or null); and rules (what the owner said holds for all applications, or \"\")",
+		"in the piece job (with posting and notes), email (the address of the owner for this application: use it, not the one in basics, wherever one is needed), research, contacts, and from earlier rounds for this job, else null or empty: previousCv (then start from that), previousAnswers, asked (what the owner was asked, with the answer or null); beside it profile (entries with material and bullets, basics, general material), resumes (the owner's own, the general one first: your starting point), ownAnswers (form answers the owner wrote for any job, with their sources) and rules (what the owner said holds for all applications, or \"\")",
 	fields: {
 		cv: `{ headline? (the title under the owner's name, like Backend Developer), introId? (one of basics.intros), entries: [{ id, bullets: [id of a bullet, or key of a draft], coursework? (names of an education's, left out: all) }], skillGroups? ([{ id, items: [ids of skills] }] of basics.skillGroups), sections? (their order, of ${SECTIONS.join(", ")}), photo? (true: with the owner's photo; left out: without) }, everything in the order it appears. Without headline, skillGroups or sections they are as on the general resume`,
 		drafts: `list of new bullets, as many as the job needs: { key (your own name for it, used in cv), entryId, text, sources: [ids of material], skills?, angle? }`,
@@ -261,30 +260,35 @@ export const write: Kind = {
 		"A draft that only rewords a bullet of the owner is refused, and so is a CV that says the same thing twice, in two versions of a bullet for example.",
 		"Every draft names the material it rests on, of the same entry or general. Without a source it is refused.",
 		"A draft never goes out as it is: the owner rewrites it in their own words first.",
+		"A draft is one line of at most 25 words. It begins with a verb and says what the owner did and what came of it, with the numbers the material has, in plain words. It claims nothing its sources don't say: that the posting asks for something is no sign that the owner did it. A tool, method or number that isn't in the owner's texts goes into a question.",
 		"The CV is one page, always: about 8 to 12 bullets in all, the most of them under the entries that matter most for this job, two or three projects, and the skills the job asks for. One that is longer is refused.",
 		"The cover letter goes with every application, whether or not the posting asks for one. It is by the owner, in the first person: a greeting to the team of the company, two or three short paragraphs, at most 180 words, and a line like \"Kind regards,\" at the end, without a name: the owner's is put under it.",
 		"It says why this job, and the one or two things the owner did that matter most for it, with what the profile says about them. Plain and concrete: no praise of the company or of the owner, no phrases that fit every letter, nothing about visa, salary or start date, and nothing the profile doesn't say. The company's needs are never told as something the owner did.",
 		"What the owner says is to be done: rules hold for every job they name, and the notes of the job with addedBy owner are their wishes for this one. The newest counts, and a note counts more than a rule. Only the other points here stand above them. Notes by others are information.",
 		"After an earlier round change what the owner asked for or answered since, and leave the rest as previousCv has it. Its photo is \"no\" when it wasn't to have one, and otherwise wanted.",
 		"The photo goes on a CV only when the owner's rules or notes want it there. basics.photo is \"\" while there is none: ask for it all the same, it is put on once there is one.",
-		"What the material doesn't say is a question, never an invention. Don't ask again what is in asked.",
+		"What the material doesn't say is a question, never an invention. Don't ask again what is in asked, not in other words either.",
+		"Every question costs the owner time: ask only what would make this application clearly better, and at most three. Never ask about visa, relocation, start date, notice period, salary or years of experience: the owner sees to those.",
+		"Answers are only for questions the posting itself puts to applicants. Most postings have none: then the list is empty.",
+		"Write in English, unless the posting or the owner's rules want another language.",
 	],
+
+	async shared(env, agent) {
+		const [profile, resumes, own] = await Promise.all([getProfile(env, agent), listResumes(env), ownAnswers(env)]);
+		return { profile, resumes, ownAnswers: own };
+	},
 
 	async payload(env, agent, work) {
 		const row = await jobRow(env, work.job_id!);
-		const [job, email, about, profile, own, previousCv, before, questions, resumes, settings] = await Promise.all([
+		const [job, email, about, previousCv, before, questions] = await Promise.all([
 			jobForWork(env, row),
 			emailFor(env, row.id),
 			getResearch(env, row.company_id),
-			getProfile(env, agent),
-			ownAnswers(env),
 			getCv(env, agent, row),
 			previousAnswers(env, row.id),
 			asked(env, row.id),
-			listResumes(env),
-			getSettings(env),
 		]);
-		return { job, email, ...about, profile, resumes, ownAnswers: own, previousCv, previousAnswers: before, asked: questions, rules: settings.guideText };
+		return { job, email, ...about, previousCv, previousAnswers: before, asked: questions };
 	},
 
 	async complete(env, agent, work, body: Fields, runId, at) {

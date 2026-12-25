@@ -34,8 +34,8 @@ const RUN: Schema = { type: "string", description: "The id of your open run" };
 const isFor = (agent: Agent) => (r: Route): r is AgentRoute => r.access !== "owner" && mayCall(agent, r.access);
 
 /** The fields of its body, with what they mean where the route says so. */
-function bodyOf(route: AgentRoute, agent: Agent): Record<string, Schema> {
-	const fields = { ...Object.fromEntries((route.takes ?? []).map((name) => [name, ""])), ...route.alsoTakes?.(agent) };
+function bodyOf(route: AgentRoute): Record<string, Schema> {
+	const fields = { ...Object.fromEntries((route.takes ?? []).map((name) => [name, ""])), ...route.alsoTakes };
 	return Object.fromEntries(Object.entries(fields).map(([name, means]) => [name, { ...(TYPES[name] ?? { type: "string" }), ...(means && { description: means }) }]));
 }
 
@@ -52,8 +52,8 @@ export function toolsFor(agent: Agent, routes: readonly Route[]): Tool[] {
 				properties: {
 					...(inPath && { id: { type: "string" } }),
 					...Object.fromEntries((r.query ?? []).map((name) => [name, { type: "string" }])),
-					...bodyOf(r, agent),
-					...(takesRun(r) && { runId: RUN }),
+					...bodyOf(r),
+					...(agent.rights.has("search") && takesRun(r) && { runId: RUN }),
 				},
 				required: inPath ? ["id"] : [],
 				additionalProperties: false,

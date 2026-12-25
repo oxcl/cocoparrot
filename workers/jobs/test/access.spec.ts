@@ -47,7 +47,7 @@ describe("who may call", () => {
 
 describe("rights", () => {
 	it("lets a key do what its rights allow, on every endpoint, and nothing else", async () => {
-		const included: Partial<Record<Right, Right[]>> = { manage: ["manage", "jobs", "material"] };
+		const included: Partial<Record<Right, Right[]>> = { manage: ["manage", "search"] };
 		for (const right of RIGHTS) {
 			const { key } = await agent([right]);
 			const has = included[right] ?? [right];
@@ -78,9 +78,9 @@ describe("rights", () => {
 describe("agents", () => {
 	it("are made with a key that is shown once, and one Coco Auth user each", async () => {
 		const owner = signIn();
-		const r = await call(owner, "POST", "/agents", { name: " Scout  ", rights: ["material", "jobs", "jobs"] });
+		const r = await call(owner, "POST", "/agents", { name: " Scout  ", rights: ["manage", "search", "search"] });
 		expect(r.status).toBe(201);
-		expect(r.data.agent).toMatchObject({ name: "Scout", rights: ["jobs", "material"], lastSeenAt: null, revokedAt: null });
+		expect(r.data.agent).toMatchObject({ name: "Scout", rights: ["search", "manage"], lastSeenAt: null, revokedAt: null });
 		expect((await ok(r.data.key, "GET", "/search")).avoid).toEqual([]);
 		const listed = await ok(owner, "GET", "/agents");
 		expect(JSON.stringify(listed)).not.toContain(r.data.key);
@@ -96,24 +96,24 @@ describe("agents", () => {
 		const owner = signIn();
 		const { name, id } = await agent();
 		const make = (body: object) => call(owner, "POST", "/agents", body);
-		expect((await make({ name: name.toUpperCase(), rights: ["jobs"] })).status).toBe(409);
-		for (const taken of ["owner", "System"]) expect((await make({ name: taken, rights: ["jobs"] })).status).toBe(400);
+		expect((await make({ name: name.toUpperCase(), rights: ["search"] })).status).toBe(409);
+		for (const taken of ["owner", "System"]) expect((await make({ name: taken, rights: ["search"] })).status).toBe(400);
 		expect((await make({ name: "x", rights: [] })).status).toBe(400);
-		expect((await make({ name: "x", rights: ["admin"] })).data.error).toContain("must be one of: jobs, judge");
-		expect((await make({ rights: ["jobs"] })).data.error).toBe("name is missing");
+		expect((await make({ name: "x", rights: ["admin"] })).data.error).toContain("must be one of: search, work, manage");
+		expect((await make({ rights: ["search"] })).data.error).toBe("name is missing");
 		await ok(owner, "DELETE", `/agents/${id}`);
-		expect((await make({ name, rights: ["jobs"] })).status).toBe(201);
+		expect((await make({ name, rights: ["search"] })).status).toBe(201);
 	});
 
 	it("change rights at once", async () => {
 		const owner = signIn();
-		const a = await agent(["judge"]);
-		const b = await agent(["judge"]);
+		const a = await agent(["work"]);
+		const b = await agent(["work"]);
 		expect((await call(a.key, "GET", "/activity")).status).toBe(403);
 		expect((await ok(owner, "PUT", `/agents/${a.id}`, { rights: ["manage"] })).rights).toEqual(["manage"]);
 		expect((await call(a.key, "GET", "/activity")).status).toBe(200);
 		expect((await call(owner, "PUT", `/agents/${a.id}`, { name: b.name })).status).toBe(409);
-		expect((await call(owner, "PUT", `/agents/${uuid()}`, { rights: ["jobs"] })).status).toBe(404);
+		expect((await call(owner, "PUT", `/agents/${uuid()}`, { rights: ["search"] })).status).toBe(404);
 	});
 
 	it("are locked out once revoked, and stay listed", async () => {
@@ -124,7 +124,7 @@ describe("agents", () => {
 		const listed = (await ok(owner, "GET", "/agents")).agents.find((x: { id: string }) => x.id === a.id);
 		expect(listed.revokedAt).toBeGreaterThan(0);
 		expect((await call(owner, "DELETE", `/agents/${a.id}`)).status).toBe(409);
-		expect((await call(owner, "PUT", `/agents/${a.id}`, { rights: ["jobs"] })).status).toBe(409);
+		expect((await call(owner, "PUT", `/agents/${a.id}`, { rights: ["search"] })).status).toBe(409);
 	});
 
 	it("are locked out by the row alone, even if the key still lived", async () => {
@@ -143,7 +143,7 @@ describe("agents", () => {
 	});
 
 	it("have a history the owner sees, which can't be undone", async () => {
-		const a = await agent(["judge"]);
+		const a = await agent(["work"]);
 		const { activity } = await ok(signIn(), "GET", "/activity");
 		expect(activity[0]).toMatchObject({ action: "agent.add", actor: "owner", summary: `Made the agent ${a.name}`, canUndo: false });
 		expect((await call(signIn(), "POST", `/activity/${activity[0].id}/undo`)).status).toBe(409);

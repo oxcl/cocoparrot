@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ROUTES } from "../src/api";
 import { RIGHTS, type Right } from "../src/caller";
 import { mayCall } from "../src/router";
-import { KINDS, WORK_KINDS } from "../src/work/claims";
-import { agent, call, entry, job, JOB, material, ok, signIn, unique, workFor } from "./helpers";
+import { agent, call, entry, job, JOB, material, ok, signIn, unique, given, workFor } from "./helpers";
 
 const t = signIn();
 const guide = (token: string) => ok<string>(token, "GET", "/guide");
@@ -13,13 +12,14 @@ describe("the guide", () => {
 		for (const right of RIGHTS) {
 			const { key } = await agent([right]);
 			const text = await guide(key);
-			const rights = new Set<Right>(right === "manage" ? ["manage", "jobs", "material"] : [right]);
+			const rights = new Set<Right>(right === "manage" ? ["manage", "search"] : [right]);
 			for (const r of ROUTES) {
 				const may = r.access !== "owner" && mayCall({ kind: "agent", id: "", name: "", rights }, r.access);
 				expect(text.includes(`- \`${r.method} ${r.path}\``), `${right}: ${r.method} ${r.path}`).toBe(may);
 			}
 			for (const x of RIGHTS) expect(text.includes(`- \`${x}\`: `), `${right}: ${x}`).toBe(rights.has(x));
-			for (const kind of WORK_KINDS) expect(text.includes(`(\`${kind}\`)`)).toBe(rights.has(kind));
+			expect(text.includes("## The work")).toBe(right === "work");
+			expect(text.includes("## Runs")).toBe(right !== "work");
 		}
 	});
 
@@ -29,33 +29,30 @@ describe("the guide", () => {
 		expect(text).toContain("Body: { key, purpose }");
 		expect(text).not.toMatch(/Body: \{ [^}]*\b(id|how|intros)\b/);
 		expect(text).toContain("https://jobs.test/api");
-		for (const rule of KINDS.judge.rules) expect(text).toContain(rule);
+		expect(await guide((await agent(["work"])).key)).not.toContain("runId");
 	});
 
 	it("comes whole in the briefing of a new agent, with its key and for its rights", async () => {
 		const name = `Scout ${unique()}`;
-		const { key, briefing } = await ok(t, "POST", "/agents", { name, rights: ["jobs"] });
+		const { key, briefing } = await ok(t, "POST", "/agents", { name, rights: ["search"] });
 		for (const said of ["- Address: https://jobs.test/api\n", `- Your name there: ${name}\n`, `- Your key: ${key}\n`, `curl -H "Authorization: Bearer ${key}" https://jobs.test/api/guide`]) expect(briefing).toContain(said);
 		expect(briefing.endsWith(await guide(key))).toBe(true);
-		expect(briefing).not.toContain("`judge`: ");
+		expect(briefing).not.toContain("`work`: ");
 		expect(await guide(key)).not.toContain(key);
 	});
 
 	it("says how to get past Cloudflare, which refuses some libraries by their name", async () => {
-		const text = await guide((await agent(["jobs"])).key);
+		const text = await guide((await agent(["search"])).key);
 		for (const said of ["`User-Agent: CocoJobsAgent/1.0`", "error code: 1010"]) expect(text).toContain(said);
 	});
 
-	it("shows results that are taken as they are", async () => {
+	it("comes with each piece of work: an example that is taken as it is", async () => {
 		const { key } = await agent();
-		const text = await guide(key);
-		const examples = [...text.matchAll(/```json\n([\s\S]*?)\n```/g)].map((m) => JSON.parse(m[1]));
-		expect(examples).toHaveLength(WORK_KINDS.length);
 		const j = await job();
-		for (const [i, kind] of (["judge", "research"] as const).entries()) {
-			const { id } = await workFor(kind, j.id);
-			const { claim } = await ok(key, "POST", `/work/${id}/claim`);
-			await ok(key, "POST", `/work/${id}/complete`, { ...examples[i], claim });
+		for (const kind of ["judge", "research"] as const) {
+			const w = await given(key, (await workFor(kind, j.id)).id);
+			expect(w.how.rules).toContain("Never guess. What you can't find out is the word unknown.");
+			await ok(key, "POST", `/work/${w.id}/complete`, { ...w.how.example, claim: w.claim });
 		}
 	});
 
@@ -78,7 +75,7 @@ describe("the guide", () => {
 	});
 
 	it("can be read by the owner as an agent, not by one agent as another", async () => {
-		const [a, b] = [await agent(["judge"]), await agent(["jobs"])];
+		const [a, b] = [await agent(["work"]), await agent(["search"])];
 		expect(await ok(t, "GET", `/guide?agent=${a.id}`)).toBe(await guide(a.key));
 		expect(await guide(t)).toContain("an agent with every right");
 		expect((await call(b.key, "GET", `/guide?agent=${a.id}`)).status).toBe(403);

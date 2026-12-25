@@ -25,7 +25,7 @@ export const jobRoutes: Route[] = [
 	{
 		method: "GET",
 		path: "/jobs",
-		access: ["judge", "manage"],
+		access: ["work", "manage"],
 		tool: "list_jobs",
 		query: ["filter", "q", "cursor"],
 		guide: `Every job there is, 50 a page. ?filter=${Object.keys(FILTERS).join(", ")}: active (when left out) is what can still be applied to, highest priority first; submitted has interviews and offers too, closed the rejected ones; these and all are newest first. ?q= finds jobs that have all its words in title, company, location or address. ?cursor= is the \`next\` of the page before. Answers { jobs: [{ id, title, company, location, salary, status, statusReason, verdict, verdictLine, priority, postedOn, createdAt, submittedAt, interviewed, url, needsDetails }], next, counts }; interviewed: the application got as far as an interview, whatever came of it; counts: how many q finds under each filter`,
@@ -34,7 +34,7 @@ export const jobRoutes: Route[] = [
 	{
 		method: "POST",
 		path: "/jobs",
-		access: ["jobs"],
+		access: ["search"],
 		tool: "save_job",
 		guide:
 			"Saves a job. Always send url, company, title, location, source (where you found it) and posting (the full text of the ad, not a summary). postedOn and deadline are dates like 2026-09-30. What you don't know is the word unknown, never a guess. Answers { job, duplicate }: duplicate true means that it was there already and nothing was added",
@@ -49,7 +49,7 @@ export const jobRoutes: Route[] = [
 	{
 		method: "GET",
 		path: "/jobs/:id",
-		access: ["judge", "manage"],
+		access: ["work", "manage"],
 		tool: "read_job",
 		guide: "Everything about a job: posting, verdict, notes, research, contacts, CV, form answers",
 		handle: async (c) => c.json(await getJob(c.env, c.var.caller, await jobRow(c.env, idOf(c)))),
@@ -69,7 +69,7 @@ export const jobRoutes: Route[] = [
 	{
 		method: "PUT",
 		path: "/jobs/:id/priority",
-		access: ["judge", "manage"],
+		access: ["work", "manage"],
 		tool: "set_priority",
 		guide: "Moves an active job up or down. priority: 1 (last) to 5 (first). Answers { id, priority }",
 		takes: ["priority"],

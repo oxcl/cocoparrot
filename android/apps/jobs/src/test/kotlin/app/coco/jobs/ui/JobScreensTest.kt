@@ -55,7 +55,7 @@ class JobScreensTest : ScreenTest() {
     )
     server.runs["r1"] = Run("r1", "Morning searcher", "2026-12-20 morning", "Morning search", 1, 2, 40, 1, listOf(SkippedJob("Tester", "Example Soap", reason = "No Kotlin")), "The board was slow")
     server.search = Search(listOf(IT_REMOTE), companies = listOf("Example Maps"), payHints = listOf(PayHint("Germany", Pay(48_108.6, "EUR", "year"), "Starting minimum")))
-    server.agents = listOf(Agent("a1", "Morning searcher", listOf("jobs", "judge"), 1_766_000_000_000, 1_766_200_000_000))
+    server.agents = listOf(Agent("a1", "Morning searcher", listOf("search", "work"), 1_766_000_000_000, 1_766_200_000_000))
   }
 
   private fun fields(vararg pairs: Pair<String, String>) = JsonObject(pairs.associate { (k, v) -> k to JsonPrimitive(v) })

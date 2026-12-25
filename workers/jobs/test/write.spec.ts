@@ -8,7 +8,7 @@ import { settleApplications } from "../src/jobs/settle";
 import type { Right } from "../src/caller";
 import type { AppEnv } from "../src/lib";
 import { KINDS } from "../src/work/claims";
-import { act, agent, application, BASE, call, capturePushes, entry, lastActivity, material, ok, phone, signIn, undo, unique, uuid, workFor } from "./helpers";
+import { act, agent, application, BASE, call, capturePushes, entry, lastActivity, material, ok, phone, signIn, undo, unique, uuid, workFor, LETTER } from "./helpers";
 import { readPdf } from "./pdf";
 
 const t = signIn();
@@ -25,7 +25,7 @@ async function pdf(jobId: string): Promise<{ status: number; text: string; bytes
 	return { status: 200, text: (await readPdf(file)).text, bytes: file.join(), headers: res.headers };
 }
 const refused = async (a: Application, claim: { id: string; claim: string }, result: object) => {
-	const r = await call(a.key, "POST", `/work/${claim.id}/complete`, { claim: claim.claim, ...result });
+	const r = await call(a.key, "POST", `/work/${claim.id}/complete`, { claim: claim.claim, letter: LETTER, ...result });
 	expect(r.status, JSON.stringify(r.data)).toBe(400);
 	return r.data.error as string;
 };
@@ -104,7 +104,7 @@ describe("a result of Write", () => {
 		// None of it cost the claim or left anything behind.
 		expect((await a.get()).cv).toBeNull();
 		expect((await ok(t, "GET", `/profile/entries/${a.entry.id}`)).bullets).toHaveLength(2);
-		expect((await call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, cv: a.cv() })).status).toBe(200);
+		expect((await call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, letter: LETTER, cv: a.cv() })).status).toBe(200);
 	});
 
 	it("takes the guide's example as it is", async () => {
@@ -121,7 +121,7 @@ describe("a result of Write", () => {
 		const w = await a.claim();
 		const row = { job_id: a.job.id } as Parameters<typeof KINDS.write.complete>[2];
 		const by = { kind: "agent", id: uuid(), name: "x", rights: new Set<Right>() } as const;
-		const planned = await KINDS.write.complete(e, by, row, { cv: a.cv("x"), drafts: [a.draft("x")] }, null, Date.now());
+		const planned = await KINDS.write.complete(e, by, row, { cv: a.cv("x"), drafts: [a.draft("x")], letter: LETTER }, null, Date.now());
 		await ok(t, "DELETE", `/profile/material/${a.material.id}`);
 		await expect(env.DB.batch(planned.statements)).rejects.toThrow();
 		expect((await a.get()).cv).toBeNull();
@@ -131,7 +131,7 @@ describe("a result of Write", () => {
 	it("writes a draft once when it is sent twice", async () => {
 		const a = await application();
 		const w = await a.claim();
-		const send = () => call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, cv: a.cv("x"), drafts: [a.draft("x")] });
+		const send = () => call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, letter: LETTER, cv: a.cv("x"), drafts: [a.draft("x")] });
 		const both = await Promise.all([send(), send()]);
 		expect(both[0]).toEqual(both[1]);
 		expect((await a.get()).cv.entries[0].bullets).toHaveLength(2);
@@ -421,7 +421,7 @@ describe("the one page of a CV", () => {
 		const { id, claim } = await workFor("write", a.job.id);
 		expect(claim).not.toBeNull();
 		const few = drafts.slice(0, 5);
-		expect((await call(a.key, "POST", `/work/${id}/complete`, { claim, cv: a.cv(...few.map((d) => d.key)), drafts: few })).status).toBe(200);
+		expect((await call(a.key, "POST", `/work/${id}/complete`, { claim, letter: LETTER, cv: a.cv(...few.map((d) => d.key)), drafts: few })).status).toBe(200);
 	});
 });
 
@@ -471,7 +471,7 @@ describe("a second round", () => {
 		await env.DB.prepare("UPDATE items SET state = 'open' WHERE id = ?").bind(q.id).run();
 		await new Promise((r) => setTimeout(r, 5));
 		await act(q.id, "answer", { text: "Yes" });
-		await call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, cv: a.cv() });
+		await call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, letter: LETTER, cv: a.cv() });
 		expect((await workFor("write", a.job.id)).status).toBe("waiting");
 		expect((await a.claim()).asked).toMatchObject([{ question: "Q1", answer: "Q1\n\nYes" }]);
 	});
@@ -509,7 +509,7 @@ describe("a second round", () => {
 		// 10 + 4 + 5 * words - 1 + 4 + 13, and 2 + 13 for the name.
 		expect((await a.complete({ cv: a.cv(), ...letter(12, 100) })).data.error).toContain("letter.text has 105 characters with the owner's name under it, and the form takes 100");
 		const w = await a.claim();
-		const send = (l: object) => call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, cv: a.cv(), ...l });
+		const send = (l: object) => call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, letter: LETTER, cv: a.cv(), ...l });
 		expect((await send(letter(12, -1))).status).toBe(400);
 		expect((await send(letter(11, 100))).status).toBe(200);
 	});

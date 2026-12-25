@@ -152,16 +152,12 @@ data class Right(val id: String, val label: String, val meaning: String)
 const val MANAGE = "manage"
 
 /** What [MANAGE] brings along. */
-val MANAGE_INCLUDES = setOf("jobs", "material")
+val MANAGE_INCLUDES = setOf("search")
 
 val RIGHTS = listOf(
-  Right("jobs", "Add jobs", "Saves the jobs it finds."),
-  Right("judge", "Judge jobs", "Says which jobs fit you and which come first, looking at all your jobs and what came of them. The ones it would skip are skipped, the ones it would apply for are prepared."),
-  Right("research", "Research companies", "Finds out about a company and who to write to there."),
-  Right("write", "Prepare applications", "Chooses what goes on a CV and drafts what is missing. You write the final text."),
-  Right("material", "Add material", "Adds what it finds out about your work, for example from a repository."),
-  Right("mail", "Mail", "Email isn't part of Coco Jobs yet, so this allows nothing for now."),
-  Right(MANAGE, "Manage", "Changes what you can: jobs, their status, the search, your profile. Never your own words, never “submitted”. Includes adding jobs and material."),
+  Right("search", "Find jobs", "Looks for jobs that fit your searches and saves them."),
+  Right("work", "Do the work", "Asks what is next and does it: judges the jobs, researches the companies and prepares the applications. You write the final text."),
+  Right(MANAGE, "Manage", "Changes what you can: jobs, their status, the search, your profile. Never your own words, never “submitted”. Includes finding jobs."),
 )
 
 fun rightName(id: String): String = RIGHTS.firstOrNull { it.id == id }?.label ?: id

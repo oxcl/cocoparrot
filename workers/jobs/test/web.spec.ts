@@ -355,7 +355,7 @@ describe("Control on the web", () => {
 	it("shows the key of a new agent once, and revokes it", async () => {
 		const cookie = await login();
 		const name = `Scout ${unique()}`;
-		const made = await post(cookie, "/control/agents/new", [["id", uuid()], ["name", name], ["rights", "jobs"], ["rights", "judge"]]);
+		const made = await post(cookie, "/control/agents/new", [["id", uuid()], ["name", name], ["rights", "search"], ["rights", "work"]]);
 		expect(made.status).toBe(200);
 		const answer = await made.text();
 		const key = /test-key-[\d.]*\d/.exec(answer)![0];

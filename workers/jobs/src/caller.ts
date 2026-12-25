@@ -4,11 +4,12 @@ import type { Identity } from "@coco/auth-sdk";
 import { createMiddleware } from "hono/factory";
 import { HttpError, now, type AppEnv } from "./lib";
 
-export const RIGHTS = ["jobs", "judge", "research", "write", "mail", "material", "manage"] as const;
+/** `search`: finds jobs. `work`: does everything that is to be done with them. `manage`: changes what the owner can. */
+export const RIGHTS = ["search", "work", "manage"] as const;
 export type Right = (typeof RIGHTS)[number];
 
-/** What `manage` brings along. Not the kinds of work. */
-const MANAGE_INCLUDES: readonly Right[] = ["jobs", "material"];
+/** What `manage` brings along. Not the work. */
+const MANAGE_INCLUDES: readonly Right[] = ["search"];
 
 export interface Owner {
 	kind: "owner";
@@ -32,8 +33,8 @@ export interface Agent {
 
 export type Caller = Owner | Agent;
 
-/** Coco's own writer (work/writer.ts): an agent without a key, so nobody can call as it. */
-export const WRITER: Agent = { kind: "agent", id: "coco", name: "Coco", rights: new Set<Right>(["write"]) };
+/** Coco itself, who answers the owner (jobs/talk.ts): an agent without a key, so nobody can call as it. */
+export const COCO: Agent = { kind: "agent", id: "coco", name: "Coco", rights: new Set() };
 
 /** What time brings about (cron.ts) is nobody's doing. */
 export const SYSTEM = { kind: "system", name: "system" } as const;

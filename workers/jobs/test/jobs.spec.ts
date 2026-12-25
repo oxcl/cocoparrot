@@ -54,13 +54,13 @@ describe("saving a job", () => {
 	});
 
 	it("answers an agent that only adds jobs what the list says, not the whole job", async () => {
-		const { key } = await agent(["jobs"]);
+		const { key } = await agent(["search"]);
 		const { job: mine } = await ok(key, "POST", "/jobs", posting());
 		expect(Object.keys(mine).sort()).toEqual(["company", "createdAt", "id", "interviewed", "location", "needsDetails", "postedOn", "priority", "salary", "status", "statusReason", "submittedAt", "title", "url", "verdict", "verdictLine"]);
 	});
 
 	it("tells an agent everything that is missing or wrong", async () => {
-		const { key } = await agent(["jobs"]);
+		const { key } = await agent(["search"]);
 		const error = async (body: object) => {
 			const r = await call(key, "POST", "/jobs", body);
 			expect(r.status).toBe(400);
@@ -75,7 +75,7 @@ describe("saving a job", () => {
 	});
 
 	it("drops the same address, also when it is sent many times at once", async () => {
-		const { key } = await agent(["jobs"]);
+		const { key } = await agent(["search"]);
 		const sent = posting();
 		const all = await Promise.all(Array.from({ length: 5 }, (_, i) => call(key, "POST", "/jobs", { ...sent, title: `Engineer ${i}`, url: `${sent.url}/?utm_campaign=${i}` })));
 		expect(all.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 201]);
@@ -435,7 +435,7 @@ describe("an agent with manage", () => {
 
 describe("notes", () => {
 	it("are added by any agent, once, and changed only by who wrote them", async () => {
-		const [a, b] = [await agent(["mail"]), await agent(["manage"])];
+		const [a, b] = [await agent(["search"]), await agent(["manage"])];
 		const j = await job();
 		const add = (token: string, text = "Asks for a car") => call(token, "POST", `/jobs/${j.id}/notes`, { text });
 		const many = await Promise.all([add(a.key), add(a.key), add(a.key)]);
