@@ -1,6 +1,5 @@
 package app.coco.core.alarm
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.content.ActivityNotFoundException
@@ -11,16 +10,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -85,9 +80,6 @@ internal enum class AlarmNeed(
     private fun prefs(context: Context) = context.getSharedPreferences("alarm-needs", Context.MODE_PRIVATE)
 
     fun missing(context: Context, loud: Boolean = true) = entries.filter { (loud || !it.loud) && !it.fine(context) }
-
-    /** True the first time only. */
-    fun firstTime(context: Context) = !prefs(context).getBoolean("shown", false).also { prefs(context).edit().putBoolean("shown", true).apply() }
   }
 }
 
@@ -106,20 +98,6 @@ object AlarmPermissions {
   /** Whether the phone lets this app set exact alarms (some phones do not grant it by themselves). */
   fun canSetExact(context: Context): Boolean =
     Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
-}
-
-/** Once the person is signed in: asks for notifications, then opens [AlarmSetupActivity] (once) if anything is missing. */
-@Composable
-fun AskAlarmPermissions() {
-  val context = LocalContext.current
-  var asked by rememberSaveable { mutableStateOf(false) }
-  val guide = { if (AlarmNeed.missing(context).isNotEmpty() && AlarmNeed.firstTime(context)) AlarmSetupActivity.open(context) }
-  val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { guide() }
-  LaunchedEffect(Unit) {
-    if (asked) return@LaunchedEffect
-    asked = true
-    if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) else guide()
-  }
 }
 
 /** [check], looked at again whenever the person comes back to the screen (from the settings, say). */

@@ -1,5 +1,9 @@
 package app.coco.pills.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -8,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
@@ -18,7 +23,6 @@ import app.coco.core.handover.CalendarBanner
 import app.coco.core.handover.CalendarReminders
 import app.coco.core.handover.CalendarState
 import app.coco.core.update.AboutSection
-import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
@@ -41,11 +45,7 @@ fun testText(r: TestPushResult): String {
   }
 }
 
-/** What the choice of notifications is about here, in the first-start screen and in Settings. */
-const val NOTIFICATIONS_ABOUT = "Coco Calendar rings your pill reminders on this phone whichever you choose. This only brings what you " +
-  "changed on your other devices and the web, so a dose you answered there stops ringing here."
-
-/** The Settings tab. [onAccount] opens the Coco account's page, or the way to one while there is none. */
+/** The Settings tab. [onAccount] opens the page about the account and sync. */
 @Composable
 fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
   val context = LocalContext.current
@@ -70,17 +70,24 @@ private fun SyncSettings() {
   var syncNote by remember { mutableStateOf<String?>(null) }
   var testNote by remember { mutableStateOf<String?>(null) }
   val choice by CocoPush.choice.collectAsStateWithLifecycle()
-  NotificationSettingsSection(NOTIFICATIONS_ABOUT)
+  fun test() {
+    testNote = "Sending…"
+    scope.launch {
+      testNote = runCatching {
+        app.registration.register()
+        testText(app.api.testPush())
+      }.getOrElse { it.message ?: "Couldn't reach the server" }
+    }
+  }
+  // Only this shows a notification of Pills' own, so only here Android's permission is asked for.
+  val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+    if (allowed) test() else testNote = "Android doesn't let Coco Pills show notifications. You can allow it in the phone's settings."
+  }
   if (choice != "none") SettingsSection("Test") {
     SecondaryButton(onClick = {
-      testNote = "Sending…"
-      scope.launch {
-        testNote = runCatching {
-          app.registration.register()
-          val r = app.api.testPush()
-          testText(r)
-        }.getOrElse { it.message ?: "Couldn't reach the server" }
-      }
+      if (NotificationManagerCompat.from(app).areNotificationsEnabled()) test()
+      else if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+      else testNote = "Notifications of Coco Pills are turned off in the phone's settings."
     }) { Text("Send a test notification") }
     testNote?.let { SettingsNote(it) }
   }

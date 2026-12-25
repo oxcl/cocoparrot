@@ -71,7 +71,7 @@ fun ContactsTab(
       group = ::letterOf,
       header = {
         item(key = "search") { PeopleSearch(query, onQuery) }
-        syncNotice(status.gone, status.error, ended, paths.sync) { choice -> data.scope.launch { data.syncContacts(choice) } }
+        syncNotice(status.gone, status.error, ended, paths.account) { choice -> data.scope.launch { data.syncContacts(choice) } }
         if (number != null) item(key = "dial") {
           PrimaryButton({ paths.call(number) }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp), icon = Icons.Outlined.Call) { Text("Call $number") }
         }

@@ -17,17 +17,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.common.CrashReporter
 import app.coco.core.push.CocoPush
 import app.coco.core.handover.CalendarReminders
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CrashDialog
 import app.coco.core.update.NewVersionDialog
-import app.coco.core.ui.NotificationSetupScreen
 import app.coco.pills.ui.LocalRepository
-import app.coco.pills.ui.NOTIFICATIONS_ABOUT
+import app.coco.pills.ui.PillsOnboarding
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -41,13 +40,9 @@ class MainActivity : ComponentActivity() {
           var crash by remember { mutableStateOf(CrashReporter.takeUnseen(this@MainActivity)) }
           if (crash == null) NewVersionDialog(PillsBrand.appName)
           val state by CocoAuth.account.state.collectAsStateWithLifecycle()
-          var notificationsChosen by remember { mutableStateOf(CocoPush.choice.value != null) }
           if (crash != null) {
             CrashDialog(crash!!, PillsBrand.appName, onDismiss = { crash = null })
-          } else if (state is AccountState.SignedIn && !notificationsChosen) {
-            // Only with an account does anything arrive here: the reminders are Calendar's.
-            NotificationSetupScreen(NOTIFICATIONS_ABOUT, onDone = { notificationsChosen = true })
-          } else {
+          } else OnboardingGate(PillsOnboarding) {
             // Coming back to the app: catch up with the server, and tell Calendar what to ring (its answers, the time zone).
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
               val app = application as PillsApp
