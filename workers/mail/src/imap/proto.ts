@@ -173,11 +173,14 @@ export class Imap {
     return r.untagged.flatMap((u) => /^\* SEARCH/i.test(u[0] as string) ? (u[0] as string).split(" ").slice(2).map(Number).filter(Boolean) : []);
   }
   store(uid: number, op: "+FLAGS.SILENT" | "-FLAGS.SILENT", flags: string[]) { return this.ok(`UID STORE ${uid} ${op} (${flags.join(" ")})`); }
-  async move(uid: number, dest: string) {
-    if (this.caps.has("MOVE")) { await this.ok(`UID MOVE ${uid} ${quoteMbox(dest)}`); return; }
-    await this.ok(`UID COPY ${uid} ${quoteMbox(dest)}`);
+  /** Where the message is now, when the server says so (UIDPLUS). */
+  async move(uid: number, dest: string): Promise<{ uidvalidity: number; uid: number } | null> {
+    const where = (r: unknown) => { const m = /COPYUID (\d+) \d+ (\d+)\]/i.exec(JSON.stringify(r)); return m ? { uidvalidity: Number(m[1]), uid: Number(m[2]) } : null; };
+    if (this.caps.has("MOVE")) return where(await this.ok(`UID MOVE ${uid} ${quoteMbox(dest)}`));
+    const at = where(await this.ok(`UID COPY ${uid} ${quoteMbox(dest)}`));
     await this.store(uid, "+FLAGS.SILENT", ["\\Deleted"]);
     if (this.caps.has("UIDPLUS")) await this.ok(`UID EXPUNGE ${uid}`); else await this.ok("EXPUNGE");
+    return at;
   }
   append(mailbox: string, flags: string[], raw: Uint8Array) { return this.ok(`APPEND ${quoteMbox(mailbox)} (${flags.join(" ")}) {${raw.length}}`, raw); }
   async logout() { try { await this.cmd("LOGOUT"); } catch { /* ignore */ } await this.c.close(); }

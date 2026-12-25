@@ -75,9 +75,10 @@ export function needs(method: string, path: string): { scope: Scope | null; acct
   const get = method === "GET" || method === "HEAD";
   if (get && path === "/api/me") return { scope: null };
   if (get && (path === "/api/accounts" || path === "/api/views" || path === "/api/inbox")) return { scope: "read", acct: "filter" };
+  if (get && path === "/api/contacts") return { scope: "read", acct: "filter" };
   if (get && path === "/api/search") return { scope: "read", acct: "filter" };
   if (get && path === "/api/messages") return { scope: "read", acct: "query" };
-  if (get && /^\/api\/messages\/\d+\/[^/]+(\/attachments\/[^/]+)?$/.test(path)) return { scope: "read", acct: "path" };
+  if (get && /^\/api\/messages\/\d+\/[^/]+(\/attachments\/[^/]+|\/thread)?$/.test(path)) return { scope: "read", acct: "path" };
   if (get && /^\/api\/accounts\/\d+\/folders(\/[^/]+\/messages)?$/.test(path)) return { scope: "read", acct: "path" };
   if (get && /^\/api\/accounts\/\d+\/aliases$/.test(path)) return { scope: "read", acct: "path" };
   if ((method === "POST" && /^\/api\/accounts\/\d+\/aliases$/.test(path)) || (method === "PATCH" && /^\/api\/accounts\/\d+\/aliases\/[^/]+$/.test(path))) return { scope: "organize", acct: "path" };
@@ -90,6 +91,8 @@ export function needs(method: string, path: string): { scope: Scope | null; acct
   // What costs AI money: people who may read mail, never API keys. Each only sees their own accounts.
   if (method === "POST" && (path === "/api/translate" || path === "/api/translate/document" || path === "/api/search/agent")) return { scope: "read", login: true };
   if (method === "POST" && path === "/api/send") return { scope: "send", acct: "body" };
+  // Each sees only their own; which account a draft is sent from is checked when it is saved and when it goes.
+  if (/^\/api\/drafts(\/|$)/.test(path)) return { scope: "send", login: true };
   if (method === "POST" && (path === "/api/connect/start" || path === "/api/proton/login" || path === "/api/imap/connect")) return { scope: "connect" };
   // A phone may always register and let go; what it is told is checked at every push and check.
   if ((method === "PUT" && path === "/api/device/push") || (get && (path === "/api/device/push/socket" || path === "/api/device/new"))) return { scope: null, login: true };

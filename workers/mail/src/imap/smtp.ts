@@ -16,9 +16,7 @@ async function expect(c: Conn, ok: number[], what: string) {
   return r;
 }
 
-const addrOnly = (a: string) => (/<([^>]+)>/.exec(a)?.[1] ?? a).trim();
-
-/** Send a finished RFC 5322 message (CRLF text, no Bcc header) to `rcpt` through the user's own SMTP server. */
+/** Send a finished RFC 5322 message (CRLF text, no Bcc header) to the addresses in `rcpt` through the user's own SMTP server. */
 export async function smtpSend(cfg: SmtpCfg, from: string, rcpt: string[], raw: string) {
   const c = new Conn(cfg.host, cfg.port, cfg.security);
   try {
@@ -36,8 +34,8 @@ export async function smtpSend(cfg: SmtpCfg, from: string, rcpt: string[], raw: 
         await c.write("AUTH LOGIN\r\n"); await expect(c, [334], "AUTH"); await c.write(e(cfg.user) + "\r\n"); await expect(c, [334], "AUTH"); await c.write(e(cfg.pass) + "\r\n"); await expect(c, [235], "AUTH");
       } else throw new Error("SMTP server offers no supported login method");
     }
-    await c.write(`MAIL FROM:<${addrOnly(from)}>\r\n`); await expect(c, [250], "MAIL FROM");
-    for (const r of rcpt) { await c.write(`RCPT TO:<${addrOnly(r)}>\r\n`); await expect(c, [250, 251], `RCPT ${addrOnly(r)}`); }
+    await c.write(`MAIL FROM:<${from}>\r\n`); await expect(c, [250], "MAIL FROM");
+    for (const r of rcpt) { await c.write(`RCPT TO:<${r}>\r\n`); await expect(c, [250, 251], `RCPT ${r}`); }
     await c.write("DATA\r\n"); await expect(c, [354], "DATA");
     const body = raw.replace(/\r?\n/g, "\r\n").replace(/^\./gm, "..");
     await c.write(body + (body.endsWith("\r\n") ? "" : "\r\n") + ".\r\n");

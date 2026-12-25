@@ -12,7 +12,7 @@ const LIST_FOLDERS = ["0", "7", "8", "3", "4", "6"];
 
 interface PMsg {
   ID: string; ConversationID: string; Subject: string; Unread: number; Time: number; LabelIDs: string[];
-  Sender?: { Name?: string; Address?: string }; ToList?: { Name?: string; Address?: string }[]; CCList?: { Name?: string; Address?: string }[];
+  Sender?: { Name?: string; Address?: string }; ReplyTos?: { Name?: string; Address?: string }[]; ToList?: { Name?: string; Address?: string }[]; CCList?: { Name?: string; Address?: string }[];
 }
 const addr = (a?: { Name?: string; Address?: string }) => (a?.Address ? (a.Name && a.Name !== a.Address ? `${a.Name} <${a.Address}>` : a.Address) : "");
 
@@ -108,7 +108,7 @@ export async function protonRead(env: Env, id: number, msgId: string) {
   return {
     id: m.ID, threadId: row.thread_id, labels: JSON.parse(row.labels) as string[],
     subject: m.Subject ?? "", from: addr(m.Sender), to: (m.ToList ?? []).map(addr).join(", "), cc: (m.CCList ?? []).map(addr).join(", "),
-    date: new Date((m.Time ?? 0) * 1000).toUTCString(), messageId: m.ExternalID ?? "", text, html, calendar: calendar === undefined ? undefined : { text: calendar },
+    date: new Date((m.Time ?? 0) * 1000).toUTCString(), messageId: m.ExternalID ?? "", replyTo: (m.ReplyTos ?? []).map(addr).filter(Boolean).join(", "), references: "", text, html, calendar: calendar === undefined ? undefined : { text: calendar },
     attachments: (m.Attachments ?? []).map((a: any) => ({ filename: a.Name, mimeType: a.MIMEType, size: a.Size, attachmentId: a.ID })),
     inline: (m.Attachments ?? []).flatMap((a: any) => {
       const raw = a.Headers?.["content-id"] ?? a.Headers?.["Content-Id"] ?? a.Headers?.["Content-ID"];
@@ -124,9 +124,15 @@ export async function protonModify(env: Env, id: number, msgId: string, add: str
   if (add.includes("UNREAD")) await pm(env, id, "/mail/v4/messages/unread", { method: "PUT", json: { IDs } });
   if (add.includes("STARRED")) await pm(env, id, "/mail/v4/messages/label", { method: "PUT", json: { LabelID: "10", IDs } });
   if (remove.includes("STARRED")) await pm(env, id, "/mail/v4/messages/unlabel", { method: "PUT", json: { LabelID: "10", IDs } });
-  const dest = add.find((l) => LABEL_TO_ID[l] && !["SENT", "DRAFT", "STARRED"].includes(l)) ?? (remove.includes("INBOX") ? "ARCHIVE" : undefined);
+  const dest = add.find((l) => LABEL_TO_ID[l] && !["DRAFT", "STARRED"].includes(l)) ?? (remove.includes("INBOX") ? "ARCHIVE" : undefined);
   if (dest) await pm(env, id, "/mail/v4/messages/label", { method: "PUT", json: { LabelID: LABEL_TO_ID[dest], IDs } });
   await fetchOne(env, id, msgId);
+}
+
+/** The whole conversation, also what was never listed here. */
+export async function protonThread(env: Env, id: number, threadId: string) {
+  const { Messages = [] } = await pm<{ Messages?: PMsg[] }>(env, id, `/mail/v4/conversations/${encodeURIComponent(threadId)}`);
+  if (Messages.length) await upsertRows(env, await Promise.all(Messages.map((m) => toRow(env, id, m))));
 }
 
 export async function protonStop(env: Env, id: number) {

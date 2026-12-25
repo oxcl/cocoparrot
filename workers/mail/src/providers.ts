@@ -1,19 +1,20 @@
 import type { Env } from "./types";
 import { gmail, startWatch as gStartWatch, accessToken as gAccessToken } from "./google";
-import { syncAccount as gSync, backfill as gBackfill, gmailSearch } from "./sync";
+import { syncAccount as gSync, backfill as gBackfill, gmailSearch, gmailThread } from "./sync";
+import { labelsOf } from "./rows";
 import type { CocoQuery, DateRange } from "@coco/items";
 import { extractBodies, buildRaw, calendarAttachment, isCalendarFile, type CalendarOut, type CalendarPart, type OutAttachment, type Part } from "./mime";
 import { fromBase64url } from "@coco/worker-kit";
 import { MAX_ICS_BYTES } from "@coco/calendar/ics";
 import { protonSend } from "./proton/send";
-import { protonAttachment, protonSync, protonBackfill, protonRead, protonModify, protonStop, protonKeepAlive } from "./proton/mailbox";
+import { protonAttachment, protonThread, protonSync, protonBackfill, protonRead, protonModify, protonStop, protonKeepAlive } from "./proton/mailbox";
 import { imapFolders, imapFolderPage } from "./imap/mailbox";
 import { gmailFolders, gmailFolderPage } from "./sync";
 import { protonFolders, protonFolderPage } from "./proton/mailbox";
 import { msFolders, msFolderPage } from "./microsoft";
 import type { NativeFolder, FolderPage } from "./types";
 import { imapSearch, imapSync, imapBackfill, imapRead, imapModify, imapSend, imapAttachment, imapKeepAlive } from "./imap/mailbox";
-import { msSearch, msAttachment, msSync, msBackfill, msRead, msModify, msSend, msSendCalendar, msCalendar, msWatch, msStop, msAccessToken, msConfigured } from "./microsoft";
+import { msSearch, msThread, msAttachment, msSync, msBackfill, msRead, msModify, msSend, msSendCalendar, msCalendar, msWatch, msStop, msAccessToken, msConfigured } from "./microsoft";
 
 import { domainSend, domainRead, domainAttachment, domainModify, DOMAIN_FOLDERS, domainFolderPage } from "./domain";
 type Provider = "google" | "microsoft" | "proton" | "imap" | "domain";
@@ -74,19 +75,44 @@ export async function readMessage(env: Env, id: number, msgId: string) {
   const h = (n: string) => m.payload?.headers?.find((x: any) => x.name.toLowerCase() === n)?.value ?? "";
   return {
     id: m.id, threadId: m.threadId, labels: (m.labelIds ?? []) as string[],
-    subject: h("subject"), from: h("from"), to: h("to"), cc: h("cc"), date: h("date"), messageId: h("message-id"),
+    subject: h("subject"), from: h("from"), to: h("to"), cc: h("cc"), date: h("date"), messageId: h("message-id"), replyTo: h("reply-to"), references: h("references"),
     listUnsubscribe: h("list-unsubscribe"), listUnsubscribePost: h("list-unsubscribe-post"),
     ...extractBodies(m.payload ?? {}),
   };
 }
 
-export async function modify(env: Env, id: number, msgId: string, add: string[], remove: string[]) {
-  if ((await providerOf(env, id)) === "domain") return domainModify(env, id, msgId, add, remove);
-  if ((await providerOf(env, id)) === "imap") return imapModify(env, id, msgId, add, remove);
-  if ((await providerOf(env, id)) === "proton") return protonModify(env, id, msgId, add, remove);
-  if ((await providerOf(env, id)) === "microsoft") return msModify(env, id, msgId, add, remove);
-  const { labelIds = [] } = await gmail<{ labelIds?: string[] }>(env, id, `messages/${msgId}/modify`, { method: "POST", json: { addLabelIds: add, removeLabelIds: remove } });
-  await env.DB.prepare("UPDATE messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(JSON.stringify(labelIds), labelIds.includes("UNREAD") ? 1 : 0, id, msgId).run();
+/** Where a message can be; everywhere but at Gmail in one place at a time. */
+const PLACES = ["INBOX", "SPAM", "TRASH", "ARCHIVE", "SENT"];
+/** A change that puts a message back where and how it was; its id may not be the one it had. */
+export interface Undo { id: string; add: string[]; remove: string[] }
+
+/** Changes a message's labels, which is also how it is moved. Answers how to take that back, or null when it can't be. */
+export async function modify(env: Env, id: number, msgId: string, add: string[], remove: string[]): Promise<Undo | null> {
+  const provider = await providerOf(env, id);
+  const row = await env.DB.prepare("SELECT labels FROM messages WHERE account_id=? AND id=?").bind(id, msgId).first<{ labels: string }>();
+  let at: string | null = msgId;
+  if (provider === "domain") await domainModify(env, id, msgId, add, remove);
+  else if (provider === "imap") at = await imapModify(env, id, msgId, add, remove);
+  else if (provider === "proton") await protonModify(env, id, msgId, add, remove);
+  else if (provider === "microsoft") at = await msModify(env, id, msgId, add, remove);
+  else {
+    const { labelIds = [] } = await gmail<{ labelIds?: string[] }>(env, id, `messages/${msgId}/modify`, { method: "POST", json: { addLabelIds: add, removeLabelIds: remove } });
+    await env.DB.prepare("UPDATE messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(JSON.stringify(labelIds), labelIds.includes("UNREAD") ? 1 : 0, id, msgId).run();
+  }
+  if (!row || at === null) return null;
+  const before = labelsOf(row.labels);
+  const undo = { id: at, add: remove.filter((l) => before.includes(l)), remove: add.filter((l) => !before.includes(l)) };
+  if (provider === "google") return undo;
+  const from = PLACES.find((l) => before.includes(l)), dest = add.find((l) => PLACES.includes(l)) ?? (remove.includes("INBOX") ? "ARCHIVE" : from);
+  if (dest === from) return undo;
+  return from ? { ...undo, add: [...new Set([from, ...undo.add])] } : null; // it was in a folder of the person's own
+}
+
+/** Brings the whole conversation into the database, where it isn't there already. */
+export async function loadThread(env: Env, id: number, threadId: string): Promise<unknown> {
+  const p = await providerOf(env, id);
+  if (p === "domain" || p === "imap") return; // all there is
+  return p === "proton" ? protonThread(env, id, threadId) : p === "microsoft" ? msThread(env, id, threadId) : gmailThread(env, id, threadId);
 }
 
 export async function send(env: Env, acc: { id: number; email: string }, b: { from?: string; references?: string; to: string; cc?: string; bcc?: string; subject: string; text: string; threadId?: string; inReplyTo?: string; attachments?: OutAttachment[] }) {
@@ -94,7 +120,7 @@ export async function send(env: Env, acc: { id: number; email: string }, b: { fr
   if ((await providerOf(env, acc.id)) === "imap") return imapSend(env, acc.id, acc, b);
   if ((await providerOf(env, acc.id)) === "proton") return protonSend(env, acc.id, b);
   if ((await providerOf(env, acc.id)) === "microsoft") return msSend(env, acc.id, b);
-  const raw = buildRaw({ from: acc.email, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text: b.text, inReplyTo: b.inReplyTo, attachments: b.attachments });
+  const raw = buildRaw({ from: acc.email, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text: b.text, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments });
   return gmail<{ id: string }>(env, acc.id, "messages/send", { method: "POST", json: { raw, threadId: b.threadId } });
 }
 

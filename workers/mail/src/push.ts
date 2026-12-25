@@ -74,7 +74,7 @@ export async function dropUserPush(env: Env, authUserId: number) {
 }
 
 /** The current principal of each Coco Auth user: null = gone or disabled, "skip" = may not use mail now. */
-async function principals(env: Env, ids: number[]): Promise<Map<number, Principal | null | "skip">> {
+export async function principals(env: Env, ids: number[]): Promise<Map<number, Principal | null | "skip">> {
   const out = new Map<number, Principal | null | "skip">();
   if (!ids.length) return out;
   const users = new Map((await env.AUTH.getUsers(ids)).map((u) => [u.id, u]));
@@ -210,8 +210,12 @@ export async function notifyNewMail(env: Env, accountId: number, fresh: Row[]) {
 }
 
 /** A data message to every phone of the owner (system notices such as the storage warning). */
-export async function notifyOwner(env: Env, data: Record<string, string>) {
-  for (const { d, p } of await reachable(env)) if (p.kind === "owner") await send(env, d, data, `notice ${data.notice ?? ""}`);
+export const notifyOwner = (env: Env, data: Record<string, string>) => notify(env, data, (_, p) => p.kind === "owner");
+/** The same to every phone of one user. */
+export const notifyUser = (env: Env, userId: number, data: Record<string, string>) => notify(env, data, (d) => d.auth_user_id === userId);
+
+async function notify(env: Env, data: Record<string, string>, to: (d: Device, p: Principal) => boolean) {
+  for (const { d, p } of await reachable(env)) if (to(d, p)) await send(env, d, data, `notice ${data.notice ?? ""}`);
 }
 
 /**

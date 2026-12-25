@@ -1,6 +1,6 @@
 import type { Env } from "./types";
 
-export type LiveEvent = { type: "mailbox"; accountId: number; changed?: number; deleted?: number } | { type: "accounts" };
+export type LiveEvent = { type: "mailbox"; accountId: number; changed?: number; deleted?: number } | { type: "accounts" } | { type: "drafts" };
 
 /**
  * Tells every open screen, web and phone, that something changed; they ask again at once. Nothing polls, so whatever

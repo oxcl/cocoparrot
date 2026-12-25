@@ -1,11 +1,12 @@
 import { needsReconnect } from "../hub";
 import type { Env, NativeFolder, FolderPage } from "../types";
-import { upsertRows, type Row } from "../rows";
+import { renameMessage, upsertRows, type Row } from "../rows";
 import { encryptString, decryptString, base64url, hex, sha256 } from "@coco/worker-kit";
 import { buildMime, type CalendarOut, type OutAttachment } from "../mime";
 import { Imap, type FetchItem } from "./proto";
 import { parseHeaders, parseMessage, extractPart } from "./mime";
 import { smtpSend } from "./smtp";
+import { recipients } from "../addresses";
 import type { Security } from "./conn";
 import type { CocoQuery, DateRange } from "@coco/items";
 import { imapCriteria, imapFoldersFor } from "../providerquery";
@@ -203,7 +204,7 @@ export async function imapRead(env: Env, id: number, mid: string) {
   const row = await env.DB.prepare("SELECT thread_id FROM messages WHERE account_id=? AND id=?").bind(id, mid).first<{ thread_id: string }>();
   return {
     id: mid, threadId: row?.thread_id ?? mid, labels: labelsFor(f.label, flags),
-    subject: h["subject"] ?? "", from: h["from"] ?? "", to: h["to"] ?? "", cc: h["cc"] ?? "", date: h["date"] ?? "", messageId: h["message-id"] ?? "",
+    subject: h["subject"] ?? "", from: h["from"] ?? "", to: h["to"] ?? "", cc: h["cc"] ?? "", date: h["date"] ?? "", messageId: h["message-id"] ?? "", replyTo: h["reply-to"] ?? "", references: h["references"] ?? "",
     text: m.text, html: m.html, attachments: m.attachments, inline: m.inline, calendar: m.calendar,
     listUnsubscribe: h["list-unsubscribe"] ?? "", listUnsubscribePost: h["list-unsubscribe-post"] ?? "",
   };
@@ -221,7 +222,8 @@ export async function imapAttachment(env: Env, id: number, mid: string, attId: s
 
 const FOLDER_FOR: Record<string, string> = { INBOX: "INBOX", TRASH: "TRASH", SPAM: "SPAM", ARCHIVE: "ARCHIVE", SENT: "SENT", DRAFT: "DRAFT" };
 
-export async function imapModify(env: Env, id: number, mid: string, add: string[], remove: string[]) {
+/** Answers the message's id: another one when it went to another folder, null when the server doesn't say which. */
+export async function imapModify(env: Env, id: number, mid: string, add: string[], remove: string[]): Promise<string | null> {
   const st = await loadState(env, id);
   const { k, f, uid } = await folderOf(env, id, mid);
   const im = await open(await loadCfg(env, id));
@@ -231,31 +233,35 @@ export async function imapModify(env: Env, id: number, mid: string, add: string[
     if (add.includes("UNREAD")) await im.store(uid, "-FLAGS.SILENT", ["\\Seen"]);
     if (add.includes("STARRED")) await im.store(uid, "+FLAGS.SILENT", ["\\Flagged"]);
     if (remove.includes("STARRED")) await im.store(uid, "-FLAGS.SILENT", ["\\Flagged"]);
-    const destLabel = add.find((l) => FOLDER_FOR[l] && !["SENT", "DRAFT"].includes(l)) ?? (remove.includes("INBOX") ? "ARCHIVE" : undefined);
+    const destLabel = add.find((l) => FOLDER_FOR[l] && l !== "DRAFT") ?? (remove.includes("INBOX") ? "ARCHIVE" : undefined);
     if (destLabel && destLabel !== f.label) {
-      const dest = Object.values(st.folders).find((x) => x.label === destLabel);
-      if (!dest) throw new Error(`this mailbox has no ${destLabel.toLowerCase()} folder`);
-      await im.move(uid, dest.name);
-      await env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(id, mid).run();
+      const found = Object.entries(st.folders).find(([, x]) => x.label === destLabel);
+      if (!found) throw new Error(`this mailbox has no ${destLabel.toLowerCase()} folder`);
+      const [destKey, dest] = found;
+      const at = await im.move(uid, dest.name);
+      const now = at && msgId(destKey, at.uidvalidity, at.uid);
+      if (now) await renameMessage(env, id, mid, now);
+      else await env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(id, mid).run();
       lastPoll.delete(id);
       await imapSync(env, id, { force: true }); // pick up the moved message under its new UID
-      return;
+      return now;
     }
     const it = (await im.fetch(String(uid), "(UID FLAGS)", true))[0];
     if (it) {
       const labels = JSON.stringify(labelsFor(f.label, it.flags));
       await env.DB.prepare("UPDATE messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(labels, labels.includes('"UNREAD"') ? 1 : 0, id, mid).run();
     }
+    return mid;
   } finally { await im.logout(); }
 }
 
-export async function imapSend(env: Env, id: number, acc: { email: string }, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; inReplyTo?: string; attachments?: OutAttachment[]; calendar?: CalendarOut }) {
+export async function imapSend(env: Env, id: number, acc: { email: string }, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; inReplyTo?: string; references?: string; attachments?: OutAttachment[]; calendar?: CalendarOut }) {
   const cfg = await loadCfg(env, id);
   const domain = acc.email.split("@")[1] ?? "localhost";
   const messageId = `<${crypto.randomUUID()}@${domain}>`;
-  const raw = buildMime({ from: acc.email, to: b.to, cc: b.cc, subject: b.subject, text: b.text, inReplyTo: b.inReplyTo, attachments: b.attachments, calendar: b.calendar, messageId, date: new Date().toUTCString().replace("GMT", "+0000") });
-  const rcpt = [b.to, b.cc, b.bcc].flatMap((x) => (x ? x.split(",").map((s) => s.trim()).filter(Boolean) : []));
-  if (!rcpt.length) throw new Error("no recipients");
+  const raw = buildMime({ from: acc.email, to: b.to, cc: b.cc, subject: b.subject, text: b.text, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments, calendar: b.calendar, messageId, date: new Date().toUTCString().replace("GMT", "+0000") });
+  const { to, cc, bcc } = recipients(b);
+  const rcpt = [...new Set([...to, ...cc, ...bcc].map((a) => a.address))];
   await smtpSend(cfg.smtp, acc.email, rcpt, raw);
   if (cfg.appendSent) {
     try {

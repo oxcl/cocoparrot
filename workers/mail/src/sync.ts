@@ -159,6 +159,12 @@ export async function gmailFolderPage(env: Env, accountId: number, labelId: stri
   return { ids: msgs.map((m) => m.id), next: list.nextPageToken ?? null };
 }
 
+/** The whole conversation, also what was never listed here. */
+export async function gmailThread(env: Env, accountId: number, threadId: string) {
+  const t = await gmail<{ messages?: GMessage[] }>(env, accountId, `threads/${encodeURIComponent(threadId)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To`);
+  if (t.messages?.length) await env.DB.batch(t.messages.map((m) => upsert(env, accountId, m)));
+}
+
 /** Gmail's own search (same syntax as the Gmail box: from:, to:, is:unread, words). Caches what it finds; returns the ids. */
 export async function gmailSearch(env: Env, accountId: number, q: CocoQuery, n: number, range: DateRange): Promise<string[]> {
   const list = await gmail<{ messages?: { id: string }[] }>(env, accountId, `messages?${new URLSearchParams({ q: gmailQuery(q, range), maxResults: String(n) })}`);

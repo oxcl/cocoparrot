@@ -15,6 +15,8 @@ export interface Env extends MsEnv, PushEnv {
   AUTH_CONSOLE_URL?: string;
   ASSETS: Fetcher;
   HUB: DurableObjectNamespace;
+  /** Wakes when the next mail is due (drafts.ts). */
+  OUTBOX: DurableObjectNamespace;
   IMAGES: R2Bucket;
   /** Cloudflare Email Service send binding (domain accounts). */
   EMAIL?: { send(m: unknown): Promise<{ messageId?: string }> };

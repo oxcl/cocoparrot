@@ -5,8 +5,9 @@ import type { Env } from "./types";
 import type { CocoQuery, DateRange } from "@coco/items";
 import { graphSearch } from "./providerquery";
 import { base64, decryptString, encryptString, fromBase64 } from "@coco/worker-kit";
-import { upsertRows, type Row } from "./rows";
-import { buildMime, type CalendarOut, type CalendarPart } from "./mime";
+import { renameMessage, upsertRows, type Row } from "./rows";
+import { recipients, type Address } from "./addresses";
+import { buildMime, type CalendarOut, type CalendarPart, type OutAttachment } from "./mime";
 import { parseMessage } from "./imap/mime";
 
 const AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0";
@@ -190,9 +191,16 @@ export async function msBackfill(env: Env, id: number, label: string, beforeMs: 
   return page.value.length;
 }
 
+/** The whole conversation, also what was never listed here. */
+export async function msThread(env: Env, id: number, threadId: string) {
+  const q = new URLSearchParams({ $top: "50", $select: SELECT, $filter: `conversationId eq '${threadId.replace(/'/g, "''")}'` });
+  const [page, map] = await Promise.all([graph<{ value: GMsg[] }>(env, id, `/me/messages?${q}`), folderMap(env, id)]);
+  await upsertRows(env, page.value.map((m) => toRow(id, m, map)));
+}
+
 export async function msRead(env: Env, id: number, msgId: string) {
-  const m = await graph<GMsg & { body?: { contentType: string; content: string }; ccRecipients?: GMsg["toRecipients"]; hasAttachments?: boolean; "@odata.type"?: string }>(
-    env, id, `/me/messages/${encodeURIComponent(msgId)}?$select=${SELECT},body,ccRecipients,hasAttachments`);
+  const m = await graph<GMsg & { body?: { contentType: string; content: string }; ccRecipients?: GMsg["toRecipients"]; replyTo?: GMsg["toRecipients"]; hasAttachments?: boolean; "@odata.type"?: string }>(
+    env, id, `/me/messages/${encodeURIComponent(msgId)}?$select=${SELECT},body,ccRecipients,replyTo,hasAttachments`);
   const row = toRow(id, m, await folderMap(env, id));
   const isHtml = m.body?.contentType?.toLowerCase() === "html";
   let attachments: { filename: string; mimeType: string; size: number; attachmentId: string }[] = [];
@@ -207,7 +215,7 @@ export async function msRead(env: Env, id: number, msgId: string) {
     id: m.id, threadId: row.thread_id, labels: JSON.parse(row.labels) as string[],
     subject: m.subject ?? "", from: row.from_addr ?? "", to: row.to_addr ?? "",
     cc: (m.ccRecipients ?? []).map((r) => addr(r.emailAddress)).filter(Boolean).join(", "),
-    date: m.receivedDateTime ?? "", messageId: m.internetMessageId ?? "",
+    date: m.receivedDateTime ?? "", messageId: m.internetMessageId ?? "", replyTo: (m.replyTo ?? []).map((r) => addr(r.emailAddress)).filter(Boolean).join(", "), references: "",
     text: isHtml ? "" : m.body?.content ?? "", html: isHtml ? m.body?.content ?? "" : "", attachments, inline,
     // Outlook turns an invitation into an "event message" and keeps its calendar part to itself.
     calendar: /\.eventMessage/i.test(m["@odata.type"] ?? "") ? { mime: true } satisfies CalendarPart : undefined,
@@ -221,7 +229,7 @@ export async function msCalendar(env: Env, id: number, msgId: string): Promise<s
   return part && "text" in part ? part.text : null;
 }
 
-/** Our Gmail-style add/remove label model -> Graph property patches and folder moves. */
+/** Our Gmail-style add/remove label model -> Graph property patches and folder moves. Answers the message's id: another one when it was moved. */
 export async function msModify(env: Env, id: number, msgId: string, add: string[], remove: string[]) {
   const patch: Record<string, unknown> = {};
   if (remove.includes("UNREAD")) patch.isRead = true;
@@ -230,48 +238,57 @@ export async function msModify(env: Env, id: number, msgId: string, add: string[
   if (remove.includes("STARRED")) patch.flag = { flagStatus: "notFlagged" };
   if (Object.keys(patch).length) await graph(env, id, `/me/messages/${encodeURIComponent(msgId)}`, { method: "PATCH", json: patch });
 
-  const dest = add.find((l) => LABEL_TO_FOLDER[l] && l !== "SENT" && l !== "DRAFT") // explicit destination: TRASH, SPAM, INBOX, ARCHIVE
+  const dest = add.find((l) => LABEL_TO_FOLDER[l] && l !== "DRAFT") // explicit destination: TRASH, SPAM, INBOX, ARCHIVE
     ?? (remove.includes("INBOX") ? "ARCHIVE" : undefined);                          // "remove INBOX" == archive
-  if (dest) await graph(env, id, `/me/messages/${encodeURIComponent(msgId)}/move`, { method: "POST", json: { destinationId: LABEL_TO_FOLDER[dest] } });
-  await msFetchOne(env, id, msgId);
+  let at = msgId;
+  if (dest) {
+    at = (await graph<{ id: string }>(env, id, `/me/messages/${encodeURIComponent(msgId)}/move`, { method: "POST", json: { destinationId: LABEL_TO_FOLDER[dest] } })).id;
+    if (at !== msgId) await renameMessage(env, id, msgId, at);
+  }
+  await msFetchOne(env, id, at);
+  return at;
 }
 
 const MS_INLINE_MAX = 3_000_000;   // fileAttachment POST limit is ~3 MB; bigger files need an upload session
 const MS_CHUNK = 3_276_800;        // 10 x 320 KiB, as Graph requires for upload-session chunks
 
-export async function msSend(env: Env, id: number, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; inReplyTo?: string; attachments?: { filename: string; mimeType: string; data: string }[] }) {
-  const rcpt = (s?: string) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean).map((address) => ({ emailAddress: { address } }));
+export async function msSend(env: Env, id: number, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; inReplyTo?: string; attachments?: OutAttachment[] }) {
+  const all = recipients(b), graphed = (l: Address[]) => l.map((a) => ({ emailAddress: { address: a.address, ...(a.name ? { name: a.name } : {}) } }));
+  const message = { subject: b.subject, body: { contentType: "Text", content: b.text }, toRecipients: graphed(all.to), ccRecipients: graphed(all.cc), bccRecipients: graphed(all.bcc) };
   let origId: string | undefined;
   if (b.inReplyTo) {
     const orig = await graph<{ value: { id: string }[] }>(env, id, `/me/messages?$filter=${encodeURIComponent(`internetMessageId eq '${b.inReplyTo.replace(/'/g, "''")}'`)}&$select=id&$top=1`);
     origId = orig.value[0]?.id;
   }
-  if (!b.attachments?.length) {
-    if (origId) { await graph(env, id, `/me/messages/${encodeURIComponent(origId)}/reply`, { method: "POST", json: { comment: b.text } }); return { id: origId }; }
-    await graph(env, id, "/me/sendMail", { method: "POST", json: { message: { subject: b.subject, body: { contentType: "Text", content: b.text }, toRecipients: rcpt(b.to), ccRecipients: rcpt(b.cc), bccRecipients: rcpt(b.bcc) }, saveToSentItems: true } });
-    return { id: "sent" };
-  }
-  // attachments: build a draft, attach files, then send it
+  // Only a draft made by Outlook belongs to the conversation; what it put into it gives way to what was written.
   const draft = origId
-    ? await graph<{ id: string }>(env, id, `/me/messages/${encodeURIComponent(origId)}/createReply`, { method: "POST", json: { comment: b.text } })
-    : await graph<{ id: string }>(env, id, "/me/messages", { method: "POST", json: { subject: b.subject, body: { contentType: "Text", content: b.text }, toRecipients: rcpt(b.to), ccRecipients: rcpt(b.cc), bccRecipients: rcpt(b.bcc) } });
+    ? await graph<{ id: string }>(env, id, `/me/messages/${encodeURIComponent(origId)}/createReply`, { method: "POST", json: {} })
+    : await graph<{ id: string }>(env, id, "/me/messages", { method: "POST", json: message });
   const mid = encodeURIComponent(draft.id);
-  for (const a of b.attachments) {
-    const size = Math.floor((a.data.length * 3) / 4) - (a.data.endsWith("==") ? 2 : a.data.endsWith("=") ? 1 : 0);
-    if (size <= MS_INLINE_MAX) {
-      await graph(env, id, `/me/messages/${mid}/attachments`, { method: "POST", json: { "@odata.type": "#microsoft.graph.fileAttachment", name: a.filename, contentType: a.mimeType || "application/octet-stream", contentBytes: a.data } });
-    } else {
-      const s = await graph<{ uploadUrl: string }>(env, id, `/me/messages/${mid}/attachments/createUploadSession`, { method: "POST", json: { AttachmentItem: { attachmentType: "file", name: a.filename, size, contentType: a.mimeType || "application/octet-stream" } } });
-      const bytes = fromBase64(a.data);
-      for (let off = 0; off < size; off += MS_CHUNK) {
-        const chunk = bytes.subarray(off, Math.min(off + MS_CHUNK, size));
-        const r = await fetch(s.uploadUrl, { method: "PUT", headers: { "Content-Length": String(chunk.length), "Content-Range": `bytes ${off}-${off + chunk.length - 1}/${size}`, "Content-Type": "application/octet-stream" }, body: chunk });
-        if (!r.ok) throw new Error(`graph upload: ${r.status} ${await r.text()}`);
-      }
-    }
+  try {
+    if (origId) await graph(env, id, `/me/messages/${mid}`, { method: "PATCH", json: message });
+    for (const a of b.attachments ?? []) await attach(env, id, mid, a);
+    await graph(env, id, `/me/messages/${mid}/send`, { method: "POST" });
+  } catch (e) {
+    await graph(env, id, `/me/messages/${mid}`, { method: "DELETE" }).catch(() => {}); // not left among Outlook's drafts
+    throw e;
   }
-  await graph(env, id, `/me/messages/${mid}/send`, { method: "POST" });
   return { id: draft.id };
+}
+
+async function attach(env: Env, id: number, mid: string, a: OutAttachment) {
+  const size = Math.floor((a.data.length * 3) / 4) - (a.data.endsWith("==") ? 2 : a.data.endsWith("=") ? 1 : 0);
+  if (size <= MS_INLINE_MAX) {
+    await graph(env, id, `/me/messages/${mid}/attachments`, { method: "POST", json: { "@odata.type": "#microsoft.graph.fileAttachment", name: a.filename, contentType: a.mimeType || "application/octet-stream", contentBytes: a.data } });
+    return;
+  }
+  const s = await graph<{ uploadUrl: string }>(env, id, `/me/messages/${mid}/attachments/createUploadSession`, { method: "POST", json: { AttachmentItem: { attachmentType: "file", name: a.filename, size, contentType: a.mimeType || "application/octet-stream" } } });
+  const bytes = fromBase64(a.data);
+  for (let off = 0; off < size; off += MS_CHUNK) {
+    const chunk = bytes.subarray(off, Math.min(off + MS_CHUNK, size));
+    const r = await fetch(s.uploadUrl, { method: "PUT", headers: { "Content-Length": String(chunk.length), "Content-Range": `bytes ${off}-${off + chunk.length - 1}/${size}`, "Content-Type": "application/octet-stream" }, body: chunk });
+    if (!r.ok) throw new Error(`graph upload: ${r.status} ${await r.text()}`);
+  }
 }
 
 /** Sends an answer to an invitation. As a finished MIME message: Graph's JSON messages can't have a calendar part. */

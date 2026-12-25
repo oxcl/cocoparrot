@@ -40,6 +40,12 @@ export async function announceFresh(env: Env, accountId: number, added: Row[]) {
   if (justNow.length) await notifyNewMail(env, accountId, justNow).catch((e) => console.error("push failed", e));
 }
 
+/** The provider gave a message that was moved another id: its row stays the same one, with what is only kept here. */
+export const renameMessage = (env: Env, accountId: number, from: string, to: string) => env.DB.batch([
+  env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(accountId, to), // announced before we got here
+  env.DB.prepare("UPDATE messages SET id=? WHERE account_id=? AND id=?").bind(to, accountId, from),
+]);
+
 /** Proton rows keep subject/from/to encrypted at rest ("enc:" prefix); decrypt them for the API. */
 export async function unrest<T extends Record<string, any>>(env: Env, rows: T[]): Promise<T[]> {
   const f = async (v: unknown) => (typeof v === "string" && v.startsWith("enc:") ? decryptString(env.TOKEN_ENC_KEY, v.slice(4)) : v);

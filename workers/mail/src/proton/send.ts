@@ -8,16 +8,9 @@ import * as openpgp from "openpgp";
 import type { Env } from "../types";
 import { pm, pmForm, loadState } from "./api";
 import { fetchOne } from "./mailbox";
+import { recipients as everyone } from "../addresses";
 
 const b64 = (u: Uint8Array) => base64(u);
-
-/** Parse "A <a@x>, b@y" into Proton's [{Name,Address}] */
-export function parseAddrs(s?: string) {
-  return (s ?? "").split(",").map((x) => x.trim()).filter(Boolean).map((x) => {
-    const m = /^(.*?)\s*<([^>]+)>$/.exec(x);
-    return m ? { Name: m[1].replace(/^"|"$/g, ""), Address: m[2].trim() } : { Name: x, Address: x };
-  });
-}
 
 export interface Packages { Type: number; MIMEType: string; Body: string; Addresses: Record<string, any>; BodyKey?: { Algorithm: string; Key: string }; AttachmentKeys?: Record<string, { Algorithm: string; Key: string }> }
 export interface UploadedAtt { id: string; key: Uint8Array }
@@ -60,8 +53,7 @@ export async function protonSend(env: Env, id: number, b: { to: string; cc?: str
   for (const armoredKey of st.keys) { const k = await openpgp.readPrivateKey({ armoredKey }); if (k.getKeyID().toHex() === wanted) signer = k; }
   if (!signer) throw new Error("sender key not available (reconnect the Proton account)");
 
-  const to = parseAddrs(b.to), cc = parseAddrs(b.cc), bcc = parseAddrs(b.bcc);
-  if (!to.length) throw new Error("no recipient");
+  const all = everyone(b), [to, cc, bcc] = [all.to, all.cc, all.bcc].map((l) => l.map((a) => ({ Name: a.name || a.address, Address: a.address })));
   const draft = (extra: object) => ({
     ToList: to, CCList: cc, BCCList: bcc, Subject: b.subject, AddressID: me.ID, MIMEType: "text/plain",
     Sender: { Address: me.Email, Name: me.DisplayName || me.Email }, ...extra,

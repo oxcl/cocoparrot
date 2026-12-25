@@ -1,4 +1,5 @@
 import { base64url, fromBase64url, base64 } from "@coco/worker-kit";
+import { headerAddresses } from "./addresses";
 
 export interface Part { partId?: string; headers?: { name: string; value: string }[]; mimeType?: string; filename?: string; body?: { data?: string; size?: number; attachmentId?: string }; parts?: Part[] }
 
@@ -53,21 +54,27 @@ const fileName = (n: string) => `filename="${hdrSafe(n).replace(/[^\x20-\x7e]|"/
 export interface MimeIn { from: string; to: string; cc?: string; bcc?: string; subject: string; text: string; inReplyTo?: string; references?: string; attachments?: OutAttachment[]; messageId?: string; date?: string; calendar?: CalendarOut }
 export function buildRaw(o: MimeIn): string { return base64url(buildMime(o)); }
 
+/** The mails before this one in its conversation, oldest first: what the answered mail named, then that mail. A long list keeps its start and its end. */
+export function referencesOf(o: { inReplyTo?: string; references?: string }): string {
+  const ids = [...new Set([...(o.references ?? "").split(/\s+/), o.inReplyTo ?? ""].filter(Boolean))];
+  return (ids.length > 12 ? [ids[0], ...ids.slice(-11)] : ids).join(" ");
+}
+
 /** The RFC 5322 message as CRLF text (SMTP/IMAP APPEND use this directly; Gmail's API wants it base64url, see buildRaw). */
 export function buildMime(o: MimeIn): string {
   const body = wrap76(base64(o.text));
   const boundary = "=_cocomail_" + crypto.randomUUID();
   const hasAtt = !!o.attachments?.length;
   const head = [
-    `From: ${hdrSafe(o.from)}`,
-    `To: ${hdrSafe(o.to)}`,
-    ...(o.cc ? [`Cc: ${hdrSafe(o.cc)}`] : []),
-    ...(o.bcc ? [`Bcc: ${hdrSafe(o.bcc)}`] : []), // Gmail strips this header when delivering and only uses it for routing
+    `From: ${headerAddresses(o.from)}`,
+    ...(o.to ? [`To: ${headerAddresses(o.to)}`] : []),
+    ...(o.cc ? [`Cc: ${headerAddresses(o.cc)}`] : []),
+    ...(o.bcc ? [`Bcc: ${headerAddresses(o.bcc)}`] : []), // Gmail strips this header when delivering and only uses it for routing
     `Subject: ${encWord(o.subject)}`,
     ...(o.messageId ? [`Message-ID: ${hdrSafe(o.messageId)}`] : []),
     ...(o.date ? [`Date: ${hdrSafe(o.date)}`] : []),
     "MIME-Version: 1.0",
-    ...(o.inReplyTo ? [`In-Reply-To: ${hdrSafe(o.inReplyTo)}`, `References: ${hdrSafe(o.references ?? o.inReplyTo)}`] : []),
+    ...(o.inReplyTo ? [`In-Reply-To: ${hdrSafe(o.inReplyTo)}`, `References: ${hdrSafe(referencesOf(o))}`] : []),
   ];
   const plainPart = ['Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", body];
   const alternative = "=_cocomail_" + crypto.randomUUID();

@@ -19,6 +19,10 @@ import { group, searchRoute, sidebar, view } from "@coco/items";
 
 import { announce } from "./hub";
 export { Hub } from "./hub";
+import { countDrafts, draftsApi, forgetOldDrafts, sendDue } from "./drafts";
+export { Outbox } from "./drafts";
+import { contacts } from "./people";
+import { replyTo } from "./addresses";
 export { MailAccounts } from "./calendar-rpc";
 export { PushHub } from "@coco/push";
 import { deviceApi } from "./device";
@@ -320,6 +324,8 @@ app.route("/api/translate", translateRoutes());
 app.use("/ws", requireAuth, requireSession);
 // The phone's push registration, its push socket and its own check for new mail.
 app.route("/api/device", deviceApi);
+// What people write, until it is sent.
+app.route("/api/drafts", draftsApi);
 
 app.get("/ws", (c) => c.env.HUB.get(c.env.HUB.idFromName("main")).fetch(c.req.raw));
 
@@ -366,12 +372,12 @@ const ARCHIVE = `(m.labels LIKE '%"ARCHIVE"%' OR (a.provider='google' AND ${NOT_
 /** The sidebar, described by the server so clients don't hard-code it. Render groups in order, views in order.
  *  A view's `id` is what you pass to GET /api/inbox?view=. `tiers` is the list a "move to…" menu offers. */
 app.get("/api/views", async (c) => {
-  const n = await unreadCounts(c.env, c.get("p"));
+  const [n, drafts] = await Promise.all([unreadCounts(c.env, c.get("p")), countDrafts(c.env, c.get("identity").userId)]);
   return c.json(sidebar([
     group("attention", "", [view("inbox", "Inbox", n.inbox), view("unread", "Unread", n.anywhere), view("STARRED", "Starred", n.starred),
       view("all", "All mail"), view("archive", "Archive")]),
     group("importance", "Importance", TIER_DEFS.map((t) => view(t.id, t.name, n.tiers.get(t.id) ?? 0, { tier: true }))),
-    group("mailbox", "Mailbox", [view("SENT", "Sent"), view("DRAFT", "Drafts"), view("SPAM", "Spam"), view("TRASH", "Trash")]),
+    group("mailbox", "Mailbox", [view("SENT", "Sent"), view("DRAFT", "Drafts", drafts), view("SPAM", "Spam"), view("TRASH", "Trash")]),
   ], { tiers: TIER_DEFS }));
 });
 
@@ -521,6 +527,10 @@ app.get("/api/messages/:account/:id", async (c) => {
   m.delivery = await deliveryInfo(c.env, acct, id); // { status, recipients:[…] } for mail sent from domain accounts, else null
   m.unsubscribe = parseUnsubscribe(m.listUnsubscribe, m.listUnsubscribePost); // { https?, mailto?, oneClick } or null
   delete m.listUnsubscribe; delete m.listUnsubscribePost;
+  // Who an answer goes to: { to, all: { to, cc } | null }.
+  const { results: accounts } = await c.env.DB.prepare("SELECT id,email FROM accounts").all<{ id: number; email: string }>();
+  m.reply = replyTo(m, accounts.find((a) => a.id === acct)?.email ?? "", accounts.map((a) => a.email));
+  delete m.replyTo;
   // domain accounts: which of your addresses this arrived at (the SMTP recipient, not the To header) and its state, so a client can offer "disable this address"
   const al = await c.env.DB.prepare(
     `SELECT al.address,al.enabled,al.tier,al.count FROM messages m JOIN aliases al ON al.account_id=m.account_id AND al.address=m.to_addr WHERE m.account_id=? AND m.id=?`).bind(acct, id).first<any>();
@@ -535,6 +545,23 @@ app.get("/api/messages/:account/:id", async (c) => {
 
 inviteRoutes(app);
 
+/** The conversation a message belongs to, oldest first, in the shape of the lists: all but spam, trash and drafts, and always the message itself. */
+app.get("/api/messages/:account/:id/thread", async (c) => {
+  const acct = Number(c.req.param("account")), id = c.req.param("id");
+  const row = await c.env.DB.prepare("SELECT thread_id FROM messages WHERE account_id=? AND id=?").bind(acct, id).first<{ thread_id: string }>();
+  if (!row) return c.json({ items: [] });
+  // The provider knows of mail that was never listed here. If it doesn't answer, there is what we have.
+  await Promise.race([P.loadThread(c.env, acct, row.thread_id), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 6000))]).catch((e) => console.error("conversation", acct, String(e)));
+  const { results } = await c.env.DB.prepare(
+    `SELECT m.account_id,a.email AS account_email,m.id,m.thread_id,m.internal_date,m.subject,m.from_addr,m.to_addr,m.snippet,m.delivery,${unreadExpr(c.get("p"))} AS unread,${EFF} AS tier,m.labels
+     FROM messages m JOIN accounts a ON a.id=m.account_id
+     WHERE m.account_id=? AND m.thread_id=? AND (m.id=? OR (${NOT_JUNK} AND m.labels NOT LIKE '%"DRAFT"%')) ORDER BY m.internal_date DESC LIMIT 100`).bind(acct, row.thread_id, id).all<any>();
+  return c.json({ items: (await listRows(c.env, results)).reverse() });
+});
+
+/** People to suggest while an address is typed, the likeliest first. */
+app.get("/api/contacts", async (c) => c.json({ items: await contacts(c.env, c.get("p")) }));
+
 app.post("/api/messages/:account/:id/modify", async (c) => {
   const acc = Number(c.req.param("account"));
   let { add = [], remove = [] } = await c.req.json<{ add?: string[]; remove?: string[] }>();
@@ -545,10 +572,11 @@ app.post("/api/messages/:account/:id/modify", async (c) => {
     add = add.filter((l) => l !== "UNREAD"); remove = remove.filter((l) => l !== "UNREAD");
   }
   if (add.length || remove.length) {
-    await P.modify(c.env, acc, id, add, remove);
+    const undo = await P.modify(c.env, acc, id, add, remove);
     mailboxChanged(c, acc);
+    return c.json({ ok: true, undo });
   }
-  return c.json({ ok: true });
+  return c.json({ ok: true, undo: null });
 });
 
 const setSeen = (env: Env, personId: number, acct: number, id: string, seen: boolean) => seen
@@ -878,6 +906,7 @@ export default {
             if (r.changed || r.deleted) await announce(env, { type: "mailbox", accountId: a.id, ...r });
           } catch (e) { console.error("poll failed for account", a.id, e); }
         }
+        await sendDue(env).catch((e) => console.error("outbox", e)); // what its alarm missed
         await processQueue(env).catch((e) => console.error("prefetch queue", e));
         await initialLoad(env).catch((e) => console.error("initial load", e));
       })());
@@ -894,6 +923,7 @@ export default {
           if (r.changed || r.deleted) await announce(env, { type: "mailbox", accountId: a.id, ...r });
         } catch (e) { console.error("cron failed for account", a.id, e); }
       }
+      await forgetOldDrafts(env);
       await processQueue(env, 10).catch((e) => console.error("prefetch queue", e));
     })());
   },

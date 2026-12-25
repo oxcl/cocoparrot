@@ -13,9 +13,9 @@
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "cocomail-images" }],
   "queues": { "consumers": [{ "queue": "cocomail-email-events", "max_batch_size": 10, "max_batch_timeout": 5 }] },
   "send_email": [{ "name": "EMAIL" }],
-  // Hub: the web's live events. PushHub: one object per phone that keeps its own connection open for push (@coco/push).
-  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }, { "name": "PUSH_HUB", "class_name": "PushHub" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }, { "tag": "v2", "new_sqlite_classes": ["PushHub"] }],
+  // Hub: the web's live events. Outbox: sends what is written when its time has come. PushHub: one object per phone that keeps its own connection open for push (@coco/push).
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }, { "name": "PUSH_HUB", "class_name": "PushHub" }, { "name": "OUTBOX", "class_name": "Outbox" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }, { "tag": "v2", "new_sqlite_classes": ["PushHub"] }, { "tag": "v3", "new_sqlite_classes": ["Outbox"] }],
   "routes": [{ "pattern": "mail.cocoparrot.com", "custom_domain": true }],
   // Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
   "services": [

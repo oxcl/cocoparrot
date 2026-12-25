@@ -6,11 +6,14 @@ import type { Env, NativeFolder, FolderPage } from "./types";
 import { parseMessage, extractPart, type ParsedMessage } from "./imap/mime";
 import { upsertRows } from "./rows";
 import { addBytes } from "./storage";
-import { buildMime, type CalendarOut, type OutAttachment } from "./mime";
+import { recipients, showAddresses } from "./addresses";
+import { buildMime, referencesOf, type CalendarOut, type OutAttachment } from "./mime";
 
 const MAX_BYTES = 25 * 1024 * 1024;
 const key = (acct: number, id: string) => `mail/${acct}/${id}.eml`;
 const hex = () => randomHex(12);
+/** A conversation goes by the Message-ID of its first mail: answers name it first in their References. */
+const threadOf = (messageId: string) => `t-${messageId.replace(/[<>\s]/g, "")}`.slice(0, 120);
 
 /** Cloudflare (the receiving MX) prepends an Authentication-Results header and an X-CF-SpamH-Score. Read them from the raw
  *  header block: only the FIRST Authentication-Results field counts, and only if it was added by mx.cloudflare.net. */
@@ -57,9 +60,9 @@ export async function receive(msg: ForwardableEmailMessage, env: Env) {
   const verdict = cfVerdict(raw), spam = verdict.spam;
   const date = Date.parse(h["date"] ?? "") || Date.now();
   const text = (p.text || p.html.replace(NOT_TEXT, " ")).replace(/\s+/g, " ").trim();
-  const tid = (h["references"]?.trim().split(/\s+/)[0] || h["in-reply-to"] || "").replace(/[<>]/g, "");
+  const first = h["references"]?.trim().split(/\s+/)[0] || h["in-reply-to"] || h["message-id"];
   await upsertRows(env, [{
-    account_id: acc.id, id, thread_id: tid ? `t-${tid}`.slice(0, 120) : id, internal_date: Math.min(date, Date.now()),
+    account_id: acc.id, id, thread_id: first ? threadOf(first) : id, internal_date: Math.min(date, Date.now()),
     subject: h["subject"] ?? "", from_addr: h["from"] ?? msg.from, to_addr: to, snippet: text.slice(0, 160),
     labels: JSON.stringify([spam ? "SPAM" : "INBOX", "UNREAD"]), unread: 1,
   }]);
@@ -82,7 +85,7 @@ export async function domainRead(env: Env, acct: number, id: string) {
   const m: ParsedMessage = parseMessage(await load(env, acct, id)), h = m.headers;
   return {
     id, threadId: row.thread_id, labels: JSON.parse(row.labels) as string[],
-    subject: h["subject"] ?? "", from: h["from"] ?? "", to: h["to"] ?? "", cc: h["cc"] ?? "", date: h["date"] ?? "", messageId: h["message-id"] ?? "",
+    subject: h["subject"] ?? "", from: h["from"] ?? "", to: h["to"] ?? "", cc: h["cc"] ?? "", date: h["date"] ?? "", messageId: h["message-id"] ?? "", replyTo: h["reply-to"] ?? "", references: h["references"] ?? "",
     text: m.text, html: m.html, attachments: m.attachments, inline: m.inline, calendar: m.calendar,
     listUnsubscribe: h["list-unsubscribe"] ?? "", listUnsubscribePost: h["list-unsubscribe-post"] ?? "",
   };
@@ -126,13 +129,11 @@ export async function domainSend(env: Env, acc: { id: number; email: string }, b
   const from = String(b.from ?? "").trim().toLowerCase();
   if (!from.endsWith("@" + acc.email) || !/^[a-z0-9][a-z0-9._+-]{0,63}@/.test(from)) throw new Error(`"from" must be an address @${acc.email}`);
   await env.DB.prepare("INSERT OR IGNORE INTO aliases (account_id,address) VALUES (?,?)").bind(acc.id, from).run();
-  const list = (x?: string) => (x ?? "").split(",").map((v) => v.trim()).filter(Boolean);
-  const to = list(b.to), cc = list(b.cc), bcc = list(b.bcc);
-  if (!to.length) throw new Error("no recipient");
+  const all = recipients(b), [to, cc, bcc] = [all.to, all.cc, all.bcc].map((l) => l.map((a) => a.address));
   const headers: Record<string, string> = {};
-  if (b.inReplyTo) { headers["In-Reply-To"] = b.inReplyTo; headers["References"] = [b.references, b.inReplyTo].filter(Boolean).join(" ").slice(-900); }
+  if (b.inReplyTo) { headers["In-Reply-To"] = b.inReplyTo; headers["References"] = referencesOf(b); }
   const id = hex(), now = Date.now();
-  const mimeOf = (messageId?: string) => buildMime({ from, to: to.join(", "), cc: cc.join(", ") || undefined, subject: b.subject, text: b.text, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments, calendar: b.calendar, messageId, date: new Date(now).toUTCString() });
+  const mimeOf = (messageId?: string) => buildMime({ from, to: showAddresses(all.to), cc: showAddresses(all.cc) || undefined, subject: b.subject, text: b.text, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments, calendar: b.calendar, messageId, date: new Date(now).toUTCString() });
   let r: { messageId?: string };
   try {
     // Only a finished MIME message can have a calendar part, and it goes to one recipient.
@@ -146,7 +147,7 @@ export async function domainSend(env: Env, acc: { id: number; email: string }, b
   await env.IMAGES.put(key(acc.id, id), bytes);
   await addBytes(env, "mail", bytes.length).catch(() => {});
   await env.DB.prepare("INSERT INTO messages (account_id,id,thread_id,internal_date,subject,from_addr,to_addr,snippet,labels,unread) VALUES (?,?,?,?,?,?,?,?,?,0)")
-    .bind(acc.id, id, b.threadId ?? id, now, b.subject, from, to.join(", "), b.text.replace(/\s+/g, " ").slice(0, 160), JSON.stringify(["SENT"])).run();
+    .bind(acc.id, id, b.threadId ?? (r.messageId ? threadOf(r.messageId) : id), now, b.subject, from, showAddresses(all.to), b.text.replace(/\s+/g, " ").slice(0, 160), JSON.stringify(["SENT"])).run();
   await env.DB.prepare("UPDATE aliases SET last_at=? WHERE account_id=? AND address=?").bind(now, acc.id, from).run();
   await env.DB.batch([
     env.DB.prepare("UPDATE messages SET delivery='sent' WHERE account_id=? AND id=?").bind(acc.id, id),
