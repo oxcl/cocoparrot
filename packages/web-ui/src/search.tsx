@@ -2,7 +2,7 @@
 import { convert, formatDate, monthName, parseIso, type CalDate, type Calendar } from "@coco/calendar";
 import type { Child } from "hono/jsx";
 import { Icon } from "./icons";
-import { DATE_PRESETS, dateLabel, filterParams, type Filters } from "./search-filters";
+import { DATE_PRESETS, dateLabel, filterParams, hasFilters, type Filters } from "./search-filters";
 
 export const Hidden = ({ values }: { values: Record<string, string> }) => (
 	<>
@@ -123,62 +123,68 @@ export interface FilterBarProps {
 	container?: { title: string; label: string; clear?: string; options: ChipOption[] };
 }
 
+/** The chips wait behind a button until something is searched for or filtered. */
 export function FilterBar({ filters: f, href, action, keep, contacts, today, container }: FilterBarProps) {
 	const set = (change: Partial<Filters>) => href({ ...f, ...change });
 	const noDate = { date: "" as const, from: "", until: "" };
 	const others = (without: Partial<Filters>) => ({ ...keep, ...filterParams({ ...f, ...without }) });
 	const thisYear = convert(today, "gregorian", "jalali").y;
 	return (
-		<div class="chips" role="group" aria-label="Filters">
-			<ChoiceChip id="filter-date" title="Date" label={dateLabel(f)} clear={f.date ? set(noDate) : undefined}>
-				<Options options={[{ label: "Any time", href: set(noDate), active: !f.date }, ...DATE_PRESETS.map(([id, label]) => ({ label, href: set({ ...noDate, date: id }), active: f.date === id }))]} />
-				<details class="custom" name="filter-range" open={f.date === "custom"}>
-					<summary>Custom range (Gregorian)</summary>
-					<form class="stack" method="get" action={action}>
-						<Hidden values={{ ...others(noDate), date: "custom" }} />
-						<label class="field">
-							<span>From</span>
-							<input class="input" type="date" name="from" value={f.from} />
-							<OtherDay day="from" cal="gregorian" value={f.from} />
-						</label>
-						<label class="field">
-							<span>Until</span>
-							<input class="input" type="date" name="until" value={f.until} />
-							<OtherDay day="until" cal="gregorian" value={f.until} />
-						</label>
-						<button class="btn primary">Show</button>
-					</form>
-				</details>
-				<details class="custom" name="filter-range">
-					<summary>Custom range (Shamsi)</summary>
-					<form class="stack" method="get" action={action}>
-						<Hidden values={{ ...others(noDate), date: "custom", cal: "jalali" }} />
-						<JalaliDay label="From" prefix="s" value={f.from} year={thisYear} />
-						<JalaliDay label="Until" prefix="e" value={f.until} year={thisYear} />
-						<button class="btn primary">Show</button>
-					</form>
-				</details>
-			</ChoiceChip>
-			<ChoiceChip id="filter-with" title="Contact" label={f.with || "Contact"} clear={f.with ? set({ with: "" }) : undefined}>
-				<form class="stack" method="get" action={action}>
-					<Hidden values={others({ with: "" })} />
-					<label class="field">
-						<span>Name or number</span>
-						<input class="input" name="with" value={f.with} dir="auto" autocomplete="off" required />
-					</label>
-					<button class="btn primary">Show</button>
-				</form>
-				<Options options={[...new Set(contacts)].slice(0, 8).map((c) => ({ label: c, href: set({ with: c }), active: f.with === c }))} />
-			</ChoiceChip>
-			<Toggle label="Sent" on={f.is === "sent"} href={set({ is: f.is === "sent" ? "" : "sent" })} />
-			<Toggle label="Received" on={f.is === "received"} href={set({ is: f.is === "received" ? "" : "received" })} />
-			<Toggle label="Unread" on={f.unread} href={set({ unread: !f.unread })} />
-			{container && (
-				<ChoiceChip id="filter-container" title={container.title} label={container.label} clear={container.clear}>
-					<Options options={container.options} />
+		<details class="filters" open={hasFilters(f) || !!keep.q}>
+			<summary class="icon-btn" aria-label="Filters" title="Filters">
+				<Icon name="filter" />
+			</summary>
+			<div class="chips" role="group" aria-label="Filters">
+				<ChoiceChip id="filter-date" title="Date" label={dateLabel(f)} clear={f.date ? set(noDate) : undefined}>
+					<Options options={[{ label: "Any time", href: set(noDate), active: !f.date }, ...DATE_PRESETS.map(([id, label]) => ({ label, href: set({ ...noDate, date: id }), active: f.date === id }))]} />
+					<details class="custom" name="filter-range" open={f.date === "custom"}>
+						<summary>Custom range (Gregorian)</summary>
+						<form class="stack" method="get" action={action}>
+							<Hidden values={{ ...others(noDate), date: "custom" }} />
+							<label class="field">
+								<span>From</span>
+								<input class="input" type="date" name="from" value={f.from} />
+								<OtherDay day="from" cal="gregorian" value={f.from} />
+							</label>
+							<label class="field">
+								<span>Until</span>
+								<input class="input" type="date" name="until" value={f.until} />
+								<OtherDay day="until" cal="gregorian" value={f.until} />
+							</label>
+							<button class="btn primary">Show</button>
+						</form>
+					</details>
+					<details class="custom" name="filter-range">
+						<summary>Custom range (Shamsi)</summary>
+						<form class="stack" method="get" action={action}>
+							<Hidden values={{ ...others(noDate), date: "custom", cal: "jalali" }} />
+							<JalaliDay label="From" prefix="s" value={f.from} year={thisYear} />
+							<JalaliDay label="Until" prefix="e" value={f.until} year={thisYear} />
+							<button class="btn primary">Show</button>
+						</form>
+					</details>
 				</ChoiceChip>
-			)}
-		</div>
+				<ChoiceChip id="filter-with" title="Contact" label={f.with || "Contact"} clear={f.with ? set({ with: "" }) : undefined}>
+					<form class="stack" method="get" action={action}>
+						<Hidden values={others({ with: "" })} />
+						<label class="field">
+							<span>Name or number</span>
+							<input class="input" name="with" value={f.with} dir="auto" autocomplete="off" required />
+						</label>
+						<button class="btn primary">Show</button>
+					</form>
+					<Options options={[...new Set(contacts)].slice(0, 8).map((c) => ({ label: c, href: set({ with: c }), active: f.with === c }))} />
+				</ChoiceChip>
+				<Toggle label="Sent" on={f.is === "sent"} href={set({ is: f.is === "sent" ? "" : "sent" })} />
+				<Toggle label="Received" on={f.is === "received"} href={set({ is: f.is === "received" ? "" : "received" })} />
+				<Toggle label="Unread" on={f.unread} href={set({ unread: !f.unread })} />
+				{container && (
+					<ChoiceChip id="filter-container" title={container.title} label={container.label} clear={container.clear}>
+						<Options options={container.options} />
+					</ChoiceChip>
+				)}
+			</div>
+		</details>
 	);
 }
 

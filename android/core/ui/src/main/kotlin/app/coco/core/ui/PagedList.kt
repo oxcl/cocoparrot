@@ -134,6 +134,14 @@ fun <T> LazyListScope.rowBlocks(items: List<T>, key: (T) -> Any, group: ((T) -> 
     val name = group?.invoke(items[i])
     val first = i == 0 || (group != null && group(items[i - 1]) != name)
     val last = i == items.lastIndex || (group != null && group(items[i + 1]) != name)
+    if (CocoTheme.colors.paper) {
+      // No blocks: the rows stand on the page, a group's name quietly over them.
+      Column(Modifier.padding(horizontal = 10.dp).fillMaxWidth()) {
+        if (first && name != null) Text(name, Modifier.padding(start = 14.dp, end = 14.dp, top = if (i == 0) 8.dp else 26.dp, bottom = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        CompositionLocalProvider(LocalLastRow provides last) { itemContent(items[i]) }
+      }
+      return@items
+    }
     val r = 14.dp
     val shape = RoundedCornerShape(topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp, bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp)
     Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = if (last) 10.dp else 0.dp).fillMaxWidth().clip(shape).background(CocoTheme.colors.card)) {

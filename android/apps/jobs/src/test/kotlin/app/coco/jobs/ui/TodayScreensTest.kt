@@ -54,7 +54,6 @@ class TodayScreensTest : ScreenTest() {
     waitFor((top + todo + updates).firstOrNull()?.title ?: "Nothing to do")
   }
 
-  private fun click(text: String) = rule.onNodeWithText(text).performClick()
   /** It may have been scrolled to where the tabs float over it, so it is clicked and not touched. */
   private fun press(text: String) = rule.onNodeWithText(text).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
   private fun gone(text: String) = rule.waitUntil(PATIENCE) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty() }

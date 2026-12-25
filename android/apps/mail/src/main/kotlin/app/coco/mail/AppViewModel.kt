@@ -40,6 +40,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -252,9 +254,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   var sidebar by mutableStateOf(Mail.sidebar.sidebar.value ?: FALLBACK_SIDEBAR); private set
   init { viewModelScope.launch { Mail.sidebar.sidebar.collect { sidebar = it ?: FALLBACK_SIDEBAR } } }
   private suspend fun loadViews() { Mail.sidebar.refresh() }
-  /** Accounts a new mail can be written from. An own domain sends only as one of its addresses: in answer to a mail ([sentBy]). */
-  val sendable get() = accounts.filter { it.provider != "domain" }
-  var accounts by mutableStateOf<List<Account>>(emptyList()); private set
+  var accounts by mutableStateOf(if (signedIn) Mail.senders.accounts else emptyList()); private set
+  /** What a new mail is written from until another is chosen: a mailbox before an own domain, which has to ask for the address. */
+  private val usual get() = accounts.firstOrNull { it.provider != "domain" } ?: accounts.firstOrNull()
   /** [accounts] has been answered by the server at least once, so "none" means none. */
   var accountsLoaded by mutableStateOf(false); private set
   var live by mutableStateOf(false); private set
@@ -494,7 +496,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   }
 
   fun loadAccounts() = viewModelScope.launch {
-    try { accounts = api.accounts(); accountsLoaded = true; settleSender() } catch (e: Exception) { fail(e) }
+    try { accounts = withContext(Dispatchers.IO) { Mail.senders.refresh() }; accountsLoaded = true; settleSender() } catch (e: Exception) { fail(e) }
   }
 
   fun syncAll() = viewModelScope.launch {
@@ -734,21 +736,36 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   /** A mail another app asked for, or a link, before anyone was signed in. */
   private var asked: Draft? = null
 
-  /** Opens [draft] to write it. */
+  /** The new mail that was opened before any account was known. */
+  private var senderless: String? = null
+
+  /** Opens a new mail, [draft], to write it. */
   fun write(draft: Draft) {
     if (!signedIn) { asked = draft; return }
-    push(Route.Compose(if (draft.account == null && draft.inReplyTo == null) draft.copy(account = sendable.firstOrNull()?.id) else draft))
+    val from = usual?.id
+    if (from == null) senderless = draft.id
+    push(Route.Compose(draft.copy(account = from)))
   }
 
-  /** A new mail opened before the accounts were known gets its sender now. */
+  /** It gets its sender now. An answer without one doesn't: there the person has to choose ([sentBy]). */
   private fun settleSender() {
     val i = backStack.lastIndex
     val route = backStack[i] as? Route.Compose ?: return
-    if (route.draft.account == null && route.draft.inReplyTo == null && route.draft.from == null) backStack[i] = Route.Compose(route.draft.copy(account = sendable.firstOrNull()?.id))
+    val from = usual?.id ?: return
+    if (route.draft.id != senderless) return
+    senderless = null
+    backStack[i] = Route.Compose((box.find(route.draft.id) ?: route.draft).copy(account = from))
   }
 
-  fun reply(item: MailItem, m: FullMessage, all: Boolean) = write(replyTo(item, m, all, sentAt(item)).sentBy(accounts, item.account_id, item, m))
-  fun forward(item: MailItem, m: FullMessage) = write(forwardOf(item, m, sentAt(item)).sentBy(accounts, item.account_id, item, m))
+  /** The addresses in use at the own domain [account]: those kept here at once, then the server's. */
+  fun ownAddresses(account: Int) = flow {
+    emit(Mail.senders.own(account))
+    try { emit(Mail.senders.refreshOwn(account)) } catch (e: java.io.IOException) { Log.w("Mail", "Couldn't load the addresses", e)
+    } catch (e: ApiException) { Log.w("Mail", "Couldn't load the addresses", e) } // any address can still be typed
+  }.flowOn(Dispatchers.IO)
+
+  fun reply(item: MailItem, m: FullMessage, all: Boolean) = push(Route.Compose(replyTo(item, m, all, sentAt(item)).sentBy(accounts, item.account_id, item, m)))
+  fun forward(item: MailItem, m: FullMessage) = push(Route.Compose(forwardOf(item, m, sentAt(item)).sentBy(accounts, item.account_id, item, m)))
   private fun sentAt(item: MailItem) = CocoTime.full(item.internal_date, calendar = settings.calendar.value)
 
   /** A draft of the list, to go on with. One on its way is stopped first. */

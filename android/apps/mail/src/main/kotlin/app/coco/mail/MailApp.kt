@@ -61,6 +61,7 @@ object Mail {
   lateinit var drafts: DraftBox
     private set
   lateinit var addresses: AddressBook
+  lateinit var senders: Senders
     private set
   lateinit var settings: MailSettings
     private set
@@ -82,6 +83,7 @@ object Mail {
     cache = MailCache(CocoStore.get(context), api)
     drafts = DraftBox(File(context.filesDir, "drafts"), { api }, scope)
     addresses = AddressBook(File(context.filesDir, "people.json")) { api }
+    senders = Senders(File(context.filesDir, "senders.json")) { api }
     settings = MailSettings(context)
     translation = TranslationPrefs(SharedPreferencesStore(context, "translation"))
     notifications = MailNotifications(context.applicationContext, api.translate, translation)
@@ -104,6 +106,7 @@ object Mail {
         }
         if (it is AccountState.SignedOut) {
           addresses.clear()
+          senders.clear()
           MailDelivery.signedOut(app)
           sidebar.clear()
           cache.clear()

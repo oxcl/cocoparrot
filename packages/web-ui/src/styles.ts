@@ -1,4 +1,5 @@
-import { palette, TINT_COUNT, type Accent } from "./theme";
+import { PAPER_RULES } from "./paper";
+import { palette, TINT_COUNT, type Accent, type Look } from "./theme";
 
 const variables = (vars: Record<string, string>) =>
 	Object.entries(vars)
@@ -8,10 +9,10 @@ const variables = (vars: Record<string, string>) =>
 const tintClasses = Array.from({ length: TINT_COUNT }, (_, i) => `.tint-${i}{--bg:var(--tint-${i});--fg:var(--on-tint-${i});--dot:var(--dot-${i})}`).join("\n");
 
 /** The one stylesheet of the suite's web pages, in an app's accent. Light and dark follow the browser. */
-export const stylesheet = (accent: Accent) => `:root{color-scheme:light dark;${variables(palette(accent, "light"))}}
-@media (prefers-color-scheme:dark){:root{${variables(palette(accent, "dark"))}}}
+export const stylesheet = (accent: Accent, look: Look) => `:root{color-scheme:light dark;${variables(palette(accent, "light", look))}}
+@media (prefers-color-scheme:dark){:root{${variables(palette(accent, "dark", look))}}}
 ${tintClasses}
-${RULES}`;
+${RULES}${look === "paper" ? PAPER_RULES : ""}`;
 
 // Widths: from 1080px the sidebar is always there; from 720px a list and what it opens are side by side.
 const RULES = `

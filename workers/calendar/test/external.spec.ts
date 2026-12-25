@@ -277,6 +277,40 @@ describe("the cron", () => {
 		expect(failing!.due).toBeGreaterThan(Date.now());
 	});
 
+	it("reads calendars once an hour, public holidays once a day and in full, and all when asked to, the holidays last", async () => {
+		const holidays = "en.am#holiday@group.v.calendar.google.com";
+		const t = await connected([gList(gCalendar(holidays), gCalendar("main")), gPage(holidays, { items: [gEvent("New Year")], nextSyncToken: "s" }), gPage("main", { items: [gEvent("a")], nextSyncToken: "s" })]);
+		/** The calendars whose events were asked for since the last time, in that order. */
+		const read = async () => (await env.MAIL.takeCalls(t.user)).filter((c) => c.path.includes("/events?")).map((c) => (decodeURIComponent(c.path).includes(holidays) ? `holidays${c.path.includes("syncToken") ? " by token" : ""}` : "main"));
+		/** As if everything had happened that much earlier. */
+		const later = (ms: number) =>
+			appEnv.DB.prepare("UPDATE sources SET due = due - ?2, read_at = read_at - ?2, full_at = full_at - ?2 WHERE user_id = ?1").bind(t.user, ms).run();
+		await t.refresh();
+		// What one request can't do, the next runs do.
+		await runCron(appEnv);
+		await runCron(appEnv);
+		expect(titles((await t.all()).events)).toEqual(["New Year", "a"]);
+		await read();
+
+		// The others once an hour; a phone's sync asks for nothing.
+		await later(50 * 60_000);
+		await t.all();
+		await runCron(appEnv);
+		expect(await read()).toEqual([]);
+		await later(11 * 60_000);
+		await runCron(appEnv);
+		expect(await read()).toEqual(["main"]);
+
+		await later(DAY / 2);
+		await t.refresh();
+		expect(await read()).toEqual(["main", "holidays"]);
+
+		await later(DAY + 60_000);
+		await runCron(appEnv);
+		expect((await read()).sort()).toEqual(["holidays", "main"]);
+		expect(titles((await t.all()).events)).toEqual(["New Year", "a"]);
+	});
+
 	it("goes on from the page it stopped at", async () => {
 		const pages = 25;
 		const t = await connected([

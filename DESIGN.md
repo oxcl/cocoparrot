@@ -4,6 +4,36 @@ How every Coco Android app looks and behaves. Read this before building or chang
 component (`android/core/ui`) that implements it: use it, and when it doesn't fit, improve it there for every app instead
 of writing a variant in one app.
 
+## Paper: the look every app gets
+
+The owner chose it in December 2026 over the Gruvbox blocks described under "The look" below. **Coco Messenger has it, in the
+app and on the website; the other apps follow once it feels right there.** An app takes it with `Look.Paper` in its
+`CocoBrand` and `"paper"` in `webAssets`. When the last one has moved, `Look.Blocks`, `PAPER_RULES` as a file of its own and the
+old section go. Until then a shared component draws both (`CocoTheme.colors.paper`), and where the two differ, this section holds:
+
+- **Soft near-white paper, or a calm near-black.** No yellow, no brown, no pure black or white.
+- **Text stands on the page, not in boxes.** Lists are rows with room around them and a thin line between them; the days are
+  quiet words. Only what is typed into, settings and windows are cards.
+- **Newsreader, a book face, for large titles** (the open list, sign-in); Inter for everything else. Little is bold: a name,
+  a bit more so when it is unread.
+- **One accent, used rarely**: the main button, the unread dot, a link, one's own messages (a soft tint). What is open or
+  selected in a sidebar is a quiet grey field.
+- Buttons, chips and the search field are pills; the button that makes something new is round, at the bottom right.
+- **Show less.** No initials beside conversations. Filters wait behind search in the app, and behind a button beside the title on
+  the web. One's own number is said only when there is more than one line.
+- **Search is a button at the top right**, not a tab. It takes the list's place with the keyboard up; Back ends it and the
+  list is where it was. A selection's actions still come up at the bottom.
+
+| | Light | Dark | Where |
+|---|---|---|---|
+| Page, sidebar | `#FAF8F3` | `#1F1E1C` | `colorScheme.background` |
+| Cards, fields | `#FFFEFB` | `#2A2926` | `CocoTheme.colors.card` |
+| Their messages, the open item | `#F0EDE5` | `#33312D` | `CocoTheme.colors.quiet` |
+| Lines | `#E9E5DB` | `#32302C` | `CocoTheme.colors.divider` |
+| Text | `#26241F` | `#ECE9E2` | `colorScheme.onSurface` |
+| Quiet text | `#6B665E` | `#A8A297` | `colorScheme.onSurfaceVariant` |
+| Main button | the accent's `ink`, near-white on it | its `fill`, near-black on it | `CocoTheme.colors.fill`, `onFill` |
+
 ## The look
 
 ![Coco Mail on a phone and on a desktop, dark and light](design/coco-mail.webp)

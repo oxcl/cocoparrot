@@ -249,13 +249,12 @@ export function Field({ label, children }: { label: string; children: Child }) {
 
 // ---------- Lists, cards ----------
 
-/** One row of a list: avatar, name and time, a preview of up to two lines, then its labels. */
+/** One row of a list: name and time, a preview of up to two lines, then its labels. */
 /** `full` shows all of `text` (a preview chosen to be read whole). */
 export function ListRow(props: { href: string; name: string; time: number; unread?: number; selected?: boolean; text: Child; full?: boolean; meta?: Child }) {
 	const { unread = 0 } = props;
 	return (
 		<a class={unread ? "row unread" : "row"} href={props.href} aria-current={props.selected ? "true" : undefined}>
-			<Avatar name={props.name} />
 			<div class="row-main">
 				<div class="row-top">
 					<b dir="auto">{props.name}</b>

@@ -47,12 +47,14 @@ import app.coco.core.ui.ErrorBanner
 import app.coco.core.ui.ListHeading
 import app.coco.core.ui.RefreshWhenOpen
 import app.coco.core.ui.SelectionAction
+import app.coco.core.ui.SelectionBar
 import app.coco.core.ui.SelectionTopBar
 import app.coco.core.ui.ServerDrawer
 import app.coco.core.ui.SidebarTopBar
 import app.coco.core.ui.rememberListSelection
 import app.coco.core.ui.showUndo
 import app.coco.messenger.cloud.Cloud
+import app.coco.messenger.cloud.hasLines
 import app.coco.messenger.cloud.ConversationItem
 import app.coco.messenger.cloud.StateRequest
 import app.coco.messenger.data.Contacts
@@ -84,11 +86,10 @@ fun HomeScreen(
   var refreshing by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   var resumed by remember { mutableStateOf(false) }
-  val tab = rememberHomeTab()
   val current = views?.view(view)
   // The ticked conversations; the bottom bar then shows the actions (core:ui ListSelection).
   val selection = rememberListSelection(remember(list) { list?.items.orEmpty().map { it.id } }, backEnabled = !drawer.isOpen)
-  val multiLine = (views?.groups?.firstOrNull { it.id == "lines" }?.views?.size ?: 0) > 1
+  val multiLine = views?.hasLines == true
 
   suspend fun refresh() {
     try {
@@ -112,7 +113,7 @@ fun HomeScreen(
   LaunchedEffect(view) { withContext(Dispatchers.IO) { Cloud.showCachedList(context, view) } }
   LaunchedEffect(view) { selection.clear() }
   Cloud.sidebar.RefreshWhenOpen(drawer.isOpen)
-  BackHandler(enabled = !drawer.isOpen && !selection.active && tab.shown == MESSAGES && view != "inbox") { onSelectView("inbox") }
+  BackHandler(enabled = !drawer.isOpen && !selection.active && view != "inbox") { onSelectView("inbox") }
 
   val snackbar = remember { SnackbarHostState() }
   LaunchedEffect(Unit) { Cloud.notices.collect { snackbar.showSnackbar(it, duration = SnackbarDuration.Long) } }
@@ -173,14 +174,12 @@ fun HomeScreen(
   if (drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
   ModalNavigationDrawer(
     drawerState = drawer,
-    gesturesEnabled = drawer.isOpen, // a swipe goes to the other tab
     drawerContent = {
       ServerDrawer(
         subtitle = CocoAuth.account.user?.username,
         sidebar = views,
         selectedId = view,
         onSelect = { v ->
-          tab.show(MESSAGES) // a view picked from the drawer is shown
           onSelectView(v.id)
           scope.launch { drawer.close() }
         },
@@ -196,9 +195,11 @@ fun HomeScreen(
       )
     },
   ) {
-    MessengerHome(tab, selectionActions, onOpenHit) {
+    MessengerHome(onOpenHit) { openSearch ->
       CocoScaffold(
-        topBar = { if (selecting) SelectionTopBar(selection) else SidebarTopBar(openDrawer) },
+        topBar = { if (selecting) SelectionTopBar(selection) else SidebarTopBar(openDrawer) { SearchButton(openSearch) } },
+        bottomBar = { if (selectionActions != null) SelectionBar(selectionActions) },
+        floats = true,
         snackbarHost = { CocoSnackbarHost(snackbar) },
         floatingActionButton = { if (!selecting) CocoFab(Icons.Outlined.Edit, "Compose", onCompose) },
       ) { padding ->
@@ -226,7 +227,7 @@ fun HomeScreen(
           emptyText = "Nothing here.",
           header = {
             item(key = "heading") {
-              ListHeading(current?.name ?: "Inbox", current?.badge ?: 0, current?.line?.let { it.deviceName + if (it.online) "" else " · offline" })
+              ListHeading(current?.name ?: "Inbox", current?.unread ?: 0, current?.line?.let { it.deviceName + if (it.online) "" else " · offline" })
             }
             if (error != null) item(key = "offline") { ErrorBanner("Offline: showing what was last loaded") }
           },

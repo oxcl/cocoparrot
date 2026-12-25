@@ -1,6 +1,5 @@
 import {
 	AiButton,
-	Avatar,
 	Dialog,
 	EmptyState,
 	Field,
@@ -64,7 +63,8 @@ async function ListPage(props: {
 	list: ListRef;
 	title?: string;
 	open?: { lineId: number; addressKey: string };
-	detail?: Child;
+	/** `line`: whether to say which phone line it is on, for someone with more than one. */
+	detail?: (line: boolean) => Child;
 	dialog?: Child;
 	ai?: Child;
 }) {
@@ -75,6 +75,8 @@ async function ListPage(props: {
 		views(c.env, c.var.p),
 	]);
 	const all = groups.flatMap((g) => g.views);
+	const lines = all.filter((v) => v.line);
+	const manyLines = lines.length > 1;
 	const view = all.find((v) => v.id === ref.view);
 	const name = view?.name ?? "Messages";
 	const count = view?.unread ?? view?.count;
@@ -94,13 +96,13 @@ async function ListPage(props: {
 				open={props.detail ? "detail" : "list"}
 				list={
 					<div id="list" class="list">
-						{ref.view !== "drafts" && <Filters list={ref} tz={tz} lines={all.filter((v) => v.line)} contacts={list.items.map((r) => r.address)} />}
+						{ref.view !== "drafts" && <Filters list={ref} tz={tz} lines={lines} contacts={list.items.map((r) => r.address)} />}
 						<div id="results" class="list" data-user={String(c.var.identity.userId)} data-list={listHref({ ...ref, ai: false, before: undefined })} data-live={ai ? undefined : true}>
 							{ai ?? (
 								<>
 									<div class="list-title">
 										<h1>{ref.q ? `“${ref.q}” in ${name}` : name}</h1>
-										{!!count && !searching && <span class="count">{count}</span>}
+										{!!count && !searching && <span class="count">{view?.unread ? `${count} unread` : count}</span>}
 										{searching && <a href={action}>Clear search</a>}
 									</div>
 									{list.items.length === 0 ? (
@@ -114,7 +116,7 @@ async function ListPage(props: {
 									{list.items.length > 0 && (
 										<div class="block">
 											{list.items.map((r) => (
-												<ConversationRow r={r} list={ref} selected={open?.lineId === r.lineId && open.addressKey === r.addressKey} />
+												<ConversationRow r={r} list={ref} line={manyLines} selected={open?.lineId === r.lineId && open.addressKey === r.addressKey} />
 											))}
 										</div>
 									)}
@@ -130,13 +132,13 @@ async function ListPage(props: {
 						</div>
 					</div>
 				}
-				detail={props.detail ?? <EmptyState>Choose a conversation to read it here.</EmptyState>}
+				detail={props.detail?.(manyLines) ?? <EmptyState>Choose a conversation to read it here.</EmptyState>}
 			/>
 		</AppPage>
 	);
 }
 
-function ConversationRow({ r, list, selected }: { r: Conversation; list: ListRef; selected: boolean }) {
+function ConversationRow({ r, list, line, selected }: { r: Conversation; list: ListRef; line: boolean; selected: boolean }) {
 	const drafts = list.view === "drafts";
 	return (
 		<ListRow
@@ -156,11 +158,11 @@ function ConversationRow({ r, list, selected }: { r: Conversation; list: ListRef
 				)
 			}
 			meta={
-				(r.line || r.pinned || r.starred) && (
+				((line && r.line) || r.pinned || r.starred) && (
 					<>
 						{r.pinned && <Mark icon="pin" label="Pinned" />}
 						{r.starred && <Mark icon="star" label="Starred" />}
-						{r.line && <Pill>{r.line}</Pill>}
+						{line && r.line && <Pill>{r.line}</Pill>}
 					</>
 				)
 			}
@@ -202,10 +204,10 @@ mailbox.get("/c/:line/:key", requireLogin, async (c) => {
 		await setState(c.env, c.executionCtx, c.var.p, lineId, key, { read: true });
 		t = await thread(c.env, c.var.p, lineId, key, { trash });
 	}
-	return c.html(<ListPage c={c} list={list} title={t.conversation.address} open={t.conversation} detail={<Conversation t={t} list={list} />} />);
+	return c.html(<ListPage c={c} list={list} title={t.conversation.address} open={t.conversation} detail={(line) => <Conversation t={t} list={list} line={line} />} />);
 });
 
-function Conversation({ t, list }: { t: Awaited<ReturnType<typeof thread>>; list: ListRef }) {
+function Conversation({ t, list, line }: { t: Awaited<ReturnType<typeof thread>>; list: ListRef; line: boolean }) {
 	const conv = t.conversation;
 	const spam = t.messages.some((m) => m.spam);
 	const trash = list.view === "trash";
@@ -224,12 +226,10 @@ function Conversation({ t, list }: { t: Awaited<ReturnType<typeof thread>>; list
 					<a class="icon-btn" href={listHref(list)} data-close aria-label="Back to the list" title="Back to the list">
 						<Icon name="back" />
 					</a>
-					<Avatar name={conv.address} />
 					<div>
 						<h1 dir="auto">{conv.address}</h1>
 						<div class="muted small" id="line" data-live>
-							{conv.line}
-							{conv.lineOnline ? "" : " · phone offline"}
+							{[line && conv.line, !conv.lineOnline && "phone offline"].filter(Boolean).join(" · ")}
 						</div>
 					</div>
 				</div>
