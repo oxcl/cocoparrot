@@ -1,6 +1,7 @@
 plugins {
   alias(libs.plugins.coco.android.application)
   alias(libs.plugins.coco.android.compose)
+  alias(libs.plugins.coco.server)
 }
 
 android {
@@ -20,7 +21,7 @@ android {
       isDefault = true
       buildConfigField("String", "CALENDAR_DOWNLOAD", "\"https://github.com/oxcl/cocoparrot/releases/download/calendar/coco-calendar.apk\"")
     }
-    // For F-Droid: no Google code, and no servers (whoever installs it enters their own when signing in).
+    // For F-Droid: no Google code, and no servers of the owner's.
     create("foss") {
       dimension = "distribution"
       buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
