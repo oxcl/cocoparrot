@@ -10,6 +10,7 @@ import android.provider.ContactsContract
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
+import app.coco.core.cloud.CloudSync
 import app.coco.core.common.CrashReporter
 import app.coco.dialer.call.CallNotifications
 import app.coco.dialer.data.AndroidPhone
@@ -77,6 +78,7 @@ class DialerApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
+    CloudSync.init(this, account, APP_ID).check()
     CallNotifications.createChannels(this)
     scope.launch { contactsChanged.debounce(400).collect { data.readPeople() } }
     scope.launch { contactsChanged.debounce(3_000).collect { data.syncContacts() } }
