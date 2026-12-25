@@ -1,28 +1,23 @@
 package app.coco.pills
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.coco.core.auth.AccountState
+import app.coco.core.auth.OtherAccountsData
 import app.coco.core.onboarding.AccountPage
 import app.coco.pills.data.isOfAnotherThan
 import app.coco.pills.ui.HomeScreen
-import app.coco.pills.ui.OtherAccountDialog
 import app.coco.pills.ui.PillDetailScreen
 import app.coco.pills.ui.PillWizardScreen
 import app.coco.pills.ui.PillsOnboarding
-import app.coco.pills.ui.SignOutDialog
 import app.coco.pills.ui.app
 import app.coco.pills.ui.rememberSnapshot
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -47,20 +42,11 @@ fun MainNavigation(account: AccountState) {
     entryProvider = entryProvider {
       entry<Home> { HomeScreen(account, onOpenPill = { backStack.add(PillDetail(it)) }, onAdd = { backStack.add(PillEdit()) }, onAccount = { backStack.add(Account) }) }
       entry<Account> {
-        // The page waits for the answer; null: not signing out after all.
-        var asking by remember { mutableStateOf<CompletableDeferred<Boolean?>?>(null) }
-        DisposableEffect(Unit) { onDispose { asking?.complete(null) } }
-        AccountPage(PillsOnboarding, onBack = back, onSignOut = {
-          val answer = CompletableDeferred<Boolean?>()
-          asking = answer
-          val keep = answer.await()
-          asking = null
+        AccountPage(
+          PillsOnboarding, onBack = back, what = "pills", unsent = app::unsent,
           // In the app's scope: leaving the screen must not stop a sign-out halfway.
-          if (keep != null) app.scope.launch { app.signOut(keep) }.join()
-        })
-        asking?.let { answer ->
-          SignOutDialog(remember { !app.repo.dirty(1).isEmpty }, onDismiss = { answer.complete(null) }, onChoose = { answer.complete(it) })
-        }
+          onSignOut = { remove -> app.scope.launch { app.signOut(keep = !remove) }.join() },
+        )
       }
       entry<PillEdit> { key -> PillWizardScreen(key.pillId, onBack = back) }
       entry<PillDetail> { key -> PillDetailScreen(key.pillId, onBack = back, onEdit = { backStack.add(PillEdit(key.pillId)) }) }
@@ -68,11 +54,12 @@ fun MainNavigation(account: AccountState) {
   )
 
   val user = (account as? AccountState.SignedIn)?.user
-  if (user != null && rememberSnapshot().isOfAnotherThan(app.keyOf(user))) {
-    OtherAccountDialog(
-      user.username, remember { !app.repo.dirty(1).isEmpty },
-      onDismiss = { app.scope.launch { app.signOut(keep = null) } },
-      onChoose = { keep -> app.scope.launch { app.takeOver(keep) } },
-    )
+  val snap = rememberSnapshot()
+  if (user != null && snap.isOfAnotherThan(app.keyOf(user))) {
+    val unsent by produceState(false, user) { value = app.unsent() }
+    OtherAccountsData(
+      "pills", snap.ownerName ?: snap.owner!!, user.username, unsent,
+      onCancel = { app.scope.launch { app.signOut(keep = null) } },
+    ) { keep -> app.scope.launch { app.takeOver(keep) } }
   }
 }

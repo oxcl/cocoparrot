@@ -39,7 +39,7 @@ class SyncEngineTest {
       }
       respond("""{"cursor":9,"more":false,"pills":[{"id":"other-0002","deleted":true,"updatedAt":5}],"doses":[],"stock":[]}""", headers = json)
     }
-    SyncEngine(repo, { "1@https://a.test" }) { PillsApi({ "https://p.test/" }, Token(), engine) }.sync()
+    SyncEngine(repo, { Owner("1@https://a.test", "mia") }) { PillsApi({ "https://p.test/" }, Token(), engine) }.sync()
     assertEquals(2, requests)
     assertEquals(9, repo.cursor)
     assertTrue(repo.dirty(100).isEmpty)

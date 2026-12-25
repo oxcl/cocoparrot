@@ -163,16 +163,6 @@ class ScreensTest {
     rule.onNodeWithText("Stopped: tester was signed out. Everything is still on this phone.").assertExists()
   }
 
-  @Test fun signingOutKeepsThePillsUnlessThePersonSaysOtherwise() {
-    val answers = ArrayList<Boolean>()
-    show(repo()) { SignOutDialog(unsent = true, onDismiss = {}, onChoose = { answers += it }) }
-    rule.onNodeWithText("Sign out").performClick()
-    rule.onNodeWithText("Remove from this phone").performClick()
-    rule.onNodeWithText("Some changes haven't reached the server yet", substring = true).assertExists()
-    rule.onNodeWithText("Sign out").performClick()
-    assertEquals(listOf(true, false), answers)
-  }
-
   @Test fun theDetailScreenOpens() {
     val repo = repo()
     repo.createPill(cold(System.currentTimeMillis()), 12.0)
