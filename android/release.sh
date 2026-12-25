@@ -1,20 +1,17 @@
 #!/usr/bin/env bash
-# Runs every module's tests, then signs and publishes as GitHub releases the apps that changed. CI runs it on every push
-# to main (.github/workflows/android.yml); nobody runs it by hand.
-#   ./release.sh           every app that changed since its own last release (all of them the first time)
-#   ./release.sh mail      these apps (or several: mail jobs)
+# The Android release, in the three steps CI runs (.github/workflows/android.yml); nobody runs it by hand.
+#   ./release.sh plan [app…]     the apps to release, as a JSON list: those named, or every app that changed since its
+#                                own last release (all of them the first time)
+#   ./release.sh build <app>     builds one app's release APKs, checks them and signs them into out/<app>/
+#   ./release.sh publish <dir>   publishes each <dir>/<app>/ as the GitHub release tagged <app>, then moves the tag here
 # One release per app, tagged <app> and moved to each new build, so its link always gives the newest APK:
 #   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (and coco-<app>-foss.apk when it has a foss build:
 # no Google code, no servers set). Signed with the key every Coco app shares (README, "Keystores").
-# Needs ANDROID_HOME, GH_TOKEN, COCO_KEYSTORE and COCO_KEYSTORE_PASSWORD (files), and each app's google-services.json
-# already in place for its Google push (CI writes them from the repo's secrets).
+# build needs ANDROID_HOME, VERSION_CODE, COCO_KEYSTORE and COCO_KEYSTORE_PASSWORD (files), and the app's
+# google-services.json in place for its Google push; publish needs GH_TOKEN and VERSION_CODE.
 set -euo pipefail
 cd "$(dirname "$0")"
 KEY=4852d9ae1b8f36ff1a64a5ad986943795e817783b5774a0606bb930f61e04ad1 # SHA-256 of the shared key's certificate
-APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-OUT=$(mktemp -d)
-trap 'rm -rf "$OUT"' EXIT
-sha=$(git rev-parse HEAD)
 
 # Whether app $1 changed since its last release: its own folder, or anything every app is built from.
 changed() {
@@ -22,33 +19,31 @@ changed() {
   [ -n "$(git diff --name-only "$1" HEAD -- . ':(exclude)apps' ':(exclude)*.md')$(git diff --name-only "$1" HEAD -- "apps/$1" ':(exclude)*.md')" ]
 }
 
-apps=("$@")
-if [ ${#apps[@]} = 0 ]; then
-  for app in $(ls apps); do if changed "$app"; then apps+=("$app"); fi; done
-fi
-for app in "${apps[@]}"; do [ -d "apps/$app" ] || { echo "No app $app in apps/" >&2; exit 1; }; done
-echo "Releasing: ${apps[*]:-nothing (no app changed since its last release)}"
+plan() {
+  local apps=("$@")
+  if [ ${#apps[@]} = 0 ]; then
+    for app in $(ls apps); do if changed "$app"; then apps+=("$app"); fi; done
+  fi
+  for app in "${apps[@]}"; do [ -d "apps/$app" ] || { echo "No app $app in apps/" >&2; exit 1; }; done
+  printf '%s\n' "${apps[@]}" | python3 -c 'import json, sys; print(json.dumps([a for a in sys.stdin.read().split() if a]))'
+}
 
 # Signs APK $2 of app $1 and checks it. An app that had its own key once brings that key's approval of this one (its
 # lineage), without which Android would refuse the update; `v3` is the first signature that can carry it.
 sign() {
-  local lineage=()
+  local apksigner lineage=()
+  apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
   [ ! -f "signing/$1.lineage" ] || lineage=(--lineage "signing/$1.lineage")
-  "$APKSIGNER" sign --ks "$COCO_KEYSTORE" --ks-pass "file:$COCO_KEYSTORE_PASSWORD" "${lineage[@]}" --min-sdk-version 28 --rotation-min-sdk-version 28 \
+  "$apksigner" sign --ks "$COCO_KEYSTORE" --ks-pass "file:$COCO_KEYSTORE_PASSWORD" "${lineage[@]}" --min-sdk-version 28 --rotation-min-sdk-version 28 \
     --v1-signing-enabled false --v2-signing-enabled false --v4-signing-enabled false "$2"
-  "$APKSIGNER" verify --min-sdk-version 28 --print-certs "$2" | grep -c "certificate SHA-256 digest: $KEY" > /dev/null ||
+  "$apksigner" verify --min-sdk-version 28 --print-certs "$2" | grep -c "certificate SHA-256 digest: $KEY" > /dev/null ||
     { echo "$2 isn't signed with the shared key." >&2; exit 1; }
 }
 
-# Minutes, so that of two builds the one made later installs over the other.
-export VERSION_CODE=$(($(date +%s) / 60 - 29000000))
-# One Gradle run, so the tests and the release builds share the configuration and run side by side.
-./gradlew testDebugUnitTest $([ ${#apps[@]} = 0 ] || printf ':apps:%s:assembleRelease ' "${apps[@]}")
-[ ${#apps[@]} -gt 0 ] || exit 0
-
-for app in "${apps[@]}"; do
-  dir=$OUT/$app
-  mkdir "$dir"
+build() {
+  local app=$1 dir=out/$1
+  ./gradlew ":apps:$app:assembleRelease"
+  rm -rf "$dir" && mkdir -p "$dir"
   if [ -d "apps/$app/build/outputs/apk/foss" ]; then
     cp "apps/$app/build/outputs/apk/full/release/"*.apk "$dir/coco-$app.apk"
     cp "apps/$app/build/outputs/apk/foss/release/"*.apk "$dir/coco-$app-foss.apk"
@@ -60,18 +55,30 @@ for app in "${apps[@]}"; do
     cp "apps/$app/build/outputs/apk/release/"*.apk "$dir/coco-$app.apk"
   fi
   for apk in "$dir"/*.apk; do sign "$app" "$apk"; done
-done
+}
 
-repo=${GITHUB_REPOSITORY:-oxcl/cocoparrot}
-for app in "${apps[@]}"; do
-  title="Coco ${app^} 0.1.$VERSION_CODE"
-  if gh release view "$app" > /dev/null 2>&1; then
-    gh release upload "$app" "$OUT/$app"/*.apk --clobber
-    gh release edit "$app" --title "$title" --notes "Built from $sha."
-  else
-    gh release create "$app" "$OUT/$app"/*.apk --target "$sha" --latest=false --title "$title" --notes "Built from $sha."
-  fi
-  # Last: the tag says what was released, so a release that failed is made again by the next run.
-  git tag -f "$app" "$sha" && git push -f origin "refs/tags/$app"
-  echo "Released: https://github.com/$repo/releases/download/$app/coco-$app.apk"
-done
+publish() {
+  local sha repo app title
+  sha=$(git rev-parse HEAD)
+  repo=${GITHUB_REPOSITORY:-oxcl/cocoparrot}
+  for dir in "$1"/*/; do
+    app=$(basename "$dir")
+    title="Coco ${app^} 0.1.$VERSION_CODE"
+    if gh release view "$app" > /dev/null 2>&1; then
+      gh release upload "$app" "$dir"*.apk --clobber
+      gh release edit "$app" --title "$title" --notes "Built from $sha."
+    else
+      gh release create "$app" "$dir"*.apk --target "$sha" --latest=false --title "$title" --notes "Built from $sha."
+    fi
+    # Last: the tag says what was released, so a release that failed is made again by the next run.
+    git tag -f "$app" "$sha" && git push -f origin "refs/tags/$app"
+    echo "Released: https://github.com/$repo/releases/download/$app/coco-$app.apk"
+  done
+}
+
+case ${1:-} in
+  plan) shift; plan "$@" ;;
+  build) build "$2" ;;
+  publish) publish "$2" ;;
+  *) echo "Use: $0 plan [app…] | build <app> | publish <dir>" >&2; exit 1 ;;
+esac

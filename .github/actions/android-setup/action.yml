@@ -1,0 +1,22 @@
+name: Android setup
+description: JDK 21, the SDK platform and build-tools Coco builds with, and Gradle with its caches.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 21
+    # The runner's SDK lacks only this platform and build-tools; keep them instead of downloading them every run.
+    - id: sdk
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ env.ANDROID_HOME }}/platforms/android-37.2
+          ${{ env.ANDROID_HOME }}/build-tools/37.0.0
+        key: android-sdk-37.2-37.0.0
+    - if: steps.sdk.outputs.cache-hit != 'true'
+      shell: bash
+      run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+    # Gradle's dependencies, wrapper and build cache: modules that didn't change come out of the cache, tests included.
+    - uses: gradle/actions/setup-gradle@v4

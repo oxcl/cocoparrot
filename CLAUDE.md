@@ -61,15 +61,17 @@ Read these before changing anything in this repository. They apply to the whole 
 
 - `main` is the product. When a change is done and checked, push it to `main` as well as to the working branch: the
   owner wants finished work there every time, without asking.
-- **CI releases the apps; nobody else does.** On every push to `main`, `.github/workflows/android.yml` runs
-  `android/release.sh`: every module's tests and, in the same Gradle run, the release builds of the apps that changed since
-  their last release, which it then signs and publishes as a GitHub
-  release: one per app, tagged `<app>`, whose files are replaced by each build (`workers.yml` tests the workers). Pushing to `main` *is* releasing: don't build
-  or sign release APKs yourself. Then wait for the run (`gh api repos/{owner}/{repo}/actions/runs`), fix it if it fails,
-  and end your message to the owner with the link it printed:
-  `https://github.com/oxcl/cocoparrot/releases/download/<app>/coco-<app>.apk`, which always gives the newest build.
-- **Keep CI fast.** It caches the installed npm packages, Gradle's build cache, the Android SDK parts and Robolectric's
-  jars, and Gradle runs the modules in parallel; don't add a step that throws those away or builds what didn't change.
+- **CI releases the apps; nobody else does.** On every push to `main`, `.github/workflows/android.yml` works out with
+  `android/release.sh` which apps changed since their last release, then runs every module's tests on one machine while
+  each of those apps builds its release on a machine of its own, all at once. When the tests pass it signs and publishes
+  each app that built as a GitHub release: one per app, tagged `<app>`, whose files are replaced by each build
+  (`workers.yml` tests the workers). Pushing to `main` *is* releasing: don't build or sign release APKs yourself. Then
+  wait for the run (`gh api repos/{owner}/{repo}/actions/runs`), fix it if it fails, and end your message to the owner
+  with the link it printed: `https://github.com/oxcl/cocoparrot/releases/download/<app>/coco-<app>.apk`, which always
+  gives the newest build.
+- **Keep CI fast.** Independent work runs on machines side by side; each caches the installed npm packages, Gradle's
+  build cache, the Android SDK parts and Robolectric's jars, and Gradle runs the modules in parallel. Don't add a step
+  that throws those away, builds what didn't change, or makes one machine wait for work it doesn't need.
 - **Every app is signed with the same key**; never create a key for an app. Only CI has it (the secret
   `COCO_KEYSTORE_BASE64`). See "Keystores" and "Secrets" in `android/README.md`.
 - **Claude owns the deployments too** (the owner's decision): the workers, their D1 migrations and the repo. Whoever
