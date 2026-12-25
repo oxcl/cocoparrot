@@ -25,6 +25,7 @@ import app.coco.core.alarm.AlarmFeed
 import app.coco.core.alarm.AlarmSource
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.alarm.DueAlarm
+import app.coco.core.alarm.RungFor
 import app.coco.core.alarm.SqlAlarmStates
 import app.coco.core.calendar.Zones
 import app.coco.core.push.CocoNotifier
@@ -99,6 +100,7 @@ class EventAlarms(private val context: Context, repo: () -> CalendarRepository, 
       open = CalendarLinks.openEvent(context, o),
       actions = listOfNotNull(if (o.event.isReminder) AlarmAction(DONE, "Done") else AlarmAction.Dismiss, MeetingLink.of(o.event)?.let { AlarmAction(JOIN, "Join") }),
       at = if (o.allDay) null else o.startAt,
+      rungFor = if (o.event.person != null) RungFor.of(context, BIRTHDAY_APP) else null,
     )
   }
 
@@ -140,6 +142,9 @@ class EventAlarms(private val context: Context, repo: () -> CalendarRepository, 
   companion object {
     const val JOIN = "join"
     const val DONE = "done"
+
+    /** Its dates come from the server, but ring as that app's when it is on this phone. */
+    const val BIRTHDAY_APP = "com.cocoparrot.birthday"
     private const val JOIN_ID = 2
     private const val MINUTE = 60_000L
     private const val HOUR = 60 * MINUTE

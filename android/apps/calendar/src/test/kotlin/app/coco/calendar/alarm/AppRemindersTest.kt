@@ -7,6 +7,10 @@ import android.content.ComponentName
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageInfo
 import android.content.pm.ApplicationInfo
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import app.coco.core.alarm.AlarmAction
 import app.coco.core.alarm.AlarmFeed
@@ -14,6 +18,7 @@ import app.coco.core.alarm.AlarmRule
 import app.coco.core.alarm.AlarmSource
 import app.coco.core.alarm.AlarmStyle
 import app.coco.core.alarm.DueAlarm
+import app.coco.core.alarm.RungFor
 import app.coco.core.handover.AppAnswer
 import app.coco.core.handover.AppButton
 import app.coco.core.handover.AppReminder
@@ -24,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -118,6 +124,42 @@ class AppRemindersTest {
     a.prepare(now)
     assertTrue(s.all().isEmpty())
     assertNull(a.content(key))
+  }
+
+  @Test fun itLooksLikeTheAppItIsFor() = runBlocking {
+    val pm = shadowOf(context.packageManager)
+    fun names(icon: Int) = pm.getInternalMutablePackageInfo(pills).applicationInfo!!.run {
+      nonLocalizedLabel = "Coco Pills"
+      metaData = Bundle().apply { putInt(RungFor.SMALL_ICON, icon) }
+    }
+    pm.addDrawableResolution(pills, 7, ColorDrawable(Color.WHITE))
+    pm.setApplicationIcon(pills, ColorDrawable(Color.RED))
+    names(7)
+    val s = store()
+    s.exchange(pills, list(dose()))
+    val a = alarms(s)
+    val key = a.feed(now).due.last().key
+    val look = a.content(key)!!.rungFor!!
+    assertEquals("Coco Pills", look.name)
+    assertNotNull(look.smallIcon)
+    assertNotNull(look.icon)
+    // An app that names no icon: Calendar's in the status bar, but still its own name and picture.
+    names(0)
+    val without = a.content(key)!!.rungFor!!
+    assertEquals("Coco Pills", without.name)
+    assertNull(without.smallIcon)
+    assertNotNull(without.icon)
+    // Pictures that can't be drawn: it is shown all the same.
+    val broken = object : ColorDrawable(Color.RED) {
+      override fun draw(canvas: Canvas) = error("no picture")
+    }
+    pm.addDrawableResolution(pills, 8, broken)
+    pm.setApplicationIcon(pills, broken)
+    names(8)
+    val c = a.content(key)!!
+    assertEquals("Ibuprofen", c.title)
+    assertNull(c.rungFor!!.smallIcon)
+    assertNull(c.rungFor!!.icon)
   }
 
   @Test fun loudOnesAreKnown() {

@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -112,7 +113,12 @@ private fun RingingCard(r: RingingAlarm) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(48.dp).clip(CircleShape).background(Color(c.color)), contentAlignment = Alignment.Center) {
-          if (c.emoji != null) Text(c.emoji, fontSize = 24.sp) else Icon(painterResource(CocoAlarms.app.smallIcon), null, Modifier.size(24.dp), tint = Color.White)
+          val small = c.rungFor?.smallIcon
+          when {
+            c.emoji != null -> Text(c.emoji, fontSize = 24.sp)
+            small != null -> Icon(small.asImageBitmap(), null, Modifier.size(24.dp), tint = Color.White)
+            else -> Icon(painterResource(CocoAlarms.app.smallIcon), null, Modifier.size(24.dp), tint = Color.White)
+          }
         }
         Column(Modifier.weight(1f)) {
           Text(c.title, style = MaterialTheme.typography.titleLarge)

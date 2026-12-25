@@ -145,7 +145,7 @@ class AlarmRingService : Service() {
 
   private fun notification(): Notification =
     NotificationCompat.Builder(this, CocoAlarms.CHANNEL_RINGING)
-      .setSmallIcon(CocoAlarms.app.smallIcon)
+      .setSmallIcon(CocoAlarms.smallIcon(this, CocoAlarms.ringing.value.firstOrNull()?.content?.rungFor))
       .setContentTitle("Alarm is ringing")
       .setContentIntent(PendingIntent.getActivity(this, 0, CocoAlarms.screen(this), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
       .setOngoing(true)
