@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,11 +24,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.CompositionLocalProvider
-import app.coco.core.ui.CocoTheme
 
 private val KEYS = listOf(
   listOf('1' to "", '2' to "ABC", '3' to "DEF"),
@@ -37,34 +37,32 @@ private val KEYS = listOf(
   listOf('*' to "", '0' to "+", '#' to ""),
 )
 
-/** The twelve keys. A held one can mean something else ([onHold] says whether it did). */
+/** The twelve keys, as one surface without lines or boxes: it lies on a card with what belongs to it. A held one can mean something else ([onHold] says whether it did). */
 @Composable
 fun Keypad(onKey: (Char) -> Unit, modifier: Modifier = Modifier, onHold: (Char) -> Boolean = { false }) {
   val haptic = LocalHapticFeedback.current
   // 1 is at the left, whatever way the phone's language is written.
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth()) {
       KEYS.forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row {
           row.forEach { (key, under) ->
-            Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = CocoTheme.colors.card) {
-              Column(
-                Modifier.clip(MaterialTheme.shapes.medium).combinedClickable(
-                  role = Role.Button,
-                  onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (!onHold(key)) onKey(key)
-                  },
-                  onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
-                    onKey(key)
-                  },
-                ).heightIn(min = 52.dp).semantics(mergeDescendants = true) { contentDescription = keyName(key) },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-              ) {
-                Text(key.toString(), style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 28.sp))
-                if (under.isNotEmpty()) Text(under, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
+            Column(
+              Modifier.weight(1f).clip(CircleShape).combinedClickable(
+                role = Role.Button,
+                onLongClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                  if (!onHold(key)) onKey(key)
+                },
+                onClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+                  onKey(key)
+                },
+              ).heightIn(min = 54.dp).semantics(mergeDescendants = true) { contentDescription = keyName(key) },
+              horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+              Text(key.toString(), style = MaterialTheme.typography.titleLarge.copy(fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal))
+              if (under.isNotEmpty()) Text(under, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }
