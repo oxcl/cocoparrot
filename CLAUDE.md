@@ -25,6 +25,9 @@ Read these before changing anything in this repository. They apply to the whole 
   contributors, teams or reviewers to coordinate with, and no other branches of work in progress to protect.
 - Claude decides how the code is structured and may rename, move, rewrite or delete anything when that makes the code
   better. Nobody depends on its internals.
+- The owner runs one Claude session per app and one more, the **Master Chief**, for work across projects: shared code
+  (`android/core`, `packages`), Coco Auth and Coco AI, CI, and the rules in this file. A change that several apps need is
+  coordinated there; an app session that finds one tells the owner.
 
 ## No legacy code, no backward compatibility
 
@@ -64,7 +67,7 @@ Read these before changing anything in this repository. They apply to the whole 
   release: one per app, tagged `<app>`, whose files are replaced by each build (`workers.yml` tests the workers). Pushing to `main` *is* releasing: don't build
   or sign release APKs yourself. Then wait for the run (`gh api repos/{owner}/{repo}/actions/runs`), fix it if it fails,
   and end your message to the owner with the link it printed:
-  `https://github.com/oxcl/coco/releases/download/<app>/coco-<app>.apk`, which always gives the newest build.
+  `https://github.com/oxcl/cocoparrot/releases/download/<app>/coco-<app>.apk`, which always gives the newest build.
 - **Keep CI fast.** It caches the installed npm packages, Gradle's build cache, the Android SDK parts and Robolectric's
   jars, and Gradle runs the modules in parallel; don't add a step that throws those away or builds what didn't change.
 - **Every app is signed with the same key**; never create a key for an app. Only CI has it (the secret

@@ -62,7 +62,7 @@ for app in "${apps[@]}"; do
   for apk in "$dir"/*.apk; do sign "$app" "$apk"; done
 done
 
-repo=${GITHUB_REPOSITORY:-oxcl/coco}
+repo=${GITHUB_REPOSITORY:-oxcl/cocoparrot}
 for app in "${apps[@]}"; do
   title="Coco ${app^} 0.1.$VERSION_CODE"
   if gh release view "$app" > /dev/null 2>&1; then
