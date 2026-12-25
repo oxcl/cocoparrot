@@ -1,7 +1,6 @@
 import type { Offered } from "./apps";
 import { CHATGPT, OpenAiError, ORIGINATOR } from "./lib";
 import { events } from "./sse";
-import { agentInstructions } from "./voice";
 
 /** How the voice treats a text: `speakable` is said, `commentary` is background it may mention. */
 export type Channel = "speakable" | "commentary";
@@ -9,35 +8,48 @@ export type Say = (text: string, channel: Channel) => void;
 type Item = { type: string; [key: string]: unknown };
 
 const MAX_STEPS = 12;
-/** Nobody waits longer on a call. */
-const MAX_MS = 50_000;
 
-/** The text model that does what the voice hands over: a tool loop on the user's ChatGPT plan, remembering the call so far. */
+/** One message, as the model takes it. */
+export const message = (role: "user" | "assistant", text: string): Item => ({ type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] });
+
+interface Job {
+	model: string;
+	id: string;
+	headers: () => Promise<Record<string, string>>;
+	apps?: Promise<Offered[]>;
+	/** What the model is told, given what the apps say about themselves. */
+	instructions: (apps: string[]) => string;
+	/** What was said before. */
+	history?: Item[];
+	/** How long one request may take. */
+	maxMs: number;
+	/** Texts come as they are written, letter by letter; otherwise in whole sentences, for a voice. */
+	flowing?: true;
+}
+
+/** The text model: a tool loop on the user's ChatGPT plan. It does what the voice hands over, and answers in the chat. It remembers what it did before. */
 export class Agent {
-	#history: Item[] = [];
+	#history: Item[];
 	#stop = new AbortController();
 	#last: Promise<void> = Promise.resolve();
+	/** Something was already said in this request: what follows is a new paragraph. */
+	#spoke = false;
 
-	constructor(
-		private readonly model: string,
-		private readonly id: string,
-		private readonly headers: () => Promise<Record<string, string>>,
-		private readonly apps: Promise<Offered[]>,
-		private readonly timeZone: unknown,
-	) {}
+	constructor(private readonly job: Job) {
+		this.#history = [...(job.history ?? [])];
+	}
 
-	/** Does one request. A newer one stops it, and goes on from what was done until then. */
+	/** Does one request, or throws. A newer one stops it (then it just ends), and goes on from what was done until then. */
 	run(request: string, say: Say): Promise<void> {
 		this.stop();
 		const stop = (this.#stop = new AbortController());
-		this.#last = this.#last.then(async () => {
-			this.#history.push({ type: "message", role: "user", content: [{ type: "input_text", text: request }] });
+		this.#spoke = false;
+		this.#last = this.#last.catch(() => {}).then(async () => {
+			this.#history.push(message("user", request));
 			try {
-				await this.#work((text, channel) => stop.signal.aborted || say(text, channel), AbortSignal.any([stop.signal, AbortSignal.timeout(MAX_MS)]));
+				await this.#work((text, channel) => stop.signal.aborted || say(text, channel), AbortSignal.any([stop.signal, AbortSignal.timeout(this.job.maxMs)]));
 			} catch (e) {
-				if (stop.signal.aborted) return;
-				console.error("agent", e);
-				say("This failed because of a technical problem, or took too long.", "speakable");
+				if (!stop.signal.aborted) throw e;
 			}
 		});
 		return this.#last;
@@ -48,9 +60,9 @@ export class Agent {
 	}
 
 	async #work(say: Say, signal: AbortSignal): Promise<void> {
-		const apps = await this.apps;
+		const apps = (await this.job.apps) ?? [];
 		const tools = new Map(apps.flatMap((a) => a.tools).map((t) => [t.name, t]));
-		const instructions = agentInstructions(apps.map((a) => a.about), this.timeZone);
+		const instructions = this.job.instructions(apps.map((a) => a.about));
 		for (let step = 0; step < MAX_STEPS; step++) {
 			signal.throwIfAborted();
 			const items = await this.#respond(instructions, [...tools.values()], say, signal);
@@ -74,12 +86,13 @@ export class Agent {
 	}
 
 	async #respond(instructions: string, tools: Offered["tools"], say: Say, signal: AbortSignal): Promise<Item[]> {
+		const { model, id, headers, flowing } = this.job;
 		const r = await fetch(`${CHATGPT}/responses`, {
 			method: "POST",
 			signal,
-			headers: { ...(await this.headers()), originator: ORIGINATOR, "content-type": "application/json", accept: "text/event-stream", "session-id": this.id, "thread-id": this.id },
+			headers: { ...(await headers()), originator: ORIGINATOR, "content-type": "application/json", accept: "text/event-stream", "session-id": id, "thread-id": id },
 			body: JSON.stringify({
-				model: this.model,
+				model,
 				instructions,
 				input: this.#history,
 				tools: tools.map(({ name, description, parameters }) => ({ type: "function", name, description, parameters, strict: false })),
@@ -87,7 +100,7 @@ export class Agent {
 				parallel_tool_calls: true,
 				reasoning: { effort: "low" },
 				include: ["reasoning.encrypted_content"],
-				prompt_cache_key: this.id,
+				prompt_cache_key: id,
 				store: false,
 				stream: true,
 			}),
@@ -97,17 +110,21 @@ export class Agent {
 		let channel: Channel = "speakable";
 		let text = "";
 		const flush = () => {
-			if (text.trim()) say(text, channel);
+			if (flowing ? text : text.trim()) {
+				say(text, channel);
+				if (channel === "speakable") this.#spoke = true;
+			}
 			text = "";
 		};
 		for await (const e of events(r.body)) {
 			signal.throwIfAborted();
 			if (e.type === "response.output_item.added" && e.item.type === "message") {
 				channel = e.item.phase === "commentary" ? "commentary" : "speakable";
+				if (flowing && this.#spoke && channel === "speakable") text = "\n\n";
 			} else if (e.type === "response.output_text.delta") {
 				text += e.delta;
 				// Whole sentences go out at once, so the voice can start before the answer is complete.
-				if (text.length > 40 && /[.!?؟։]\s*$/.test(text)) flush();
+				if (flowing || (text.length > 40 && /[.!?؟։]\s*$/.test(text))) flush();
 			} else if (e.type === "response.output_item.done") {
 				flush();
 				const { id: _, ...item } = e.item; // nothing is stored at OpenAI, so ids mean nothing there

@@ -21,7 +21,6 @@ import app.coco.assistant.instant.Source
 import app.coco.assistant.instant.plain
 import app.coco.core.network.ApiException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -40,6 +39,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.TimeZone
+import java.util.UUID
 
 /** One conversation with the assistant, from the moment the card opens until it closes. */
 class CallModel(app: Application) : AndroidViewModel(app) {
@@ -50,20 +50,17 @@ class CallModel(app: Application) : AndroidViewModel(app) {
   @Volatile private var audio: VoiceAudio? = null
   @Volatile private var simple: SimpleVoice? = null
   @Volatile private var lastSign = 0L
-  /** Something for the card to do, and then to say what came of it. */
-  class Task(val action: Action, val outcome: CompletableDeferred<Phone.Outcome>)
-
-  private val _tasks = Channel<Task>(Channel.BUFFERED)
+  private val _tasks = Channel<Phone.Task>(Channel.BUFFERED)
   private val once = Once(SystemClock::elapsedRealtime)
   val tasks = _tasks.receiveAsFlow()
   private var waiting: Job? = null
   private val answered = Channel<Unit>(Channel.CONFLATED)
 
-  /** Listens at once and connects meanwhile. Does nothing while a call is running. */
-  fun start() {
+  /** Listens at once and connects meanwhile. Goes on with the [conversation], or begins one. Does nothing while a call is running. */
+  fun start(conversation: String?) {
     if (call?.isActive == true) return
     _state.value = CallState()
-    call = viewModelScope.launch(Dispatchers.Default) { oneAtATime.withLock { run() } }
+    call = viewModelScope.launch(Dispatchers.Default) { oneAtATime.withLock { run(conversation ?: UUID.randomUUID().toString()) } }
   }
 
   fun stop() {
@@ -79,7 +76,7 @@ class CallModel(app: Application) : AndroidViewModel(app) {
   /** Has the card do something, unless it did for this very sentence. */
   private fun act(action: Action, source: Source) = once.run(action, source) { outcome ->
     lastSign = SystemClock.elapsedRealtime()
-    _tasks.trySend(Task(action, outcome))
+    _tasks.trySend(Phone.Task(action, outcome))
   }
 
   /** The server has recognised a command: does it, tells what came of it, and keeps the sentence if it is always to mean this. */
@@ -128,7 +125,7 @@ class CallModel(app: Application) : AndroidViewModel(app) {
     simple?.interrupt()
   }
 
-  private suspend fun run() {
+  private suspend fun run(conversation: String) {
     val app = getApplication<AssistantApp>()
     val route = AudioRoute(app)
     val sound = VoiceAudio(app, levels, app.settings.onlyNear)
@@ -177,7 +174,7 @@ class CallModel(app: Application) : AndroidViewModel(app) {
           link = voice
           val offer = voice.offer()
           listening.join() // WebRTC must find the microphone running, not open it a second time
-          app.api.call(Offer(offer, TimeZone.getDefault().id, app.getSystemService(KeyguardManager::class.java).isDeviceLocked, app.settings.voice, app.settings.prompt.ifBlank { null }, languages())) { event ->
+          app.api.call(Offer(conversation, offer, TimeZone.getDefault().id, locked(), app.settings.voice, app.settings.prompt.ifBlank { null }, languages())) { event ->
             lastSign = SystemClock.elapsedRealtime()
             when {
               event is CallEvent.Failed && event.reason == CallEvent.Reason.Limit -> limit = event
@@ -192,7 +189,7 @@ class CallModel(app: Application) : AndroidViewModel(app) {
           }
         }
         // The plan's voice time is used up: go on with what was said so far, in the simple voice.
-        if (app.settings.alwaysSimple || limit != null) talkSimply(app, sound, limit?.until)
+        if (app.settings.alwaysSimple || limit != null) talkSimply(app, conversation, sound, limit?.until)
         me.cancel() // the server hung up
       }
     } catch (e: CancellationException) {
@@ -214,7 +211,7 @@ class CallModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
-  private suspend fun talkSimply(app: AssistantApp, sound: VoiceAudio, until: Long?) {
+  private suspend fun talkSimply(app: AssistantApp, conversation: String, sound: VoiceAudio, until: Long?) {
     val speaker = Speaker(app)
     val voice = SimpleVoice(
       sound,
@@ -223,8 +220,7 @@ class CallModel(app: Application) : AndroidViewModel(app) {
       _state.map { it.muted },
       levels,
       ask = { recording, text, onEvent ->
-        val turns = _state.value.turns.map { Question.Turn(it.role, it.text) }
-        app.api.ask(recording, Question(turns, TimeZone.getDefault().id, app.settings.prompt.ifBlank { null }, text, languages())) { event ->
+        app.api.ask(recording, Question(conversation, TimeZone.getDefault().id, locked(), app.settings.prompt.ifBlank { null }, text, languages())) { event ->
           if (event is CallEvent.Do) obey(event) else recall(event)
           if (event !is CallEvent.Failed || event.reason != CallEvent.Reason.Dictation) _state.update { it.after(event) }
           onEvent(event)
@@ -251,6 +247,8 @@ class CallModel(app: Application) : AndroidViewModel(app) {
 
   /** What the phone is set to: a hint when it is hard to hear which language is spoken. */
   private fun languages() = LocaleList.getDefault().let { all -> List(all.size()) { all[it].language }.distinct() }
+
+  private fun locked() = getApplication<Application>().getSystemService(KeyguardManager::class.java).isDeviceLocked
 
   private companion object {
     /** An answer that takes longer isn't coming. */

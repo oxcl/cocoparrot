@@ -1,11 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
-import { Agent, type Channel } from "./agent";
+import { Agent, message, type Channel } from "./agent";
 import { appsOf, offeredBy } from "./apps";
 import { ChatGpt } from "./chatgpt";
+import { History, type Conversation, type Message } from "./history";
+import { memoryTools, recent } from "./memory";
+import { notesFrom, NOTES_INSTRUCTIONS, transcript } from "./notes";
 import { CHATGPT, OpenAiError, ORIGINATOR, type AppEnv } from "./lib";
 import { phoneTools, plain, quickAction, type Action, type Outcome } from "./phone";
-import { dictate } from "./simple";
-import { sessionFor, type Choices } from "./voice";
+import { dictate, type Turn } from "./simple";
+import { agentInstructions, chatInstructions, sessionFor, type Choices } from "./voice";
 
 /** The largest text OpenAI takes in one context message (CONTEXT_APPEND_MAX_BYTES in Codex). */
 const MAX_CONTEXT_BYTES = 500;
@@ -14,15 +17,30 @@ const HEARTBEAT_MS = 10_000;
 const OUTCOME_MS = 8000;
 /** A longer sentence isn't said the same way again. */
 const MAX_LEARNED_WORDS = 7;
+/** Nobody waits longer for the text model on a call. */
+const CALL_MS = 50_000;
+/** In writing it may take its time. */
+const CHAT_MS = 180_000;
+/** A conversation gets its title and summary once nothing was said for this long. */
+const NOTE_AFTER_MS = 60_000;
+const NOTE_MS = 60_000;
+const MAX_NOTED_AT_ONCE = 5;
+/** How much of a long conversation the text model and the voice still know when it goes on; the text model can look up the rest. */
+const MAX_BEFORE_CHARS = 100_000;
+const MAX_BEFORE_CALL_CHARS = 6000;
 const encoder = new TextEncoder();
 
-/** What the phone asks for: its WebRTC offer, how the voice should be, and whether it is locked. */
-export type CallRequest = Choices & { sdp: string; locked?: unknown };
+/** What the phone asks for: the `conversation` this belongs to (a UUID that the phone makes for a new one), its WebRTC offer, how the voice should be, and whether it is locked. */
+export type CallRequest = Choices & { conversation: string; sdp: string; locked?: unknown };
 /** `userId`: whose apps the assistant uses. Said by the worker that has signed them in, never by the phone. */
 export type OwnedCall = CallRequest & { userId: number };
+/** What the user writes. The chat is a screen of the app, which the phone never shows while it is locked. */
+export type ChatRequest = Choices & { conversation: string; text: string };
+export type OwnedChat = ChatRequest & { userId: number };
 
 /** One running call: the stream to the phone, OpenAI's control socket and the text model behind the voice. The audio itself goes phone ↔ OpenAI. */
 interface Call {
+	conversation: string;
 	phone: ReadableStreamDefaultController<Uint8Array>;
 	control?: WebSocket;
 	agent?: Agent;
@@ -38,10 +56,13 @@ interface Call {
 	ended: boolean;
 }
 
-/** A user's assistant: their ChatGPT login and at most one call. */
+/** A user's assistant: their ChatGPT login, what was said until now, and at most one call and one answer in writing at a time. */
 export class Assistant extends DurableObject<AppEnv> {
 	#chatgpt = new ChatGpt(this.ctx.storage);
+	#history = new History(this.ctx.storage.sql);
 	#call: Call | undefined;
+	/** Ends the answer that is being written. */
+	#writing: { conversation: string; end: () => void } | undefined;
 	/** Actions that the phone hasn't reported on yet. */
 	#acting = new Map<string, (o: Outcome) => void>();
 
@@ -57,6 +78,57 @@ export class Assistant extends DurableObject<AppEnv> {
 	async disconnect(): Promise<void> {
 		this.#end(this.#call);
 		await this.#chatgpt.disconnect();
+	}
+
+	async conversations(before?: number): Promise<Conversation[]> {
+		return this.#history.list(before);
+	}
+	async conversation(id: string): Promise<(Conversation & { messages: Message[] }) | undefined> {
+		const found = this.#history.get(id);
+		return found && { ...found, messages: this.#history.messages(id) };
+	}
+	async forget(id: string): Promise<void> {
+		if (this.#writing?.conversation === id) this.#writing.end();
+		if (this.#call?.conversation === id) this.#end(this.#call);
+		this.#history.delete(id);
+	}
+
+	/** The simple voice has heard something: keeps it, and gives what Coco has to know to answer. */
+	async heard(conversation: string, text: string, { command, locked, timeZone }: { command: boolean; locked: boolean; timeZone?: unknown }): Promise<{ before: Turn[]; memory?: string }> {
+		const before = this.#history.messages(conversation);
+		this.#keepSpoken(conversation, "user", text, command);
+		return { before, memory: locked ? undefined : recent(this.#history, conversation, timeZone) };
+	}
+	async answered(conversation: string, text: string): Promise<void> {
+		this.#keep(conversation, "assistant", text);
+	}
+
+	/** Keeps what was said, and has the conversation summed up when it has come to rest. */
+	#keep(conversation: string, role: Turn["role"], text: string): number | undefined {
+		if (!text.trim()) return undefined;
+		const id = this.#history.add(conversation, role, text.trim());
+		if (id !== undefined) this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + NOTE_AFTER_MS));
+		return id;
+	}
+
+	/** A plain `command` ("flashlight on") is no conversation; within one it is kept. */
+	#keepSpoken(conversation: string, role: Turn["role"], text: string, command: boolean): void {
+		if (!command || this.#history.has(conversation)) this.#keep(conversation, role, text);
+	}
+
+	/** Writes the titles and summaries that are due. What fails is tried again after the next conversation. */
+	override async alarm(): Promise<void> {
+		for (const c of this.#history.unnoted(MAX_NOTED_AT_ONCE)) {
+			try {
+				let answer = "";
+				const writer = new Agent({ model: this.env.AGENT_MODEL, id: crypto.randomUUID(), headers: () => this.#chatgpt.headers(), instructions: () => NOTES_INSTRUCTIONS, maxMs: NOTE_MS });
+				await writer.run(transcript(this.#history.messages(c.id)), (text, channel) => void (channel === "speakable" && (answer += text)));
+				const { title, summary } = notesFrom(answer);
+				if (title) this.#history.note(c, title, summary);
+			} catch (e) {
+				return console.error("notes", e);
+			}
+		}
 	}
 
 	/** What came of the action `id` that the phone was told to do. */
@@ -85,15 +157,93 @@ export class Assistant extends DurableObject<AppEnv> {
 		}
 	}
 
-	/** Starts a call. The answer is a stream of JSON lines that lasts as long as the call; closing it hangs up. */
+	/** A call or a written message. The answer is a stream of JSON lines. */
 	override async fetch(request: Request): Promise<Response> {
-		const wanted = await request.json<OwnedCall>();
+		return new URL(request.url).pathname === "/chat" ? this.#chat(await request.json()) : this.#dial(await request.json());
+	}
+
+	/** Answers what the user wrote. Closing the stream stops the answer; what was written until then is kept. */
+	#chat({ conversation, text, userId, ...choices }: OwnedChat): Response {
+		this.#writing?.end();
+		const before = this.#history.messages(conversation);
+		const question = this.#keep(conversation, "user", text)!;
+		let phone!: ReadableStreamDefaultController<Uint8Array>;
+		let answer = "";
+		let ended = false;
+		const send = (line: string) => {
+			try {
+				if (!ended) phone.enqueue(encoder.encode(`${line}\n`));
+			} catch {
+				// The phone has left; `cancel` ends it.
+			}
+		};
+		const tell = (what: object) => send(JSON.stringify(what));
+		const heartbeat = setInterval(() => send(""), HEARTBEAT_MS);
+		const id = crypto.randomUUID();
+		const agent = new Agent({
+			model: this.env.AGENT_MODEL,
+			id,
+			headers: () => this.#chatgpt.headers(),
+			apps: Promise.all([
+				phoneTools((action) => {
+					const id = crypto.randomUUID();
+					const outcome = this.outcome(id);
+					tell({ type: "do", id, action });
+					return outcome;
+				}, ["close"]),
+				memoryTools(this.#history, conversation, choices.timeZone),
+				...appsOf(this.env).map((a) => offeredBy(a, userId)),
+			]),
+			instructions: (apps) => chatInstructions(choices, apps),
+			history: lately(before, MAX_BEFORE_CHARS).map((m) => message(m.role, m.text)),
+			maxMs: CHAT_MS,
+			flowing: true,
+		});
+		const end = (failure?: object) => {
+			if (ended) return;
+			clearInterval(heartbeat);
+			// Without an answer the question isn't kept either: the phone gives it back to the user, to send again.
+			if (answer.trim()) this.#keep(conversation, "assistant", answer);
+			else this.#history.takeBack(conversation, question);
+			if (answer.trim()) tell({ type: "said", role: "assistant", text: answer.trim() });
+			if (failure) tell(failure);
+			ended = true;
+			agent.stop();
+			if (this.#writing === writing) this.#writing = undefined;
+			try {
+				phone.close();
+			} catch {
+				// The phone left first.
+			}
+		};
+		const writing = { conversation, end };
+		this.#writing = writing;
+		const body = new ReadableStream<Uint8Array>({ start: (c) => void (phone = c), cancel: () => end() });
+		const work = agent.run(text, (piece, channel) => {
+			if (ended || channel !== "speakable") return;
+			answer += piece;
+			tell({ type: "speaking", role: "assistant", text: piece });
+		});
+		this.ctx.waitUntil(
+			work.then(
+				() => end(answer.trim() ? undefined : OpenAiError.event(undefined)),
+				(e: unknown) => {
+					console.error("chat", e);
+					end(OpenAiError.event(e));
+				},
+			),
+		);
+		return new Response(body, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store, no-transform" } });
+	}
+
+	/** Starts a call. Its stream lasts as long as the call; closing it hangs up. */
+	#dial(wanted: OwnedCall): Response {
 		this.#end(this.#call); // another phone, or the same one again
 		let call!: Call;
 		const body = new ReadableStream<Uint8Array>({
 			start: (phone) => {
 				// The empty line finds out about a phone that left without saying so.
-				call = { phone, ended: false, transcript: [], hearing: "", heartbeat: setInterval(() => this.#send(call, "\n"), HEARTBEAT_MS) };
+				call = { conversation: wanted.conversation, phone, ended: false, transcript: [], hearing: "", heartbeat: setInterval(() => this.#send(call, "\n"), HEARTBEAT_MS) };
 			},
 			cancel: () => this.#end(call),
 		});
@@ -102,12 +252,29 @@ export class Assistant extends DurableObject<AppEnv> {
 		return new Response(body, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store, no-transform" } });
 	}
 
-	async #start(call: Call, { sdp: offer, userId, locked: said, ...choices }: OwnedCall): Promise<void> {
+	async #start(call: Call, { sdp: offer, userId, locked: said, conversation, ...choices }: OwnedCall): Promise<void> {
 		const id = crypto.randomUUID();
 		const locked = said !== false; // a phone that doesn't say counts as locked
 		const apps = locked ? [] : appsOf(this.env);
 		// The apps are asked now, so that the first hand-over needn't wait for them.
-		call.agent = new Agent(this.env.AGENT_MODEL, id, () => this.#chatgpt.headers(), Promise.all([phoneTools((action, always) => this.#act(call, action, always ? call.sentence : undefined)), ...apps.map((a) => offeredBy(a, userId))]), choices.timeZone);
+		const before = locked ? [] : this.#history.messages(conversation);
+		call.agent = new Agent({
+			model: this.env.AGENT_MODEL,
+			id,
+			headers: () => this.#chatgpt.headers(),
+			apps: Promise.all([
+				phoneTools((action, always) => this.#act(call, action, always ? call.sentence : undefined)),
+				...(locked ? [] : [memoryTools(this.#history, conversation, choices.timeZone)]),
+				...apps.map((a) => offeredBy(a, userId)),
+			]),
+			instructions: (abouts) => agentInstructions(abouts, choices.timeZone),
+			history: lately(before, MAX_BEFORE_CHARS).map((m) => message(m.role, m.text)),
+			maxMs: CALL_MS,
+		});
+		const memory = [
+			!locked && recent(this.#history, conversation, choices.timeZone),
+			before.length > 0 && `This conversation began before the call. Go on from there, without greeting. Until now:\n${lately(before, MAX_BEFORE_CALL_CHARS).map((m) => `${m.role}: ${m.text}`).join("\n")}`,
+		].filter(Boolean).join("\n\n");
 		const headers = {
 			...(await this.#chatgpt.headers()),
 			originator: ORIGINATOR,
@@ -120,7 +287,7 @@ export class Assistant extends DurableObject<AppEnv> {
 		const r = await fetch(`${CHATGPT}/realtime/calls?intent=quicksilver&architecture=avas`, {
 			method: "POST",
 			headers: { ...headers, "content-type": "application/json" },
-			body: JSON.stringify({ sdp: offer, session: sessionFor(this.env.VOICE_MODEL, choices, { apps: apps.map((a) => a.title), locked }) }),
+			body: JSON.stringify({ sdp: offer, session: sessionFor(this.env.VOICE_MODEL, choices, { apps: apps.map((a) => a.title), locked, memory }) }),
 		});
 		const sdp = await r.text();
 		if (!r.ok) throw OpenAiError.refused("the call", r.status, sdp);
@@ -153,6 +320,7 @@ export class Assistant extends DurableObject<AppEnv> {
 					this.#quickly(call, e.turn.transcript ?? "", true);
 					call.hearing = "";
 				}
+				if (e.turn?.transcript) this.#keepSpoken(call.conversation, e.turn.role === "user" ? "user" : "assistant", e.turn.transcript, e.turn.role === "user" && call.quick !== undefined);
 				if (e.turn) this.#tell(call, { type: "said", role: e.turn.role === "user" ? "user" : "assistant", text: e.turn.transcript ?? "" });
 				break;
 			case "delegation.created":
@@ -195,7 +363,12 @@ export class Assistant extends DurableObject<AppEnv> {
 		const users = call.transcript.filter((l) => l.startsWith("user: ")).map((l) => plain(l.slice(6)));
 		call.sentence = users.length === 1 && users[0]!.split(" ").length <= MAX_LEARNED_WORDS && users[0] ? users[0] : undefined;
 		const said = call.transcript.splice(0).join("\n");
-		await call.agent!.run(JSON.stringify({ request: wanted, conversation: said }), say);
+		try {
+			await call.agent!.run(JSON.stringify({ request: wanted, conversation: said }), say);
+		} catch (e) {
+			console.error("agent", e);
+			say("This failed because of a technical problem, or took too long.", "speakable");
+		}
 	}
 
 	#tell(call: Call, message: object): void {
@@ -225,6 +398,13 @@ export class Assistant extends DurableObject<AppEnv> {
 			// The phone left first.
 		}
 	}
+}
+
+/** The last of what was said, as much as fits; at least the very last. */
+function lately(messages: Message[], maxChars: number): Message[] {
+	let size = 0;
+	const from = messages.findLastIndex((m) => (size += m.text.length) > maxChars);
+	return messages.slice(Math.min(from + 1, messages.length - 1));
 }
 
 function hangUp({ control }: Call): void {

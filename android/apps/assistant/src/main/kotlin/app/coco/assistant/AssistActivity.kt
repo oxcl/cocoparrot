@@ -40,7 +40,7 @@ class AssistActivity : ComponentActivity() {
   /** Why no call can start, if so. */
   private var blocked by mutableStateOf<Problem?>(null)
   private val microphone = registerForActivityResult(RequestPermission()) { granted ->
-    if (granted) model.start() else blocked = Problem.Microphone
+    if (granted) start() else blocked = Problem.Microphone
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,11 +50,7 @@ class AssistActivity : ComponentActivity() {
     lifecycleScope.launch {
       model.tasks.collect { task ->
         // Beside each other: one may wait for the phone to be unlocked.
-        launch {
-          val outcome = phone.run(task.action)
-          task.outcome.complete(outcome)
-          if (outcome.left) finish()
-        }
+        launch { if (phone.run(task).left) finish() }
       }
     }
     enableEdgeToEdge()
@@ -75,6 +71,7 @@ class AssistActivity : ComponentActivity() {
   /** The gesture again, with the card still open. */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    setIntent(intent)
     begin()
   }
 
@@ -85,13 +82,15 @@ class AssistActivity : ComponentActivity() {
     finish()
   }
 
+  private fun start() = model.start(intent.getStringExtra(CONVERSATION))
+
   private fun begin() {
     blocked = null
     when {
       // The phone would hide the card behind the lock screen: don't listen unseen.
       getSystemService(KeyguardManager::class.java).isKeyguardLocked && !Xiaomi.allows(this, Xiaomi.Switch.LockScreen) -> unlocked(::begin)
       CocoAuth.account.state.value !is AccountState.SignedIn -> blocked = Problem.SignIn
-      checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> model.start()
+      checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> start()
       else -> unlocked { microphone.launch(Manifest.permission.RECORD_AUDIO) }
     }
   }
@@ -114,5 +113,10 @@ class AssistActivity : ComponentActivity() {
   private fun openApp() = unlocked {
     startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     finish()
+  }
+
+  companion object {
+    /** The id of the conversation to go on with; without it a new one begins. */
+    const val CONVERSATION = "conversation"
   }
 }

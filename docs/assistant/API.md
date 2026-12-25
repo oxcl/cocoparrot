@@ -1,7 +1,8 @@
 # Coco Assistant
 
-A voice assistant for the phone. Choose it as the phone's digital assistant and the assistant gesture or button opens a card
-that listens at once. You talk with it freely: it listens while it speaks, so it can be interrupted.
+An assistant for the phone, to talk with and to write with. Choose it as the phone's digital assistant and the assistant gesture
+or button opens a card that listens at once. You talk with it freely: it listens while it speaks, so it can be interrupted. The app
+itself is a chat, with every earlier conversation in the sidebar, spoken ones too. Coco remembers them ("Conversations and memory").
 
 - Android: `android/apps/assistant` (`com.cocoparrot.assistant`). Worker: `workers/assistant` (`coco-assistant-api`,
   https://assistant.cocoparrot.com). No web page, no D1. Sign-in is Coco Auth, app id `assistant`.
@@ -43,6 +44,37 @@ The voice's character is in `src/voice.ts`. The user can choose another voice an
 on the phone and sent with each call.
 
 The prompts are minimal on purpose (`src/voice.ts`): how Coco should work isn't decided yet. The apps explain themselves.
+
+## The chat
+
+What the user writes goes to `POST /chat`. The text model of step 5 answers it, with the same apps and phone actions, its words
+shown as they are written (`flowing` in `src/agent.ts`; Markdown without tables, drawn by `MarkdownText.kt`). It reads what was
+said before in the conversation, at most the last 100 000 characters, but not what its tools returned then. The chat counts as
+unlocked: Android never shows the app over the lock screen.
+
+The server answers one written message at a time. Closing the request stops the answer, and what was written until then is kept.
+A question that got no answer at all isn't kept: the phone puts it back into its field, to be sent again.
+
+The microphone beside the field opens the card with the conversation's id (`AssistActivity.CONVERSATION`), and the call goes on
+where the writing stopped. The voice is told the last 6000 characters of it.
+
+## Conversations and memory
+
+`src/history.ts` keeps everything that was said, in the SQLite database of the user's own Durable Object: calls, the simple voice
+and the chat. The phone makes up the id of a conversation (a UUID) and sends it with everything in it, so a call that goes on in
+the simple voice stays one conversation. Only the user begins one: what Coco says into an empty one isn't kept, nor is a
+plain command ("flashlight on") that isn't part of a conversation. Nothing is ever removed but by the user, in the app.
+
+A minute after the last word, the object's alarm has the text model write a title (once) and a summary (`src/notes.ts`), on the
+ChatGPT plan. Without ChatGPT it stays with the user's first words as the title, until a later conversation finds it connected.
+
+What Coco knows of other conversations (`src/memory.ts`):
+
+- always, in its prompt: when the latest 12 were, their titles and summaries. The voice, the text model and the simple voice get this;
+- when it looks (the text model only, so the voice hands over for it): `memory__find_conversations`, by words, by day or both, and
+  `memory__read_conversation`, word by word. Words are found by their beginnings, folded as in every Coco search (docs/SHARED.md §2).
+
+On a locked phone it has none of this, as anyone may be holding it. What is said there is still kept.
 
 ## Apps
 
@@ -115,6 +147,10 @@ OpenAI refused comes as `502`.
 | `POST /chatgpt/connect` | `{ userCode, url, intervalSec }`: enter the code at `url`, it works for 15 minutes |
 | `POST /chatgpt/poll` | `{ connected }`: ask every `intervalSec` seconds |
 | `DELETE /chatgpt` | `{ connected: false }`; also ends a running call |
+| `GET /conversations?before=` | `{ conversations: [{ id, title, summary, updatedAt }] }`, the latest first, 50 at a time; `before` is the `updatedAt` of the last one of the page before |
+| `GET /conversations/<id>` | the same of one, with its `messages: [{ role, text, at }]`; `404` if nothing was said in it |
+| `DELETE /conversations/<id>` | 204; for good, also out of Coco's memory |
+| `POST /chat` | a stream, below |
 | `POST /call` | a stream, below |
 | `POST /ask` | the simple voice, below |
 | `GET /speech/en-1.zip`, `/speech/fa-1.zip` | the models for layer 1, from the R2 bucket `coco-assistant-speech` |
@@ -124,7 +160,7 @@ The login is stored in the user's Durable Object and renewed there. If OpenAI en
 
 ### `/call`
 
-Body: `{ sdp, timeZone, locked, voice?, prompt?, languages? }`: the WebRTC offer, whether the phone is locked (without it: yes), one of the `VOICES` in `src/voice.ts` (another one is ignored), who
+Body: `{ conversation, sdp, timeZone, locked, voice?, prompt?, languages? }`: the conversation's id (a UUID; a new one begins a conversation), the WebRTC offer, whether the phone is locked (without it: yes), one of the `VOICES` in `src/voice.ts` (another one is ignored), who
 Coco should be (at most 4000 characters are used), and the codes of the phone's languages, a hint for when it is loud. The answer is `application/x-ndjson`, one message a line, for as long as the
 call lasts; an empty line every 10 seconds means nothing.
 
@@ -141,10 +177,16 @@ connected, again) or `failed`. The phone has the words for each; what OpenAI rea
 
 The phone hangs up by closing the request, the server by ending the stream.
 
+### `/chat`
+
+Body: `{ conversation, text, timeZone, prompt? }`, the text at most 32 000 characters. The same kind of stream: `speaking` of the
+`assistant` piece by piece, `do` where the phone is to act, then `said` with the whole answer, or what there is of it, and
+after that an `error` if it failed. A stream without a `said` means that the question wasn't kept.
+
 ### `/ask`
 
-`multipart/form-data`: `file`, a WAV of at most 8 MB, and `request`, JSON `{ turns: [{ role, text }], timeZone, prompt?, text? }` with what was
-said before (the last 30 are used). The answer is the same kind of stream: `said` of the `user` (empty text: nothing was
+`multipart/form-data`: `file`, a WAV of at most 8 MB, and `request`, JSON `{ conversation, timeZone, locked, prompt?, text? }`.
+The last 30 messages of the conversation are used. The answer is the same kind of stream: `said` of the `user` (empty text: nothing was
 understood, and no answer follows), then `said` of the `assistant` with its `language` ("en") if known, or an `error`, whose
 `reason` is `dictation` when the recording couldn't be written down. With `text`, what the phone understood by itself, no `file` is
 needed.
@@ -153,7 +195,7 @@ needed.
 
 `AssistActivity` handles `android.intent.action.ASSIST`, which is enough for Android to list the app under "Digital assistant
 app"; only the user can choose it there. The card also opens over the lock screen (`showWhenLocked`) without
-unlocking: anyone who holds the phone can talk to Coco there, but it can't use the apps, and they see no earlier conversation. Whatever leaves the card asks to
+unlocking: anyone who holds the phone can talk to Coco there, but it can't use the apps and tells nothing of earlier conversations, and they see none. Whatever leaves the card asks to
 unlock first. Xiaomi's phones show it there only with their own switch "Show on Lock screen" on; the app says so while it is off
 (`Xiaomi` in `core:common`). The microphone is used only while the
 card is on screen.

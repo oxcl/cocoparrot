@@ -103,7 +103,7 @@ private fun Chat(turns: List<CallState.Turn>, modifier: Modifier) {
 }
 
 @Composable
-private fun ColumnScope.Bubble(turn: CallState.Turn) {
+internal fun ColumnScope.Bubble(turn: CallState.Turn) {
   val mine = turn.role == Role.User
   val scheme = MaterialTheme.colorScheme
   Surface(

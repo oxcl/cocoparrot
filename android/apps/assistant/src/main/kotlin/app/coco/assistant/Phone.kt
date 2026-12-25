@@ -14,6 +14,7 @@ import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import app.coco.assistant.data.Action
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -27,9 +28,14 @@ class Phone(private val activity: Activity) {
   /** What came of an action, in words for the model. [left]: another screen has taken the place of the card. */
   data class Outcome(val ok: Boolean, val text: String, val left: Boolean = false)
 
+  /** Something to do, and then to say what came of it. */
+  class Task(val action: Action, val outcome: CompletableDeferred<Outcome> = CompletableDeferred())
+
   private val lock = activity.getSystemService(KeyguardManager::class.java)
 
-  suspend fun run(action: Action): Outcome = try {
+  suspend fun run(task: Task): Outcome = run(task.action).also(task.outcome::complete)
+
+  internal suspend fun run(action: Action): Outcome = try {
     when (action) {
       is Action.Flashlight -> flashlight(action.on)
       Action.ToggleFlashlight -> flashlight(null)
