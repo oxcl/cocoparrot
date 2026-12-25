@@ -1,6 +1,7 @@
 package app.coco.calendar.ui
 
 import android.content.Context
+import android.text.TextDirectionHeuristics
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -35,14 +37,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -199,6 +204,15 @@ private fun DoneButton(o: Occurrence) {
   val done = o.event.isDone
   IconButton(onClick = { scope.launch { (repo.setDone(o.eventId, o.start, !done) as? Saved.Refused)?.let { context.say(it.reason) } } }) {
     Icon(if (done) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked, if (done) "Not done" else "Done", tint = colorOf(o.color))
+  }
+}
+
+/** As much of [text] as fits on one line, from its beginning: what is cut is on the right, or on the left of Persian. */
+@Composable
+fun OneLine(text: AnnotatedString, style: TextStyle, modifier: Modifier = Modifier) {
+  val rtl = remember(text) { TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length) }
+  Box(modifier.clipToBounds(), propagateMinConstraints = true) {
+    Text(text, Modifier.wrapContentWidth(if (rtl) AbsoluteAlignment.Right else AbsoluteAlignment.Left, unbounded = true), style = style, maxLines = 1, softWrap = false)
   }
 }
 

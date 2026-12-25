@@ -218,7 +218,7 @@ private fun Banners(days: LongRange, events: List<Occurrence>, gutter: Dp, width
           .padding(1.dp).clip(RoundedCornerShape(4.dp)).background(tint(bar.occurrence.color)).clickable { onOpen(bar.occurrence) },
         contentAlignment = Alignment.CenterStart,
       ) {
-        Text(shownTitle(bar.occurrence), Modifier.fillMaxWidth().padding(horizontal = 4.dp), fontSize = 12.sp, maxLines = 1, softWrap = false)
+        OneLine(shownTitle(bar.occurrence), LocalTextStyle.current.copy(fontSize = 12.sp), Modifier.fillMaxWidth().padding(horizontal = 4.dp))
       }
     }
     row.more.forEachIndexed { column, more ->

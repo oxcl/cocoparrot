@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,10 +47,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -230,7 +231,7 @@ private fun DayBox(day: Long, events: List<Occurrence>, zone: String, height: Dp
         Row(Modifier.height(line), Arrangement.spacedBy(1.dp), Alignment.CenterVertically) {
           MarkImage(mark.icon, 13.dp)
           // As much of the name as fits: the icon says what it is, the list below the rest.
-          Text(mark.label, Modifier.weight(1f, fill = false), fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+          OneLine(AnnotatedString(mark.label), LocalTextStyle.current.copy(fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.sp), Modifier.weight(1f, fill = false))
         }
         if (at != null && marks.times) Text(EventText.clock(at, zone, use24), Modifier.height(small), fontSize = 10.sp, lineHeight = 12.sp, color = scheme.onSurfaceVariant)
       }
