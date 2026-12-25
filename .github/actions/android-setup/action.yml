@@ -17,6 +17,7 @@ runs:
         key: android-sdk-37.2-37.0.0
     - if: steps.sdk.outputs.cache-hit != 'true'
       shell: bash
-      run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+      # `shell: bash` means pipefail, and `yes` ends cut off when the licenses are accepted.
+      run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
     # Gradle's dependencies, wrapper and build cache: modules that didn't change come out of the cache, tests included.
     - uses: gradle/actions/setup-gradle@v4
