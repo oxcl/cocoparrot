@@ -29,6 +29,7 @@ import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.NotificationSetupScreen
 import app.coco.core.ui.UnseenCrashDialog
+import app.coco.core.update.NewVersionDialog
 import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.data.Contacts
 import app.coco.messenger.sms.HeadlessSmsSendService
@@ -67,6 +68,7 @@ class MainActivity : ComponentActivity() {
           }
           var notificationsChosen by remember { mutableStateOf(CocoPush.choice.value != null) }
           UnseenCrashDialog(MessengerBrand.appName)
+          NewVersionDialog(MessengerBrand.appName)
           // Optional: the contacts, for names instead of numbers, and SIM details, so each SIM becomes its own line. Asked
           // once, after notifications.
           val optionalPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {

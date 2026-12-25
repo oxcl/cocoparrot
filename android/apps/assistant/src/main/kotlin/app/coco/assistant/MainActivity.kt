@@ -17,6 +17,7 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoSignInScreen
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
+import app.coco.core.update.NewVersionDialog
 
 /** The app: the conversations with Coco, in writing, and the settings. The voice assistant is [AssistActivity]. */
 class MainActivity : ComponentActivity() {
@@ -29,6 +30,7 @@ class MainActivity : ComponentActivity() {
       CocoTheme(AssistantBrand) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           UnseenCrashDialog(AssistantBrand.appName)
+          NewVersionDialog(AssistantBrand.appName)
           val state by CocoAuth.account.state.collectAsStateWithLifecycle()
           if (state is AccountState.SignedIn) MainNavigation(chat) else CocoSignInScreen(CocoAuth.account, AssistantBrand.appName, onSignedIn = {})
         }

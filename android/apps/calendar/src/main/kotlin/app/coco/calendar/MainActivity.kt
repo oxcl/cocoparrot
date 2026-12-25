@@ -28,6 +28,7 @@ import app.coco.core.auth.CocoSignInScreen
 import app.coco.core.common.CrashReporter
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CrashDialog
+import app.coco.core.update.NewVersionDialog
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           // A crash from last time is shown on its own first: if the app itself crashes while opening, this still comes up.
           var crash by remember { mutableStateOf(CrashReporter.takeUnseen(this@MainActivity)) }
+          if (crash == null) NewVersionDialog(CalendarBrand.appName)
           val state by CocoAuth.account.state.collectAsStateWithLifecycle()
           if (crash != null) {
             CrashDialog(crash!!, CalendarBrand.appName, onDismiss = { crash = null })

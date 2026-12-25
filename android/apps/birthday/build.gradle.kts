@@ -49,6 +49,7 @@ dependencies {
   implementation(project(":core:handover"))
   implementation(project(":core:store"))
   implementation(project(":core:ui"))
+  implementation(project(":core:update"))
 
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)

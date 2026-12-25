@@ -24,6 +24,7 @@ import app.coco.core.push.CocoPush
 import app.coco.core.handover.CalendarReminders
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CrashDialog
+import app.coco.core.update.NewVersionDialog
 import app.coco.core.ui.NotificationSetupScreen
 import app.coco.pills.ui.LocalRepository
 import app.coco.pills.ui.NOTIFICATIONS_ABOUT
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           // A crash from last time is shown on its own first: if the app itself crashes while opening, this still comes up.
           var crash by remember { mutableStateOf(CrashReporter.takeUnseen(this@MainActivity)) }
+          if (crash == null) NewVersionDialog(PillsBrand.appName)
           val state by CocoAuth.account.state.collectAsStateWithLifecycle()
           var notificationsChosen by remember { mutableStateOf(CocoPush.choice.value != null) }
           if (crash != null) {

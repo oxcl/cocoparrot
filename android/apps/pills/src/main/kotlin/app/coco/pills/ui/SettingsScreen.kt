@@ -17,7 +17,7 @@ import app.coco.core.handover.openCalendar
 import app.coco.core.handover.CalendarBanner
 import app.coco.core.handover.CalendarReminders
 import app.coco.core.handover.CalendarState
-import app.coco.core.ui.AboutSection
+import app.coco.core.update.AboutSection
 import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote

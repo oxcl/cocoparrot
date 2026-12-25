@@ -53,8 +53,9 @@ that fails, after which the database is put back.
 
 ## 3. Updates
 
-- **The app**: installed from GitHub, it asks GitHub once a day for a newer release and says so; Android asks before it
-  installs. Installed by a store (F-Droid, Google Play), it leaves that to the store.
+- **The app**: installed from GitHub, it asks GitHub once a day for a newer release and says so: in About, and at the start once
+  a week at most. The browser downloads it and Android asks before it installs. It can be turned off. Installed by a store
+  (F-Droid, Google Play) or Obtainium, it leaves that to them (`core:update`).
 - **The server**: every app brings the server it was tested with. After an update of the app, `ServerSetup.isOutdated` finds the
   older one and the app offers "Update your server", or does it by itself when the person allowed that. A server is never
   replaced by an older one; an app older than its server says that it needs an update.
@@ -87,7 +88,7 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | Server addresses kept; no wipe for an ended session (core:auth) | done |
 | Setting up and updating a server (core:cloud) | done |
 | Screens: Sync, set-up, server update | done, with the token page; "Sign in with Cloudflare" waits for its registration |
-| The app says when there is a newer one | Master Chief |
+| The app says when there is a newer one (core:update) | done |
 | Local first: Pills, Dialer | done |
 | Local first: Calendar, Messenger | their sessions |
 | Local first, set-up, reminders without an account: Birthday | done, the example to follow |

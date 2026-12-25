@@ -21,7 +21,7 @@ import app.coco.core.cloud.SyncRow
 import app.coco.core.handover.CalendarBanner
 import app.coco.core.auth.CocoAuth
 import app.coco.core.network.CocoJson
-import app.coco.core.ui.AboutSection
+import app.coco.core.update.AboutSection
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.ChoiceChip
 import app.coco.core.ui.MenuField
