@@ -93,7 +93,7 @@ internal fun OtherAppsSection(screen: Screen) {
   SettingsSection("Other apps") {
     if (on) {
       Text("Coco stays open over other apps, sees the screen when you ask about it, and can use apps for you.")
-      SettingsNote("It asks you before it sends, buys or deletes something. What it reads on the screen goes to OpenAI.")
+      SettingsNote("It asks you before it sends, buys or deletes something. What it reads on the screen goes to Cloudflare and OpenAI.")
     } else {
       Text("Coco closes when you open another app, and can't see your screen.")
       SettingsNote("To change that, open the accessibility settings, find Coco Assistant under the installed or downloaded apps, and switch it on.")

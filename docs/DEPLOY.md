@@ -210,7 +210,8 @@ with the id `com.cocoparrot.pills`, put its `google-services.json` into the repo
 
 ## 6. Assistant
 
-No database and no secret: each user connects their own ChatGPT plan in the app.
+No database and no secret: each user connects their own ChatGPT plan in the app. Listening uses Workers AI on the account's daily free
+neurons, and costs money beyond them (`docs/assistant/API.md`, "How talking works").
 
 ```sh
 cd workers/assistant && npx wrangler deploy && cd ../..

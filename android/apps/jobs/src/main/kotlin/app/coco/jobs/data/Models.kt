@@ -47,8 +47,12 @@ data class Basics(
   val earliestStart: String = "",
   val intros: List<Intro> = emptyList(),
   val skillGroups: List<SkillGroup> = emptyList(),
+  /** Names the file of the photo for CVs; "" while there is none. */
+  val photo: String = "",
   val languages: List<Language> = emptyList(),
 )
+
+@Serializable data class SavedPhoto(val photo: String)
 
 /** What `PUT /profile/basics` takes. */
 @Serializable
@@ -252,6 +256,8 @@ data class Note(
   val id: String,
   val text: String = "",
   val addedBy: String = BY_OWNER,
+  /** The owner wrote it and Coco hasn't read it yet. */
+  val waiting: Boolean = false,
   val createdAt: Long = 0,
   val updatedAt: Long = 0,
 )
@@ -297,6 +303,8 @@ data class Cv(
   val intro: Intro? = null,
   val entries: List<CvEntry> = emptyList(),
   val skillGroups: List<SkillGroup> = emptyList(),
+  /** Whether the owner's photo is on it: `no`, `yes`, or `missing` when it should be and there is none. */
+  val photo: String = "no",
   val pdf: PdfInfo? = null,
 )
 

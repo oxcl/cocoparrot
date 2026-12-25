@@ -61,6 +61,13 @@ class JobsApi(
     )
   }.changed()
 
+  /** The photo for CVs, a JPEG. */
+  suspend fun savePhoto(jpeg: ByteArray): Changed<SavedPhoto> = http.put("profile/photo") { file("image/jpeg", jpeg) }.changed()
+
+  suspend fun photo(): ByteArray = http.get("profile/photo") { longCall() }.bodyAsBytes()
+
+  suspend fun deletePhoto(): Changed<Unit> = http.delete("profile/photo").done()
+
   suspend fun addLanguage(language: Language): Changed<Language> =
     http.post("profile/languages") { setBody(NewLanguage(language.id, language.language, language.level)) }.changed()
 

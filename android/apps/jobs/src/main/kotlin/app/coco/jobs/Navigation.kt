@@ -101,8 +101,8 @@ import kotlinx.serialization.Serializable
 /** The whole text of a job's ad. */
 @Serializable data class OpenPosting(val jobId: String) : NavKey
 
-/** A note on a job; a new one without [noteId]. */
-@Serializable data class EditNote(val jobId: String, val noteId: String? = null) : NavKey
+/** A message on a job. */
+@Serializable data class EditNote(val jobId: String, val noteId: String) : NavKey
 
 /** A job being added, typed or shared: what it holds so far is in data/NewJobDraft.kt. */
 @Serializable data object AddJob : NavKey

@@ -26,12 +26,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -40,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import app.coco.assistant.call.CallState
 import app.coco.assistant.call.Levels
 import app.coco.assistant.call.Phase
-import app.coco.assistant.call.Simple
 import app.coco.assistant.data.Role
 import app.coco.core.ui.BrandName
 import app.coco.core.ui.CocoTheme
@@ -83,8 +78,8 @@ fun ColumnScope.AssistCard(
   Box(Modifier.fillMaxWidth()) {
     if (state.phase != Phase.Ended) VoiceWaves(waves, floor = 62.dp, Modifier.matchParentSize()) // the buttons' upper edge
     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      Status(state, waves)
-      state.simple?.let { SimpleNote(it) }
+      Status(state)
+      state.note?.let { NoteView(it) }
       Spacer(Modifier.height(if (state.phase == Phase.Ended) 20.dp else 84.dp))
       Buttons(state, onMute, onInterrupt, onAnswerNow, onRetry)
     }
@@ -115,16 +110,13 @@ internal fun ColumnScope.Bubble(turn: CallState.Turn) {
 }
 
 @Composable
-private fun Status(state: CallState, waves: Waves) {
-  val cocoTalks by remember(waves) { derivedStateOf { waves.coco > 0.5f && waves.level > 0.05f } }
+private fun Status(state: CallState) {
   Text(
     when {
       state.phase == Phase.Ended -> "Not listening"
-      state.simple?.step == Simple.Step.Thinking -> "Thinking"
-      cocoTalks || state.simple?.step == Simple.Step.Speaking -> "Coco is speaking"
-      state.answering -> "Waiting for the answer"
+      state.speaking -> "Coco is speaking"
+      state.working || state.asked > 0 -> "Thinking"
       state.muted -> "Muted"
-      state.phase == Phase.Connecting -> "Listening while I connect"
       else -> "Listening"
     },
     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -133,14 +125,11 @@ private fun Status(state: CallState, waves: Waves) {
   )
 }
 
-/** Why Coco sounds different. */
 @Composable
-private fun SimpleNote(simple: Simple) = Text(
-  when {
-    simple.note == Simple.Note.Again -> "I missed that, please say it again"
-    simple.note == Simple.Note.NoVoice -> "This phone has no voice for that language"
-    simple.until != null -> "Simple voice, the usual one is back ${at(simple.until, LocalContext.current)}"
-    else -> "Simple voice"
+private fun NoteView(note: CallState.Note) = Text(
+  when (note) {
+    CallState.Note.Again -> "I missed that, please say it again"
+    CallState.Note.NoVoice -> "This phone has no voice for that language"
   },
   Modifier.padding(top = 2.dp),
   style = MaterialTheme.typography.bodySmall,
@@ -154,11 +143,10 @@ private fun Buttons(state: CallState, onMute: () -> Unit, onInterrupt: () -> Uni
     PrimaryButton(onRetry, Modifier.fillMaxWidth(), icon = Icons.Outlined.Mic) { Text("Talk again") }
   } else {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      if (state.simple?.step == Simple.Step.Speaking) {
+      if (state.speaking || state.working) {
         SecondaryButton(onInterrupt, Modifier.weight(1f), icon = Icons.Outlined.Stop) { Text("Stop") }
       } else SecondaryButton(onMute, Modifier.weight(1f), icon = if (state.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic) { Text(if (state.muted) "Unmute" else "Mute") }
-      val busy = state.answering || state.simple?.step.let { it == Simple.Step.Thinking || it == Simple.Step.Speaking }
-      PrimaryButton(onAnswerNow, Modifier.weight(1f), enabled = !busy) { Text("Answer now", maxLines = 1) }
+      PrimaryButton(onAnswerNow, Modifier.weight(1f), enabled = !state.muted) { Text("Answer now", maxLines = 1) }
     }
   }
 }

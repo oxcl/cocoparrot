@@ -1,6 +1,7 @@
 package app.coco.assistant.instant
 
 import android.util.Log
+import app.coco.assistant.call.RATE
 import app.coco.assistant.call.loudness
 import app.coco.assistant.data.Action
 import kotlinx.coroutines.CancellationException
@@ -14,16 +15,14 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.vosk.Recognizer
 
-/** Listens beside the call and recognises commands on the phone itself, without a connection and before the voice has heard them. */
+/** Recognises commands on the phone itself, without a connection and before the server has heard them. */
 class Instant(private val models: SpeechModels, private val apps: () -> List<String>, private val learned: () -> Map<String, Action>) {
-  private class Piece(val samples: ShortArray, val rate: Int)
-
   // What is said while the models load waits here.
-  private val pieces = Language.entries.associateWith { Channel<Piece>(WAITING, BufferOverflow.DROP_OLDEST) }
+  private val pieces = Language.entries.associateWith { Channel<ShortArray>(WAITING, BufferOverflow.DROP_OLDEST) }
 
   /** On the recorder's thread: 10 ms of sound. */
-  fun hear(samples: ShortArray, rate: Int) {
-    val piece = Piece(samples.copyOf(), rate)
+  fun hear(samples: ShortArray) {
+    val piece = samples.copyOf()
     pieces.values.forEach { it.trySend(piece) }
   }
 
@@ -52,9 +51,9 @@ class Instant(private val models: SpeechModels, private val apps: () -> List<Str
     try {
       var sound = ShortArray(0)
       for (piece in pieces.getValue(language)) {
-        val ears = recognizer ?: Recognizer(model, piece.rate.toFloat(), grammar).also { recognizer = it }
-        sound += piece.samples
-        if (sound.size < piece.rate * Spotter.PIECE_MS / 1000) continue
+        val ears = recognizer ?: Recognizer(model, RATE.toFloat(), grammar).also { recognizer = it }
+        sound += piece
+        if (sound.size < RATE * Spotter.PIECE_MS / 1000) continue
         val ended = ears.acceptWaveForm(sound, sound.size)
         val heard = spotter.hear(wordsIn(if (ended) ears.result else ears.partialResult), loudness(sound))
         sound = ShortArray(0)

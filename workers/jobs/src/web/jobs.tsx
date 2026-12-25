@@ -94,7 +94,7 @@ const listAt = (where: Where, more?: Record<string, string>) => {
 	const params = search({ ...where, filter: where.filter === "active" ? "" : where.filter }, more);
 	return params ? `/jobs?${params}` : "/jobs";
 };
-const partPath = (id: string, part: JobPart) => `/jobs/${id}${part === "resume" ? "/resume" : ""}`;
+const partPath = (id: string, part: JobPart) => `/jobs/${id}${part === "job" ? "" : `/${part}`}`;
 const jobAt = (id: string, where: Where, part: JobPart = "job") => `${partPath(id, part)}?${search(where)}`;
 
 /**

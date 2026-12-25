@@ -1,5 +1,5 @@
 // A conversation's title and summary, by which the user finds it and Coco remembers it.
-import type { Turn } from "./simple";
+import type { Turn } from "./history";
 
 /** The end of a longer conversation is what is read. */
 const MAX_CHARS = 30_000;

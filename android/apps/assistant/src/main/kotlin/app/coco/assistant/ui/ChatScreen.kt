@@ -227,7 +227,7 @@ private fun ProblemNotice(problem: Problem, onSettings: () -> Unit) {
   when (problem) {
     Problem.ChatGpt -> NoticeCard("Connect ChatGPT", text = "Coco thinks with your ChatGPT plan. Connect it once in the settings.", action = "Open the settings", onAction = onSettings)
     is Problem.Limit -> NoticeCard("ChatGPT limit reached", text = "You've used up your plan for now. " + (problem.until?.let { "It's back ${at(it, context)}." } ?: "Try again later."))
-    Problem.Offline, Problem.Lost -> NoticeCard("Can't connect", text = "Check your internet connection and try again.")
+    Problem.Offline -> NoticeCard("Can't connect", text = "Check your internet connection and try again.")
     Problem.SignIn -> NoticeCard("Sign in again", text = "Your Coco account is signed out on this phone.", action = "Open the settings", onAction = onSettings)
     Problem.Microphone, Problem.MicrophoneBusy, Problem.Failed -> NoticeCard("That didn't work", text = "Coco can't answer right now. Try again in a moment.")
   }

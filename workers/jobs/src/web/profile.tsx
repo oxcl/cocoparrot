@@ -1,6 +1,6 @@
 // The Profile tab: the basics, languages and introductions, the entries, and what is true about the owner in general.
 import {
-	Act, Actions, Area, Avatar, Away, Beside, Button, Card, CardHead, Choice, Columns, Facts, Fold, Form, FormEnd, Group, IconTile, Line, LinkFields, linksOf, Marked, Pill, Pills, Row, Rows, Section, textOf, useRefused, type Fact, type HeadProps,
+	Act, Actions, Area, Avatar, Away, Beside, Button, Card, CardHead, Choice, Columns, Facts, FileField, Fold, Form, FormEnd, Group, IconTile, Line, LinkFields, linksOf, Marked, Pill, Pills, Row, Rows, Section, textOf, useRefused, type Fact, type HeadProps,
 } from "@coco/web-ui/pages";
 import { listResumes } from "../cv/resumes";
 import { HttpError, newId } from "../lib";
@@ -8,6 +8,7 @@ import { getBasics, updateBasics, type Basics, type Intro, type Skill, type Skil
 import { entryTitle } from "../profile/entry-data";
 import { addLanguage, deleteLanguage, updateLanguage, type Language } from "../profile/languages";
 import { getProfile } from "../profile/overview";
+import { PHOTO_MAX, photoFile, removePhoto, setPhoto } from "../profile/photo";
 import { MARKS, MaterialSection } from "./entry";
 import { resumeRows } from "./resume";
 import { OffCvPill } from "./pieces";
@@ -192,6 +193,7 @@ async function basicsPage(c: Ctx): Promise<Response> {
 	return show(
 		c,
 		{ title: "Basics", path: "/profile/basics", section: "profile", head: TO_PROFILE },
+		<>
 		<Form action="/profile/basics">
 			<Group title="On every CV" about="Your name and how to reach you, at the top of the page.">
 				<Line name="name" label="Name" value={b.name} maxlength={200} />
@@ -207,7 +209,21 @@ async function basicsPage(c: Ctx): Promise<Response> {
 				<Line name="earliestStart" label="Earliest start" value={b.earliestStart} hint="In words, like “one month after signing”." maxlength={200} />
 			</Group>
 			<FormEnd save="Save the basics" cancel="/profile" />
-		</Form>,
+		</Form>
+		<Section title="Photo" id="photo">
+			<Card class="pad">
+				{b.photo && <img src={`/profile/photo?${b.photo.slice(0, 8)}`} alt="Your photo for CVs" width="144" />}
+				<p class="muted">It goes on a CV only where you want one: tell Coco on a job, like “put my photo on CVs for jobs in Armenia”. It is never on your website.</p>
+				{b.photo && <Act action="/profile/photo/delete" label="Take it away" icon="trash" />}
+			</Card>
+			<Form action="/profile/photo" files card>
+				<FileField name="file" label={b.photo ? "Another photo" : "Add a photo"} hint="A JPEG of at most 2 MB, upright, with your face in the upper half." />
+				<Button kind="primary" icon="check">
+					Use it
+				</Button>
+			</Form>
+		</Section>
+		</>,
 	);
 }
 
@@ -284,6 +300,23 @@ export function profilePages(web: Web): void {
 	web.get("/profile", profilePage);
 
 	web.get("/profile/basics", basicsPage);
+	web.get("/profile/photo", (c) => photoFile(c.env));
+	onPost(
+		web,
+		"/profile/photo",
+		async (c, form) => {
+			const file = form.get("file");
+			if (!(file instanceof File) || !file.name) throw new HttpError(400, "Choose a photo");
+			if (file.size > PHOTO_MAX) throw new HttpError(413, "The photo is too large: at most 2 MB");
+			await setPhoto(c.env, c.var.owner, await file.arrayBuffer());
+			return { to: "/profile/basics#photo", says: "Photo saved" };
+		},
+		basicsPage,
+	);
+	onPost(web, "/profile/photo/delete", async (c) => {
+		await removePhoto(c.env, c.var.owner);
+		return { to: "/profile/basics#photo", says: "Photo taken away" };
+	});
 	onPost(
 		web,
 		"/profile/basics",

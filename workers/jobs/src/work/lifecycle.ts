@@ -62,6 +62,20 @@ export const startNextRound = (env: AppEnv, which: string, binds: unknown[], at:
 		 ON CONFLICT DO NOTHING`,
 	).bind(at, ...binds);
 
+/**
+ * The applications of these jobs (JSON list of ids) are put together anew, with what the owner said since. One that is
+ * being written at this moment is begun again: whoever writes it doesn't know of that. Nothing for a job without an
+ * application, or whose application was sent.
+ */
+export const rewriteApplications = (env: AppEnv, jobIds: string, at: number): D1PreparedStatement[] => [
+	env.DB.prepare(`UPDATE work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE kind = 'write' AND status = 'claimed' AND job_id IN ${LISTED}`).bind(jobIds),
+	...restartWork(env, `kind = 'write' AND job_id IN ${LISTED}`, [jobIds], at),
+	env.DB.prepare(
+		`INSERT INTO work (id, kind, job_id, status, created_at) SELECT ${NEW_ID}, 'write', jobs.id, 'waiting', ? FROM jobs JOIN cvs ON cvs.job_id = jobs.id
+		 WHERE jobs.id IN ${LISTED} AND jobs.status IN ('preparing', 'ready') ON CONFLICT DO NOTHING`,
+	).bind(at, jobIds),
+];
+
 /** Cancels the open work of these jobs (JSON list of ids) that doesn't fit the status they have now; research once no job of the company waits for it. */
 export function cancelWork(env: AppEnv, jobIds: string, at: number): D1PreparedStatement[] {
 	return [

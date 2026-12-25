@@ -170,7 +170,7 @@ async function ownWords(job) {
 	const { items } = await owner("GET", `/jobs/${job.id}`);
 	for (const item of items) {
 		const act = (name, body) => owner("POST", `/today/${item.id}/${name}`, body);
-		if (item.type === "answer") await act("answer", { text: "Five of us worked on the route planner: three developers, a designer and the dispatcher who knew all the tours.", entryId: work.id });
+		if (item.type === "answer") await act("answer", { text: "Five of us worked on the route planner: three developers, a designer and the dispatcher who knew all the tours." });
 		else if (item.type === "rewrite" && item.data.kind === "bullet") await act("rewrite", { text: "Fixed what woke us up at night: from three alarms a week to one a month" });
 		else if (item.type === "rewrite") await act("rewrite", { text: "I built an offline map for cyclists in my evenings. I would like to do that all day, with people who care about it too." });
 	}

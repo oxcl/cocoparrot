@@ -235,7 +235,7 @@ contents are untrusted: the system prompt says so, and the tools only read.
 step({ userId, feature: "search" | "assistant" | "writing", messages, tools, toolChoice?, maxTokens }) → { text, toolCalls: [{ id, name, arguments }], tokens? } | AiError
 ```
 
-`assistant` is Coco Assistant's simple voice (docs/assistant/API.md), `writing` the writer of Coco Jobs (docs/jobs/API.md). `workers/ai/src/step.ts`: one LLM call with OpenAI tool calling (`x-opencode-session: coco-ai-<feature>-…`), at most
+`assistant` has no user at the moment (Coco Assistant has its own models, docs/assistant/API.md), `writing` the writer of Coco Jobs (docs/jobs/API.md). `workers/ai/src/step.ts`: one LLM call with OpenAI tool calling (`x-opencode-session: coco-ai-<feature>-…`), at most
 800 000 characters of messages and tool schemas, 16 tools and 4000 completion tokens within 25 s (`writing`: 12 000 within 180 s). `tokens` is what the
 provider counted. Nothing of the
 conversation is stored or logged.

@@ -40,16 +40,15 @@ private class Words(val icon: ImageVector, val title: String, val text: String)
 private fun words(problem: Problem, context: Context) = when (problem) {
   is Problem.Limit -> Words(
     Icons.Outlined.HourglassEmpty,
-    "Voice limit reached",
-    "You've used up your ChatGPT plan's voice time for now.\n" + (problem.until?.let { "It's back ${at(it, context)}." } ?: "Try again later."),
+    "ChatGPT limit reached",
+    "You've used up your ChatGPT plan for now.\n" + (problem.until?.let { "It's back ${at(it, context)}." } ?: "Try again later."),
   )
-  Problem.ChatGpt -> Words(Icons.Outlined.Link, "Connect ChatGPT", "Coco talks through your ChatGPT plan. Connect it once in the app.")
+  Problem.ChatGpt -> Words(Icons.Outlined.Link, "Connect ChatGPT", "Coco thinks with your ChatGPT plan. Connect it once in the app.")
   Problem.SignIn -> Words(Icons.Outlined.Person, "Sign in first", "Open Coco Assistant and sign in to your Coco account.")
   Problem.Microphone -> Words(Icons.Outlined.MicOff, "Coco can't hear you", "Allow the microphone for Coco Assistant in the phone's settings.")
   Problem.MicrophoneBusy -> Words(Icons.Outlined.MicOff, "The microphone is busy", "Another app may be using it, or a phone call is running.")
   Problem.Offline -> Words(Icons.Outlined.CloudOff, "Can't connect", "Check your internet connection and try again.")
-  Problem.Lost -> Words(Icons.Outlined.CloudOff, "The connection was lost", "Try again when your internet is steadier.")
-  Problem.Failed -> Words(Icons.Outlined.ErrorOutline, "That didn't work", "Coco's voice isn't available right now. Try again in a moment.")
+  Problem.Failed -> Words(Icons.Outlined.ErrorOutline, "That didn't work", "Coco can't answer right now. Try again in a moment.")
 }
 
 /** "at 16:05", or "on Dec 26 at 16:05" when that isn't today. */

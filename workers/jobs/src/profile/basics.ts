@@ -37,6 +37,8 @@ export interface Basics {
 	intros: Intro[];
 	/** What the owner can do, in the owner's order. */
 	skillGroups: SkillGroup[];
+	/** What the file of the photo for CVs is named by; "" while there is none (photo.ts). */
+	photo: string;
 	languages: Language[];
 }
 
@@ -53,6 +55,7 @@ export const basicsTarget: Target = {
 		earliestStart: plain("earliest_start"),
 		intros: json("intros"),
 		skillGroups: json("skill_groups"),
+		photo: plain("photo"),
 	},
 	stamped: false,
 	effects: (env, _, changed) => [...copyToAnswers(env, changed), ...("email" in changed ? [emailToAnswers(env)] : [])],
@@ -125,6 +128,7 @@ export async function getBasics(env: AppEnv): Promise<Basics> {
 		earliestStart: r.earliest_start,
 		intros: JSON.parse(r.intros),
 		skillGroups: JSON.parse(r.skill_groups),
+		photo: r.photo,
 		languages,
 	};
 }

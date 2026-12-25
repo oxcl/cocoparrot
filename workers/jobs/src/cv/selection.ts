@@ -37,6 +37,8 @@ export interface Selection {
 	sections: Section[];
 	entries: ChosenEntry[];
 	skillGroups: ChosenSkills[];
+	/** Only on the CV of an application: with the owner's photo. */
+	photo?: boolean;
 }
 
 export interface Source {

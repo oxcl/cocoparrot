@@ -8,6 +8,7 @@ import { dataFields, ENTRY_TYPES } from "./entry-data";
 import { addLanguage, deleteLanguage, updateLanguage } from "./languages";
 import { addMaterial, deleteMaterial, updateMaterial } from "./material";
 import { getProfile } from "./overview";
+import { PHOTO_MAX, photoFile, removePhoto, setPhoto } from "./photo";
 
 /** For the guide: the fields of each type that agents may set. */
 const DATA_BY_TYPE = ENTRY_TYPES.map((type) => `${type}: ${dataFields(type).filter((name) => !([...OWNER_ONLY_DATA, ...OWNER_WRITTEN_DATA] as string[]).includes(name)).join(", ")}`).join("; ");
@@ -32,6 +33,18 @@ export const profileRoutes: Route[] = [
 		handle: async (c) => {
 			const { body, runId } = await readWrite(c);
 			return c.json(await updateBasics(c.env, c.var.caller, body, runId));
+		},
+	},
+
+	{ method: "GET", path: "/profile/photo", access: "owner", handle: (c) => photoFile(c.env) },
+	{ method: "PUT", path: "/profile/photo", access: "owner", handle: async (c) => c.json(await setPhoto(c.env, c.var.caller, await readBytes(c, PHOTO_MAX, "The photo"))) },
+	{
+		method: "DELETE",
+		path: "/profile/photo",
+		access: "owner",
+		handle: async (c) => {
+			await removePhoto(c.env, c.var.caller);
+			return c.json({ ok: true });
 		},
 	},
 

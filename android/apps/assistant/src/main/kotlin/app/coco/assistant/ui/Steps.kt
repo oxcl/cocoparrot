@@ -100,7 +100,13 @@ internal fun titleOf(step: Step): String {
   val input = runCatching { CocoJson.parseToJsonElement(step.input) as JsonObject }.getOrDefault(JsonObject(emptyMap()))
   fun of(key: String) = (input[key] as? JsonPrimitive)?.content.orEmpty()
   return when (step.name) {
-    "request" -> "Asked to: ${of("request")}"
+    "voice__ignore" -> "Not for Coco: ${of("heard")}"
+    "voice__unfinished" -> "Waited for the rest of \"${of("heard")}\""
+    "voice__act", "voice__tap" -> "Understood by itself"
+    "voice__think" -> "Handed to ChatGPT"
+    "voice__done" -> "Already done by the phone"
+    "voice__stop" -> "Stop"
+    "voice__choose" -> "Find it on the screen"
     "phone__open_app" -> "Open ${of("name")}"
     "phone__camera" -> "Open the camera"
     "phone__flashlight" -> if (of("on") == "true") "Flashlight on" else "Flashlight off"

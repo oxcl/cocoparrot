@@ -2,6 +2,7 @@
 // CV that was sent keeps the one it had. While it isn't sent, the file follows the profile (jobs/settle.ts).
 import { sha256Hex } from "@coco/worker-kit";
 import type { AppEnv } from "../lib";
+import { readPhoto } from "../profile/photo";
 import { cvContent } from "./content";
 import { emailOf, nameFor, website } from "./names";
 import { LAYOUT, renderCv } from "./pdf";
@@ -40,7 +41,7 @@ export async function makeFile(env: AppEnv, jobId: string): Promise<string> {
 		await save({ pdf_problem: "" });
 		return "";
 	}
-	const drawn = await renderCv(content);
+	const drawn = await renderCv(content, content.photo ? await readPhoto(env, content.photo) : undefined);
 	if ("problem" in drawn) {
 		await save({ pdf_key: null, pdf_hash: null, pdf_size: null, pdf_problem: drawn.problem });
 		return drawn.problem;

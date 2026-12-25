@@ -163,8 +163,8 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pho
             is CallEvent.Speaking -> change(id) { it.answered(before) { said -> said + event.text } }
             is CallEvent.Said -> change(id) { it.answered(before) { event.text } }
             is CallEvent.Do -> launch { obey(event) }
-            is CallEvent.Failed -> problem = Problem.of(event)
-            is CallEvent.Answer, is CallEvent.Mood -> Unit
+            is CallEvent.Failed -> problem = Problem.of(event) ?: Problem.Failed
+            else -> Unit // only by voice
           }
         }
         complete = problem == null
