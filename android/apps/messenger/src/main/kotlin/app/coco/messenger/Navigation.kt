@@ -4,7 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -28,6 +31,8 @@ fun MainNavigation(request: NavKey?, onRequestHandled: () -> Unit) {
   val backStack = rememberNavBackStack(Conversations)
   val context = LocalContext.current
   val registered by Cloud.registered.collectAsStateWithLifecycle()
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  LaunchedEffect(registered) { if (registered) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { Cloud.followLive(context) } }
   // The selected drawer view is remembered across starts (core:ui SidebarController).
   val view by Cloud.sidebar.selected.collectAsStateWithLifecycle()
 
