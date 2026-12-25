@@ -8,6 +8,8 @@ import androidx.compose.material.icons.outlined.Settings
 import app.coco.core.common.copyToClipboard
 import app.coco.core.ui.AllDone
 import app.coco.core.ui.CocoScaffold
+import app.coco.core.ui.CocoSnackbarHost
+import app.coco.core.ui.rowBlocks
 import app.coco.core.ui.TabAction
 import java.time.Instant
 import java.time.ZoneId
@@ -169,7 +171,7 @@ fun ListScreen(vm: AppViewModel) {
             selectionActions = if (selection.active) selectionActions(vm, selection, shown) else null,
             action = TabAction("Compose", Icons.Outlined.Edit) {
                 if (vm.sendable.isEmpty()) vm.error = "None of your accounts can send mail."
-                else vm.push(Route.Compose(Draft(account = vm.sendable.first().id)))
+                else vm.write(Draft(id = newDraftId()))
             },
             onTap = { tab ->
                 if (tab == INBOX) vm.selectView(DEFAULT_VIEW) // also back from what the sidebar opened
@@ -189,6 +191,7 @@ fun ListScreen(vm: AppViewModel) {
 @Composable
 private fun MailTab(vm: AppViewModel, list: MailList, selection: ListSelection, onSidebar: () -> Unit) = CocoScaffold(
     topBar = { if (selection.active) SelectionTopBar(selection) else SidebarTopBar(onSidebar) },
+    snackbarHost = { CocoSnackbarHost(vm.messages) },
 ) { pad ->
     Column(Modifier.padding(pad)) {
         vm.accounts.filter { it.status != "ok" }.takeIf { it.isNotEmpty() }?.let { bad ->
@@ -197,6 +200,8 @@ private fun MailTab(vm: AppViewModel, list: MailList, selection: ListSelection, 
         vm.error?.let { e -> ErrorBanner(e) { vm.error = null } }
         if (list.offline) OfflineHint("Offline: showing mail saved on this phone")
         val view = list.view
+        val written by vm.box.drafts.collectAsStateWithLifecycle()
+        val drafts = if (view.key != "DRAFT") emptyList() else written.filter { view.account == null || it.account == view.account }
         // Another view starts at its top.
         key(view) {
             CocoPagedList(
@@ -211,13 +216,18 @@ private fun MailTab(vm: AppViewModel, list: MailList, selection: ListSelection, 
                 contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp),
                 empty = {
                     when {
+                        drafts.isNotEmpty() -> Unit
                         vm.accountsLoaded && vm.accounts.isEmpty() -> NoAccounts(vm)
                         vm.accountsLoaded && !list.offline && view.key == "inbox" -> AllDone("Your inbox is empty.")
                         else -> EmptyState(emptyText(view, list.offline))
                     }
                 },
                 // The inbox needs no name: it is what the app opens on.
-                header = { if (view.key != "inbox") item(key = "heading") { ListHeading(view.title, vm.sidebar.view(view.key)?.badge ?: 0) } },
+                header = {
+                    if (view.key != "inbox") item(key = "heading") { ListHeading(view.title, vm.sidebar.view(view.key)?.badge ?: 0) }
+                    // What is being written in Coco comes before the drafts a provider keeps.
+                    rowBlocks(drafts, key = { "draft:${it.id}" }) { DraftRow(it) { vm.resume(it) } }
+                },
             ) { OpenableRow(vm, it, selection) }
         }
     }
@@ -230,6 +240,7 @@ private fun MailTab(vm: AppViewModel, list: MailList, selection: ListSelection, 
 @Composable
 private fun SearchTab(vm: AppViewModel, selection: ListSelection, search: SearchState<CocoItem>, found: List<MailItem>, agent: AgentState, typing: Boolean, onTyping: () -> Unit) = CocoScaffold(
     topBar = { if (selection.active) SelectionTopBar(selection) else SearchTopBar(vm, typing, onTyping) },
+    snackbarHost = { CocoSnackbarHost(vm.messages) },
 ) { pad ->
     val aiAvailable by vm.agent.available.collectAsStateWithLifecycle()
     // Back from an AI search goes to the normal results first.
@@ -288,6 +299,31 @@ private fun OpenableRow(vm: AppViewModel, m: MailItem, selection: ListSelection,
     ) { if (selection.active) selection.toggle(m.key()) else vm.open(m) }
 }
 
+/** Something being written, or on its way. A tap goes on with it. */
+@Composable
+private fun DraftRow(d: Draft, onOpen: () -> Unit) {
+    val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    val to = listOf(d.to, d.cc, d.bcc).flatMap(::splitAddresses)
+    CocoListRow(
+        title = "To: " + to.joinToString { senderName(it) }.ifEmpty { "(no one yet)" },
+        time = rowTime(d.updatedAt, use24Hour = use24Hour),
+        onClick = onOpen,
+        subtitle = d.subject.ifBlank { d.text.trim().lineSequence().firstOrNull()?.ifBlank { null } ?: "(empty)" },
+        snippet = d.error?.let { "Not sent: $it" },
+        snippetColor = MaterialTheme.colorScheme.error,
+        snippetMaxLines = Int.MAX_VALUE,
+        labels = listOfNotNull(draftState(d.state)),
+        compact = true,
+    )
+}
+
+/** How far a mail on its way has got; null for one still being written. */
+fun draftState(state: String): String? = when (state) {
+    "queued", "sending" -> "Sending…"
+    "waiting" -> "Waiting for a connection"
+    else -> null
+}
+
 /** A sign-in without any mail account yet. */
 @Composable
 private fun NoAccounts(vm: AppViewModel) {
@@ -305,7 +341,7 @@ private fun selectionActions(vm: AppViewModel, selection: ListSelection, shown: 
     val chosen = shown.filter { it.key() in selection }
     val anyUnread = chosen.any { it.unread == 1 }
     fun done(act: () -> Unit) = { act(); selection.clear() }
-    fun change(leaves: Boolean, block: suspend MailApi.(MailItem) -> Unit) = done { vm.moveAll(chosen, leaves, block) }
+    fun move(to: Move) = done { vm.moveAll(chosen, to) }
     val label = if (vm.tab == SEARCH) null else vm.list.view.key
     return buildList {
         val all = selection.allAction(shown.map { it.key() }).copy(rare = true)
@@ -314,21 +350,21 @@ private fun selectionActions(vm: AppViewModel, selection: ListSelection, shown: 
             else SelectionAction("Mark as unread", Icons.Outlined.MarkEmailUnread, onClick = done { vm.markAllSeen(chosen, false) })
         when (label) {
             "TRASH" -> {
-                add(SelectionAction("Restore", Icons.Outlined.Inbox, onClick = change(true) { modify(it.account_id, it.id, add = listOf("INBOX"), remove = listOf("TRASH")) }))
+                add(SelectionAction("Restore", Icons.Outlined.Inbox, onClick = move(Move.Restore)))
                 add(seen)
             }
             "SPAM" -> {
-                add(SelectionAction("Not spam", Icons.Outlined.Inbox, onClick = change(true) { modify(it.account_id, it.id, add = listOf("INBOX"), remove = listOf("SPAM")) }))
+                add(SelectionAction("Not spam", Icons.Outlined.Inbox, onClick = move(Move.NotSpam)))
                 add(seen)
-                add(SelectionAction("Delete", Icons.Outlined.Delete, danger = true, onClick = change(true) { trash(it.account_id, it.id) }))
+                add(SelectionAction("Delete", Icons.Outlined.Delete, danger = true, onClick = move(Move.Delete)))
             }
             else -> {
-                add(SelectionAction("Archive", Icons.Outlined.Archive, onClick = change(label == "inbox") { archive(it.account_id, it.id) }))
+                add(SelectionAction("Archive", Icons.Outlined.Archive, onClick = move(Move.Archive)))
                 add(seen)
-                add(SelectionAction("Delete", Icons.Outlined.Delete, danger = true, onClick = change(true) { trash(it.account_id, it.id) }))
-                if (label == "STARRED") add(SelectionAction("Unstar", Icons.Outlined.StarBorder, rare = true, onClick = change(true) { modify(it.account_id, it.id, remove = listOf("STARRED")) }))
-                else add(SelectionAction("Star", Icons.Outlined.StarBorder, rare = true, onClick = change(false) { modify(it.account_id, it.id, add = listOf("STARRED")) }))
-                add(SelectionAction("Spam", Icons.Outlined.Report, rare = true, onClick = change(true) { spam(it.account_id, it.id) }))
+                add(SelectionAction("Delete", Icons.Outlined.Delete, danger = true, onClick = move(Move.Delete)))
+                if (label == "STARRED") add(SelectionAction("Unstar", Icons.Outlined.StarBorder, rare = true, onClick = move(Move.Unstar)))
+                else add(SelectionAction("Star", Icons.Outlined.StarBorder, rare = true, onClick = move(Move.Star)))
+                add(SelectionAction("Spam", Icons.Outlined.Report, rare = true, onClick = move(Move.Spam)))
             }
         }
         add(all)

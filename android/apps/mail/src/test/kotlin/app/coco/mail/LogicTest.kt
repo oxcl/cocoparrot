@@ -9,6 +9,7 @@ import org.junit.Test
 class LogicTest {
     @Test fun liveEvents() {
         assertEquals(LiveEvent.Mailbox(3), parseLive("""{"type":"mailbox","accountId":3,"changed":2,"deleted":0}"""))
+        assertEquals(LiveEvent.Drafts, parseLive("""{"type":"drafts"}"""))
         assertEquals(LiveEvent.Accounts, parseLive("""{"type":"accounts"}"""))
         assertNull(parseLive("pong"))
         assertNull(parseLive("""{"type":"future-thing"}"""))
@@ -127,16 +128,16 @@ class LogicTest {
 
     @Test fun draftAndRoutesSurviveSerialization() {
         // Navigation 3 keys must be serializable (saved state).
-        val d = Draft(3, "a@b.c", "Re: hi", "body", "<m@x>", "t1")
+        val d = Draft("d1", 3, to = "a@b.c", subject = "Re: hi", text = "body", files = listOf(DraftFile("f", "a.pdf", "application/pdf", 3, FileSource(3, "m", "att"))))
         assertEquals(d, CocoJson.decodeFromString<Draft>(CocoJson.encodeToString(Draft.serializer(), d)))
         val r: Route = Route.Compose(d)
         assertEquals(r, CocoJson.decodeFromString(Route.serializer(), CocoJson.encodeToString(Route.serializer(), r)))
     }
 
     @Test fun replyRequestIsThreaded() {
-        val m = FullMessage(subject = "Lunch", from = "Bob <bob@x.com>", messageId = "<1@x>", threadId = "t")
+        val m = FullMessage(subject = "Lunch", from = "Bob <bob@x.com>", messageId = "<1@x>", references = "<0@x>", threadId = "t", reply = ReplyAddresses("list@x.com"))
         val r = replyRequest(4, m, "yes")
-        assertEquals("Re: Lunch", r.subject); assertEquals("Bob <bob@x.com>", r.to); assertEquals("<1@x>", r.inReplyTo); assertEquals("t", r.threadId)
+        assertEquals("Re: Lunch", r.subject); assertEquals("list@x.com", r.to); assertEquals("<0@x>", r.references); assertEquals("<1@x>", r.inReplyTo); assertEquals("t", r.threadId)
         assertEquals("RE: Lunch", replyRequest(4, m.copy(subject = "RE: Lunch"), "x").subject) // no "Re: RE:"
     }
 

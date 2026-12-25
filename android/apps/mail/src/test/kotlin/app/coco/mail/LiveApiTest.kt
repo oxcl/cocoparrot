@@ -58,8 +58,13 @@ class LiveApiTest {
         // send between two throwaway accounts, then watch it arrive
         val from = accts.first { it.provider == "proton" }; val to = accts.first { it.provider == "google" }
         val subject = "CLAUDE android live test ${System.currentTimeMillis()}"
-        api.send(SendRequest(from.id, to.email, subject = subject, text = "hello from the android client test",
-            attachments = listOf(SendAttachment("note.txt", "text/plain", java.util.Base64.getEncoder().encodeToString("attached".toByteArray())))))
+        val note = DraftFile("note", "note.txt", "text/plain", 8)
+        val draft = Draft(newDraftId(), from.id, to = to.email, subject = subject, text = "hello from the android client test")
+        val file = java.io.File.createTempFile("note", ".txt").apply { writeText("attached"); deleteOnExit() }
+        val rev = api.saveDraft(draft.id, draft, 0, null)
+        api.uploadDraftFile(draft.id, note.id, file)
+        api.saveDraft(draft.id, draft.copy(files = listOf(note)), rev, null)
+        api.sendDraft(draft.id)
         println("sent: $subject")
         var found: MailItem? = null
         repeat(36) {
@@ -69,8 +74,8 @@ class LiveApiTest {
         val got = found ?: fail("sent mail never arrived").let { return@runBlocking }
         val m = api.message(got.account_id, got.id)
         // Proton adds a PGP signature attachment (note.txt.sig) when mailing non-Proton recipients, so look the file up by name.
-        val note = m.attachments.first { it.filename == "note.txt" }
-        assertEquals("attached", String(api.attachment(got.account_id, got.id, note.attachmentId)))
+        val received = m.attachments.first { it.filename == "note.txt" }
+        assertEquals("attached", String(api.attachment(got.account_id, got.id, received.attachmentId)))
         // seen / star round trip
         api.setSeen(got.account_id, got.id, true); api.setSeen(got.account_id, got.id, false)
         api.modify(got.account_id, got.id, add = listOf("STARRED"))

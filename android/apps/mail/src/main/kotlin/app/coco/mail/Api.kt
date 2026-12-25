@@ -3,6 +3,7 @@ package app.coco.mail
 import app.coco.core.ai.TranslateClient
 import app.coco.core.network.BearerTokenProvider
 import app.coco.core.network.CocoHttp
+import app.coco.core.network.CocoJson
 import app.coco.core.network.pathSegment
 import app.coco.core.push.PushRegistration
 import app.coco.core.search.AgentSearchClient
@@ -10,6 +11,7 @@ import app.coco.core.search.SearchClient
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -19,12 +21,16 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.readRawBytes
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import java.io.File
 
 /**
  * The mail backend (`/api/…`, `/ws`) over the shared Coco HTTP client: every call carries the Coco Auth access token
@@ -78,16 +84,48 @@ class MailApi(
   suspend fun attachment(account: Int, id: String, attId: String): ByteArray =
     http.get("api/messages/$account/${pathSegment(id)}/attachments/${pathSegment(attId)}").readRawBytes()
 
+  /** The conversation a message is in, oldest first, itself included. */
+  suspend fun thread(account: Int, id: String): List<MailItem> = http.get("api/messages/$account/${pathSegment(id)}/thread").body<InboxPage>().items
+
+  /** Everyone mail was exchanged with, the likeliest first. */
+  suspend fun contacts(): People = http.get("api/contacts").body()
+
+  // ---- writing: drafts, which the server sends (docs/mail/API.md §5) ----
+  suspend fun drafts(): List<Draft> = http.get("api/drafts").body<DraftList>().items
+
+  /** Saves what [draft] says over revision [rev]; 409 when it was changed, sent or discarded elsewhere since. */
+  suspend fun saveDraft(id: String, draft: Draft, rev: Int, copyOf: String?): Int = http.put("api/drafts/$id") {
+    setBody(JsonObject(CocoJson.encodeToJsonElement(Draft.serializer(), draft).jsonObject + mapOf("rev" to JsonPrimitive(rev), "copyOf" to JsonPrimitive(copyOf))))
+  }.body<Saved>().rev
+
+  suspend fun uploadDraftFile(id: String, file: String, content: File) {
+    http.put("api/drafts/$id/files/$file") {
+      timeout { requestTimeoutMillis = 600_000 }
+      contentType(ContentType.Application.OctetStream)
+      setBody(content.readBytes())
+    }
+  }
+
+  suspend fun deleteDraft(id: String) { http.delete("api/drafts/$id") }
+
+  /** The server sends it in a few seconds; until then [cancelDraft] takes it back. */
+  suspend fun sendDraft(id: String) { http.post("api/drafts/$id/send") { setBody(JsonObject(emptyMap())) } }
+  suspend fun cancelDraft(id: String): Draft = http.post("api/drafts/$id/cancel") { setBody(JsonObject(emptyMap())) }.body()
+
   // ---- changing ----
   suspend fun setSeen(account: Int, id: String, seen: Boolean) {
     http.post("api/messages/$account/${pathSegment(id)}/seen") { setBody(buildJsonObject { put("seen", seen) }) }
   }
 
-  suspend fun modify(account: Int, id: String, add: List<String> = emptyList(), remove: List<String> = emptyList()) {
+  /** What a mail is moved by: labels put on it and taken off. How it gets back to where it was, null when it can't. */
+  suspend fun modify(account: Int, id: String, add: List<String> = emptyList(), remove: List<String> = emptyList()): Undo? =
     http.post("api/messages/$account/${pathSegment(id)}/modify") {
       setBody(JsonObject(mapOf("add" to JsonArray(add.map(::JsonPrimitive)), "remove" to JsonArray(remove.map(::JsonPrimitive)))))
-    }
-  }
+    }.body<Modified>().undo
+
+  /** Leaves the mailing list a message is from. */
+  suspend fun unsubscribe(account: Int, id: String): Unsubscribed =
+    http.post("api/messages/$account/${pathSegment(id)}/unsubscribe") { setBody(JsonObject(emptyMap())) }.body()
 
   /** Answers the invitation in a message ("accepted", "tentative", "declined"); how it stands after that. */
   suspend fun respondInvite(account: Int, id: String, response: String): Invite =
@@ -143,5 +181,7 @@ class MailApi(
   }.getOrNull()
 
   suspend fun removeAccount(id: Int) { http.delete("api/accounts/$id") }
+
+  /** Sends at once: an answer typed into a notification. */
   suspend fun send(req: SendRequest) { http.post("api/send") { setBody(req) } }
 }

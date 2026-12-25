@@ -103,11 +103,21 @@ Same item shape (without account fields); `limit` ≤ 30. When scrolling past wh
 ```
 { id, threadId, labels[], subject, from, to, cc, date, messageId,
   text, html,                       // html is already sanitised for display (see below)
-  attachments: [{ filename, mimeType, size, attachmentId }] }
+  attachments: [{ filename, mimeType, size, attachmentId }],
+  references,                       // for an answer: send it back as `references`
+  reply: { to, all: {to, cc} | null },   // who an answer goes to
+  unsubscribe, listUnsubscribe }    // set when it is from a mailing list
 ```
+- **Answer to `reply.to`**, not to `from`: it follows Reply-To, and for a mail of your own it is whoever that went to. `reply.all` is everyone else as well without your own addresses, and null when there is nobody more.
 - `html` has no scripts, no external CSS, and remote images are replaced with links to our own copies (`/img/<token>`, signed, valid 30 days, no cookie needed). Inline `cid:` images are inlined as data URIs. Render it in a sandboxed WebView/iframe without JavaScript. Links must open in the external browser.
 - `labels` contains `UNREAD` according to the caller's perspective.
 - Reading does **not** mark anything read; call `seen` or `modify`.
+
+### `GET /api/messages/:account/:id/thread` → `{ items }`
+The conversation of that message, itself included, oldest first, as list rows (spam and trash left out unless the message is there). Every mail keeps its own row in the lists; a client opens the one that was tapped and shows the others folded around it.
+
+### `GET /api/contacts` → `{ items: [{ name, address }] }`
+Whom this caller has written to and heard from, the likeliest first, for suggestions while an address is typed. Ask once and search it on the client.
 
 ### `POST /api/translate/document` — a whole mail in another language
 `{ target, subject?, html? | text?, fresh? }` → `{ target, from, subject?, html? | text?, truncated }`. Send `subject` and `html` (or `text`) as the message detail gave them; layout, links, images and buttons come back unchanged, only the words are translated and escaped. Show the `html` in the same script-free, sandboxed frame as the original. `truncated: true`: a very long mail, only its start is translated. `POST /api/translate` `{ target, texts }` translates single texts (notifications). Answers are cached for all apps, `fresh: true` asks again; error `502 ai_unavailable`. For the owner and members who may read mail; API keys get 403. Limits and details: [`docs/ai/API.md`](../ai/API.md).
@@ -134,6 +144,7 @@ Both need `read` on that account. Folder counts (`unread`/`total`) are only prov
 |---|---|---|
 | `POST /api/messages/:account/:id/seen` | `{ "seen": true\|false }` | `seen` |
 | `POST /api/messages/:account/:id/modify` | `{ "add": ["STARRED"], "remove": ["INBOX"] }` | `organize` |
+| `POST /api/messages/:account/:id/unsubscribe` | – | `organize` |
 | `POST /api/messages/:account/:id/tier` | `{ "tier": "important" }` or `{ "tier": null }` (back to the account's tier) | `organize` |
 | `POST /api/send` | see below | `send` |
 | `POST /api/accounts/:id/sync` | – | `read` |
@@ -142,16 +153,34 @@ Both need `read` on that account. Folder counts (`unread`/`total`) are only prov
 
 `modify` semantics (all providers): `remove:["UNREAD"]` marks read, `add:["STARRED"]` stars, `remove:["INBOX"]` archives, `add:["TRASH"]` trashes (`SPAM` likewise). Agent-perspective keys: `UNREAD` changes go to the key's private state; other labels still need `organize`.
 
-### Send
+It answers `{ ok, undo: { id, add, remove } | null }`. **Undo** is another `modify` with that `add` and `remove` on the message `undo.id`: a move can give a mail a new id (Outlook, IMAP). Null: this one can't be put back.
+
+`unsubscribe` answers `{ ok, method, url?, disabledAlias }`. `one-click` and `mailto` are done; `manual` means the sender only has a page (`url`) for it, to open in the browser. At an own domain the address the mail came to is disabled too (`disabledAlias`).
+
+### Drafts, the outbox and undo send
+Everything a person writes is a draft on the server from the first words on, the same on every device. These are Coco's own drafts; they don't show in Gmail's or Outlook's Drafts folder. All of it needs `send`.
+
+- `GET /api/drafts` → `{ items: [{ id, rev, state, sendAt, error, updatedAt, account, from, to, cc, bcc, subject, text, inReplyTo, references, threadId, files }] }`. `state`: `draft`, `queued` (goes out at `sendAt`), `sending`. `error`: why the last try wasn't sent; the draft is still there.
+- `PUT /api/drafts/:uuid` with the content and the `rev` it is based on (0: new; the client makes the id) → `{ rev }`. `409 {code:"conflict"}`: it was changed elsewhere, sent or discarded. The client then keeps its version as another draft, with `copyOf` naming the old one so that its files come along; nothing written is thrown away.
+- `files: [{ id, name, type, size, source? }]`. A new file is uploaded first, `PUT /api/drafts/:id/files/:fileId` (raw bytes), and then named in the draft. A forwarded one has `source: { account, message, attachment }` instead and is fetched when the mail goes. 25 MB in all.
+- `DELETE /api/drafts/:id` discards it.
+- `POST /api/drafts/:id/send` → `{ state:"queued", sendAt }`: it goes out after 10 seconds, also when the client is gone. Asking again is harmless, so a client that got no answer asks again. `400`/`413` with `code:"refused"`: it can't be sent like this.
+- `POST /api/drafts/:id/cancel` (undo send) → the draft, or `409` when it is too late.
+
+A send that fails comes back as a draft with its `error`, and the phone is notified.
+
+**Without a connection** the clients keep what is written on the device (Android: `DraftBox`, sent by `OutboxWorker` as soon as there is a connection; web: `drafts.js`, sent when the page is open and online again).
+
+### Send at once (agents, quick answers in a notification)
 ```
 POST /api/send
 { "account": 1, "to": "a@x.com, b@y.com", "cc": "", "bcc": "",
   "subject": "Hi", "text": "plain text body",
-  "inReplyTo": "<message-id header of the mail you reply to>", "threadId": "optional (Gmail)",
+  "inReplyTo": "<message-id header of the mail you reply to>", "references": "the `references` of that mail", "threadId": "optional (Gmail)",
   "attachments": [{ "filename": "a.pdf", "mimeType": "application/pdf", "data": "<base64>" }] }
 → { id }
 ```
-Plain text only. Attachments total ≤ ~25 MB (413 above). Reply = pass `inReplyTo` and `threadId` from the message you read.
+Plain text only. Attachments total ≤ ~25 MB (413 above). Reply = send to its `reply.to` and pass its `messageId` as `inReplyTo`, `references` and `threadId`.
 
 ## 5. Live updates (WebSocket)
 
@@ -159,6 +188,7 @@ Plain text only. Attachments total ≤ ~25 MB (413 above). Reply = pass `inReply
 - `{ "type": "mailbox", "accountId": 3 }` – something changed in that account: refetch the list and `/api/views`. Every change is
   told, whoever made it and wherever: new mail, read, starred, moved, deleted, another importance, a delivery status. (`changed` and
   `deleted`, how many, come along when a sync found the change.)
+- `{ "type": "drafts" }` – a draft was written, sent or discarded: refetch `/api/drafts`.
 - `{ "type": "accounts" }` – accounts were added, removed or changed, or one needs connecting again: refetch `/api/accounts` too.
 
 **Nothing polls.** The web page and the app while it is on screen refetch on an event (several within 80 ms are one refetch, and
@@ -293,7 +323,6 @@ Messages, labels (`INBOX STARRED ARCHIVE SPAM TRASH`), read state, attachments a
 
 - Per-key action log; per-key rate limits.
 - Sending HTML mail; Proton snippets.
-- Custom domains / alias receiving.
 
 ## Delivery status (domain accounts, sent mail)
 List rows of mail sent from a domain account carry `delivery` (`sent`|`delivered`|`deferred`|`bounced`|`failed`|`rejected`|`complained`, else null). Message detail carries `delivery:{status,recipients:[{to,status,detail,ts}]}` or null. Suggested UI: ✓ grey=sent, ✓✓ green=delivered, amber=deferred, red=bounced/failed; details behind an ⓘ button. No "read" state (no open tracking). Source: Cloudflare Email Sending events via Queue `cocomail-email-events`.

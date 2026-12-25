@@ -29,16 +29,21 @@ class ScreenTextTest {
     assertEquals("Nothing from Inbox is saved on this phone.", emptyText(DEFAULT_VIEW, offline = true))
   }
 
+  @Test fun aDraftOnItsWaySaysHowFarItGot() {
+    assertEquals(null, draftState("draft"))
+    assertEquals("Waiting for a connection", draftState("waiting"))
+  }
+
   /** An answer to an own domain's mail never shows another account's address. */
   @Test fun aDomainsMailIsAnsweredFromTheAddressItCameTo() {
     val accounts = listOf(Account(id = 2, email = "private@mail.test", provider = "google"), Account(id = 1, email = "b.c", provider = "domain"))
     val item = MailItem(account_id = 1, id = "m", from_addr = "hr@x.y", to_addr = "jh-desk@b.c")
     fun by(account: Int, item: MailItem, m: FullMessage) = Draft(to = "hr@x.y", threadId = "t").sentBy(accounts, account, item, m)
-    val answer = Draft(1, "hr@x.y", threadId = "t", from = "jh-desk@b.c")
+    val answer = Draft(account = 1, to = "hr@x.y", threadId = "t", from = "jh-desk@b.c")
     assertEquals(answer, by(1, item.copy(to_addr = "list@else.where"), FullMessage(alias = ReceivedAt("jh-desk@b.c"))))
     assertEquals(answer, by(1, item, FullMessage())) // a copy saved without the alias
     assertEquals(answer, by(1, item.copy(from_addr = "jh-desk@b.c", to_addr = "hr@x.y"), FullMessage())) // a mail sent from it
     assertEquals(null, by(1, item.copy(to_addr = "someone@evilb.c"), FullMessage()).account) // unknown: to be chosen
-    assertEquals(Draft(2, "hr@x.y", threadId = "t"), by(2, item.copy(account_id = 2), FullMessage()))
+    assertEquals(Draft(account = 2, to = "hr@x.y", threadId = "t"), by(2, item.copy(account_id = 2), FullMessage()))
   }
 }

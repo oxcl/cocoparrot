@@ -5,18 +5,15 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -52,48 +49,29 @@ class InviteCardTest {
   private var busy by mutableStateOf(false)
   private val calls = mutableListOf<String>()
 
-  private fun show(scopes: List<String> = listOf("read", "send", "organize"), height: Int = 320) = rule.setContent {
+  private fun show(scopes: List<String> = listOf("read", "send", "organize")) = rule.setContent {
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) {
       CocoTheme(MailBrand) {
-        Box(Modifier.requiredSize(320.dp, height.dp)) {
+        Box(Modifier.requiredSize(320.dp, 320.dp).verticalScroll(rememberScrollState())) {
           InviteCard(invite, scopes, Calendar.Gregorian, busy, { calls += it }, { calls += "import" }, { calls += "open $it" }, zone = ZoneId.of("Europe/Berlin"))
         }
       }
     }
   }
 
-  @Test fun everythingIsThere_andTheAnswersStayInSight() {
+  @Test fun everythingIsThere() {
     show()
-    for (text in listOf("Yes", "Maybe", "No")) rule.onNodeWithText(text).assertIsDisplayed().assertIsNotSelected()
+    for (text in listOf("Yes", "Maybe", "No")) rule.onNodeWithText(text).performScrollTo().assertIsDisplayed().assertIsNotSelected()
     for (text in listOf("Invitation", "Team dinner", "Thu, Dec 24, 2026 · 3 Dey 1405", "Every week on Thu", "Place: Café Zeit, Berlin", "Organizer: The Boss <boss@corp.test>", "One date was unreadable")) {
       rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
     }
     rule.onNodeWithText("2 guests, 1 going").performScrollTo().performClick()
     rule.onNodeWithText("Me <me@gmail.com> (you): no answer yet").performScrollTo().assertIsDisplayed()
-    rule.onNodeWithText("Yes").assertIsDisplayed()
-  }
-
-  @Test fun theMailGetsAllTheCardDoesNotNeed() {
-    invite = Invite(events = listOf(InviteEvent(title = "Short")))
-    rule.setContent {
-      CocoTheme(MailBrand) {
-        Column(Modifier.requiredSize(320.dp, 600.dp)) {
-          InviteCard(invite, emptyList(), Calendar.Gregorian, false, {}, {}, {}, Modifier.atMostHalfHeight().testTag("card"))
-          Box(Modifier.weight(1f).fillMaxWidth().testTag("mail"))
-        }
-      }
-    }
-    fun height(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.bottom - it.top }
-    assert(height("card") < 250.dp)
-    assertEquals(600f, (height("card") + height("mail")).value, 1f)
-    invite = invite.copy(notes = List(40) { "note $it" })
-    rule.waitForIdle()
-    assertEquals(300f, height("mail").value, 1f)
   }
 
   @Test fun anAnswerIsChosen_andWaitsWhileItIsSent() {
     show()
-    rule.onNodeWithText("Maybe").performClick()
+    rule.onNodeWithText("Maybe").performScrollTo().performClick()
     assertEquals(listOf("tentative"), calls)
     invite = invite.answered("tentative")
     busy = true
@@ -107,7 +85,7 @@ class InviteCardTest {
     show()
     rule.onNodeWithText("In your calendar “Private”").performScrollTo().assertIsDisplayed()
     rule.onNodeWithText("Add to calendar").assertDoesNotExist()
-    rule.onNodeWithText("Open in Calendar").performClick()
+    rule.onNodeWithText("Open in Calendar").performScrollTo().performClick()
     assertEquals(listOf("open e1"), calls)
   }
 
@@ -115,7 +93,7 @@ class InviteCardTest {
     invite = invite.copy(method = "PUBLISH", canRespond = false)
     show()
     rule.onNodeWithText("Event").assertIsDisplayed()
-    rule.onNodeWithText("Add to calendar").performClick()
+    rule.onNodeWithText("Add to calendar").performScrollTo().performClick()
     assertEquals(listOf("import"), calls)
   }
 

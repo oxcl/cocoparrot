@@ -99,6 +99,18 @@ class MailCache(private val store: CocoStore, private val api: MailApi) {
     }
   }
 
+  /** The conversation of [item] as last seen. */
+  suspend fun thread(item: MailItem): List<MailItem> = io { store.list(MAIL_APP, item.threadKey()).map { it.toMailItem() } }
+
+  /** The conversation of [item] from the server, kept. */
+  suspend fun loadThread(item: MailItem): List<MailItem> {
+    val items = api.thread(item.account_id, item.id)
+    io { store.putList(MAIL_APP, item.threadKey(), items.map { it.toCocoItem() }, append = false) }
+    return items
+  }
+
+  private fun MailItem.threadKey() = "thread:${storeId()}"
+
   /** Archived or trashed: gone from the cached [view] (still found by search, where the server says so). */
   suspend fun removeFromList(view: View, item: MailItem) {
     io { store.removeFromList(MAIL_APP, view.listKey(), listOf(item.storeId())) }

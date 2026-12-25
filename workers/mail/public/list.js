@@ -6,7 +6,7 @@ import { dayGroup, rowTime, timeElement } from "./dates.js";
 import { draftsHere, loadDrafts } from "./drafts.js";
 import { filterChips } from "./filters.js";
 import { listTitle, loadViews } from "./nav.js";
-import { senderName } from "./people.js";
+import { everyone, senderName } from "./people.js";
 import { closeMessage, openMessage } from "./reader.js";
 import { leaveSearch, searchAgain, searchMore, showNormal } from "./search.js";
 import { connectButtons } from "./connect.js";
@@ -139,7 +139,10 @@ export function tick(status) {
 /** A person's name over a message in a list; sent mail names who it went to. */
 function whoOf(m) {
 	const sent = !st.q && (st.tier === "SENT" || (!st.tier && st.label === "SENT"));
-	if (sent && m.to_addr) return { name: senderName(m.to_addr), line: `To: ${senderName(m.to_addr)}` };
+	if (sent && m.to_addr) {
+		const names = everyone(m.to_addr).map(senderName);
+		return { name: names[0], line: `To: ${names.join(", ")}` };
+	}
 	const name = senderName(m.from_addr) || "(no sender)";
 	return { name, line: name };
 }
@@ -183,17 +186,16 @@ const DRAFT_STATES = { queued: "Sending…", sending: "Sending…", waiting: "Wa
 
 /** Something being written. Opening it goes on with it. */
 function draftRow(d) {
-	const to = [d.to, d.cc, d.bcc].filter((x) => x?.trim()).join(", ");
-	const name = to ? senderName(to.split(",")[0]) : "(no one yet)";
+	const names = [d.to, d.cc, d.bcc].flatMap(everyone).map(senderName);
 	const state = d.error ? "Not sent" : DRAFT_STATES[d.state];
 	return h(
 		"div",
 		{ class: "row", "data-draft": d.id },
-		h("span", { class: "pick" }, coco.avatar(name)),
+		h("span", { class: "pick" }, coco.avatar(names[0] ?? "?")),
 		h(
 			"button",
 			{ type: "button", class: "row-main", onclick: () => compose(d) },
-			h("span", { class: "row-top" }, h("b", { class: "one-line", dir: "auto" }, `To: ${name}`), timeElement(d.updatedAt, rowTime(d.updatedAt))),
+			h("span", { class: "row-top" }, h("b", { class: "one-line", dir: "auto" }, `To: ${names.join(", ") || "(no one yet)"}`), timeElement(d.updatedAt, rowTime(d.updatedAt))),
 			h("span", { class: "row-bottom" }, h("span", { class: "subject-line one-line", dir: "auto" }, d.subject || d.text.trim().slice(0, 120) || "(empty)"), state ? h("span", { class: `pill tint-${d.error ? 1 : 2}` }, state) : null),
 		),
 	);
@@ -249,7 +251,7 @@ export function renderHead() {
 function folderTitle() {
 	const t = listTitle();
 	return (
-		h("div", { class: "list-title" }, h("h1", {}, t.name), t.unread ? h("span", { class: "count" }, `${t.unread} unread`) : null, t.account ? h("p", { class: "muted small wrap" }, t.account) : null)
+		h("div", { class: "list-title" }, h("h1", {}, t.name), t.unread ? h("span", { class: "count" }, (st.tier || st.label) === "DRAFT" ? String(t.unread) : `${t.unread} unread`) : null, t.account ? h("p", { class: "muted small wrap" }, t.account) : null)
 	);
 }
 

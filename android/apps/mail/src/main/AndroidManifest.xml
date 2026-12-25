@@ -32,6 +32,25 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="cocomail" android:host="connected" />
             </intent-filter>
+            <!-- The phone's mail app: mailto: links, "Send mail" in other apps, and sharing words and files. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.APP_EMAIL" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mailto" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
         </activity>
         <!-- Peek (core:ui CocoPeekActivity): a card over whatever is on screen, opened from a notification. -->
         <activity android:name=".PeekActivity" android:exported="false" android:theme="@style/Theme.Coco.Peek"

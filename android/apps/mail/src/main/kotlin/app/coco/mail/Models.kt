@@ -6,6 +6,7 @@ import app.coco.core.model.SidebarResponse
 import app.coco.core.model.SidebarTier
 import app.coco.core.model.SidebarView
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class Account(
@@ -77,10 +78,32 @@ data class FullMessage(
     val attachments: List<Attachment> = emptyList(),
     val invite: Invite? = null,
     val alias: ReceivedAt? = null,
+    val references: String? = null,
+    val reply: ReplyAddresses = ReplyAddresses(),
+    /** Set on a mailing list's mail that says how to leave it. */
+    val unsubscribe: JsonObject? = null,
 ) {
     val unread get() = "UNREAD" in labels
     val starred get() = "STARRED" in labels
 }
+
+/** Who an answer goes to: the sender, or where they asked for answers; [all] when there is anyone else. */
+@Serializable
+data class ReplyAddresses(val to: String = "", val all: Everyone? = null)
+
+@Serializable
+data class Everyone(val to: String, val cc: String = "")
+
+/** How a moved message gets back: labels to put on the message [id] (it may have a new one) and to take off. */
+@Serializable
+data class Undo(val id: String, val add: List<String> = emptyList(), val remove: List<String> = emptyList())
+
+@Serializable
+data class Modified(val undo: Undo? = null)
+
+/** How leaving a mailing list went: [method] "manual" leaves it to the person, on the page at [url]. */
+@Serializable
+data class Unsubscribed(val method: String = "", val url: String? = null, val disabledAlias: String? = null)
 
 /** The address on an own domain a mail came to. */
 @Serializable
@@ -94,9 +117,6 @@ data class Me(
     val perspective: String = "",
 )
 
-@Serializable
-data class SendAttachment(val filename: String, val mimeType: String, val data: String)
-
 /** [from] is the address to send as, on an own domain ([account]); every other account has only its own. */
 @Serializable
 data class SendRequest(
@@ -108,8 +128,8 @@ data class SendRequest(
     val text: String,
     val inReplyTo: String? = null,
     val threadId: String? = null,
-    val attachments: List<SendAttachment> = emptyList(),
     val from: String? = null,
+    val references: String? = null,
 )
 
 /** Result of /api/proton/login and /api/imap/connect: status is ok | error | captcha | 2fa. */
@@ -187,6 +207,7 @@ val ALL_VIEW = View("all", "All mail")
 sealed interface LiveEvent {
     data class Mailbox(val accountId: Int) : LiveEvent
     data object Accounts : LiveEvent
+    data object Drafts : LiveEvent
 }
 
 /**

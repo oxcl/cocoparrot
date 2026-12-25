@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.File
 
 val MailBrand = CocoBrand("Coco Mail", Icons.Outlined.Mail, Accents.Orange)
 
@@ -56,6 +57,11 @@ object Mail {
   /** Everything loaded, kept on the phone (core:store): lists, bodies, search hits. */
   lateinit var cache: MailCache
     private set
+  /** What is being written, and what waits to be sent. */
+  lateinit var drafts: DraftBox
+    private set
+  lateinit var addresses: AddressBook
+    private set
   lateinit var settings: MailSettings
     private set
   /** How translation behaves (core:ai): the language to translate into and the always / never rules. */
@@ -74,6 +80,8 @@ object Mail {
     val account = CocoAuth.account
     api = MailApi({ account.servers.serverUrl }, account)
     cache = MailCache(CocoStore.get(context), api)
+    drafts = DraftBox(File(context.filesDir, "drafts"), { api }, scope)
+    addresses = AddressBook(File(context.filesDir, "people.json")) { api }
     settings = MailSettings(context)
     translation = TranslationPrefs(SharedPreferencesStore(context, "translation"))
     notifications = MailNotifications(context.applicationContext, api.translate, translation)
@@ -86,9 +94,16 @@ object Mail {
    */
   fun followAccount(context: Context) {
     val app = context.applicationContext
+    // A mail that wasn't sent after all is said where it is seen: in the app when it is open, else in a notification.
+    scope.launch { drafts.unsent.collect { if (!AppForeground.on) CocoNotifier.notice(app, MAIL_APP, "unsent-${it.id}", it.message) } }
     scope.launch {
       CocoAuth.account.state.collect {
+        if (it is AccountState.SignedIn) {
+          drafts.belongsTo(it.user.id.toString())
+          OutboxWorker.start(app)
+        }
         if (it is AccountState.SignedOut) {
+          addresses.clear()
           MailDelivery.signedOut(app)
           sidebar.clear()
           cache.clear()

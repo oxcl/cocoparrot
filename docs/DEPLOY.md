@@ -128,8 +128,8 @@ Migrate and deploy right after each other (between the two the running code and 
 
 ```sh
 cd workers/mail
-npx wrangler d1 migrations apply cocomail --remote     # 0020_coco_auth … 0022_push_transports
-npx wrangler deploy                                    # also creates the PushHub Durable Object (tag v2)
+npx wrangler d1 migrations apply cocomail --remote     # 0020_coco_auth … 0025_drafts
+npx wrangler deploy                                    # also creates the PushHub Durable Object (tag v2) and Outbox (v3)
 npx wrangler secret delete API_TOKEN
 npx wrangler secret delete SETUP_TOKEN
 cd ../..

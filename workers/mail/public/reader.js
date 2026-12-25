@@ -7,7 +7,7 @@ import { fullDate, timeElement } from "./dates.js";
 import { inviteCard } from "./invite.js";
 import { DELIVERY, focusRow, markOpen, move, refresh, renderList, setSeen, setStarred, setTier, tick, tierChoices } from "./list.js";
 import { loadViews } from "./nav.js";
-import { senderEmail, senderName } from "./people.js";
+import { everyone, senderEmail, senderName } from "./people.js";
 import { openSettings } from "./settings.js";
 import { emptyState, errorLine, goBack, iconButton, showDetail, showList, spinner, ui } from "./shell.js";
 import { can, keyOf, st, tierName, tierTint } from "./state.js";
@@ -216,7 +216,7 @@ const fileSize = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB`
 function recipients(m) {
 	const all = [`to ${m.to || "undisclosed recipients"}`, m.cc && `cc ${m.cc}`].filter(Boolean).join(", ");
 	if (all.length <= 120) return h("div", { class: "muted small wrap", dir: "auto" }, all);
-	const first = (m.to || m.cc).split(",")[0];
+	const first = everyone(m.to || m.cc)[0];
 	return h("details", { class: "muted small wrap" }, h("summary", {}, `to ${first} and others`), h("div", { dir: "auto" }, all));
 }
 

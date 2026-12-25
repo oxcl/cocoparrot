@@ -2,7 +2,10 @@ package app.coco.mail
 
 import android.app.Application
 import android.os.Bundle
-import androidx.core.text.HtmlCompat
+import android.util.Log
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,9 +26,11 @@ import app.coco.core.search.CocoSearch
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import app.coco.core.search.SearchState
 import app.coco.core.search.SearchTiers
 import app.coco.core.store.CocoStore
+import app.coco.core.ui.showMessage
 import app.coco.core.model.SidebarResponse
 import app.coco.core.network.ApiException
 import app.coco.core.network.CocoJson
@@ -59,18 +64,6 @@ sealed interface Route : NavKey {
   @Serializable data class Proton(val email: String = "") : Route
   @Serializable data class Imap(val email: String = "") : Route
 }
-
-@Serializable
-data class Draft(
-  val account: Int? = null,
-  val to: String = "",
-  val subject: String = "",
-  val body: String = "",
-  val inReplyTo: String? = null,
-  val threadId: String? = null,
-  /** The address to send as, on an own domain; null for an account's own. */
-  val from: String? = null,
-)
 
 /**
  * Who answers or forwards mail of [account]: the account itself, and on an own domain also the address there that the
@@ -108,6 +101,43 @@ fun decodeBackStack(saved: String?): List<Route> {
   return if (stack.firstOrNull() == Route.Inbox) stack else listOf(Route.Inbox)
 }
 
+private const val NO_CONNECTION = "No connection"
+
+/** One mail on the reading screen: the one that was opened, or another of its conversation, unfolded there. */
+class OpenMail(item: MailItem) {
+  var item by mutableStateOf(item)
+  val key = item.key()
+  var message by mutableStateOf<FullMessage?>(null)
+  var loading by mutableStateOf(false)
+  /** [message] is the copy kept on the phone: the server couldn't be reached. */
+  var offline by mutableStateOf(false)
+  /** Why there is nothing to read. */
+  var failed by mutableStateOf<String?>(null)
+  /** Another mail of the conversation shows only its first line until it is unfolded. */
+  var unfolded by mutableStateOf(false)
+  /** Its translation, once the mail is here and says who sent it. Kept here, so it is still there after a rotation or a reply. */
+  var translation by mutableStateOf<DocumentTranslation?>(null)
+  var job: Job? = null
+}
+
+/** The mail that was opened, and the others of its conversation. Every mail has its own row in the lists; this is where they meet. */
+class Conversation(val opened: OpenMail) {
+  var before by mutableStateOf<List<OpenMail>>(emptyList())
+  var after by mutableStateOf<List<OpenMail>>(emptyList())
+  val all get() = before + opened + after
+  var job: Job? = null
+
+  /** [items], the whole conversation, oldest first; a mail that is here already stays as it is. */
+  fun place(items: List<MailItem>) {
+    val at = items.indexOfFirst { it.key() == opened.key }.takeIf { it >= 0 } ?: return
+    val here = all.associateBy { it.key }
+    fun mail(item: MailItem) = here[item.key()]?.also { it.item = item } ?: OpenMail(item)
+    val (first, last) = items.take(at).map(::mail) to items.drop(at + 1).map(::mail)
+    if (first != before) before = first
+    if (last != after) after = last
+  }
+}
+
 /** One mailbox on the screen: a view and the mail loaded of it, newest first. */
 class MailList(val view: View) {
   val items = mutableStateListOf<MailItem>()
@@ -142,9 +172,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   private val cache = Mail.cache
   private val store = CocoStore.get(app)
   val settings = Mail.settings
+  /** Everything being written. */
+  val box = Mail.drafts
 
   var signedIn by mutableStateOf(account.isSignedIn); private set
-  var busy by mutableStateOf(false); private set
   var error by mutableStateOf<String?>(null)
 
   // navigation: the top of the stack is what's shown; written to the saved state only when Android asks for it
@@ -235,18 +266,21 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   /** One-line result of the last connect attempt, shown on Settings / Add account. */
   var notice by mutableStateOf<String?>(null)
 
-  // detail
-  var message by mutableStateOf<FullMessage?>(null); private set
-  var messageLoading by mutableStateOf(false); private set
-  /** [message] is the copy kept on the phone: the server couldn't be reached. */
-  var messageOffline by mutableStateOf(false); private set
-  /** Which message [message] is (or is loading): [MailItem.key]. */
-  private var messageKey: String? = null
-  /**
-   * The open mail's translation, once the mail is here and says who sent it. Kept here, so it is still there after a
-   * rotation, a reply or a look at the settings.
-   */
-  var translation by mutableStateOf<DocumentTranslation?>(null); private set
+  // reading
+  /** What the reading screen shows. */
+  var conversation by mutableStateOf<Conversation?>(null); private set
+
+  /** Short messages with "Undo", on whichever screen is shown. */
+  val messages = SnackbarHostState()
+  private fun say(text: String, problem: Boolean = false) { viewModelScope.launch { messages.currentSnackbarData?.dismiss(); messages.showMessage(text, problem) } }
+  /** What just happened, and for ten seconds the way back, also when another screen is opened meanwhile. */
+  private fun undoable(text: String, onUndo: () -> Unit) {
+    viewModelScope.launch {
+      messages.currentSnackbarData?.dismiss()
+      val answer = withTimeoutOrNull(10_000) { messages.showMessage(text, actionLabel = "Undo", duration = SnackbarDuration.Indefinite) }
+      if (answer == SnackbarResult.ActionPerformed) onUndo()
+    }
+  }
 
   /**
    * Bodies being fetched (they cost ~1 s on the server), so a prefetch and the tap that follows share one request.
@@ -290,6 +324,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
   init {
     if (signedIn) startSession()
+    viewModelScope.launch { box.unsent.collect { say(it.message, problem = true) } }
     // Signed out anywhere (here, by the server, or the session was revoked): back to the sign-in screen.
     viewModelScope.launch {
       account.state.collect { s ->
@@ -310,13 +345,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
       error = "Signed out — please sign in again"
       return
     }
-    error = e.message ?: e.toString()
+    error = if (e is java.io.IOException) NO_CONNECTION else e.message ?: e.toString()
   }
 
   /** Called by the shared sign-in screen once Coco Auth has a session: a fresh start, and push is registered now. */
   fun onSignedIn() {
     signedIn = true; error = null
     resetStack(); startSession()
+    asked?.let { asked = null; write(it) }
     MailDelivery.register(getApplication())
   }
 
@@ -332,8 +368,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   /** Tells the server to stop reaching this phone (best effort), then signs out of Coco Auth (best effort logout, then wipe). */
   suspend fun logout() {
     stopLive()
+    withTimeoutOrNull(5_000) { box.sync() } // what was written goes to the server; it doesn't stay here
     MailDelivery.letGo(getApplication(), api)
     account.signOut()
+    box.clear()
     clearSignedInState()
   }
 
@@ -341,9 +379,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     stopLive()
     update?.cancel()
     signedIn = false
-    me = null; message = null; messageKey = null; accounts = emptyList(); accountsLoaded = false; Mail.sidebar.clear()
+    me = null; conversation = null; accounts = emptyList(); accountsLoaded = false; Mail.sidebar.clear()
     mailbox.job?.cancel(); allMail.job?.cancel(); mailbox = MailList(DEFAULT_VIEW); allMail.items.clear(); allMail.loaded = false; allMail.fetched = false; allMail.offline = false
-    translation?.dismiss(); translation = null
+    people = emptyList()
     query = ""; filters = SearchFilters(); search.clear(); agent.forget(); inFlight.clear()
     viewModelScope.launch { cache.clear() }
     resetStack()
@@ -415,7 +453,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
       }
       load(list) {
         val page = fetchPage(list, null)
-        val open = messageKey.takeIf { backStack.last() is Route.Detail }
+        val open = conversation?.opened?.key.takeIf { backStack.last() is Route.Detail }
         val items = if (list.fetched) joinPage(list.items, page, open) else page.items
         // The end is where it was, unless nothing older than the page is shown.
         if (!list.fetched || !page.hasMore || items.lastOrNull()?.key() == page.items.lastOrNull()?.key()) list.hasMore = page.hasMore
@@ -456,7 +494,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   }
 
   fun loadAccounts() = viewModelScope.launch {
-    try { accounts = api.accounts(); accountsLoaded = true } catch (e: Exception) { fail(e) }
+    try { accounts = api.accounts(); accountsLoaded = true; settleSender() } catch (e: Exception) { fail(e) }
   }
 
   fun syncAll() = viewModelScope.launch {
@@ -474,9 +512,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     if (liveJob?.isActive == true || !signedIn) return
     liveJob = viewModelScope.launch {
       // Whatever happened while there was no connection is asked for when there is one again.
-      liveEvents(api) { live = it; if (it) changed() }.collect { ev ->
-        if (ev is LiveEvent.Accounts) loadAccounts()
-        changed()
+      liveEvents(api) { live = it; if (it) { if (error == NO_CONNECTION) error = null; changed(); syncDrafts() } }.collect { ev ->
+        when (ev) {
+          LiveEvent.Drafts -> { refreshDrafts(); runCatching { loadViews() } }
+          LiveEvent.Accounts -> { loadAccounts(); changed() }
+          is LiveEvent.Mailbox -> { changed(); conversation?.takeIf { it.opened.item.account_id == ev.accountId }?.let(::loadConversation) }
+        }
       }
     }
     changed() // also when there is no connection to be had
@@ -484,34 +525,58 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
   fun stopLive() { liveJob?.cancel(); liveJob = null; live = false }
 
-  // ---- detail ----
+  // ---- reading ----
   fun open(item: MailItem) {
     push(Route.Detail(item))
     if (item.unread == 1) markSeen(item, true) // the row is read the moment it is opened, not after the server answers
-    load(item)
+    show(item)
   }
 
-  /** Shows [item] in the detail screen unless it already is (also after the back stack was restored). */
-  fun ensureLoaded(item: MailItem) { if (messageKey != item.key()) load(item) }
+  /** Shows [item] in the reading screen unless it already is (also after the back stack was restored). */
+  fun ensureLoaded(item: MailItem) { if (conversation?.opened?.key != item.key()) show(item) }
+
+  private fun show(item: MailItem) {
+    conversation?.let { old -> old.job?.cancel(); old.all.forEach { it.job?.cancel(); it.translation?.dismiss() } }
+    val c = Conversation(OpenMail(item)).also { conversation = it }
+    load(c.opened)
+    loadConversation(c)
+  }
+
+  /** The copy kept here at once, then the server's. Without either there is still the mail itself. */
+  private fun loadConversation(c: Conversation) {
+    c.job?.cancel()
+    c.job = viewModelScope.launch {
+      if (c.all.size == 1) c.place(cache.thread(c.opened.item))
+      try { c.place(cache.loadThread(c.opened.item)) } catch (e: kotlinx.coroutines.CancellationException) { throw e
+      } catch (e: Exception) { Log.w("Mail", "Couldn't load the conversation", e) }
+    }
+  }
+
+  /** Another mail of the conversation is opened where it stands, or folded again. */
+  fun fold(mail: OpenMail) {
+    mail.unfolded = !mail.unfolded
+    if (mail.unfolded && mail.message == null) load(mail)
+  }
 
   /** The cached copy at once (works offline), then the server's. */
-  private fun load(item: MailItem) {
-    message = null; messageLoading = true; messageKey = item.key(); messageOffline = false
-    translation?.dismiss(); translation = null
+  fun load(mail: OpenMail) {
+    val item = mail.item
+    mail.loading = true; mail.offline = false; mail.failed = null
     fun show(m: FullMessage) {
-      if (translation == null) translation = DocumentTranslation(api.translate, Mail.translation, viewModelScope, senderKey(m, item))
-      message = m
+      if (mail.translation == null) mail.translation = DocumentTranslation(api.translate, Mail.translation, viewModelScope, senderKey(m, item))
+      mail.message = m
     }
-    viewModelScope.launch {
-      cache.cachedMessage(item.account_id, item.id)?.let { if (messageKey == item.key()) { show(it); messageLoading = false } }
+    mail.job?.cancel()
+    mail.job = viewModelScope.launch {
+      cache.cachedMessage(item.account_id, item.id)?.let { show(it); mail.loading = false }
       try {
         val m = fetch(item).await()
-        if (messageKey != item.key()) return@launch
-        show(m); messageOffline = false
+        show(m)
         if (m.unread) markSeen(item, true)
       } catch (e: kotlinx.coroutines.CancellationException) { throw e
-      } catch (e: java.io.IOException) { if (messageKey == item.key()) { if (message != null) messageOffline = true else fail(e) }
-      } catch (e: Exception) { fail(e) } finally { if (messageKey == item.key()) messageLoading = false }
+      } catch (e: java.io.IOException) { if (mail.message != null) mail.offline = true else mail.failed = "No connection, and this mail isn't saved on this phone."
+      } catch (e: Exception) { if (mail.message == null) mail.failed = e.message ?: e.toString() else fail(e)
+      } finally { mail.loading = false }
     }
   }
 
@@ -522,11 +587,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
   }
 
+  /** The mail [item] on the reading screen, if it is there. */
+  private fun shown(item: MailItem) = conversation?.all?.firstOrNull { it.key == item.key() }
+  private fun changeShown(item: MailItem, f: (FullMessage) -> FullMessage) { shown(item)?.let { mail -> mail.message = mail.message?.let(f) } }
+
   /** Read or unread: the list, the cache and the open message change at once; the server follows and a failure puts it back. */
   fun markSeen(item: MailItem, seen: Boolean) = viewModelScope.launch {
     fun show(seen: Boolean) {
       patch(item) { it.copy(unread = if (seen) 0 else 1) }
-      message = message?.let { m -> m.copy(labels = if (seen) m.labels - "UNREAD" else (m.labels - "UNREAD") + "UNREAD") }
+      shown(item)?.let { it.item = it.item.copy(unread = if (seen) 0 else 1) }
+      changeShown(item) { m -> m.copy(labels = if (seen) m.labels - "UNREAD" else (m.labels - "UNREAD") + "UNREAD") }
     }
     show(seen)
     runCatching { cache.setSeen(item, seen) }
@@ -542,19 +612,31 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   }
 
   fun toggleStar(item: MailItem) = viewModelScope.launch {
-    val starred = message?.starred == true
+    val starred = shown(item)?.message?.starred == true
     try {
-      if (starred) api.modify(item.account_id, item.id, remove = listOf("STARRED")) else api.modify(item.account_id, item.id, add = listOf("STARRED"))
-      message = message?.let { m -> m.copy(labels = if (starred) m.labels - "STARRED" else m.labels + "STARRED") }
-      cache.updateMessage(item) { m -> m.copy(labels = if (starred) m.labels - "STARRED" else (m.labels - "STARRED") + "STARRED") }
+      api.move(item.account_id, item.id, if (starred) Move.Unstar else Move.Star)
+      val change = { m: FullMessage -> m.copy(labels = if (starred) m.labels - "STARRED" else (m.labels - "STARRED") + "STARRED") }
+      changeShown(item, change)
+      cache.updateMessage(item, change)
     } catch (e: Exception) { fail(e) }
+  }
+
+  /** Leaves the mailing list [item] is from. [onPage] gets the page where the person has to do it, when there is only that. */
+  fun unsubscribe(item: MailItem, onPage: (String) -> Unit) = viewModelScope.launch {
+    try {
+      val r = api.unsubscribe(item.account_id, item.id)
+      val page = r.url?.takeIf { r.method == "manual" && Regex("https?://.+", RegexOption.IGNORE_CASE).matches(it) }
+      if (page != null) onPage(page)
+      else say(r.disabledAlias?.let { "Unsubscribed. $it is now disabled." } ?: "Unsubscribed")
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: Exception) { say("Couldn't unsubscribe: ${e.message}", problem = true) }
   }
 
   /** An answer or an import is on its way: the card's buttons wait. */
   var inviteBusy by mutableStateOf(false); private set
 
   private suspend fun showInvite(item: MailItem, invite: Invite) {
-    if (messageKey == item.key()) message = message?.copy(invite = invite)
+    changeShown(item) { it.copy(invite = invite) }
     runCatching { cache.updateMessage(item) { it.copy(invite = invite) } }
   }
 
@@ -572,36 +654,51 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
   fun importInvite(item: MailItem) = changeInvite { showInvite(item, api.importInvite(item.account_id, item.id)) }
 
-  /** The open mail is archived ([leaves] false: it is still in all mail), deleted or spam: off the lists, and back. */
-  fun move(item: MailItem, leaves: Boolean, block: suspend MailApi.() -> Unit) = viewModelScope.launch {
-    try {
-      api.block()
-      takeOff(mailbox, item)
-      if (leaves) takeOff(allMail, item)
-      back(); refresh()
-    } catch (e: Exception) { fail(e) }
+  /** The open mail is moved: off the lists and back to them at once; the server follows, and says how to undo it. */
+  fun move(item: MailItem, to: Move) {
+    back()
+    moveAll(listOf(item), to)
   }
 
-  private suspend fun takeOff(list: MailList, item: MailItem) {
-    list.items.removeAll { it.key() == item.key() }
-    cache.removeFromList(list.view, item)
+  /** Whether mail moved [to] is gone from [list]. */
+  private fun leaves(list: MailList, to: Move) = when (to) {
+    Move.Star -> false
+    Move.Unstar -> list.view.key == "STARRED"
+    Move.Archive -> list.view.key.lowercase() !in listOf("all", "archive", "starred", "sent")
+    else -> true
   }
 
-  /**
-   * The same change to several messages of the list (selection mode). With [leaves] they go from this list at once;
-   * the server then says what is really there.
-   */
-  fun moveAll(chosen: List<MailItem>, leaves: Boolean, block: suspend MailApi.(MailItem) -> Unit) = viewModelScope.launch {
+  private suspend fun takeOff(list: MailList, items: List<MailItem>) {
+    val keys = items.map { it.key() }.toSet()
+    list.items.removeAll { it.key() in keys }
+    items.forEach { cache.removeFromList(list.view, it) }
+  }
+
+  /** The same change to several messages (selection mode). What leaves a list goes at once; the server then says what is really there. */
+  fun moveAll(chosen: List<MailItem>, to: Move) = viewModelScope.launch {
+    for (l in listOf(mailbox, allMail)) if (leaves(l, to)) takeOff(l, chosen)
     var failure: Exception? = null
-    val from = list
+    val undo = mutableListOf<Pair<Int, Undo>>()
     for (item in chosen) {
       try {
-        api.block(item)
-        if (leaves) takeOff(from, item)
+        api.move(item.account_id, item.id, to)?.let { undo += item.account_id to it }
       } catch (e: kotlinx.coroutines.CancellationException) { throw e
       } catch (e: Exception) { failure = e }
     }
-    failure?.let { fail(it) }
+    val failed = failure
+    val text = if (chosen.size == 1) to.done else "${to.done}: ${chosen.size} mails"
+    when {
+      failed is java.io.IOException -> say("No connection: nothing was moved.".takeIf { undo.isEmpty() } ?: "No connection: only some of the mail was moved.", problem = true)
+      failed != null -> fail(failed)
+      undo.size == chosen.size -> undoable(text) { putBack(undo) }
+      else -> say(text)
+    }
+    refresh()
+  }
+
+  private fun putBack(undo: List<Pair<Int, Undo>>) = viewModelScope.launch {
+    try { undo.forEach { (account, u) -> api.modify(account, u.id, u.add, u.remove) } } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: Exception) { fail(e) }
     refresh()
   }
 
@@ -626,33 +723,77 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     try { api.removeAccount(id); loadAccounts(); refresh() } catch (e: Exception) { fail(e) }
   }
 
-  // ---- compose ----
-  fun reply(item: MailItem, m: FullMessage) {
-    val subj = (m.subject ?: item.subject ?: "").let { if (it.startsWith("Re:", true)) it else "Re: $it" }
-    val quoted = (m.text ?: "").lines().joinToString("\n") { "> $it" }
-    val body = "\n\nOn ${sentAt(item)}, ${m.from ?: ""} wrote:\n$quoted"
-    push(Route.Compose(Draft(null, m.from ?: item.from_addr ?: "", subj, body, m.messageId, m.threadId ?: item.thread_id).sentBy(accounts, item.account_id, item, m)))
+  // ---- writing ----
+  var people by mutableStateOf(Mail.addresses.people); private set
+  fun loadPeople() = viewModelScope.launch {
+    people = Mail.addresses.people
+    try { withContext(Dispatchers.IO) { Mail.addresses.refresh() }; people = Mail.addresses.people } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: Exception) { Log.w("Mail", "Couldn't load the contacts", e) } // what was typed always counts
   }
 
-  /** The mail's text to someone else, from the account it is in. Its files stay behind, and the draft says so. */
-  fun forward(item: MailItem, m: FullMessage) {
-    val subject = m.subject ?: item.subject ?: ""
-    val files = m.attachments.joinToString { it.filename }
-    val head = listOfNotNull(
-      "From: ${m.from ?: item.from_addr ?: ""}", "Date: ${sentAt(item)}", "Subject: $subject", "To: ${m.to ?: item.to_addr ?: ""}",
-      files.takeIf { it.isNotEmpty() }?.let { "Files not included: $it" },
-    )
-    push(Route.Compose(Draft(subject = if (subject.startsWith("Fwd:", true)) subject else "Fwd: $subject", body = "\n\n---------- Forwarded message ----------\n${head.joinToString("\n")}\n\n${m.text?.ifBlank { null } ?: plainText(m.html.orEmpty())}").sentBy(accounts, item.account_id, item, m)))
+  /** A mail another app asked for, or a link, before anyone was signed in. */
+  private var asked: Draft? = null
+
+  /** Opens [draft] to write it. */
+  fun write(draft: Draft) {
+    if (!signedIn) { asked = draft; return }
+    push(Route.Compose(if (draft.account == null && draft.inReplyTo == null) draft.copy(account = sendable.firstOrNull()?.id) else draft))
   }
 
-  /** The words of an HTML mail, for quoting. */
-  private fun plainText(html: String): String =
-    HtmlCompat.fromHtml(html.replace(Regex("(?is)<(style|script|title)\\b.*?</\\1>"), ""), HtmlCompat.FROM_HTML_MODE_COMPACT).toString().replace("\uFFFC", "").trim()
+  /** A new mail opened before the accounts were known gets its sender now. */
+  private fun settleSender() {
+    val i = backStack.lastIndex
+    val route = backStack[i] as? Route.Compose ?: return
+    if (route.draft.account == null && route.draft.inReplyTo == null && route.draft.from == null) backStack[i] = Route.Compose(route.draft.copy(account = sendable.firstOrNull()?.id))
+  }
 
+  fun reply(item: MailItem, m: FullMessage, all: Boolean) = write(replyTo(item, m, all, sentAt(item)).sentBy(accounts, item.account_id, item, m))
+  fun forward(item: MailItem, m: FullMessage) = write(forwardOf(item, m, sentAt(item)).sentBy(accounts, item.account_id, item, m))
   private fun sentAt(item: MailItem) = CocoTime.full(item.internal_date, calendar = settings.calendar.value)
 
-  fun send(req: SendRequest, onDone: () -> Unit) = viewModelScope.launch {
-    busy = true; error = null
-    try { api.send(req); back(); onDone(); refresh() } catch (e: Exception) { fail(e) } finally { busy = false }
+  /** A draft of the list, to go on with. One on its way is stopped first. */
+  fun resume(draft: Draft) = viewModelScope.launch {
+    when (draft.state) {
+      "draft" -> push(Route.Compose(draft))
+      "sending" -> say("This one is being sent.")
+      else -> takeBack(draft.id)
+    }
+  }
+
+  private suspend fun takeBack(id: String) {
+    try { push(Route.Compose(box.cancel(id))) } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: java.io.IOException) { say("No connection: it can't be taken back now.", problem = true)
+    } catch (e: Exception) { say(e.message ?: "It can't be taken back.", problem = true) }
+  }
+
+  /** Leaves the form: what was written stays a draft; one that was emptied goes, one that was never touched was never there. */
+  fun leaveCompose(draft: Draft) {
+    back()
+    val kept = box.find(draft.id) ?: return
+    if (draft.isBlank) return box.discard(draft.id)
+    say("Saved in Drafts")
+    if (kept.rev == 0 || kept.content != draft.content) OutboxWorker.start(getApplication())
+    syncDrafts()
+  }
+
+  fun discardDraft(draft: Draft) { back(); box.discard(draft.id) }
+
+  /** Sent from here on, also without a connection: it waits in the box, and [OutboxWorker] sends it even if the app is closed. */
+  fun send(draft: Draft) {
+    box.send(draft)
+    back()
+    undoable("Sending…") { viewModelScope.launch { takeBack(draft.id) } }
+    OutboxWorker.start(getApplication())
+    viewModelScope.launch {
+      if (!box.sync() && box.find(draft.id)?.state == "waiting")
+        undoable("No connection. It goes out as soon as there is one.") { viewModelScope.launch { takeBack(draft.id) } }
+      else refreshDrafts()
+    }
+  }
+
+  private fun syncDrafts() = viewModelScope.launch { if (box.sync()) refreshDrafts() }
+  private suspend fun refreshDrafts() {
+    try { box.refresh() } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: Exception) { Log.w("Mail", "Couldn't ask for the drafts", e) }
   }
 }

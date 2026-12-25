@@ -16,6 +16,7 @@ fun parseLive(text: String): LiveEvent? {
     when (o["type"]?.jsonPrimitive?.content) {
       "mailbox" -> LiveEvent.Mailbox(o["accountId"]?.jsonPrimitive?.int ?: 0)
       "accounts" -> LiveEvent.Accounts
+      "drafts" -> LiveEvent.Drafts
       else -> null
     }
   }.getOrNull()

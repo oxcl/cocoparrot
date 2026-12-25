@@ -7,9 +7,11 @@ Backend: `workers/mail` (worker `cocomail`, D1 `cocomail`). App: `android/apps/m
 ## Layout (`workers/mail`)
 - `src/index.ts` routes: OAuth login/callback, `/pubsub` push receiver, `/api/*`, `/ws`, cron
 - `src/google.ts` OAuth + Gmail client, `src/sync.ts` history-based sync into D1
+- `src/drafts.ts` drafts, their files (R2) and the `Outbox` Durable Object that sends them when their time has come
 - `src/hub.ts` Durable Object that pushes "mailbox changed" to open browser tabs
 - `public/` the webmail UI: static ES modules (no framework, no build) on `@coco/web-ui`'s `/coco.css` and `/coco.js`,
   under the policy of `public/_headers`. `app.js` starts it; `state`, `api`, `shell`, `nav`, `list`, `reader`, `compose`,
+  `drafts` (saving, the outbox), `suggest` (addresses),
   `connect`, `settings`, `access` (keys and people), `search`, `filters` (the search's chips) and `agent` (Search with
   AI) are one concern each. `translate/` and `calendar.js` link to the shared browser modules in `packages/`; `shared/`
   is generated from them (`npx vitest run -u` in `packages/web-ui`)

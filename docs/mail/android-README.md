@@ -8,8 +8,14 @@ in [`android/README.md`](../../android/README.md).
 - Sign in with the Coco account (app `mail`); the servers can be changed on the sign-in screen.
 - Smart views across accounts, and each account's own folders, from the drawer. Lists, bodies and search hits are kept
   on the phone, so they open at once and offline.
-- Read, star, archive, spam, trash, read or unread, one at a time or several (long-press); reply; compose with
-  attachments; connect Gmail, Outlook, Proton, IMAP and own domains; aliases.
+- Read, star, archive, spam, trash, read or unread, one at a time or several (long-press), with Undo for ten seconds.
+- A mail opens in its conversation (`ReadingScreen.kt`): the tapped one on screen, the others folded above and below it.
+- Reply, reply all and forward (`Answers.kt`: with what they answer quoted, and the files); suggestions for addresses
+  (`People.kt`); unsubscribe from mailing lists.
+- Everything written is a draft, on the phone at once and then on the server (`Drafts.kt`). Sending can be taken back for
+  ten seconds; without a connection the mail waits, and `OutboxWorker` sends it when there is one.
+- It can be the phone's mail app: `mailto:` links, "Send mail" in other apps, and sharing text and files to it.
+- Connect Gmail, Outlook, Proton, IMAP and own domains; aliases.
 - Translation of mail and of notifications (`core:ai`).
 - Live updates over `/ws` while the app is open.
 

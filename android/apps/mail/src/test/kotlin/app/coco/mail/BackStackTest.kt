@@ -8,7 +8,7 @@ class BackStackTest {
     val stack = listOf(
       Route.Inbox,
       Route.Detail(MailItem(account_id = 3, account_email = "me@x.y", id = "m1", subject = "Hi", internal_date = 1_700_000_000_000)),
-      Route.Compose(Draft(account = 3, to = "a@b.c", subject = "Re: Hi", body = "> quoted", inReplyTo = "<m1@x>", threadId = "t1")),
+      Route.Compose(Draft(account = 3, to = "a@b.c", subject = "Re: Hi", text = "> quoted", inReplyTo = "<m1@x>", threadId = "t1")),
       Route.CocoAccount,
       Route.Aliases(Account(id = 3, email = "me@x.y", provider = "domain")),
       Route.AddAccount,

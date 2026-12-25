@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -31,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -54,17 +51,7 @@ fun openInCalendar(context: Context, eventId: String) {
 }
 
 /**
- * For the card above a mail: at most half of the height that is left, and what it doesn't need stays the mail's. (A weight
- * would reserve the half even for a short card.)
- */
-fun Modifier.atMostHalfHeight(): Modifier = layout { measurable, constraints ->
-  val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = constraints.maxHeight / 2))
-  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-}
-
-/**
- * The invitation of a mail, above its text. The details scroll when there are more than the card's height allows; what can be
- * done stays below them, always in sight. [busy]: a change is on its way. The buttons follow [scopes], this login's permissions.
+ * The invitation of a mail, above its text. [busy]: a change is on its way. The buttons follow [scopes], this login's permissions.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,7 +73,7 @@ fun InviteCard(
   val small = MaterialTheme.typography.bodySmall
   CocoCard(modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = CocoTheme.colors.strip) {
     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(invite.heading(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         invite.events.forEachIndexed { i, e ->
           if (i > 0) HorizontalDivider()

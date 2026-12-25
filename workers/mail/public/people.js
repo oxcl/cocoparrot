@@ -6,5 +6,8 @@ export const senderEmail = (from) => {
 	return (s.split(" ").find((w) => w.includes("@")) ?? s).toLowerCase();
 };
 
+/** The people a To field holds, one by one: a comma inside a quoted name belongs to the name. */
+export const everyone = (field) => ((field ?? "").match(/(?:"(?:[^"\\]|\\.)*"|[^,])+/g) ?? []).map((x) => x.trim()).filter(Boolean);
+
 /** The name, or the address when there is none. */
 export const senderName = (from) => (from ?? "").replace(/<[^<>]*>\s*$/, "").trim().replace(/^"(.*)"$/, "$1") || senderEmail(from);

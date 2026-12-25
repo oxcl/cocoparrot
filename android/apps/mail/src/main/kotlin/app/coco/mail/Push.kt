@@ -102,9 +102,9 @@ object MailItemActions : ItemActions {
         api.setSeen(ref.account, ref.message, true)
         runCatching { Mail.cache.setSeen(item.toMailItem(), true) } // the copy on the phone follows
       }
-      ItemAction.Archive -> api.archive(ref.account, ref.message)
-      ItemAction.Spam -> api.spam(ref.account, ref.message)
-      ItemAction.Delete -> api.trash(ref.account, ref.message)
+      ItemAction.Archive -> api.move(ref.account, ref.message, Move.Archive)
+      ItemAction.Spam -> api.move(ref.account, ref.message, Move.Spam)
+      ItemAction.Delete -> api.move(ref.account, ref.message, Move.Delete)
       else -> return
     }
     runCatching { Mail.sidebar.refresh() }
@@ -128,13 +128,20 @@ fun openMailIntent(ctx: Context, account: Int, id: String, from: String?, subjec
     putExtra(EXTRA_FROM, from); putExtra(EXTRA_SUBJECT, subject); putExtra(EXTRA_DATE, date)
   }
 
-/** The archive / spam / trash moves, shared by the notification, Peek and the detail screen. */
-suspend fun MailApi.archive(account: Int, id: String) = modify(account, id, remove = listOf("INBOX"))
-suspend fun MailApi.spam(account: Int, id: String) = modify(account, id, add = listOf("SPAM"), remove = listOf("INBOX"))
-suspend fun MailApi.trash(account: Int, id: String) = modify(account, id, add = listOf("TRASH"), remove = listOf("INBOX"))
-
-/** A plain-text reply to [m]: "Re:" subject, threaded, and on an own domain from the address the mail came to. */
-fun replyRequest(account: Int, m: FullMessage, text: String): SendRequest {
-  val subj = (m.subject ?: "").let { if (it.startsWith("Re:", true)) it else "Re: $it" }
-  return SendRequest(account, to = m.from.orEmpty(), subject = subj, text = text, inReplyTo = m.messageId, threadId = m.threadId, from = m.alias?.address)
+/** Where a mail can be moved, by the labels it gets and loses, and what is said once it is [done]. */
+enum class Move(val done: String, val add: List<String> = emptyList(), val remove: List<String> = emptyList()) {
+  Archive("Archived", remove = listOf("INBOX")),
+  Delete("Moved to trash", add = listOf("TRASH"), remove = listOf("INBOX")),
+  Spam("Marked as spam", add = listOf("SPAM"), remove = listOf("INBOX")),
+  Restore("Moved to the inbox", add = listOf("INBOX"), remove = listOf("TRASH")),
+  NotSpam("Moved to the inbox", add = listOf("INBOX"), remove = listOf("SPAM")),
+  Star("Starred", add = listOf("STARRED")),
+  Unstar("Star removed", remove = listOf("STARRED")),
 }
+
+suspend fun MailApi.move(account: Int, id: String, to: Move): Undo? = modify(account, id, to.add, to.remove)
+
+/** A plain-text reply to [m], to where its sender wants answers: threaded, and on an own domain from the address the mail came to. */
+fun replyRequest(account: Int, m: FullMessage, text: String) = SendRequest(
+  account, to = m.reply.to, subject = replySubject(m.subject), text = text, inReplyTo = m.messageId, references = m.references, threadId = m.threadId, from = m.alias?.address,
+)
