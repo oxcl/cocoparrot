@@ -8,7 +8,7 @@ workers/
 ├── auth/        @coco/auth-worker        Coco Auth (identity, sessions, API keys)       auth.cocoparrot.com
 ├── mail/        @coco/mail-worker        Coco Mail backend (worker "cocomail")          mail.cocoparrot.com
 ├── messenger/   @coco/messenger-worker   Coco Messenger backend ("coco-messenger-api")  messenger.cocoparrot.com
-├── dialer/      @coco/dialer-worker      Crocodiler backend ("coco-dialer-api")         dialer.cocoparrot.com
+├── dialer/      @coco/dialer-worker      Coco Dialer backend ("coco-dialer-api")        dialer.cocoparrot.com
 ├── birthday/    @coco/birthday-worker    Coco Birthday backend ("coco-birthday-api")    birthday.cocoparrot.com
 ├── pills/       @coco/pills-worker       Coco Pills backend ("coco-pills-api")          pills.cocoparrot.com
 ├── calendar/    @coco/calendar-worker    Coco Calendar backend ("coco-calendar-api")    calendar.cocoparrot.com

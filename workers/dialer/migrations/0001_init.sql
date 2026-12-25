@@ -1,4 +1,4 @@
--- Crocodiler: the contacts of the phones. Identity is Coco Auth's; every row belongs to one Coco Auth user (user_id).
+-- Coco Dialer: the contacts of the phones. Identity is Coco Auth's; every row belongs to one Coco Auth user (user_id).
 -- docs/dialer/API.md describes how they are synced.
 
 -- The number of each user's latest change. Every contact carries the number of its own (`rev`), so a phone asks for what

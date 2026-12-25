@@ -1,4 +1,4 @@
-# Crocodiler
+# Coco Dialer
 
 The phone app and the contacts app in one: a keypad with the last calls above it, the contacts beside it, and the same
 contacts on the web.

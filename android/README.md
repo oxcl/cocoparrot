@@ -26,7 +26,7 @@ android/
 └── apps/
     ├── mail/        Coco Mail       namespace app.coco.mail, applicationId com.cocoparrot.cocomail, minSdk 28
     ├── messenger/   Coco Messenger  namespace app.coco.messenger, applicationId com.cocoparrot.messenger, minSdk 29 (SMS role APIs)
-    ├── dialer/      Crocodiler      namespace app.coco.dialer, applicationId com.cocoparrot.dialer, minSdk 29
+    ├── dialer/      Coco Dialer     namespace app.coco.dialer, applicationId com.cocoparrot.dialer, minSdk 29
     ├── birthday/    Coco Birthday   namespace app.coco.birthday, applicationId com.cocoparrot.birthday, minSdk 28
     ├── pills/       Coco Pills      namespace app.coco.pills, applicationId com.cocoparrot.pills, minSdk 28
     ├── calendar/    Coco Calendar   namespace app.coco.calendar, applicationId com.cocoparrot.calendar, minSdk 28
@@ -71,7 +71,7 @@ export ANDROID_HOME=/path/to/sdk          # or sdk.dir in local.properties
 ```
 
 Release APKs: `apps/<app>/build/outputs/apk/release/<app>-release.apk` (R8-shrunk, signed with the shared debug
-key unless `release.sh` signs them). Mail, Messenger, Jobs, Birthday, Pills and Crocodiler have two flavors, in `apk/full/release` and `apk/foss/release`: `full` has Google push (not in Birthday and Crocodiler, which have none) and the
+key unless `release.sh` signs them). Mail, Messenger, Jobs, Birthday, Pills and Coco Dialer have two flavors, in `apk/full/release` and `apk/foss/release`: `full` has Google push (not in Birthday and Coco Dialer, which have none) and the
 owner's servers, `foss` has no Google code and no servers (they are entered at sign-in), for F-Droid. Their variants are
 `assembleFullDebug`, `testFossDebugUnitTest`…; `testDebugUnitTest` runs both flavors' tests. That the foss builds have no
 Google code is checked by their tests; to see it,

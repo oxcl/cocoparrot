@@ -6,7 +6,7 @@ export type AppEnv = Omit<Env, "AUTH"> & { AUTH: AuthBinding };
 /** This product's app name in Coco Auth: sessions must be opened for it, users need it in their apps. */
 export const APP = "dialer";
 /** What people call it. */
-export const APP_NAME = "Crocodiler";
+export const APP_NAME = "Coco Dialer";
 
 export const now = () => Date.now();
 
