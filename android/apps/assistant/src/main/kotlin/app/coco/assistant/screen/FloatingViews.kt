@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -36,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.coco.core.ui.BrandName
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton
@@ -67,7 +67,7 @@ fun FloatingBar(floating: Floating, onDrag: (Float, Float) -> Unit) {
         onDrag(change.position.x - held.x, change.position.y - held.y)
       }
     },
-    shape = RoundedCornerShape(18.dp),
+    shape = MaterialTheme.shapes.extraLarge,
     color = CocoTheme.colors.bar,
     contentColor = MaterialTheme.colorScheme.onSurface,
     shadowElevation = 6.dp,
@@ -95,12 +95,13 @@ fun FloatingBar(floating: Floating, onDrag: (Float, Float) -> Unit) {
 fun RequestCard(request: Request) {
   Surface(
     Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
-    shape = RoundedCornerShape(18.dp),
+    shape = MaterialTheme.shapes.extraLarge,
     color = CocoTheme.colors.bar,
     contentColor = MaterialTheme.colorScheme.onSurface,
     shadowElevation = 8.dp,
   ) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      BrandName(name = "Coco", icon = 20.dp, style = MaterialTheme.typography.labelLarge)
       Text("May Coco do this?", style = MaterialTheme.typography.titleMedium)
       if (request.what.isNotEmpty()) Text(request.what)
       Text(request.where, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
