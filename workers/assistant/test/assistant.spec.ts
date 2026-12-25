@@ -50,10 +50,10 @@ async function dial(choices: object = {}) {
 	return { joined, hangUp: () => reader.cancel(), got, isClosed: () => closed, answered: () => vi.waitFor(() => expect(got[0]?.type).toBe("answer"), 5000) };
 }
 
-const PHONE = ["flashlight", "camera", "open_app", "close", "set_timer", "set_alarm", "set_volume"].map((n) => `phone__${n}`);
+const PHONE = ["flashlight", "camera", "open_app", "close", "set_timer", "set_volume", "see_screen", "tap", "type_text", "scroll", "press_key"].map((n) => `phone__${n}`);
 const MEMORY = ["memory__find_conversations", "memory__read_conversation"];
 /** The phone reports on what it was told to do. */
-const report = (id: string, ok: boolean, text: string) => SELF.fetch(`${BASE}/done`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ id, ok, text }) });
+const report = (id: string, ok: boolean, text: string, picture?: string) => SELF.fetch(`${BASE}/done`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ id, ok, text, picture }) });
 
 /** What the pretend app was asked since the last time. */
 const usedApps = async () => (await (env.BIRTHDAY as unknown as Fetcher).fetch("https://birthday/")).json<any[]>();
@@ -147,6 +147,7 @@ describe("a call", () => {
 		const [first, second] = openai.seen.asked;
 		expect(first.model).toBe("gpt-6.2-sol");
 		expect(first.instructions).toContain("Keeps birthdays.");
+		expect(first.instructions).toContain("goes into Coco Calendar");
 		// What changes or deletes something, or doesn't say, is offered only of the calendar.
 		expect(first.tools.map((t: any) => t.name)).toEqual([...PHONE, ...MEMORY, "birthday__list_people", "birthday__add_person", "calendar__delete_event"]);
 		expect(JSON.parse(first.input[0].content[0].text)).toEqual({ request: "next birthday", conversation: "user: Any birthdays?" });
@@ -165,27 +166,76 @@ describe("a call", () => {
 		expect(openai.seen.asked[1].input.at(-1).output).toBe('delete_event {"id":"e1"}');
 	});
 
-	it("keeps the apps from a locked phone, and from one that doesn't say", async () => {
+	it("has a locked phone unlocked before it uses the apps, also one that doesn't say", async () => {
 		start();
 		await connect();
 		await usedApps();
 		for (const choices of [{ locked: true }, {}]) {
 			openai.state.control = undefined;
 			openai.seen.joins = 0;
-			openai.state.answers = [[calls("birthday__list_people", {})], [says("I can't.")]];
+			openai.state.answers = [[calls("birthday__list_people", {})], [says("You have to unlock it.")], [calls("birthday__list_people", {}), calls("memory__find_conversations", {}, "c2")], [calls("birthday__list_people", {})], [says("Sara.")]];
 			const call = await dial(choices);
 			await call.joined();
-			const { instructions } = openai.seen.calls.at(-1)!.body.session;
-			expect(instructions).not.toMatch(/Coco (Birthday|Calendar)/);
-			expect(instructions).toContain("The phone is locked");
+			const told = () => call.got.filter((g) => g.type === "do");
+			const asked = () => openai.seen.asked.slice(before);
 			const before = openai.seen.asked.length;
+			expect(openai.seen.calls.at(-1)!.body.session.instructions).toContain("The phone is locked");
+			expect(openai.seen.calls.at(-1)!.body.session.instructions).not.toContain("latest conversations");
 			await openai.emit(delegation("d1", "next birthday"));
-			await vi.waitFor(() => expect(openai.seen.asked).toHaveLength(before + 2));
-			expect(openai.seen.asked.at(-1).tools.map((t: any) => t.name)).toEqual(PHONE);
-			expect(openai.seen.asked.at(-1).input.at(-1).output).toBe("There is no tool birthday__list_people");
+			await vi.waitFor(() => expect(told()).toHaveLength(1));
+			expect(told()[0].action).toEqual({ type: "unlock" });
+			expect(await usedApps()).not.toContainEqual(expect.objectContaining({ method: "tools/call" }));
+			await report(told()[0].id, false, "The phone is still locked");
+			await vi.waitFor(() => expect(asked()).toHaveLength(2));
+			expect(asked()[0].instructions).toContain("Your memory");
+			expect(asked()[0].instructions).not.toMatch(/latest conversations|haven't talked/);
+			expect(asked()[1].input.at(-1).output).toBe("Failed: The phone is still locked");
+
+			await openai.emit(delegation("d2", "now"));
+			await vi.waitFor(() => expect(told()).toHaveLength(2));
+			await report(told()[1].id, true, "The phone is unlocked");
+			await vi.waitFor(() => expect(asked()).toHaveLength(5));
+			expect(asked()[3].input.at(-2).output).toBe("Sara, in 3 days");
+			expect(told()).toHaveLength(2); // asked once, for all of them and from then on
+			await usedApps();
 			await call.hangUp();
 		}
-		expect(await usedApps()).toEqual([]);
+	});
+
+	it("sees the screen and uses it, step by step, and keeps only the newest picture", async () => {
+		start();
+		await connect();
+		openai.state.answers = [
+			[calls("phone__see_screen", { picture: true })],
+			[calls("phone__tap", { element: 4, confirm: "" })],
+			[calls("phone__type_text", { element: 9, text: "Hi", enter: false, confirm: "" }), calls("phone__tap", { confirm: "" }, "c2")],
+			[calls("phone__tap", { x: 700, y: 1500, confirm: "Send 'Hi' to Sara" })],
+			[says("You refused.")],
+		];
+		const call = await dial({ locked: false });
+		await call.joined();
+		const told = () => call.got.filter((g) => g.type === "do");
+		const outputs = (n: number) => openai.seen.asked[n].input.filter((i: any) => i.type === "function_call_output").map((i: any) => i.output);
+		await openai.emit(delegation("d1", "write hi to Sara"));
+		const steps: [object, boolean, string, string?][] = [
+			[{ type: "see", picture: true }, true, "Telegram", "AAAA"],
+			[{ type: "tap", element: 4, long: false, confirm: "" }, true, "Sara", "BBBB"],
+			[{ type: "type", element: 9, text: "Hi", enter: false, confirm: "" }, true, "x".repeat(30_000)],
+			[{ type: "tap", x: 700, y: 1500, long: false, confirm: "Send 'Hi' to Sara" }, false, "The user said no"],
+		];
+		for (const [n, [action, ok, text, picture]] of steps.entries()) {
+			await vi.waitFor(() => expect(told()).toHaveLength(n + 1));
+			expect(told()[n].action).toEqual(action);
+			expect(told()[n]).not.toHaveProperty("learn");
+			expect((await report(told()[n].id, ok, text, picture)).status).toBe(204);
+		}
+		await vi.waitFor(() => expect(openai.seen.control).toHaveLength(1));
+		const picture = (data: string) => ({ type: "input_image", image_url: `data:image/jpeg;base64,${data}` });
+		expect(outputs(1)).toEqual([[{ type: "input_text", text: "Telegram" }, picture("AAAA")]]);
+		expect(outputs(2)).toEqual(["Telegram\n(an earlier picture)", [{ type: "input_text", text: "Sara" }, picture("BBBB")]]);
+		expect(outputs(3).slice(2)).toEqual(["x".repeat(20_000), "Failed: Give an element, or x and y"]);
+		expect(outputs(4).at(-1)).toBe("Failed: The user said no");
+		expect((await report("x", true, "", "not base64!")).status).toBe(400);
 	});
 
 	it("goes on without an app that refuses, and says when the text model fails", async () => {
@@ -393,7 +443,7 @@ it("keeps Coco's own prompt and voice unless the phone chose valid ones", () => 
 	expect(plain.instructions).toMatch(/^You are Coco/);
 	expect(plain.instructions).toContain("(UTC)");
 	expect(plain).not.toHaveProperty("audio");
-	expect(sessionFor("m", { prompt: "x".repeat(9000) }, NONE).instructions.length).toBeLessThan(5000);
+	expect(sessionFor("m", { prompt: "x".repeat(9000) }, NONE).instructions.length).toBeLessThan(6000);
 	expect(sessionFor("m", { languages: ["en", "fa", "evil words", 7] }, NONE).instructions).toContain("set to English, Persian. If");
 	expect(plain.instructions).not.toContain("phone is set to");
 });

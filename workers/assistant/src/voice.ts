@@ -2,13 +2,13 @@
 const VOICES = ["arbor", "breeze", "cove", "ember", "juniper", "maple", "sol", "spruce", "vale", "aube", "bubbie", "haetsal", "hanul", "himari", "leher", "miko", "neer", "rindo", "rio", "rivage", "sonna", "tinta", "viola"];
 const MAX_PROMPT_CHARS = 4000;
 
-const LIMITS = "You can't make calls or send messages yet. Say so if asked. If you don't know something, say so.";
+const LIMITS = "If you don't know something, say so.";
 const COCO = `You are Coco, the voice assistant on the user's phone. You are warm and quick. Reply in one or two short sentences, in the language the user speaks.
 ${LIMITS}`;
 const COCO_WRITING = `You are Coco, the assistant on the user's phone. You are warm and to the point.
 ${LIMITS}`;
 
-const ALONE = `Answer everything yourself: you have no tools, no agent and no internet. The phone itself understands only short commands, like "flashlight on", "open the camera" or "open WhatsApp"; if the user wants one of these, tell them to say it like that.`;
+const ALONE = `Answer everything yourself: you have no tools, no agent and no internet, and can't see the screen, make calls or send messages right now. The phone itself understands only short commands, like "flashlight on", "open the camera" or "open WhatsApp"; if the user wants one of these, tell them to say it like that.`;
 
 /** The apps behind the voice: their names, and whether the locked phone keeps them away. */
 export interface Behind {
@@ -20,7 +20,7 @@ export interface Behind {
 
 /** What the voice is told about the text model it can hand work to. */
 const behind = ({ apps, locked }: Behind) =>
-	`You have no internet. For the phone (flashlight, camera, opening apps, timers, alarms, volume), what needs careful thinking${apps.length ? ` or the user's apps (${apps.join(", ")})` : ""}${locked ? "" : ", and for anything about earlier conversations that you don't find below"}, hand over to your agent, and never invent its result. Hand over a command for the phone at once, without talking first. When the user says goodbye or has finished, hand that over too and say nothing.${locked ? " The phone is locked, so the user's apps and your earlier conversations can't be used: if they are needed, ask the user to unlock it and start again." : ""}`;
+	`You have no internet. For the phone (flashlight, camera, opening apps, timers, volume, seeing what is on the screen, using any app there for the user), alarms and reminders, what needs careful thinking${apps.length ? ` or the user's apps (${apps.join(", ")})` : ""}, and for anything about earlier conversations that you don't find below, hand over to your agent, and never invent its result. When the user asks about something they are looking at, hand that over too: your agent sees the screen. If they want your agent to stop, hand that over at once. Hand over a command for the phone at once, without talking first. When the user says goodbye or has finished, hand that over too and say nothing.${locked ? " The phone is locked. Hand over all the same: your agent has the user unlock it where that is needed, and then goes on." : ""}`;
 
 /** What the text model is told. Kept short on purpose: how Coco should work isn't decided yet. The apps explain themselves. */
 export const agentInstructions = (apps: string[], timeZone: unknown) =>

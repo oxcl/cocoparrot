@@ -21,11 +21,14 @@ export interface App {
 	mayChange?: true;
 }
 
+/** What a tool answers: a text, or also pictures, as OpenAI takes them. */
+export type ToolOutput = string | ({ type: "input_text"; text: string } | { type: "input_image"; image_url: string })[];
+
 /** What a connected app offers the text model. */
 export interface Offered {
 	/** What the app says about itself, and what is missing. */
 	about: string;
-	tools: { name: string; description: string; parameters: object; call: (args: object) => Promise<string> }[];
+	tools: { name: string; description: string; parameters: object; call: (args: object) => Promise<ToolOutput> }[];
 }
 
 /**

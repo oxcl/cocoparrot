@@ -70,7 +70,7 @@ class ChatScreenTest {
       else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, json)
     }
   }
-  private val model by lazy { ChatModel(ApplicationProvider.getApplicationContext<Application>(), AssistantApi({ "https://assistant.test" }, signedIn, server)) { "Be Fred" } }
+  private val model by lazy { ChatModel(ApplicationProvider.getApplicationContext<Application>(), AssistantApi({ "https://assistant.test" }, signedIn, server), { Phone.Outcome(true, "Done") }) { "Be Fred" } }
 
   private fun there(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
   private fun waitFor(text: String) = rule.waitUntil(5_000) { there(text) }

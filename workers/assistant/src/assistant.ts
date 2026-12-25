@@ -1,12 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { Agent, message, type Channel } from "./agent";
-import { appsOf, offeredBy } from "./apps";
+import { appsOf, offeredBy, type Offered } from "./apps";
 import { ChatGpt } from "./chatgpt";
 import { History, type Conversation, type Message } from "./history";
 import { memoryTools, recent } from "./memory";
 import { notesFrom, NOTES_INSTRUCTIONS, transcript } from "./notes";
 import { CHATGPT, OpenAiError, ORIGINATOR, type AppEnv } from "./lib";
-import { phoneTools, plain, quickAction, type Action, type Outcome } from "./phone";
+import { asksUser, phoneTools, plain, unlockedFirst, quickAction, type Action, type Outcome } from "./phone";
 import { dictate, type Turn } from "./simple";
 import { agentInstructions, chatInstructions, sessionFor, type Choices } from "./voice";
 
@@ -15,9 +15,11 @@ const MAX_CONTEXT_BYTES = 500;
 const HEARTBEAT_MS = 10_000;
 /** How long a phone may take to say what came of an action. */
 const OUTCOME_MS = 8000;
+/** The same where it asks the user first. */
+const ASKING_MS = 50_000;
 /** A longer sentence isn't said the same way again. */
 const MAX_LEARNED_WORDS = 7;
-/** Nobody waits longer for the text model on a call. */
+/** Nobody waits longer for one step of the text model on a call. */
 const CALL_MS = 50_000;
 /** In writing it may take its time. */
 const CHAT_MS = 180_000;
@@ -132,14 +134,14 @@ export class Assistant extends DurableObject<AppEnv> {
 	}
 
 	/** What came of the action `id` that the phone was told to do. */
-	outcome(id: string): Promise<Outcome> {
+	outcome(id: string, maxMs = OUTCOME_MS): Promise<Outcome> {
 		return new Promise((resolve) => {
 			const end = (o: Outcome) => {
 				clearTimeout(late);
 				this.#acting.delete(id);
 				resolve(o);
 			};
-			const late = setTimeout(() => end({ ok: false, text: "The phone hasn't said whether it worked. It may be waiting for the user to unlock it" }), OUTCOME_MS);
+			const late = setTimeout(() => end({ ok: false, text: "The phone hasn't said whether it worked. It may be waiting for the user to unlock it" }), maxMs);
 			this.#acting.set(id, end);
 		});
 	}
@@ -187,7 +189,7 @@ export class Assistant extends DurableObject<AppEnv> {
 			apps: Promise.all([
 				phoneTools((action) => {
 					const id = crypto.randomUUID();
-					const outcome = this.outcome(id);
+					const outcome = this.outcome(id, asksUser(action) ? ASKING_MS : undefined);
 					tell({ type: "do", id, action });
 					return outcome;
 				}, ["close"]),
@@ -255,7 +257,15 @@ export class Assistant extends DurableObject<AppEnv> {
 	async #start(call: Call, { sdp: offer, userId, locked: said, conversation, ...choices }: OwnedCall): Promise<void> {
 		const id = crypto.randomUUID();
 		const locked = said !== false; // a phone that doesn't say counts as locked
-		const apps = locked ? [] : appsOf(this.env);
+		const apps = appsOf(this.env);
+		// Once is enough: the call ends when the screen goes dark.
+		let unlocking: Promise<Outcome> | undefined;
+		const unlock = async () => {
+			const outcome = await (unlocking ??= this.#act(call, { type: "unlock" }));
+			if (!outcome.ok) unlocking = undefined;
+			return outcome;
+		};
+		const guarded = (app: Offered) => (locked ? unlockedFirst(app, unlock) : app);
 		// The apps are asked now, so that the first hand-over needn't wait for them.
 		const before = locked ? [] : this.#history.messages(conversation);
 		call.agent = new Agent({
@@ -264,8 +274,8 @@ export class Assistant extends DurableObject<AppEnv> {
 			headers: () => this.#chatgpt.headers(),
 			apps: Promise.all([
 				phoneTools((action, always) => this.#act(call, action, always ? call.sentence : undefined)),
-				...(locked ? [] : [memoryTools(this.#history, conversation, choices.timeZone)]),
-				...apps.map((a) => offeredBy(a, userId)),
+				guarded(memoryTools(this.#history, conversation, choices.timeZone, locked)),
+				...apps.map(async (a) => guarded(await offeredBy(a, userId))),
 			]),
 			instructions: (abouts) => agentInstructions(abouts, choices.timeZone),
 			history: lately(before, MAX_BEFORE_CHARS).map((m) => message(m.role, m.text)),
@@ -335,7 +345,7 @@ export class Assistant extends DurableObject<AppEnv> {
 	/** Tells the phone to do something, and to do it by itself whenever it hears the sentence `learn`. */
 	#act(call: Call, action: Action, learn?: string): Promise<Outcome> {
 		const id = crypto.randomUUID();
-		const outcome = this.outcome(id);
+		const outcome = this.outcome(id, asksUser(action) ? ASKING_MS : undefined);
 		this.#tell(call, { type: "do", id, action, learn });
 		return outcome;
 	}

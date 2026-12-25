@@ -14,40 +14,37 @@ import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import app.coco.assistant.data.Action
-import kotlinx.coroutines.CompletableDeferred
+import app.coco.assistant.screen.Screen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 /** Does what Coco is asked to do with the phone. */
-class Phone(private val activity: Activity) {
-  /** What came of an action, in words for the model. [left]: another screen has taken the place of the card. */
-  data class Outcome(val ok: Boolean, val text: String, val left: Boolean = false)
+class Phone(private val context: Context, private val screen: Screen) {
+  /** The screen of Coco's that is in front, if one is. Only from there can the phone be unlocked. */
+  var front: Activity? = null
 
-  /** Something to do, and then to say what came of it. */
-  class Task(val action: Action, val outcome: CompletableDeferred<Outcome> = CompletableDeferred())
+  /** What came of an action, in words for the model; with a [picture] of the screen (a JPEG in base64) if there is one. */
+  data class Outcome(val ok: Boolean, val text: String, val picture: String? = null)
 
-  private val lock = activity.getSystemService(KeyguardManager::class.java)
+  private val lock = context.getSystemService(KeyguardManager::class.java)
 
-  suspend fun run(task: Task): Outcome = run(task.action).also(task.outcome::complete)
-
-  internal suspend fun run(action: Action): Outcome = try {
+  suspend fun run(action: Action): Outcome = try {
     when (action) {
       is Action.Flashlight -> flashlight(action.on)
       Action.ToggleFlashlight -> flashlight(null)
-      Action.Close -> Outcome(true, "The conversation is over", left = true)
+      Action.Close -> Outcome(true, "The conversation is over")
+      Action.Unlock -> if (unlock()) Outcome(true, "The phone is unlocked") else Outcome(false, LOCKED)
+      is Action.OnScreen -> onScreen(action)
       is Action.Camera -> camera(action.mode)
       is Action.OpenApp -> openApp(action.name, action.exact)
       is Action.Timer -> clock(
         Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, action.seconds), action.label, "The timer is set for ${action.seconds} seconds",
       )
-      is Action.Alarm -> "%02d:%02d".format(Locale.ROOT, action.hour, action.minute).let { time ->
-        clock(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, action.hour).putExtra(AlarmClock.EXTRA_MINUTES, action.minute), action.label, "The alarm is set for $time")
-      }
       is Action.Volume -> volume(action.percent)
     }
   } catch (_: ActivityNotFoundException) {
@@ -60,7 +57,7 @@ class Phone(private val activity: Activity) {
 
   /** [on]: null for the other way round. */
   private suspend fun flashlight(on: Boolean?): Outcome {
-    val cameras = activity.getSystemService(CameraManager::class.java)
+    val cameras = context.getSystemService(CameraManager::class.java)
     val lit = cameras.cameraIdList.filter { cameras.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
     val back = lit.firstOrNull { cameras.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK } ?: lit.firstOrNull()
     if (back == null) return Outcome(false, "This phone has no flashlight")
@@ -95,44 +92,66 @@ class Phone(private val activity: Activity) {
     )
     // Android has no official way to ask for the front camera; many camera apps know one of these.
     if (mode == Action.Camera.Mode.Selfie) intent.putExtra("android.intent.extras.CAMERA_FACING", 1).putExtra("android.intent.extras.LENS_FACING_FRONT", 1).putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
-    return leave(intent, "The camera is open")
+    return start(intent, "The camera is open")
   }
 
   private suspend fun openApp(name: String, exact: Boolean): Outcome {
-    val packages = activity.packageManager
-    val apps = withContext(Dispatchers.IO) { installedApps(activity) }
+    val packages = context.packageManager
+    val apps = withContext(Dispatchers.IO) { installedApps(context) }
     val label = bestMatch(name, apps.map { it.first }, exact) ?: return Outcome(false, "There is no app called $name on this phone")
     val start = packages.getLaunchIntentForPackage(apps.first { it.first == label }.second) ?: return Outcome(false, "$label can't be opened")
-    if (!unlock()) return Outcome(false, "The phone is still locked")
-    return leave(start, "$label is open")
+    if (!unlock()) return Outcome(false, LOCKED)
+    return start(start, "$label is open")
   }
 
   /** The clock app does it without showing itself. */
   private suspend fun clock(intent: Intent, label: String, done: String): Outcome {
-    if (!unlock()) return Outcome(false, "The phone is still locked")
+    if (!unlock()) return Outcome(false, LOCKED)
     if (label.isNotEmpty()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
-    activity.startActivity(intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true))
-    return Outcome(true, done)
+    return start(intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true), done)
   }
 
   private fun volume(percent: Int): Outcome {
-    val audio = activity.getSystemService(AudioManager::class.java)
+    val audio = context.getSystemService(AudioManager::class.java)
     audio.setStreamVolume(AudioManager.STREAM_MUSIC, (audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * percent / 100f).roundToInt(), AudioManager.FLAG_SHOW_UI)
     return Outcome(true, "The volume is at $percent percent")
   }
 
-  private fun leave(intent: Intent, done: String): Outcome {
-    activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    return Outcome(true, done, left = true)
+  private fun start(intent: Intent, done: String): Outcome {
+    (front ?: screen.service.value ?: context).startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    return Outcome(true, done)
+  }
+
+  /** The card gives way to the app under it, and Coco goes on as its small bar. */
+  private suspend fun onScreen(action: Action.OnScreen): Outcome {
+    if (lock.isKeyguardLocked && !unlock()) return Outcome(false, LOCKED)
+    if (screen.service.value != null) (front as? AssistActivity)?.let {
+      it.giveWay()
+      delay(CARD_LEAVES_MS)
+    }
+    return screen.run(action)
   }
 
   /** Android asks for the PIN or the finger. */
-  private suspend fun unlock(): Boolean = !lock.isKeyguardLocked || suspendCancellableCoroutine { asked ->
+  private suspend fun unlock(): Boolean {
+    if (!lock.isKeyguardLocked) return true
+    val activity = front ?: return false
+    return withTimeoutOrNull(UNLOCK_MS) { unlock(activity) } == true
+  }
+
+  private suspend fun unlock(activity: Activity): Boolean = suspendCancellableCoroutine { asked ->
     lock.requestDismissKeyguard(activity, object : KeyguardManager.KeyguardDismissCallback() {
-      override fun onDismissSucceeded() = asked.resume(true)
-      override fun onDismissCancelled() = asked.resume(false)
-      override fun onDismissError() = asked.resume(false)
+      override fun onDismissSucceeded() = answer(true)
+      override fun onDismissCancelled() = answer(false)
+      override fun onDismissError() = answer(false)
+      private fun answer(yes: Boolean) { if (asked.isActive) asked.resume(yes) }
     })
+  }
+
+  private companion object {
+    const val LOCKED = "The phone is still locked"
+    const val UNLOCK_MS = 40_000L
+    const val CARD_LEAVES_MS = 300L
   }
 }
 

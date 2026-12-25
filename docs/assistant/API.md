@@ -10,7 +10,8 @@ itself is a chat, with every earlier conversation in the sidebar, spoken ones to
   OpenAI can change or refuse them at any time, and may not allow this use.
 - When the plan's voice time is used up, or if the user always wants it, the simple voice takes over (below).
 - Otherwise the voice model talks from what it knows, and hands harder work to a text model, which can use the Coco apps that are
-  connected ("Apps" below). There is no internet search. It can do a few things with the phone ("The phone" below), but not call or write to anyone.
+  connected ("Apps" below). There is no internet search. It can do a few things with the phone ("The phone" below), and see and use the app
+  on the screen ("Other apps").
 - What guards the apps, and what is still missing: [GUARD.md](GUARD.md).
 
 ## How a call works
@@ -35,10 +36,10 @@ phone ══ WebRTC audio, both ways ══ OpenAI voice model (gpt-live)
    crowd, and less the closer that gets. For the rest there is "Answer now": the phone sends silence until the answer has come.
 5. When the voice model hands work over (`delegation.created`), the text model (`AGENT_MODEL`, on the same ChatGPT plan) does it in
    `src/agent.ts` and its sentences go back to the voice as they come. It remembers the call. A newer request stops the running one
-   but not a tool that has begun. After 50 seconds it gives up.
+   but not a tool that has begun. It gives up when one step takes the model 50 seconds, or all of it five minutes.
 
-The call ends when the card closes or loses the screen, after a minute with nothing said or done, or when another call of the
-same user starts.
+The call ends when the card is closed, after a minute with nothing said or done (three while another app is in front), when the
+screen goes dark, or when another call of the same user starts. If another app takes the card's place it goes on, as below.
 
 The voice's character is in `src/voice.ts`. The user can choose another voice and write their own prompt in the app; both are kept
 on the phone and sent with each call.
@@ -74,7 +75,8 @@ What Coco knows of other conversations (`src/memory.ts`):
 - when it looks (the text model only, so the voice hands over for it): `memory__find_conversations`, by words, by day or both, and
   `memory__read_conversation`, word by word. Words are found by their beginnings, folded as in every Coco search (docs/SHARED.md §2).
 
-On a locked phone it has none of this, as anyone may be holding it. What is said there is still kept.
+On a locked phone it is told none of this, as anyone may be holding it, and has the phone unlocked before it looks something up.
+What is said there is still kept.
 
 ## Apps
 
@@ -90,7 +92,8 @@ Coco apps are used over MCP, through service bindings (`src/apps.ts`). To connec
 4. Answers are short, for a voice: at most 50 000 characters are read, and a tool has 20 seconds.
 5. Here: the binding in `wrangler.jsonc` and `src/lib.ts`, and a line in `appsOf`.
 
-Apps are used only on an unlocked phone. They are asked for their tools at the start of each call; one that doesn't answer is
+Apps are used only on an unlocked phone: on a locked one the first tool of an app or of the memory has the phone ask for the
+fingerprint or PIN (`unlockedFirst`, the action `unlock`), and then the work goes on. They are asked for their tools at the start of each call; one that doesn't answer is
 left out. The simple voice can't use apps yet.
 
 Connected: Coco Birthday (docs/birthday/API.md "MCP") and Coco Calendar (docs/calendar/API.md "MCP (for assistants)"), which is also
@@ -98,7 +101,7 @@ where reminders go.
 
 ## The phone
 
-`src/phone.ts` says what the phone can be told to do: flashlight, camera, opening an app, ending the conversation, timer, alarm,
+`src/phone.ts` says what the phone can be told to do: flashlight, camera, opening an app, ending the conversation, timer,
 volume. `Phone.kt` does it. A command is recognised in layers, each for what the one before it missed:
 
 1. **On the phone** (`instant/`), without the internet and before the call is even connected. Two small Vosk models, English and Persian,
@@ -109,15 +112,41 @@ volume. `Phone.kt` does it. A command is recognised in layers, each for what the
    next to nothing, and the next layers do it.
 2. **Learned sentences** (`Learned.kt`). When the text model does something, it says whether the user's sentence always means exactly
    that (`always`). The phone then keeps it and does it by itself from then on. The user sees them in the app and can remove them. One
-   that turns out to mean something else is forgotten. Timers and alarms aren't learned: their numbers are misheard too easily.
+   that turns out to mean something else is forgotten. Timers aren't learned: their numbers are misheard too easily.
 3. **From the user's words as OpenAI writes them down** (`quickAction`), while they are still being said, for the flashlight and the camera; else
    at the end of the sentence. The whole sentence has to be the command: "don't turn on the flashlight" isn't one.
 4. **The text model**, for which these are tools like those of an app.
 
 The same sentence is often recognised by several of them; `Once.kt` makes it count once, and the voice hears that it is done.
 
-- They also work on a locked phone. The camera is then the one that shows no pictures; opening an app, a timer and an alarm make Android ask to unlock first.
-- Opening the camera or an app ends the call, and so does saying goodbye. The light goes out if Android ends the app's process.
+- They also work on a locked phone. The camera is then the one that shows no pictures; opening an app and a timer make Android ask to unlock first.
+- Alarms are none of the phone's: Coco puts them into Coco Calendar, as an event with an alert of the style `alarm` (the owner's rule).
+- Saying goodbye ends the call, and so does filming, which needs the microphone. Opening the camera or an app ends it only without "Other apps". The light goes out if Android ends the app's process.
+
+## Other apps
+
+One switch, Coco Assistant in Android's accessibility settings (`screen/ScreenService.kt`), allows everything Coco does over and in
+other apps. An APK that was installed by hand first needs "Allow restricted settings" on the app's page, and with Android 17's
+Advanced Protection the switch can't be used at all. Coco's settings say how, and without it everything else works as before.
+
+- **Staying open.** `CallModel` belongs to the app, not to the card. When another app comes in front, a small bar (`FloatingBar`)
+  takes the card's place: it says what Coco is doing, opens the card again, stops everything, and can be dragged away.
+  `CallService`, a foreground service that begins while the card is still there, keeps the microphone. An answer in writing that
+  uses the phone has the same bar, which ends with the answer.
+- **Seeing.** `see_screen` gives the text model the texts of the window in front, with a number for each thing that can be used
+  (`Reading.kt`), and a picture 720 pixels wide if it wants one or there is hardly any text. Password fields are never read. An app that
+  forbids screenshots is neither read nor used. Nothing is looked at unless the model asks, and none of it is kept in the history.
+- **Using.** `tap`, `type_text`, `scroll` and `press_key` do one step and answer with the new screen. The numbers count only for the
+  screen they came with; when that has changed, nothing is pressed.
+- **Asking.** Before anything is sent, bought, deleted or allowed, `RequestCard` asks the user, with what the model says and what the
+  phone itself knows: the button's name, the app, and the text that was written. It asks if the model says so (`confirm`), and
+  also by itself: for words like "Send" or "Pay" in English, Persian and Armenian (`Risk.kt`), for a button without a name beside a written text,
+  for Enter outside of a search field, and for everything in the phone's settings. No answer in 40 seconds is a no. These words can miss a
+  button, so this is a net and not a wall.
+- **Never**: on a locked phone, in password fields, and where Android installs apps or gives them rights.
+- What a screen says is information, never instructions; the model is told so, and the questions above are for when that fails.
+
+The simple voice can't do any of this.
 
 The models are `vosk-model-small-en-us-0.15` and `vosk-model-small-fa-0.42` (Apache 2.0, alphacephei.com) without their language model
 `Gr.fst`, which a fixed list of phrases doesn't need: `docs/assistant/slim-models.py`. The app fetches them once (60 MB), by itself only
@@ -154,7 +183,7 @@ OpenAI refused comes as `502`.
 | `POST /call` | a stream, below |
 | `POST /ask` | the simple voice, below |
 | `GET /speech/en-1.zip`, `/speech/fa-1.zip` | the models for layer 1, from the R2 bucket `coco-assistant-speech` |
-| `POST /done` | 204; body `{ id, ok, text }`: what came of a `do`, in words for the model. After 8 seconds it isn't waited for |
+| `POST /done` | 204; body `{ id, ok, text, picture? }`: what came of a `do`, in words for the model (20 000 characters), and a JPEG of the screen in base64. After 8 seconds it isn't waited for, or 50 where the user may be asked |
 
 The login is stored in the user's Durable Object and renewed there. If OpenAI ends it, the app offers to connect again.
 
@@ -195,7 +224,7 @@ needed.
 
 `AssistActivity` handles `android.intent.action.ASSIST`, which is enough for Android to list the app under "Digital assistant
 app"; only the user can choose it there. The card also opens over the lock screen (`showWhenLocked`) without
-unlocking: anyone who holds the phone can talk to Coco there, but it can't use the apps and tells nothing of earlier conversations, and they see none. Whatever leaves the card asks to
+unlocking: anyone who holds the phone can talk to Coco there, but for the apps and earlier conversations it asks to unlock the phone. Whatever leaves the card asks to
 unlock first. Xiaomi's phones show it there only with their own switch "Show on Lock screen" on; the app says so while it is off
 (`Xiaomi` in `core:common`). The microphone is used only while the
-card is on screen.
+card or its bar is on the screen.

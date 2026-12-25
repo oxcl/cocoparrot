@@ -1,6 +1,7 @@
 package app.coco.assistant.chat
 
 import android.app.Application
+import android.content.Intent
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,19 +9,20 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.coco.assistant.AssistantApp
+import app.coco.assistant.MainActivity
 import app.coco.assistant.Phone
 import app.coco.assistant.call.CallState.Turn
 import app.coco.assistant.call.Problem
+import app.coco.assistant.data.Action
 import app.coco.assistant.data.AssistantApi
 import app.coco.assistant.data.CallEvent
 import app.coco.assistant.data.Conversation
 import app.coco.assistant.data.Role
 import app.coco.assistant.data.Written
+import app.coco.assistant.screen.Floating
 import app.coco.core.network.ApiException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.TimeZone
@@ -37,8 +39,8 @@ data class ChatState(
 )
 
 /** The conversations with Coco: the open one, written in or read, and the list of all. */
-class ChatModel(app: Application, private val api: AssistantApi, private val prompt: () -> String?) : AndroidViewModel(app) {
-  constructor(app: Application) : this(app, (app as AssistantApp).api, { app.settings.prompt.ifBlank { null } })
+class ChatModel(app: Application, private val api: AssistantApi, private val phone: suspend (Action) -> Phone.Outcome, private val prompt: () -> String?) : AndroidViewModel(app) {
+  constructor(app: Application) : this(app, (app as AssistantApp).api, app.phone::run, { app.settings.prompt.ifBlank { null } })
 
   var state by mutableStateOf(ChatState())
     private set
@@ -53,9 +55,29 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pro
   /** What went wrong with the list or with deleting. */
   var error by mutableStateOf<String?>(null)
 
-  /** What Coco asks the phone to do. */
-  private val _tasks = Channel<Phone.Task>(Channel.BUFFERED)
-  val tasks = _tasks.receiveAsFlow()
+  /** Whether the app is on the screen. While it isn't, an answer that uses the phone is seen in Coco's bar over the other apps. */
+  var inSight = true
+    set(value) {
+      field = value
+      float()
+    }
+
+  /** Coco uses the phone for the answer that is being written. */
+  private var working = false
+
+  private fun float(note: String? = null) {
+    val app = getApplication<Application>() as? AssistantApp ?: return
+    app.writing.value = when {
+      inSight -> null
+      note != null -> Floating(Floating.Status.Done, note, ::show) { app.writing.value = null }
+      working -> Floating(Floating.Status.Working, null, ::show) { answer?.cancel() }
+      else -> app.writing.value?.takeIf { it.status == Floating.Status.Done }
+    }
+  }
+
+  private fun show() = getApplication<Application>().let { app ->
+    ((app as? AssistantApp)?.screen?.service?.value ?: app).startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  }
 
   /** The conversation that is being answered, which may not be the open one. */
   private var live: ChatState? = null
@@ -134,7 +156,7 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pro
           when (event) {
             is CallEvent.Speaking -> change(id) { it.answered(before) { said -> said + event.text } }
             is CallEvent.Said -> change(id) { it.answered(before) { event.text } }
-            is CallEvent.Do -> obey(event)
+            is CallEvent.Do -> launch { obey(event) }
             is CallEvent.Failed -> problem = Problem.of(event)
             is CallEvent.Answer -> Unit
           }
@@ -146,7 +168,11 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pro
         change(id) { it.copy(turns = if (unanswered) it.turns.take(before) else it.turns, answering = false, problem = problem) }
         // The server doesn't keep a question without an answer either: it can be sent again.
         if (unanswered && state.id == id) draft = listOf(text, draft).filter(String::isNotBlank).joinToString("\n")
+        val said = live?.takeIf { it.id == id }?.turns?.lastOrNull()?.takeIf { it.role == Role.Assistant }?.text
         if (live?.id == id) live = null
+        val worked = working
+        working = false
+        float(if (worked) said ?: "Coco has stopped." else null)
         list()
       }
     }
@@ -173,6 +199,7 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pro
 
   /** Forgets everything on this phone, for signing out. */
   fun clear() {
+    getApplication<Application>().let { (it as? AssistantApp)?.call?.stop() }
     answer?.cancel()
     listing?.cancel()
     live = null
@@ -181,16 +208,14 @@ class ChatModel(app: Application, private val api: AssistantApi, private val pro
     conversations = null
   }
 
-  private fun obey(event: CallEvent.Do) {
-    viewModelScope.launch {
-      val task = Phone.Task(event.action)
-      _tasks.send(task)
-      val (ok, text) = task.outcome.await()
-      try {
-        api.done(event.id, ok, text)
-      } catch (e: Exception) {
-        problemOf(e) // the server goes on without it
-      }
+  private suspend fun obey(event: CallEvent.Do) {
+    working = true
+    float()
+    val (ok, text, picture) = phone(event.action)
+    try {
+      api.done(event.id, ok, text, picture)
+    } catch (e: Exception) {
+      problemOf(e) // the server goes on without it
     }
   }
 
