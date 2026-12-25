@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import app.coco.core.ui.NewMessageForm
 import app.coco.core.ui.PrimaryButton
+import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.sms.SmsSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +44,7 @@ fun NewMessageScreen(initialAddress: String, initialBody: String, onBack: () -> 
           scope.launch {
             val result = withContext(Dispatchers.IO) {
               runCatching {
+                require(canReceive(address)) { "$address isn't a phone number" }
                 SmsSender.send(context, address, text)
                 Telephony.Threads.getOrCreateThreadId(context, address)
               }

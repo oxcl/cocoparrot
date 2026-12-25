@@ -502,6 +502,7 @@ object Cloud {
    * goes through the server, which wakes that phone.
    */
   suspend fun send(context: Context, lineId: Int, address: String, body: String) = withContext(Dispatchers.IO) {
+    require(canReceive(address)) { "$address isn't a phone number" }
     val subId = SimLines.subIdFor(context, lineId)
     if (subId != null) {
       SmsSender.send(context, address, body, subId = subId)
