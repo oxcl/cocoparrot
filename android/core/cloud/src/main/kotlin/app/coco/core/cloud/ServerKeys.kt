@@ -35,7 +35,7 @@ internal object ServerKeys {
  * for a new server, and nothing is ever signed here, so it is written to be read and not to be fast.
  */
 internal object Ed25519 {
-  private val p = BigInteger.TWO.pow(255) - BigInteger.valueOf(19)
+  private val p = BigInteger.valueOf(2).pow(255) - BigInteger.valueOf(19)
   private val d = (BigInteger.valueOf(-121665) * BigInteger.valueOf(121666).modInverse(p)).mod(p)
   private val base = Point(
     BigInteger("15112221349535400772501151409588531511454012693041857206046113283949847762202"),

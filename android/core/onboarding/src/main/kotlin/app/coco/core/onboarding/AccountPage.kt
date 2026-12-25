@@ -33,11 +33,11 @@ import app.coco.core.ui.SettingsSection
 
 /**
  * Everything the first start asked, to be changed later: the account and its devices, the person's own server and its updates,
- * AI, and how notifications arrive. The same page in every app, one destination, opened from SyncRow in Settings. [onSignOut]
- * and [what] as in [CocoAccountScreen].
+ * AI, and how notifications arrive. The same page in every app, one destination, opened from SyncRow in Settings. [onSignOut],
+ * [what] and [unsent] as in [CocoAccountScreen].
  */
 @Composable
-fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (remove: Boolean) -> Unit, what: String? = null) {
+fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (remove: Boolean) -> Unit, what: String? = null, unsent: suspend () -> Boolean = { false }) {
   val sync = CloudSync.sharedOrNull
   val account = CocoAuth.account
   var page by rememberSaveable { mutableStateOf<String?>(null) }
@@ -51,6 +51,7 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
   CocoAccountScreen(
     account, onBack, onSignOut, what,
     ownServer = ownServer(sync),
+    unsent = unsent,
     title = "Account and sync",
     more = {
       if (onboarding.ai != null && sync != null) AiSection(sync, onboarding.ai) { page = AI }

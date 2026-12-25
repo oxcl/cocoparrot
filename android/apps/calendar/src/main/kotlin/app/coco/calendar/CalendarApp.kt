@@ -91,6 +91,12 @@ class CalendarApp : Application() {
     SyncWorker.request(this@CalendarApp)
   }.join()
 
+  /** Signed in to the wrong account: out again, and what is on the phone stays the other account's. */
+  suspend fun cancelSignIn() = scope.launch {
+    registration.signOut { CocoAuth.account.signOut() }
+    CloudSync.shared.forget()
+  }.join()
+
   /** What other Coco apps want rung. */
   val appReminders: AppReminders by lazy { AppReminders(this) }
 

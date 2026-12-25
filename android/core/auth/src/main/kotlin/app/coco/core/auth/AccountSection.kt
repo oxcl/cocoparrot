@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -62,13 +63,14 @@ fun CocoAccountRow(account: CocoAccount, onClick: () -> Unit) {
  * server, change password, sign out, and the signed-in devices (each can be signed out remotely). [onSignOut] does the
  * product's cleanup and then calls [CocoAccount.signOut]. [onBack] leaves the page; it is also called when nobody is
  * signed in any more, so that the page doesn't stay behind. [what] is what the app also has without an account
- * ("birthdays"): signing out then asks whether it stays on the phone, else `remove` is true. [ownServer] is about a server the app set up itself
+ * ("birthdays"): signing out then asks whether it stays on the phone, else `remove` is true; [unsent] is whether some
+ * of it is only on this phone yet, which removing would lose. [ownServer] is about a server the app set up itself
  * (core:cloud), whose owner has no password. [more] are further sections. With [signedOut] the page is also there without an
  * account, and shows that instead.
  */
 @Composable
 fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspend (remove: Boolean) -> Unit, what: String? = null, ownServer: (@Composable ColumnScope.() -> Unit)? = null,
-  title: String = "Coco account", more: @Composable ColumnScope.() -> Unit = {}, signedOut: (@Composable ColumnScope.() -> Unit)? = null) {
+  unsent: suspend () -> Boolean = { false }, title: String = "Coco account", more: @Composable ColumnScope.() -> Unit = {}, signedOut: (@Composable ColumnScope.() -> Unit)? = null) {
   val state by account.state.collectAsStateWithLifecycle()
   val user = (state as? AccountState.SignedIn)?.user
   if (user == null) {
@@ -77,7 +79,7 @@ fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspe
     return
   }
   FormScaffold(title, onBack) {
-    AccountContents(account, user, onSignOut, what, hasPassword = ownServer == null) { details, devices ->
+    AccountContents(account, user, onSignOut, what, unsent, hasPassword = ownServer == null) { details, devices ->
       PaddedCard(content = details)
       ownServer?.let { SettingsSection("Your server", it) }
       more()
@@ -110,6 +112,7 @@ private fun AccountContents(
   user: AuthUser,
   onSignOut: suspend (remove: Boolean) -> Unit,
   what: String? = null,
+  unsent: suspend () -> Boolean = { false },
   hasPassword: Boolean = true,
   layout: @Composable (details: @Composable ColumnScope.() -> Unit, devices: @Composable ColumnScope.() -> Unit) -> Unit,
 ) {
@@ -175,9 +178,10 @@ private fun AccountContents(
     },
   )
 
+  val losing by produceState(false, askingWhat) { value = askingWhat && unsent() }
   if (askingWhat) KeepOrRemove(
     title = "Sign out?",
-    text = "Your $what stop syncing with this phone. Keep the ones that are on it, or remove them from it? On the server nothing changes.",
+    text = "Your $what stop syncing with this phone. Keep the ones that are on it, or remove them from it? " + if (losing) UNSENT else "On the server nothing changes.",
     onDismiss = { askingWhat = false },
   ) { keep -> askingWhat = false; signOut(remove = !keep) }
 
@@ -193,27 +197,29 @@ private fun AccountContents(
   }
 }
 
+private const val UNSENT = "Some changes haven't reached the server yet: removing loses them."
+
 /**
- * Asked when someone signs in while [what] ("birthdays") of another account, [owner]'s, are still on the phone. It has to
- * be answered: until then nothing may be sent.
+ * Asked when someone signs in while [what] ("birthdays") of another account, [owner]'s, are still on the phone. Until
+ * it is answered nothing may be sent. [onCancel] signs out again and leaves everything as it was; [unsent] as in [CocoAccountScreen].
  */
 @Composable
-fun OtherAccountsData(what: String, owner: String, signedInAs: String, onAnswer: (keep: Boolean) -> Unit) = KeepOrRemove(
+fun OtherAccountsData(what: String, owner: String, signedInAs: String, unsent: Boolean, onCancel: () -> Unit, onAnswer: (keep: Boolean) -> Unit) = KeepOrRemove(
   title = "Whose $what are these?",
-  text = "The $what on this phone are from the account ${owner.breakable()}. Keep them and add them to ${signedInAs.breakable()}, or remove them from this phone?",
-  onDismiss = null,
+  text = "The $what on this phone are from the account ${owner.breakable()}. Keep them and add them to ${signedInAs.breakable()}, or remove them from this phone?" + if (unsent) " $UNSENT" else "",
+  onDismiss = onCancel,
   onAnswer = onAnswer,
 )
 
 @Composable
-private fun KeepOrRemove(title: String, text: String, onDismiss: (() -> Unit)?, onAnswer: (keep: Boolean) -> Unit) = AlertDialog(
-  onDismissRequest = { onDismiss?.invoke() },
+private fun KeepOrRemove(title: String, text: String, onDismiss: () -> Unit, onAnswer: (keep: Boolean) -> Unit) = AlertDialog(
+  onDismissRequest = onDismiss,
   title = { Text(title) },
   text = { Text(text) },
   confirmButton = { TextButton({ onAnswer(true) }) { Text("Keep") } },
   dismissButton = {
     TextButton({ onAnswer(false) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
-    if (onDismiss != null) TextButton(onDismiss) { Text("Cancel") }
+    TextButton(onDismiss) { Text("Cancel") }
   },
 )
 

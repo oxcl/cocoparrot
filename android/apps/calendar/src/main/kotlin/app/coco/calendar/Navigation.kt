@@ -108,7 +108,7 @@ fun MainNavigation(incoming: MutableStateFlow<Incoming?>) {
       }
       entry<SearchKey> { SearchScreen(::back, ::open) }
       entry<SettingsKey> { SettingsScreen(::back, onAccount = { backStack.add(AccountKey) }) { backStack.add(CalendarKey(it)) } }
-      entry<AccountKey> { AccountPage(CalendarOnboarding, onBack = ::back, onSignOut = app(context)::signOut, what = "events") }
+      entry<AccountKey> { AccountPage(CalendarOnboarding, onBack = ::back, onSignOut = app(context)::signOut, what = "events", unsent = app(context).repo::hasUnsent) }
       entry<CalendarKey> { CalendarScreen(it.id, ::back) }
       entry<ImportKey> {
         // Kept while the screen animates away, after [incoming] is cleared.

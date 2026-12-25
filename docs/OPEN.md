@@ -20,7 +20,11 @@ An app opens to its content. No sign-in wall, no question about servers, no empt
   So `account.state` never triggers a deletion (it says `SignedOut` at every start of an app without an account).
 - **Signing out asks**: "Keep on this phone" (what is there becomes data without an account) or "Remove from this phone".
 - **Signing in brings it along.** Data without an account is sent up as new. Data of *another* account isn't: when the
-  user id differs from the one the data belongs to, the app asks as above first.
+  server address or the user id differs from the one the data belongs to, the app asks as above first (the first user of every
+  self-made server is id 1, so the id alone says nothing).
+- **The first sync pulls everything before it sends anything.** The same thing entered by hand on two phones has two ids: join
+  what is plainly the same (Pills does), or it is there twice.
+- What has to run without a connection, such as handing reminders to Calendar, can't be in a worker that waits for one.
 - **A database that holds the only copy is never dropped**: `AndroidSqlDb(…, upgrades = mapOf(2 to listOf("ALTER …")))`. Without
   `upgrades` it is a cache.
 - What needs a server says so where it is used, in one sentence, and offers to set it up. Settings has one row, **Sync**,

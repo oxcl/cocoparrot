@@ -2,6 +2,7 @@ package app.coco.calendar.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.calendar.CalendarApp
@@ -17,5 +18,7 @@ fun OtherAccountsEvents(app: CalendarApp) {
   val owner by app.repo.owner.collectAsStateWithLifecycle()
   val scope = rememberCoroutineScope()
   val user = (account as? AccountState.SignedIn)?.user ?: return
-  if (app.isAnothers(owner)) OtherAccountsData("events", owner!!.name, user.username) { keep -> scope.launch { app.takeOver(keep) } }
+  if (!app.isAnothers(owner)) return
+  val unsent by produceState(false, owner) { value = app.repo.hasUnsent() }
+  OtherAccountsData("events", owner!!.name, user.username, unsent, onCancel = { scope.launch { app.cancelSignIn() } }) { keep -> scope.launch { app.takeOver(keep) } }
 }

@@ -27,7 +27,7 @@ export async function commit(env: AppEnv, userId: number, changes: Changes, exce
 }
 
 /** Coco Calendar shows the doses: it reads them again. It also does so by itself now and then, so a failure is only a delay. */
-export const tellCalendar = (env: AppEnv, userId: number): Promise<void> => env.CALENDAR.pillsChanged(userId).catch((err) => console.error("calendar not told", String(err)));
+export const tellCalendar = (env: AppEnv, userId: number): Promise<void> => (async () => env.CALENDAR?.pillsChanged(userId))().catch((err) => console.error("calendar not told", String(err)));
 
 const recordsSince = (p: Pill, at: number) => (p.schedule.type === "interval" && p.schedule.from === "taken" ? p.startAt : Math.max(p.startAt, at - RECENT));
 

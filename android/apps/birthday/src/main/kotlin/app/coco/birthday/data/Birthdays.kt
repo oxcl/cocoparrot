@@ -107,6 +107,9 @@ class Birthdays(
     owner?.takeIf { it.second != account && db.query("SELECT 1 FROM people WHERE deleted = 0 LIMIT 1") {}.isNotEmpty() }?.first
   }
 
+  /** Whether something was changed here that the server hasn't heard of. */
+  suspend fun unsent(): Boolean = withContext(Dispatchers.IO) { db.query("SELECT 1 FROM people WHERE dirty = 1 LIMIT 1") {}.isNotEmpty() }
+
   /** What is here goes on as nobody's: the next account gets it as new. */
   suspend fun detach() = withContext(Dispatchers.IO) {
     db.transaction {
