@@ -1,8 +1,8 @@
 // End-to-end through the real Worker (SELF) on a migrated local D1, with the fake Coco Auth behind the AUTH binding:
 // sign-in, who may call what (owner / member / agent scopes and accounts), administration through Coco Auth, and the shared Hono glue from @coco/worker-kit (errors, security headers, no-store).
-import { env, SELF } from "cloudflare:test";
+import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { FAKE_USERS, fakeAccessToken, fakeApiKey, fakeSessionToken } from "@coco/auth-sdk/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const BASE = "https://mail.cocoparrot.com";
 const json = { "content-type": "application/json" };
@@ -39,6 +39,22 @@ async function member(grant: { scopes: string[]; accounts?: number[] | null; per
 	expect(r.status).toBe(200);
 	return { ...r.data, token: bearer(fakeAccessToken(r.data.authUserId)) } as { id: number; authUserId: number; username: string; password: string; token: Record<string, string> };
 }
+
+describe("live events", () => {
+	it("answers a tab's ping without waking the hub, and passes events on", async () => {
+		const { webSocket: ws } = await SELF.fetch(`${BASE}/ws`, { headers: { upgrade: "websocket", ...OWNER } });
+		const got: string[] = [];
+		ws!.addEventListener("message", (e) => void got.push(String(e.data)));
+		ws!.accept();
+		ws!.send("ping");
+		await vi.waitFor(() => expect(got).toEqual(["pong"]));
+		const hub = env.HUB.get(env.HUB.idFromName("main"));
+		await runInDurableObject(hub, (_, state) => expect(state.getWebSockets().some((s) => state.getWebSocketAutoResponseTimestamp(s))).toBe(true));
+		await hub.fetch("https://hub/notify", { method: "POST", body: '{"type":"accounts"}' });
+		await vi.waitFor(() => expect(got).toEqual(["pong", '{"type":"accounts"}']));
+		ws!.close();
+	});
+});
 
 describe("mail worker basics", () => {
 	it("redirects plain HTTP to HTTPS", async () => {

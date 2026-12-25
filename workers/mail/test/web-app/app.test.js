@@ -1,5 +1,5 @@
 // The web app itself: public/app.js and its modules in a DOM, against a server that answers from memory.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { script } from "../../../../packages/web-ui/src/client";
 
 let phone = false;
@@ -9,6 +9,8 @@ let sent = [];
 let searches = [];
 let agent; // the lines /api/search/agent answers, or a Response
 let messages = [];
+let asked = []; // the paths the page asked for
+let socket; // the page's newest WebSocket
 
 const row = (id, over = {}) => ({ id, account_id: 1, from_addr: `${id} <${id}@example.com>`, to_addr: "me@example.org", subject: `Subject ${id}`, snippet: "hello", internal_date: 1_000_000 + Number(id.slice(1)), unread: 0, tier: "normal", delivery: null, ...over });
 const accounts = [
@@ -20,6 +22,7 @@ const tiers = [{ id: "urgent", name: "Urgent" }, { id: "normal", name: "Normal" 
 function server(url, { method = "GET", body } = {}) {
 	const { pathname: path, searchParams } = new URL(url, "http://mail.test");
 	const json = body ? JSON.parse(body) : undefined;
+	asked.push(path);
 	if (path === "/api/me") return { kind: "owner", name: "Owner", scopes: ["read", "seen", "organize", "send", "connect"] };
 	if (path === "/api/accounts") return accounts;
 	if (path === "/api/views") return { tiers, groups: [{ views: [{ id: "inbox", name: "Inbox", unread: 1 }] }] };
@@ -48,7 +51,7 @@ const button = (text, scope = document) => [...scope.querySelectorAll("button")]
 
 beforeAll(() => {
 	new Function(`${script}\nglobalThis.coco = coco;`)();
-	vi.stubGlobal("WebSocket", class { send() {} });
+	vi.stubGlobal("WebSocket", class { constructor() { socket = this; } send() {} });
 	vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
 	vi.stubGlobal("ResizeObserver", class { observe() {} });
 	vi.stubGlobal("matchMedia", (query) => ({ matches: phone && query.includes("max-width"), addEventListener() {} }));
@@ -117,6 +120,66 @@ describe("the open message", () => {
 		await open("m2");
 		$("input[name=q]").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 		expect($(".message-head")).not.toBeNull();
+	});
+});
+
+describe("staying up to date", () => {
+	let hidden, page, now;
+	const show = (visible) => {
+		hidden = !visible;
+		page.forEach((listener) => listener());
+	};
+	const minutes = (n) => (now += n * 60_000);
+
+	// The page once more, with its timer and its visibility in the test's hands.
+	let tick;
+	beforeEach(async () => {
+		hidden = false;
+		page = [];
+		now = 1_000_000;
+		vi.spyOn(Date, "now").mockImplementation(() => now);
+		vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+		const listen = document.addEventListener.bind(document);
+		vi.spyOn(document, "addEventListener").mockImplementation((type, listener, options) => (type === "visibilitychange" ? void page.push(listener) : listen(type, listener, options)));
+		const every = globalThis.setInterval;
+		vi.spyOn(globalThis, "setInterval").mockImplementation((run, ms) => (ms === 300_000 ? void (tick = run) : every(run, ms)));
+		document.body.innerHTML = '<div id="app"></div>';
+		vi.resetModules();
+		await import("../../public/app.js");
+		await until(() => expect(page).toHaveLength(1));
+		await until(() => expect(asked.filter((p) => p === "/api/notices").length).toBeGreaterThan(0));
+		await new Promise((r) => setTimeout(r, 20));
+		asked = [];
+	});
+	afterEach(() => vi.restoreAllMocks());
+
+	const everything = () => until(() => expect(asked).toEqual(expect.arrayContaining(["/api/accounts", "/api/views", "/api/inbox", "/api/notices"])));
+
+	it("checks now and then on screen, and asks for nothing while hidden", async () => {
+		show(false);
+		minutes(5);
+		tick();
+		expect(asked).toEqual([]);
+		show(true);
+		await everything();
+		asked = [];
+		tick();
+		await everything();
+	});
+
+	it("doesn't check again when it was hidden only for a moment", () => {
+		show(false);
+		show(true);
+		expect(asked).toEqual([]);
+	});
+
+	it("hidden, new mail only updates the count, and the list once it is shown", async () => {
+		show(false);
+		socket.onmessage({ data: '{"type":"mailbox","accountId":1}' });
+		await new Promise((r) => setTimeout(r, 20));
+		expect(asked).toEqual(["/api/views"]);
+		show(true);
+		await everything();
 	});
 });
 

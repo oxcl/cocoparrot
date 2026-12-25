@@ -1,6 +1,9 @@
 /** One Durable Object holds every open browser WebSocket and fans out "mailbox changed" events. */
 export class Hub implements DurableObject {
-  constructor(private state: DurableObjectState) {}
+  constructor(private state: DurableObjectState) {
+    // Answered by the runtime itself, so an open tab's keep-alive never wakes this object.
+    state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -17,8 +20,5 @@ export class Hub implements DurableObject {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
-  webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
-    if (msg === "ping") ws.send("pong");
-  }
   webSocketClose(ws: WebSocket) { ws.close(); }
 }
