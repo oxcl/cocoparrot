@@ -28,6 +28,9 @@ export function addressKey(address: string): string {
 	return compact.toLowerCase();
 }
 
+/** Whether SMS can go to `address`: a number, not a sender name such as "Google". */
+export const canReceive = (address: string): boolean => /\d/.test(address) && !/\p{L}/u.test(address);
+
 /** The part of the execution context we use (Hono's and the Workers runtime's types differ slightly). */
 export interface Waiter {
 	waitUntil(promise: Promise<unknown>): void;

@@ -324,6 +324,12 @@ describe("lines", () => {
 		expect((await state(agent, sim2, k2, { read: false })).status).toBe(200);
 	});
 
+	it("leaves out drafts another SMS app left on the phone", async () => {
+		const a = await phoneWithLine("Phone", 1);
+		await upload(a.token, [{ localId: 1, subId: 1, address: "", body: "I forgot my", type: 3, date: Date.now(), read: true }]);
+		expect((await list(a.token, "all")).items.filter((i: any) => i.addressKey === "")).toEqual([]);
+	});
+
 	it("files messages from an unknown SIM on a hidden line that is still readable", async () => {
 		const a = await phoneWithLine("Phone", 1);
 		const k = unique();

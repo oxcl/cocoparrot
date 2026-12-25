@@ -162,6 +162,8 @@ elsewhere. `since=0` returns only what is flagged now; later calls also return f
 unspam). The cursor trails the clock by a few seconds, so the last few seconds may be repeated: entries are snapshots,
 so applying one twice is harmless. Every entry with the same `updatedAt` comes in one page. Agents can poll it or `GET /conversations?view=inbox` every few seconds. Webhooks are planned (§6).
 
+Drafts that another SMS app left on a phone aren't messages: the app doesn't upload them and the server ignores them.
+
 ## 3. Changing things
 
 | Call | Body | Needs |
@@ -198,6 +200,8 @@ has sent it, it also appears in the conversation as a normal message.
 - `line` may be omitted when you can send on exactly one line, or when exactly one of your sendable lines already has
   a conversation with `to`.
 - Sending marks the conversation read for you and clears your draft.
+- Only numbers can receive SMS: a sender name (`Google`, `Team`) can't, and sending to one fails on the phone. The apps and
+  the web show no composer and no Reply there.
 - Plain text only, ≤ 5000 characters; the phone splits it into SMS parts.
 
 ## 4. Administration

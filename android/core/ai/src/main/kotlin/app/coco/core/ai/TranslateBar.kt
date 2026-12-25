@@ -7,8 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GTranslate
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -32,8 +33,8 @@ import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.colors
 
 /**
- * Chrome's translate bar, at the top of a conversation or mail: asks "Translate from Armenian to
- * English?" with a Translate button and an X. Its icon opens the menu of standing choices (always / never for the language and for the
+ * Chrome's translate bar, at the top of a conversation or mail: asks "Translate from
+ * Armenian?" with a Translate button, a ⋮ and an X. The ⋮ opens the menu of standing choices (always / never for the language and for the
  * contact, and [onSettings]). While translated it says so and offers Show original, and [onRetranslate], if given, is
  * a rare action in the menu. Nothing is shown when [t] has nothing to offer.
  */
@@ -48,14 +49,30 @@ fun TranslateBar(
 ) {
   val phase = t.phase
   if (phase is TranslationPhase.Idle) return
-  val target = Languages.name(t.settings.target)
   Surface(shape = MaterialTheme.shapes.medium, color = CocoTheme.colors.strip, border = BorderStroke(1.dp, CocoTheme.colors.divider), modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
-    Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      if (phase is TranslationPhase.Working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+      Text(
+        when (phase) {
+          is TranslationPhase.Offer -> "Translate from ${Languages.name(phase.lang)}?"
+          is TranslationPhase.Working -> "Translating${from(phase.lang)}…"
+          is TranslationPhase.Translated -> "Translated${from(phase.lang)}" + if (t.truncated) ". This $what is very long: only its beginning is translated." else ""
+          is TranslationPhase.Failed -> "Couldn't translate: ${phase.message}"
+          TranslationPhase.Idle -> ""
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+      )
+      when (phase) {
+        is TranslationPhase.Offer -> PrimaryButton(onClick = t::translate) { Text("Translate") }
+        is TranslationPhase.Translated -> TextButton(onClick = t::showOriginal) { Text("Show original") }
+        is TranslationPhase.Failed -> TextButton(onClick = t::retry) { Text("Retry") }
+        else -> {}
+      }
       var menu by remember { mutableStateOf(false) }
-      // The menu opens under its button, the icon.
+      // The menu opens under its button.
       Box {
-        IconButton(onClick = { menu = true }) { if (phase is TranslationPhase.Working) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-          else Icon(Icons.Default.GTranslate, "Translation options") }
+        IconButton(onClick = { menu = true }, Modifier.width(40.dp)) { Icon(Icons.Default.MoreVert, "Translation options") }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
           val lang = t.sourceLanguage?.let(Languages::name)
           fun item(label: String, onClick: () -> Unit) = @Composable {
@@ -81,24 +98,7 @@ fun TranslateBar(
           item("Translation settings", onSettings)()
         }
       }
-      Text(
-        when (phase) {
-          is TranslationPhase.Offer -> "Translate from ${Languages.name(phase.lang)} to $target?"
-          is TranslationPhase.Working -> "Translating${from(phase.lang)}…"
-          is TranslationPhase.Translated -> "Translated${from(phase.lang)} to $target" + if (t.truncated) ". This $what is very long: only its beginning is translated." else ""
-          is TranslationPhase.Failed -> "Couldn't translate: ${phase.message}"
-          TranslationPhase.Idle -> ""
-        },
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.weight(1f).padding(vertical = 6.dp),
-      )
-      when (phase) {
-        is TranslationPhase.Offer -> PrimaryButton(onClick = t::translate) { Text("Translate") }
-        is TranslationPhase.Translated -> TextButton(onClick = t::showOriginal) { Text("Show original") }
-        is TranslationPhase.Failed -> TextButton(onClick = t::retry) { Text("Retry") }
-        else -> {}
-      }
-      IconButton(onClick = { t.dismiss() }) { Icon(Icons.Outlined.Close, "Not now") }
+      IconButton(onClick = { t.dismiss() }, Modifier.width(40.dp)) { Icon(Icons.Outlined.Close, "Not now") }
     }
   }
 }

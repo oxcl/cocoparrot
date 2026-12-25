@@ -21,6 +21,7 @@ import { Hono, type Context } from "hono";
 import type { Child } from "hono/jsx";
 import type { View } from "../core";
 import { ApiError, conversations, listLines, saveDraft, send, setConversationFlag, setState, thread, views, type Conversation } from "../core";
+import { canReceive } from "../lib";
 import { aiValues, pageOf, runAiSearch, streamOf } from "./ai";
 import { AppPage, requireLogin, type WebEnv } from "./layout";
 import { convHref, convPath, listHref, listParams, listRef, query, timeZone, wire, type ListRef } from "./list";
@@ -263,7 +264,9 @@ function Conversation({ t, list }: { t: Awaited<ReturnType<typeof thread>>; list
 					))}
 				</div>
 			</div>
-			{conv.canSend ? (
+			{!canReceive(conv.address) ? (
+				<p class="composer muted">{conv.address} is a sender name, not a phone number, so it can't get replies.</p>
+			) : conv.canSend ? (
 				<form method="post" action={`/send${back}`} class="composer">
 					<input type="hidden" name="line" value={String(conv.lineId)} />
 					<input type="hidden" name="to" value={conv.address} />

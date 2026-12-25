@@ -236,6 +236,9 @@ async function lineResolver(env: AppEnv, p: Principal, deviceId: string) {
 
 // ---------- Messages ----------
 
+/** Android's Telephony.Sms type of a draft another SMS app left on the phone: not a message. */
+const DRAFT = 3;
+
 /** Idempotent upsert of SMS rows from the phone. Spam/trash set in the cloud are kept. */
 deviceApi.post("/messages", async (c) => {
 	const body = await c.req.json<{ messages?: UploadedMessage[] }>().catch(() => null);
@@ -243,7 +246,7 @@ deviceApi.post("/messages", async (c) => {
 	if (!Array.isArray(messages)) return c.json({ error: "Expected { messages: [...] }" }, 400);
 	if (messages.length > MAX_BATCH) return c.json({ error: `At most ${MAX_BATCH} messages per request` }, 413);
 	const valid = messages.filter(
-		(m) => Number.isInteger(m.localId) && typeof m.address === "string" && Number.isInteger(m.type) && Number.isFinite(m.date),
+		(m) => Number.isInteger(m.localId) && typeof m.address === "string" && Number.isInteger(m.type) && m.type !== DRAFT && Number.isFinite(m.date),
 	);
 	const deviceId = c.var.deviceId;
 	const p = c.var.p;
