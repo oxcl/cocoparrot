@@ -116,6 +116,24 @@ describe("the owner's website", () => {
 		await ok(t, "DELETE", `/resumes/${page.id}`);
 	});
 
+	it("shows every project on the page of an application, the picked ones first", async () => {
+		const a = await application();
+		const [picked, other, onGeneral, hidden] = [await entry({ type: "project", data: { title: "Picked" } }), await entry({ type: "project", data: { title: "Other" } }), await entry({ type: "project", data: { title: "On general" } }), await entry({ type: "project", onCv: false, data: { title: "Hidden" } })];
+		await show([{ id: onGeneral.id, title: "Its title there" }]);
+		const { entries } = a.cv();
+		expect((await a.complete({ cv: { entries: [...entries, { id: picked.id }] } })).status).toBe(200);
+		await setUp();
+		await tellWebsite(e);
+		const { pages } = last().profile;
+		const page = pages.find((p: any) => !p.listed && p.entries.some((x: any) => x.id === picked.id));
+		const projects = page.entries.filter((x: any) => x.type === "project").map((x: any) => [x.id, x.data.title, x.pageOnly]);
+		expect(projects.slice(0, 2)).toEqual([[picked.id, "Picked", undefined], [onGeneral.id, "Its title there", true]]);
+		expect(projects).toContainEqual([other.id, "Other", true]);
+		expect(projects.map(([id]: string[]) => id)).not.toContain(hidden.id);
+		expect(page.sections).toContain("projects");
+		expect(pages[0].entries).toHaveLength(1);
+	});
+
 	it("isn't told of a general resume with nothing on it", async () => {
 		await show([]);
 		await setUp();
