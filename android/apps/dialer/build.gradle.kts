@@ -40,6 +40,7 @@ dependencies {
   implementation(project(":core:items"))
   implementation(project(":core:network"))
   implementation(project(":core:auth"))
+  implementation(project(":core:onboarding"))
   implementation(project(":core:ui"))
   implementation(project(":core:update"))
 

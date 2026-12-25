@@ -71,7 +71,7 @@ fun SettingsTab(paths: Paths) {
     ) { Xiaomi.openSettings(context) }
     val signedIn by LocalData.current.signedIn.collectAsStateWithLifecycle()
     if (signedIn) SyncSection()
-    SyncRow(CocoAuth.account, "your contacts", onSetUp = paths.sync, onAccount = paths.account)
+    SyncRow(CocoAuth.account, "your contacts", onSetUp = paths.account, onAccount = paths.account)
     AboutSection(DialerBrand.appName, BuildConfig.VERSION_NAME)
   }
 }

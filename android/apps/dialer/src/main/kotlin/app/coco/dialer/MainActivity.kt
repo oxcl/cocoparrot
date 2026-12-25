@@ -1,11 +1,8 @@
 package app.coco.dialer
 
-import android.Manifest
-import android.app.role.RoleManager
 import android.content.ContentUris
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.CallLog
 import android.provider.ContactsContract
@@ -17,49 +14,44 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.PromptScreen
-import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
 import app.coco.dialer.call.CallActivity
-import app.coco.dialer.call.Phase
 import app.coco.dialer.call.Calls
+import app.coco.dialer.call.Phase
 import app.coco.dialer.call.callerName
-import app.coco.dialer.call.isPhoneApp
 import app.coco.dialer.call.main
+import app.coco.dialer.call.phoneAppRequest
 import app.coco.dialer.data.Card
 import app.coco.dialer.data.Entry
 import app.coco.dialer.data.Labels
+import app.coco.dialer.ui.DialerOnboarding
 import app.coco.dialer.ui.LocalData
 import app.coco.dialer.ui.LocalMessages
 import app.coco.dialer.ui.rememberMessages
-
-private val PERMISSIONS = listOfNotNull(
-  Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG,
-  Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= 33 },
-).toTypedArray()
 
 class MainActivity : ComponentActivity() {
   private var wanted by mutableStateOf<Wanted?>(null)
@@ -74,48 +66,19 @@ class MainActivity : ComponentActivity() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           UnseenCrashDialog(DialerBrand.appName)
           NewVersionDialog(DialerBrand.appName)
-          var phoneApp by remember { mutableStateOf(isPhoneApp(this)) }
-          var allowed by remember { mutableStateOf(app.data.phone.run { canReadContacts && canReadCalls }) }
-          // Another phone app may stay the default one: this is asked once, and in Settings.
-          var skipped by rememberSaveable { mutableStateOf(false) }
-          var refused by rememberSaveable { mutableStateOf(false) }
-          var asked by rememberSaveable { mutableStateOf(false) }
-          fun look() {
-            phoneApp = isPhoneApp(this)
-            allowed = app.data.phone.run { canReadContacts && canReadCalls }
-            if (allowed) app.start()
-          }
-          val role = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            look()
-            refused = !phoneApp
-          }
-          val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            asked = true
-            look()
-          }
-          // Back from the phone's settings.
-          LifecycleResumeEffect(Unit) {
-            look()
-            onPauseOrDispose {}
-          }
-          val makePhoneApp = { role.launch(getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_DIALER)) }
-          val openAppPage = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
-          when {
-            !phoneApp && !skipped && !allowed -> PromptScreen(
-              "Your phone app", "${DialerBrand.appName} shows your calls and contacts once it is this phone's default phone app. You can change that at any time in the phone's settings." +
-                // Android 15 keeps this from apps that were installed by hand until the person allows it.
-                if (refused) "\n\nDid the phone say it is restricted? Open this app's page, touch the three dots at the top, choose “Allow restricted settings”, and come back." else "",
-            ) {
-              PrimaryButton(makePhoneApp, Modifier.fillMaxWidth()) { Text("Choose ${DialerBrand.appName}") }
-              if (refused) SecondaryButton(openAppPage, Modifier.fillMaxWidth()) { Text("Open this app's page") }
-              SecondaryButton({ skipped = true }, Modifier.fillMaxWidth()) { Text("Not now") }
-            }
-            !allowed -> PromptScreen("Contacts and calls", "They are what this app shows. Without them it is empty.") {
-              PrimaryButton({ permissions.launch(PERMISSIONS) }, Modifier.fillMaxWidth()) { Text("Allow") }
-              // Refused twice, the phone doesn't ask any more.
-              if (asked) SecondaryButton(openAppPage, Modifier.fillMaxWidth()) { Text("Open the phone's settings") }
-            }
-            else -> CompositionLocalProvider(LocalData provides app.data, LocalMessages provides rememberMessages()) {
+          CompositionLocalProvider(LocalData provides app.data, LocalMessages provides rememberMessages()) {
+            OnboardingGate(DialerOnboarding) {
+              var allowed by remember { mutableStateOf(allowed(app)) }
+              // Back from the phone's settings or a question of Android's.
+              LifecycleResumeEffect(Unit) {
+                allowed = allowed(app)
+                if (allowed) app.start()
+                onPauseOrDispose {}
+              }
+              val makePhoneApp = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+              if (!allowed) return@OnboardingGate PromptScreen("Contacts and calls", "They are what this app shows, and the phone doesn't let it see them now.") {
+                PrimaryButton({ startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }, Modifier.fillMaxWidth()) { Text("Open the phone's settings") }
+              }
               val calls by Calls.all.collectAsStateWithLifecycle()
               val people by app.data.people.collectAsStateWithLifecycle()
               val call = calls.filter { it.phase != Phase.Ended }.main()
@@ -124,7 +87,7 @@ class MainActivity : ComponentActivity() {
                   Text("Back to the call with ${callerName(call, people)}", Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.titleSmall)
                 }
                 Column(if (call != null) Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars) else Modifier.weight(1f)) {
-                  MainNavigation(wanted, onShown = { wanted = null }, onMakePhoneApp = makePhoneApp)
+                  MainNavigation(wanted, onShown = { wanted = null }, onMakePhoneApp = { makePhoneApp.launch(phoneAppRequest(this@MainActivity)) })
                 }
               }
             }
@@ -133,6 +96,8 @@ class MainActivity : ComponentActivity() {
       }
     }
   }
+
+  private fun allowed(app: DialerApp) = app.data.phone.run { canReadContacts && canReadCalls }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)

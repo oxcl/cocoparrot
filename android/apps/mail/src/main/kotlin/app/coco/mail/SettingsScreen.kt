@@ -29,7 +29,6 @@ import app.coco.core.calendar.Calendar
 import app.coco.core.push.CocoNotifier
 import app.coco.core.update.AboutSection
 import app.coco.core.ui.ConfirmDelete
-import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
@@ -64,7 +63,6 @@ fun SettingsScreen(vm: AppViewModel) {
             if (vm.canConnect) SecondaryButton({ vm.push(Route.AddAccount) }, icon = Icons.Default.Add) { Text("Add account") }
             else SettingsNote("This login can't add accounts.")
         }
-        NotificationSettingsSection(NOTIFICATIONS_ABOUT)
         SettingsSection("Mail notifications") {
             val pushError by Mail.settings.pushError.collectAsStateWithLifecycle()
             pushError?.let { SettingsNote("Couldn't set up notifications: $it", error = true) }

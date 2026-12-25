@@ -2,6 +2,7 @@ package app.coco.dialer.ui
 
 import android.app.Application
 import android.telecom.CallAudioState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -33,6 +34,7 @@ import app.coco.core.auth.SecureTokenStore
 import app.coco.core.auth.ServerUrls
 import app.coco.core.auth.TokenCipher
 import app.coco.core.common.MemoryKeyValueStore
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.breakable
 import app.coco.dialer.DialerBrand
@@ -109,6 +111,16 @@ class ScreensTest {
     data.readPeople()
     data.readCalls()
     show { MainNavigation(wanted, call = { called += it }) }
+  }
+
+  private fun signedOutAccount() {
+    // The app makes this in Application.onCreate, which this test leaves out.
+    val cipher = object : TokenCipher {
+      override fun encrypt(plain: ByteArray) = plain
+      override fun decrypt(sealed: ByteArray) = sealed
+    }
+    val store = SecureTokenStore(MemoryKeyValueStore(), cipher, ServerUrls("https://auth.test", "https://d.test"))
+    CocoAuth::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(CocoAuth, CocoAccount(store, "dialer", "Test phone", engine = MockEngine { respond("{}") }))
   }
 
   private fun there(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -260,15 +272,21 @@ class ScreensTest {
     rule.onNodeWithText("Number or name").assertExists()
     press("2")
     rule.onNodeWithText("Number or name").assertDoesNotExist()
-    // The app makes this in Application.onCreate, which this test leaves out.
-    val cipher = object : TokenCipher {
-      override fun encrypt(plain: ByteArray) = plain
-      override fun decrypt(sealed: ByteArray) = sealed
-    }
-    val store = SecureTokenStore(MemoryKeyValueStore(), cipher, ServerUrls("https://auth.test", "https://d.test"))
-    CocoAuth::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(CocoAuth, CocoAccount(store, "dialer", "Test phone", engine = MockEngine { respond("{}") }))
+    signedOutAccount()
     click("Settings")
     waitFor("Off. Have your contacts on your other phones and in the browser.")
+  }
+
+  @Test fun theFirstStart_saysWhatItIs_thenAsksToBeThePhoneApp_thenForWhatItNeeds() {
+    signedOutAccount()
+    show { OnboardingGate(DialerOnboarding) { Text("The app") } }
+    waitFor("Calls and contacts together")
+    click("Skip")
+    waitFor("Your phone app")
+    click("Not now")
+    waitFor("What it needs from your phone")
+    listOf("Contacts", "List of calls", "Phone (optional)", "Notifications (optional)").forEach { assertTrue(it, there(it)) }
+    assertTrue(!there("The app"))
   }
 
   @Test fun theKeys_foldAway_byTheButtonAndByScrolling() {
