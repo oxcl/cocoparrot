@@ -102,18 +102,6 @@ describe("people", () => {
 		// Another user may link the same contact key: it is theirs.
 		expect((await v1(signIn(ALICE), "/people", { method: "POST", body: birthday("Linked", 4, 4, { contactKey: key }) })).status).toBe(201);
 	});
-
-	it("imports contacts, skipping the ones already added", async () => {
-		const t = signIn();
-		const k = unique();
-		const batch = [1, 2, 3].map((i) => birthday(`Imp ${k} ${i}`, i, i, { contactKey: `${k}-${i}` }));
-		expect((await v1(t, "/people/import", { method: "POST", body: { people: batch } })).data).toEqual({ created: 3, skipped: 0 });
-		const more = [...batch, birthday(`Imp ${k} 4`, 4, 4, { contactKey: `${k}-4` }), birthday(`Imp ${k} 4`, 4, 4, { contactKey: `${k}-4` })];
-		expect((await v1(t, "/people/import", { method: "POST", body: { people: more } })).data).toEqual({ created: 1, skipped: 4 });
-		expect(mine((await v1(t, "/people")).data, `Imp ${k}`)).toHaveLength(4);
-		expect((await v1(t, "/people/import", { method: "POST", body: { people: Array(101).fill(birthday("x", 1, 1)) } })).status).toBe(400);
-		expect((await v1(t, "/people/import", { method: "POST", body: { people: [{ name: "" }] } })).status).toBe(400);
-	});
 });
 
 describe("Shamsi dates", () => {
@@ -187,7 +175,6 @@ describe("when to be reminded", () => {
 		};
 		const { id } = await told(() => v1(t, "/people", { method: "POST", body: birthday("Told", 5, 5) }));
 		await told(() => v1(t, `/people/${id}`, { method: "PUT", body: birthday("Told", 5, 5, { starred: true, presents: ["tea"] }) }));
-		await told(() => v1(t, "/people/import", { method: "POST", body: { people: [birthday("Told too", 6, 6)] } }));
 		await told(() => v1(t, "/settings", { method: "PUT", body: { notifyHours: [8] } }));
 		await told(() => v1(t, `/people/${id}`, { method: "DELETE" }));
 	});

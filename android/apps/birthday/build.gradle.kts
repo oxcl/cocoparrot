@@ -1,6 +1,7 @@
 plugins {
   alias(libs.plugins.coco.android.application)
   alias(libs.plugins.coco.android.compose)
+  alias(libs.plugins.coco.server)
 }
 
 android {
@@ -10,6 +11,8 @@ android {
     minSdk = 28
     buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://birthday.cocoparrot.com\"")
   }
+  // core:store's JdbcSqlDb: the local database tested on a real SQLite.
+  sourceSets.getByName("test").kotlin.srcDir("../../core/store/src/testShared/kotlin")
   flavorDimensions += "distribution"
   productFlavors {
     // The owner's build, with the owner's servers.
@@ -18,7 +21,7 @@ android {
       isDefault = true
       buildConfigField("String", "CALENDAR_DOWNLOAD", "\"https://github.com/oxcl/cocoparrot/releases/download/calendar/coco-calendar.apk\"")
     }
-    // For F-Droid and GitHub: no servers (whoever installs it enters their own when signing in).
+    // For F-Droid and GitHub: no servers of the owner's.
     create("foss") {
       dimension = "distribution"
       buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
@@ -42,7 +45,11 @@ dependencies {
   implementation(project(":core:items"))
   implementation(project(":core:network"))
   implementation(project(":core:auth"))
+  implementation(project(":core:alarm"))
+  implementation(project(":core:handover"))
+  implementation(project(":core:store"))
   implementation(project(":core:ui"))
+  implementation(project(":core:update"))
 
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -54,6 +61,7 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
   testImplementation(libs.ktor.client.mock)
+  testImplementation(libs.sqlite.jdbc)
   // The screens on a simulated Android.
   testImplementation(libs.robolectric)
   testImplementation(libs.androidx.test.core)

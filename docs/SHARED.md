@@ -300,8 +300,8 @@ An app that wants to remind the person of something has no alarms of its own: Co
   early before the app has sent its new list.
 - **Calendar asks for a new list** (`news`) when the time zone changed, the list is over a day old or an answer still waits.
 - `CalendarBanner` is what the app shows while Calendar is missing, doesn't answer or lacks a permission.
-- Not for what is a calendar event anyway: Coco Birthday's dates reach Calendar through the servers, with their alerts
-  (`birthdaysChanged`, docs/birthday/API.md), and `PhoneApps.state` (`core:auth`) tells it whether Calendar is signed in here.
+- Coco Birthday's dates reach Calendar through the servers, as events with alerts (`birthdaysChanged`, docs/birthday/API.md), when both
+  apps are signed in with the same account (`PhoneApps.state`, `core:auth`). Otherwise it hands them over like this.
 - An app needs: `CalendarReminders.install` with a `ReminderSource`, `ReminderAppProvider` in its manifest, `publish()` after changes,
   and its notification icon in the manifest (§11).
 

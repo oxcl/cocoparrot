@@ -37,7 +37,6 @@ import app.coco.birthday.data.Contacts
 import app.coco.birthday.data.DEATH
 import app.coco.birthday.data.EventDto
 import app.coco.birthday.data.PersonDto
-import app.coco.birthday.data.SettingsDto
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.CalDate
 import app.coco.core.calendar.Calendar
@@ -64,11 +63,9 @@ fun PersonScreen(personId: String, onEdit: () -> Unit, onBack: () -> Unit) {
   val messages = LocalMessages.current
   val everyone by data.birthdays.people.collectAsStateWithLifecycle()
   val person = everyone?.firstOrNull { it.id == personId }
-  var settings by remember { mutableStateOf<SettingsDto?>(null) }
+  val times by data.birthdays.times.collectAsStateWithLifecycle()
   var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
-  // Without the server the page is complete but for when to be reminded.
-  LaunchedEffect(Unit) { settings = runCatching { data.api.settings() }.getOrNull() }
   // Deleted here or on another device.
   LaunchedEffect(person == null) { if (person == null) onBack() }
   if (person == null) return
@@ -77,9 +74,7 @@ fun PersonScreen(personId: String, onEdit: () -> Unit, onBack: () -> Unit) {
     topBar = {
       CocoTopBar(person.name, onBack, avatar = { CocoAvatar(person.name) }) {
         StarButton(person.starred) {
-          data.scope.launch {
-            runCatching { data.birthdays.setStarred(person, !person.starred) }.onFailure { messages.tell("Not saved. ${data.reason(it)}", problem = true) }
-          }
+          data.scope.launch { data.birthdays.setStarred(listOf(person), !person.starred) }
         }
       }
     },
@@ -98,12 +93,10 @@ fun PersonScreen(personId: String, onEdit: () -> Unit, onBack: () -> Unit) {
         SectionHeading("Notes")
         PaddedCard { SelectionContainer { Text(person.notes) } }
       }
-      settings?.let { s ->
-        SectionHeading("Reminders")
-        PaddedCard {
-          IconLine(Icons.Outlined.NotificationsNone, reminderText(person.starred, s))
-          if (!person.starred && s.daysBefore > 0) SettingsNote("Star ${person.name} to be reminded ${plural(s.daysBefore, "day")} ahead too.")
-        }
+      SectionHeading("Reminders")
+      PaddedCard {
+        IconLine(Icons.Outlined.NotificationsNone, reminderText(person.starred, times))
+        if (!person.starred && times.daysBefore > 0) SettingsNote("Star ${person.name} to be reminded ${plural(times.daysBefore, "day")} ahead too.")
       }
       person.contactKey?.let { key ->
         SectionHeading("Contact")
@@ -116,10 +109,8 @@ fun PersonScreen(personId: String, onEdit: () -> Unit, onBack: () -> Unit) {
   }
 
   if (confirmDelete) ConfirmDelete("Delete ${person.name}?", DELETE_TEXT, onDismiss = { confirmDelete = false }) {
-    data.scope.launch {
-      // Gone from the list, the page closes by itself.
-      runCatching { data.birthdays.delete(personId) }.onFailure { messages.tell("Couldn't delete. ${data.reason(it)}", problem = true) }
-    }
+    // Gone from the list, the page closes by itself.
+    data.scope.launch { data.birthdays.delete(listOf(person)) }
   }
 }
 
@@ -165,9 +156,8 @@ private fun Presents(person: PersonDto) {
     fun save(next: List<String>) {
       busy = true
       data.scope.launch {
-        runCatching { data.birthdays.save(person.copy(presents = next)) }
-          .onSuccess { editing = null }
-          .onFailure { messages.tell("Not saved. ${data.reason(it)}", problem = true) }
+        data.birthdays.save(person.copy(presents = next))
+        editing = null
         busy = false
       }
     }
@@ -188,7 +178,7 @@ private fun Presents(person: PersonDto) {
   }
 }
 
-/** What the server takes. */
+/** What a server takes. */
 private const val MAX_PRESENTS = 20
 private const val MAX_PRESENT = 200
 

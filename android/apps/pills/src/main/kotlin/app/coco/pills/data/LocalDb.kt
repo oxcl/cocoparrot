@@ -5,11 +5,14 @@ import app.coco.core.store.AndroidSqlDb
 import app.coco.core.store.SqlDb
 
 /**
- * The phone's own copy of everything: it is what the reminders are worked out from, so the app works with no internet. A
- * new [VERSION] starts it empty (and the next sync fills it from the server; changes not yet synced are lost).
+ * The person's pills. Without an account this is the only copy there is, so it is never started over: a new [VERSION]
+ * comes with its statements in [UPGRADES].
  */
 object LocalDb {
   const val VERSION = 1
+
+  /** `UPGRADES[2]`: from version 1 to 2. */
+  val UPGRADES = emptyMap<Int, List<String>>()
 
   val SCHEMA = listOf(
     // A pill as JSON (the API's shape); `deleted` rows are tombstones waiting to be synced.
@@ -19,5 +22,5 @@ object LocalDb {
     "CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
   )
 
-  fun open(context: Context): SqlDb = AndroidSqlDb(context, "pills.db", VERSION, SCHEMA)
+  fun open(context: Context): SqlDb = AndroidSqlDb(context, "pills.db", VERSION, SCHEMA, UPGRADES)
 }

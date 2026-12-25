@@ -15,6 +15,7 @@ import app.coco.pills.core.STOCK_START
 import app.coco.pills.core.StockEntry
 import app.coco.pills.core.TAKEN
 import app.coco.pills.core.Timetable
+import app.coco.pills.core.isSameAs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +29,8 @@ data class Snapshot(
   val doses: Map<String, Map<Long, Dose>> = emptyMap(),
   /** Every stock entry of each pill, deleted ones included (the ledger skips them). */
   val stock: Map<String, List<StockEntry>> = emptyMap(),
+  /** The account this is synced with ([accountKey]); null: it belongs to nobody but this phone. */
+  val owner: String? = null,
 ) {
   fun pill(id: String) = pills.firstOrNull { it.id == id }
   fun records(pillId: String): Map<Long, Dose> = doses[pillId].orEmpty()
@@ -71,7 +74,9 @@ class PillsRepository(private val db: SqlDb, private val clock: () -> Long = Sys
     reload()
   }
 
-  private fun reload() = synchronized(lock) {
+  private fun reload() = synchronized(lock) { _state.value = read() }
+
+  private fun read(): Snapshot {
     val pills = db.query("SELECT json FROM pills WHERE deleted = 0 ORDER BY json") { CocoJson.decodeFromString(Pill.serializer(), it.string(0)!!) }
       .sortedBy { it.name.lowercase() }
     val doses = db.query("SELECT pill_id, due_at, status, at, amount, updated_at FROM doses") {
@@ -80,7 +85,7 @@ class PillsRepository(private val db: SqlDb, private val clock: () -> Long = Sys
     val stock = db.query("SELECT id, pill_id, kind, delta, at, note, updated_at, deleted FROM stock") {
       StockEntry(it.string(0)!!, it.string(1)!!, it.string(2)!!, it.string(3)!!.toDouble(), it.long(4), it.string(5)!!, it.long(6), it.long(7) != 0L)
     }.groupBy { it.pillId }
-    _state.value = Snapshot(pills, doses, stock)
+    return Snapshot(pills, doses, stock, getKv(KEY_OWNER))
   }
 
   // ---------- Writing rows ----------
@@ -249,33 +254,81 @@ class PillsRepository(private val db: SqlDb, private val clock: () -> Long = Sys
       for (d in sent.doses) db.exec("UPDATE doses SET dirty = 0 WHERE pill_id = ? AND due_at = ? AND updated_at = ?", d.pillId, d.dueAt, d.updatedAt)
       for (e in sent.stock) db.exec("UPDATE stock SET dirty = 0 WHERE id = ? AND updated_at = ?", e.id, e.updatedAt)
 
-      val snap = _state.value
-      for (c in remote.pills) when (c) {
-        is PillChange.Delete -> {
-          val local = db.query("SELECT updated_at FROM pills WHERE id = ?", c.id) { it.long(0) }.firstOrNull()
-          if (local == null || c.updatedAt >= local) {
-            db.exec("DELETE FROM pills WHERE id = ?", c.id)
-            purge(c.id)
-          }
-        }
-        is PillChange.Upsert -> {
-          val local = db.query("SELECT updated_at FROM pills WHERE id = ?", c.id) { it.long(0) }.firstOrNull()
-          if (local == null || c.updatedAt >= local) putPill(c.pill, false)
-        }
-      }
-      for (d in remote.doses) {
-        if (db.query("SELECT 1 FROM pills WHERE id = ? AND deleted = 0", d.pillId) { 1 }.isEmpty()) continue
-        val local = snap.records(d.pillId)[d.dueAt]
-        if (Merge.dose(local, d) === d) putDose(d, false)
-      }
-      for (e in remote.stock) {
-        if (db.query("SELECT 1 FROM pills WHERE id = ? AND deleted = 0", e.pillId) { 1 }.isEmpty()) continue
-        val local = snap.stock[e.pillId].orEmpty().firstOrNull { it.id == e.id }
-        if (Merge.stock(local, e) === e) putStock(e, false)
-      }
+      merge(remote)
       setKv(KEY_CURSOR, cursor.toString())
     }
     reload()
+  }
+
+  /**
+   * What is here becomes [owner]'s, who has [remote] on the server so far ([cursor]). Everything here goes up with the next
+   * sync; what the server knows already is settled as in every sync. A pill entered both here and there becomes one.
+   */
+  fun adopt(owner: String, remote: Remote, cursor: Long) = synchronized(lock) {
+    db.transaction {
+      listOf("pills", "doses", "stock").forEach { db.exec("UPDATE $it SET dirty = 1") }
+      merge(remote)
+      joinTwins(known = remote.pills.mapTo(HashSet()) { it.id })
+      setKv(KEY_CURSOR, cursor.toString())
+      setKv(KEY_OWNER, owner)
+    }
+    reload()
+  }
+
+  /**
+   * Pills only this phone has that are the same as one the server [known]s: two would ring for one dose. The server's stays,
+   * with its stock (it is the same box); what was answered here moves to it.
+   */
+  private fun joinTwins(known: Set<String>) {
+    val snap = read()
+    val at = clock()
+    val (theirs, mine) = snap.pills.filter { it.isActive }.partition { it.id in known }
+    // More than one of here can be the same: each finds what the one before left.
+    val records = theirs.associate { it.id to snap.records(it.id).toMutableMap() }
+    for (p in mine) {
+      val twin = theirs.firstOrNull { it.isSameAs(p) } ?: continue
+      val there = records.getValue(twin.id)
+      var taken = 0.0
+      for (d in snap.records(p.id).values.filter { it.status != MISSED }) {
+        val before = there[d.dueAt]
+        val moved = d.copy(pillId = twin.id)
+        if (Merge.dose(before, moved) !== moved) continue
+        putDose(moved, true)
+        there[d.dueAt] = moved
+        taken += moved.amount - (before?.amount ?: 0.0)
+      }
+      if (taken != 0.0) putStock(newStock(twin.id, STOCK_ADJUST, taken, at), true)
+      db.exec("DELETE FROM pills WHERE id = ?", p.id)
+      purge(p.id)
+    }
+  }
+
+  /** Takes in what the server sent. */
+  private fun merge(remote: Remote) {
+    val snap = _state.value
+    for (c in remote.pills) when (c) {
+      is PillChange.Delete -> {
+        val local = db.query("SELECT updated_at FROM pills WHERE id = ?", c.id) { it.long(0) }.firstOrNull()
+        if (local == null || c.updatedAt >= local) {
+          db.exec("DELETE FROM pills WHERE id = ?", c.id)
+          purge(c.id)
+        }
+      }
+      is PillChange.Upsert -> {
+        val local = db.query("SELECT updated_at FROM pills WHERE id = ?", c.id) { it.long(0) }.firstOrNull()
+        if (local == null || c.updatedAt >= local) putPill(c.pill, false)
+      }
+    }
+    for (d in remote.doses) {
+      if (db.query("SELECT 1 FROM pills WHERE id = ? AND deleted = 0", d.pillId) { 1 }.isEmpty()) continue
+      val local = snap.records(d.pillId)[d.dueAt]
+      if (Merge.dose(local, d) === d) putDose(d, false)
+    }
+    for (e in remote.stock) {
+      if (db.query("SELECT 1 FROM pills WHERE id = ? AND deleted = 0", e.pillId) { 1 }.isEmpty()) continue
+      val local = snap.stock[e.pillId].orEmpty().firstOrNull { it.id == e.id }
+      if (Merge.stock(local, e) === e) putStock(e, false)
+    }
   }
 
   /** The server's revision this phone has everything up to. */
@@ -283,7 +336,13 @@ class PillsRepository(private val db: SqlDb, private val clock: () -> Long = Sys
     get() = getKv(KEY_CURSOR)?.toLongOrNull() ?: 0L
     set(value) = setKv(KEY_CURSOR, value.toString())
 
-  /** Signed out: nothing of the account stays on the phone. */
+  /** What is here belongs to nobody but this phone from now on; the next account to sign in gets it as new. */
+  fun release() = synchronized(lock) {
+    db.exec("DELETE FROM kv WHERE key IN (?, ?)", KEY_OWNER, KEY_CURSOR)
+    reload()
+  }
+
+  /** Nothing stays on this phone. Only when the person said so: it may be the only copy. */
   fun clear() = synchronized(lock) {
     db.transaction { listOf("pills", "doses", "stock", "kv").forEach { db.exec("DELETE FROM $it") } }
     reload()
@@ -301,10 +360,13 @@ class PillsRepository(private val db: SqlDb, private val clock: () -> Long = Sys
   private fun setKv(key: String, value: String) = synchronized(lock) { db.exec("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", key, value) }
 
   /** What the server sent. */
-  data class Remote(val pills: List<PillChange>, val doses: List<Dose>, val stock: List<StockEntry>)
+  data class Remote(val pills: List<PillChange>, val doses: List<Dose>, val stock: List<StockEntry>) {
+    operator fun plus(next: Remote) = Remote(pills + next.pills, doses + next.doses, stock + next.stock)
+  }
 
   companion object {
     private const val KEY_CURSOR = "cursor"
+    private const val KEY_OWNER = "owner"
 
     /** Calendar pills only need the recent past to work out what is due. */
     const val RECENT_MS = 35 * 86_400_000L

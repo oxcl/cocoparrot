@@ -9,7 +9,7 @@ Read it before changing anything that crosses a folder boundary.
 ```
 .
 ├── android/                 ONE Gradle build for every Android app
-│   ├── build-logic/         convention plugins (coco.android.application / library / compose, coco.firebase)
+│   ├── build-logic/         convention plugins (coco.android.application / library / compose, coco.firebase, coco.server)
 │   ├── gradle/libs.versions.toml   the only version catalog
 │   ├── core/
 │   │   ├── common/          storage (KeyValueStore), time formatting, crash reporter, OTP-code detection, text helpers

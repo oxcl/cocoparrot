@@ -1,0 +1,120 @@
+package app.coco.core.cloud
+
+import app.coco.core.auth.AccountState
+import app.coco.core.auth.CocoAccount
+import app.coco.core.auth.SealedStore
+import app.coco.core.auth.SecureTokenStore
+import app.coco.core.auth.ServerUrls
+import app.coco.core.auth.TokenCipher
+import app.coco.core.common.MemoryKeyValueStore
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import java.net.URLDecoder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudSyncTest {
+  private object Open : TokenCipher {
+    override fun encrypt(plain: ByteArray) = plain
+    override fun decrypt(sealed: ByteArray) = sealed
+  }
+
+  private val cloudflare = FakeCloudflare()
+  private val kv = MemoryKeyValueStore()
+  private val asked = mutableListOf<String>()
+
+  /** The new server's Coco Auth. */
+  private val auth = MockEngine { req ->
+    asked += "${req.url.host} ${req.url.encodedPath}"
+    val json = headersOf(HttpHeaders.ContentType, "application/json")
+    if (req.url.encodedPath == "/v1/token") respond("""{"accessToken":"a","refreshToken":"r","expiresIn":900,"session":{"id":"s1"}}""", headers = json)
+    else if (req.headers[HttpHeaders.Authorization] != "Bearer a") respond("{}", HttpStatusCode.Unauthorized, json)
+    else respond("""{"user":{"id":1,"username":"owner","kind":"owner","apps":["birthday"]}}""", headers = json)
+  }
+  private val account = CocoAccount(SecureTokenStore(MemoryKeyValueStore(), Open, ServerUrls("", "")), "birthday", "Pixel", engine = auth)
+  private val good = "t".repeat(40)
+
+  /** Waits for what was started (the calls run on threads of their own). */
+  private suspend fun CoroutineScope.done() {
+    while (coroutineContext.job.children.any()) coroutineContext.job.children.toList().joinAll()
+  }
+
+  private fun CoroutineScope.sync(version: Long = 2) =
+    CloudSync(account, "birthday", "Pixel", cloudflare.files(version), SealedStore(kv, Open), this, { token -> CloudflareApi({ token }, cloudflare.engine) }) { true }
+
+  @Test fun aPastedToken_setsUpTheServer_andSignsIn() = runTest {
+    val sync = sync()
+    var who = ""
+    sync.connect("  $good\n") { who = it.username }
+    done()
+    assertNull(sync.state.value.error)
+    assertFalse(sync.state.value.busy)
+    assertEquals("owner", who)
+    assertEquals("owner", (account.state.value as AccountState.SignedIn).user.username)
+    assertEquals(ServerUrls("https://coco-auth.me.workers.dev", "https://coco-birthday.me.workers.dev"), account.servers)
+    assertEquals(listOf("coco-auth.me.workers.dev /v1/token", "coco-auth.me.workers.dev /v1/me"), asked)
+    // Known after a restart, to keep the server up to date; forgotten when signing out.
+    assertEquals(CloudAccess(good, "acc", "Mine"), sync().state.value.access)
+    sync.forget()
+    assertNull(sync().state.value.access)
+  }
+
+  @Test fun whatCantWork_isSaidInWords_andNothingIsMade() = runTest {
+    val sync = sync()
+    for ((token, says) in listOf("hello" to "isn't a token", "x".repeat(40) to "missing a permission")) {
+      sync.connect(token) {}
+      done()
+      assertTrue(sync.state.value.error, says in sync.state.value.error!!)
+    }
+    cloudflare.accounts = ""
+    sync.connect(good) {}
+    done()
+    assertTrue(sync.state.value.error, "doesn't lead to a Cloudflare account" in sync.state.value.error!!)
+    assertEquals(emptyList<String>(), cloudflare.changes)
+    assertTrue(account.state.value is AccountState.SignedOut)
+  }
+
+  @Test fun withSeveralAccounts_itAsksWhich() = runTest {
+    cloudflare.accounts = """{"id":"other","name":"Work"},{"id":"acc","name":"Mine"}"""
+    val sync = sync()
+    sync.connect(good) {}
+    done()
+    assertEquals(listOf("Work", "Mine"), sync.state.value.choices.map { it.name })
+    assertEquals(emptyList<String>(), cloudflare.changes)
+    sync.choose(sync.state.value.choices.last())
+    done()
+    assertEquals("Mine", sync.state.value.access?.accountName)
+    assertTrue(account.isSignedIn)
+  }
+
+  @Test fun anOlderServer_isUpdatedByItself_orOffered() = runTest {
+    SealedStore(kv, Open).write("access", CloudAccess(good, "acc", "Mine", updatesItself = false), CloudAccess.serializer())
+    for (w in listOf("auth", "birthday")) cloudflare.workers["coco-$w"] = """[{"type":"plain_text","name":"COCO_BUNDLE","text":"1 ${w}1"},{"type":"plain_text","name":"COCO_WANTS","text":"[]"}]"""
+    val sync = sync()
+    sync.check()
+    done()
+    assertTrue(sync.state.value.outdated)
+    assertEquals(emptySet<String>(), cloudflare.uploads.keys)
+    sync.setUpdatesItself(true)
+    sync.check()
+    done()
+    assertEquals(setOf("coco-auth", "coco-birthday"), cloudflare.uploads.keys)
+    assertFalse(sync.state.value.outdated)
+  }
+
+  @Test fun theTokenPage_asksForWhatTheServerNeeds() = runTest {
+    val page = URLDecoder.decode(sync().tokenPage, "UTF-8")
+    assertTrue(page, page.startsWith("""https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=[{"key":"workers_scripts","type":"edit"},{"key":"d1","type":"edit"},{"key":"account_settings","type":"read"}]&"""))
+    assertFalse(page.contains("r2"))
+  }
+}

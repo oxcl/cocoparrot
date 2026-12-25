@@ -32,14 +32,15 @@ class SyncEngineTest {
       assertEquals("https://p.test/api/v1/sync", req.url.toString())
       assertEquals("Bearer tok", req.headers[HttpHeaders.Authorization])
       val body = String(req.body.toByteArray())
-      if (requests == 1) {
+      if (requests == 1) assertTrue(body, """"pills":[]""" in body) // what the server has comes first
+      if (requests == 2) {
         assertTrue(body, """"id":"pill-0001"""" in body)
         assertTrue(body, """"kind":"start"""" in body)
       }
       respond("""{"cursor":9,"more":false,"pills":[{"id":"other-0002","deleted":true,"updatedAt":5}],"doses":[],"stock":[]}""", headers = json)
     }
-    SyncEngine(repo) { PillsApi({ "https://p.test/" }, Token(), engine) }.sync()
-    assertEquals(1, requests)
+    SyncEngine(repo, { "1@https://a.test" }) { PillsApi({ "https://p.test/" }, Token(), engine) }.sync()
+    assertEquals(2, requests)
     assertEquals(9, repo.cursor)
     assertTrue(repo.dirty(100).isEmpty)
   }

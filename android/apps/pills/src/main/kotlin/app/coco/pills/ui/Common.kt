@@ -18,7 +18,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -37,7 +36,6 @@ import app.coco.pills.core.Pill
 import app.coco.pills.core.amountText
 import app.coco.pills.data.PillsRepository
 import app.coco.pills.data.Snapshot
-import app.coco.pills.data.SyncWorker
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -45,6 +43,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -136,18 +135,16 @@ fun rememberSnapshot(): Snapshot {
   return snap
 }
 
-/** Makes a change to the phone's data away from the main thread, then syncs it. */
+/** Makes a change to the phone's data away from the main thread, also when the screen is left right after. The app syncs it. */
 @Composable
 fun rememberChange(): (() -> Unit) -> Unit {
-  val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  return { change ->
-    scope.launch(Dispatchers.IO) {
-      change()
-      SyncWorker.request(context)
-    }
-  }
+  return { change -> scope.launch(Dispatchers.IO + NonCancellable) { change() } }
 }
+
+/** What goes with [pills] that are deleted, for the question before it. */
+fun deletedText(pills: Int, snap: Snapshot): String =
+  "${if (pills == 1) "Its" else "Their"} doses and stock history are deleted too" + if (snap.owner != null) ", on every device." else "."
 
 /** The time, moving on every half minute, so what is due keeps up. */
 @Composable

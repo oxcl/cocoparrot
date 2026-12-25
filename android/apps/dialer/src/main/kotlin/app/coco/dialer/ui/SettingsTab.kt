@@ -19,11 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.SyncRow
 import app.coco.core.common.CocoTime
 import app.coco.core.common.Xiaomi
-import app.coco.core.ui.AboutSection
+import app.coco.core.update.AboutSection
 import app.coco.core.ui.NoticeCard
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
@@ -70,21 +70,16 @@ fun SettingsTab(paths: Paths) {
       tone = Tones.Amber, icon = Icons.Outlined.LockOpen, action = "Open settings",
     ) { Xiaomi.openSettings(context) }
     val signedIn by LocalData.current.signedIn.collectAsStateWithLifecycle()
-    SyncSection(signedIn, paths.signIn)
-    if (signedIn) CocoAccountRow(CocoAuth.account, onClick = paths.account)
+    if (signedIn) SyncSection()
+    SyncRow(CocoAuth.account, "your contacts", onSetUp = paths.sync, onAccount = paths.account)
     AboutSection(DialerBrand.appName, BuildConfig.VERSION_NAME)
   }
 }
 
 @Composable
-private fun SyncSection(signedIn: Boolean, onSignIn: () -> Unit) = SettingsSection("Contacts on the web") {
+private fun SyncSection() = SettingsSection("Sync") {
   val data = LocalData.current
   val status by data.status.collectAsStateWithLifecycle()
-  if (!signedIn) {
-    SettingsNote("Sign in and your contacts are on the web and on your other devices too. What you change in one place changes in all of them.")
-    SecondaryButton(onSignIn) { Text("Sign in") }
-    return@SettingsSection
-  }
   when {
     status.running -> SettingsNote("Syncing…")
     status.error != null -> SettingsNote(status.error!!, error = true)

@@ -15,9 +15,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -26,7 +25,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import app.coco.core.auth.CocoAccount
+import app.coco.core.auth.CocoAuth
+import app.coco.core.auth.SecureTokenStore
+import app.coco.core.auth.ServerUrls
+import app.coco.core.auth.TokenCipher
+import app.coco.core.common.MemoryKeyValueStore
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.breakable
 import app.coco.dialer.DialerBrand
@@ -48,6 +54,8 @@ import app.coco.dialer.data.FakeStore
 import app.coco.dialer.data.LoggedCall
 import app.coco.dialer.data.PeopleIndex
 import app.coco.dialer.data.card
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,9 +90,10 @@ class ScreensTest {
   }
   private val server = FakeServer()
   private val signedIn = MutableStateFlow(false)
+  private val ended = MutableStateFlow<String?>(null)
   private val data = DialerData(
     phone, CoroutineScope(SupervisorJob() + Dispatchers.IO), ContactSync(phone, server, FakeStore()),
-    { "me".takeIf { signedIn.value } }, signedIn, { "https://d.test" },
+    { "me".takeIf { signedIn.value } }, signedIn, ended, { "https://d.test" },
   )
   private val called = CopyOnWriteArrayList<String>()
 
@@ -174,7 +183,8 @@ class ScreensTest {
     open(Wanted.Contacts)
     waitFor("Starred")
     rule.onNodeWithText(LONG.breakable()).assertIsDisplayed()
-    assertTrue(there("Only on this phone"))
+    // No account is nothing to fix.
+    listOf("Sign in", "Only on this phone").forEach { assertTrue(it, !there(it)) }
     rule.onNode(hasSetTextAction()).performTextInput("bak")
     gone("Hohenstein")
     click("Anna Bakery")
@@ -212,6 +222,27 @@ class ScreensTest {
     gone("are gone from this phone")
   }
 
+  @Test fun anEndedSession_saysSoOnce_andKeepsWhatWasSynced() = kotlinx.coroutines.runBlocking {
+    signedIn.value = true
+    data.syncContacts()
+    signedIn.value = false
+    ended.value = "This device was signed out."
+    data.clearStatus()
+    open(Wanted.Contacts)
+    waitFor("Sync has stopped")
+    waitFor("Turn on again")
+    // Deleted while nobody was signed in: it doesn't come back.
+    phone.contacts.entries.removeAll { it.value.name == "Anna Bakery" }
+    data.syncContacts()
+    assertEquals(2, server.alive.size)
+    signedIn.value = true
+    ended.value = null
+    data.syncContacts()
+    assertEquals(1, server.alive.size)
+    assertEquals(1, phone.contacts.size)
+    gone("Sync has stopped")
+  }
+
   @Test fun editing_changesOnlyWhatWasChanged() {
     open(Wanted.Person(1))
     waitFor("Edit")
@@ -229,8 +260,15 @@ class ScreensTest {
     rule.onNodeWithText("Number or name").assertExists()
     press("2")
     rule.onNodeWithText("Number or name").assertDoesNotExist()
+    // The app makes this in Application.onCreate, which this test leaves out.
+    val cipher = object : TokenCipher {
+      override fun encrypt(plain: ByteArray) = plain
+      override fun decrypt(sealed: ByteArray) = sealed
+    }
+    val store = SecureTokenStore(MemoryKeyValueStore(), cipher, ServerUrls("https://auth.test", "https://d.test"))
+    CocoAuth::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(CocoAuth, CocoAccount(store, "dialer", "Test phone", engine = MockEngine { respond("{}") }))
     click("Settings")
-    waitFor("Contacts on the web")
+    waitFor("Off. Have your contacts on your other phones and in the browser.")
   }
 
   @Test fun theKeys_foldAway_byTheButtonAndByScrolling() {

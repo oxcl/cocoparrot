@@ -66,12 +66,3 @@ fun SettingsNote(text: String, error: Boolean = false, color: Color? = null, mod
     color = color ?: if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
   )
 }
-
-/** "About": app name and version, the same in every app. */
-@Composable
-fun AboutSection(appName: String, versionName: String, extra: @Composable ColumnScope.() -> Unit = {}) {
-  SettingsSection("About") {
-    Text("$appName $versionName", style = MaterialTheme.typography.bodyMedium)
-    extra()
-  }
-}

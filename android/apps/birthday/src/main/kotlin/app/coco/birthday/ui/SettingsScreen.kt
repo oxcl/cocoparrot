@@ -16,11 +16,12 @@ import androidx.compose.ui.unit.dp
 import app.coco.birthday.BirthdayBrand
 import app.coco.birthday.BuildConfig
 import app.coco.birthday.data.SettingsDto
-import app.coco.core.auth.CocoAccountRow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.coco.core.cloud.SyncRow
+import app.coco.core.handover.CalendarBanner
 import app.coco.core.auth.CocoAuth
-import app.coco.core.auth.PhoneAppState
 import app.coco.core.network.CocoJson
-import app.coco.core.ui.AboutSection
+import app.coco.core.update.AboutSection
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.ChoiceChip
 import app.coco.core.ui.MenuField
@@ -31,70 +32,34 @@ import app.coco.core.ui.SettingsSection
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** The Settings tab. [onAccount] opens the Coco account's page; [calendar] is how it stands with Coco Calendar on this phone. */
+/** The Settings tab. [onAccount] opens the Coco account's page, [onSync] the way to one. */
 @Composable
-fun SettingsScreen(calendar: PhoneAppState?, onAccount: () -> Unit) {
+fun SettingsScreen(onAccount: () -> Unit, onSync: () -> Unit) {
   SettingsScaffold(onBack = null, snackbarHost = { LocalMessages.current.Host() }) {
-    CalendarCard(calendar)
+    CalendarBanner(download = BuildConfig.CALENDAR_DOWNLOAD)
     ReminderSettings()
     ContactSettings()
-    CocoAccountRow(CocoAuth.account, onClick = onAccount)
+    SyncRow(CocoAuth.account, "your birthdays", onSetUp = onSync, onAccount = onAccount)
     AboutSection(BirthdayBrand.appName, BuildConfig.VERSION_NAME)
   }
 }
-
-private val SettingsSaver = Saver<SettingsDto?, String>(
-  save = { settings -> settings?.let { CocoJson.encodeToString(SettingsDto.serializer(), it) } },
-  restore = { CocoJson.decodeFromString(SettingsDto.serializer(), it) },
-)
 
 /** As many as the server takes. */
 private const val MAX_HOURS = 5
 private val DAYS_AHEAD = listOf(0, 1, 2, 3, 5, 7, 10, 14, 21, 28)
 
-/** When Coco Calendar reminds. Every change is saved on the server at once. */
+/** When Coco Calendar reminds. */
 @Composable
 fun ReminderSettings() {
-  val data = LocalData.current
-  /** What the server has, and what is shown: the same, except while a change is on its way. */
-  // Kept across tabs and pages: the section keeps its height, so Settings stays where it was scrolled to.
-  var saved by rememberSaveable(stateSaver = SettingsSaver) { mutableStateOf<SettingsDto?>(null) }
-  var shown by rememberSaveable(stateSaver = SettingsSaver) { mutableStateOf<SettingsDto?>(null) }
-  var saving by remember { mutableStateOf<Job?>(null) }
-  var error by remember { mutableStateOf<String?>(null) }
-
-  LaunchedEffect(Unit) {
-    runCatching { data.api.settings() }
-      .onSuccess { saved = it; shown = it }
-      .onFailure { error = data.reason(it) }
-  }
-
-  /** Changes go out one after the other, so the last one made is the one that stays. */
-  fun change(next: SettingsDto) {
-    shown = next
-    error = null
-    val before = saving
-    // The app's scope: switching tabs doesn't lose the change.
-    saving = data.scope.launch {
-      before?.join()
-      runCatching { data.api.saveSettings(next) }
-        .onSuccess { saved = it }
-        .onFailure { error = "Not saved. ${data.reason(it)}"; if (shown == next) shown = saved }
-    }
-  }
-
+  val birthdays = LocalData.current.birthdays
+  val times by birthdays.times.collectAsStateWithLifecycle()
   SettingsSection("Reminders") {
-    shown?.let { s ->
-      SettingsNote("Coco Calendar reminds you: of everyone on the day, of starred people some days ahead too.")
-      Text("Remind me at", style = MaterialTheme.typography.labelLarge)
-      Hours(s.notifyHours) { change(s.copy(notifyHours = it)) }
-      SettingsNote("Up to $MAX_HOURS hours. At each one you are reminded again.")
-      MenuField((DAYS_AHEAD + s.daysBefore).distinct().sorted(), s.daysBefore, { change(s.copy(daysBefore = it)) }, ::daysAheadText, label = "Starred people")
-      SettingsNote("And on the day, like everyone.")
-      SettingsNote("Time zone: ${s.timeZone} (this phone's)")
-    }
-    if (shown == null && error == null) SettingsNote("Loading…")
-    error?.let { SettingsNote(it, error = true) }
+    SettingsNote("Coco Calendar reminds you: of everyone on the day, of starred people some days ahead too.")
+    Text("Remind me at", style = MaterialTheme.typography.labelLarge)
+    Hours(times.notifyHours) { birthdays.setTimes(times.copy(notifyHours = it)) }
+    SettingsNote("Up to $MAX_HOURS hours. At each one you are reminded again.")
+    MenuField((DAYS_AHEAD + times.daysBefore).distinct().sorted(), times.daysBefore, { birthdays.setTimes(times.copy(daysBefore = it)) }, ::daysAheadText, label = "Starred people")
+    SettingsNote("And on the day, like everyone.")
   }
 }
 

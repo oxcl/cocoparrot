@@ -1,6 +1,8 @@
 package app.coco.dialer.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
@@ -15,8 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,6 +56,7 @@ fun ContactsTab(
   val data = LocalData.current
   val status by data.status.collectAsStateWithLifecycle()
   val signedIn by data.signedIn.collectAsStateWithLifecycle()
+  val ended by data.ended.collectAsStateWithLifecycle()
   CocoScaffold(
     topBar = { if (selection.active) SelectionTopBar(selection) else CocoTopBar("Contacts") },
     snackbarHost = { LocalMessages.current.Host() },
@@ -70,7 +71,7 @@ fun ContactsTab(
       group = ::letterOf,
       header = {
         item(key = "search") { PeopleSearch(query, onQuery) }
-        syncNotice(status.gone, status.error, signedIn, paths.signIn) { choice -> data.scope.launch { data.syncContacts(choice) } }
+        syncNotice(status.gone, status.error, ended, paths.sync) { choice -> data.scope.launch { data.syncContacts(choice) } }
         if (number != null) item(key = "dial") {
           PrimaryButton({ paths.call(number) }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp), icon = Icons.Outlined.Call) { Text("Call $number") }
         }
@@ -98,7 +99,7 @@ fun PeopleSearch(query: String, onQuery: (String) -> Unit) = SearchInputBar(
   atBottom = true,
 )
 
-private fun LazyListScope.syncNotice(gone: Int, error: String?, signedIn: Boolean, onSignIn: () -> Unit, onGone: (ManyGone) -> Unit) {
+private fun LazyListScope.syncNotice(gone: Int, error: String?, ended: String?, onSync: () -> Unit, onGone: (ManyGone) -> Unit) {
   val place = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
   if (gone > 0) item(key = "gone") {
     Column(place, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,7 +111,7 @@ private fun LazyListScope.syncNotice(gone: Int, error: String?, signedIn: Boolea
     }
   }
   else if (error != null) item(key = "error") { NoticeCard("Not synced", place, text = error, tone = Tones.Amber, icon = Icons.Outlined.CloudOff) }
-  else if (!signedIn) item(key = "sign-in") {
-    NoticeCard("Only on this phone", place, text = "Sign in to have your contacts on the web and your other devices too.", icon = Icons.Outlined.CloudSync, action = "Sign in", onAction = onSignIn)
+  else if (ended != null) item(key = "ended") {
+    NoticeCard("Sync has stopped", place, text = ended, icon = Icons.Outlined.CloudSync, action = "Turn on again", onAction = onSync)
   }
 }

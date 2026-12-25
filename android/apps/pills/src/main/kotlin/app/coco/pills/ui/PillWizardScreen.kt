@@ -42,7 +42,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -53,7 +52,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -94,10 +92,7 @@ import app.coco.pills.core.Step
 import app.coco.pills.core.amountText
 import app.coco.pills.core.formatAmount
 import app.coco.pills.core.unitText
-import app.coco.pills.data.SyncWorker
 import java.time.ZoneId
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 private val formSaver = Saver<PillForm, String>(
   save = { CocoJson.encodeToString(PillForm.serializer(), it) },
@@ -110,9 +105,8 @@ private val formSaver = Saver<PillForm, String>(
  */
 @Composable
 fun PillWizardScreen(pillId: String?, onBack: () -> Unit) {
-  val context = LocalContext.current
   val repo = rememberRepo()
-  val scope = rememberCoroutineScope()
+  val write = rememberChange()
   val existing = remember(pillId) { pillId?.let { repo.state.value.pill(it) } }
   val zone = remember { ZoneId.systemDefault() }
   var f by rememberSaveable(stateSaver = formSaver) { mutableStateOf(existing?.let(PillForm::of) ?: PillForm()) }
@@ -157,10 +151,7 @@ fun PillWizardScreen(pillId: String?, onBack: () -> Unit) {
       return
     }
     val r = f.toPill(existing, zone, System.currentTimeMillis()) as PillForm.Result.Ok
-    scope.launch(Dispatchers.IO) {
-      if (existing == null) repo.createPill(r.pill, r.startStock, r.takeFirstNow) else repo.updatePill(r.pill, zone)
-      SyncWorker.request(context)
-    }
+    write { if (existing == null) repo.createPill(r.pill, r.startStock, r.takeFirstNow) else repo.updatePill(r.pill, zone) }
     onBack()
   }
 

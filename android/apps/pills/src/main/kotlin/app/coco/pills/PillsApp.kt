@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import app.coco.core.auth.AccountState
+import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
@@ -17,6 +18,7 @@ import app.coco.core.push.ItemApp
 import app.coco.core.push.NoPush
 import app.coco.core.push.socket.SocketTransport
 import app.coco.core.handover.CalendarReminders
+import app.coco.pills.data.KeepUpWorker
 import app.coco.pills.data.LocalDb
 import app.coco.pills.data.PillReminders
 import app.coco.pills.data.PillsApi
@@ -24,6 +26,7 @@ import app.coco.pills.data.PillsRepository
 import app.coco.pills.data.Registration
 import app.coco.pills.data.SyncEngine
 import app.coco.pills.data.SyncWorker
+import app.coco.pills.data.accountKey
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +35,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The app id of Coco Auth sessions and of push payloads. */
 const val APP_ID = "pills"
@@ -50,7 +54,7 @@ class PillsApp : Application() {
   /** Everything the screens and the reminders read: pills, doses, stock, on this phone. */
   val repo: PillsRepository by lazy { PillsRepository(db) }
   val registration: Registration by lazy { Registration(this, { api }, kv, { InstallationId.of(this) }, { CocoAuth.account.isSignedIn }) }
-  val sync: SyncEngine by lazy { SyncEngine(repo) { api } }
+  val sync: SyncEngine by lazy { SyncEngine(repo, { CocoAuth.account.user?.let(::keyOf) }) { api } }
 
   override fun attachBaseContext(base: Context) {
     super.attachBaseContext(base)
@@ -72,7 +76,7 @@ class PillsApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
-    CalendarReminders.install(this, PillReminders({ repo }, onAnswered = { SyncWorker.request(this) }))
+    CalendarReminders.install(this, PillReminders { repo })
     // Notices from the server (the test notification) use core:push's notifier.
     CocoNotifier.install(
       this,
@@ -89,33 +93,57 @@ class PillsApp : Application() {
       ),
     )
     CocoPush.init(this, PillsPush, own = pushTransports(account), safeMode = safeMode)
-    SyncWorker.schedulePeriodic(this)
+    KeepUpWorker.schedule(this)
 
     scope.launch {
       account.state.collect {
         when (it) {
-          is AccountState.SignedOut -> {
-            repo.clear()
-            registration.forget()
-            NotificationManagerCompat.from(this@PillsApp).cancelAll()
-            CalendarReminders.publish()
-          }
+          // Never signed in, signed out, or signed out by the server: the pills stay in every case (docs/OPEN.md).
+          is AccountState.SignedOut -> registration.forget()
           // Every start (and every sign-in): the server hears how to reach this phone and its zone, and the data is synced.
           is AccountState.SignedIn -> {
             runCatching { registration.register() }
             runCatching { sync.sync() }
           }
-          else -> Unit
         }
       }
     }
-    // Whatever changes the data (a tap, a sync, a refill) can change what rings and when: tell Calendar, and sync what is new.
+    // Whatever changes the data (a tap here or in Calendar, a sync, a refill) can change what rings and when: tell Calendar, and sync what is new.
     scope.launch {
       repo.state.drop(0).debounce(300).collect {
         CalendarReminders.publish()
         if (account.isSignedIn && !repo.dirty(1).isEmpty) SyncWorker.request(this@PillsApp)
       }
     }
+  }
+
+  /** Whose the data of [user] is, on this server. */
+  fun keyOf(user: AuthUser) = accountKey(CocoAuth.account.servers.authUrl, user.id)
+
+  /**
+   * Signs out. [keep]: the pills stay, as this phone's own; false: they go; null: they stay whose they are (of another
+   * account than the one signing out).
+   */
+  suspend fun signOut(keep: Boolean?) {
+    // What wasn't sent yet, before it goes.
+    if (keep == false) withTimeoutOrNull(10_000) { runCatching { sync.sync() } }
+    registration.signOut {
+      sync.between {
+        CocoAuth.account.signOut()
+        when (keep) {
+          true -> repo.release()
+          false -> repo.clear()
+          null -> Unit
+        }
+      }
+    }
+    NotificationManagerCompat.from(this).cancelAll()
+  }
+
+  /** The account that signed in gets the pills of the one before ([keep]), or starts without them. */
+  suspend fun takeOver(keep: Boolean) {
+    sync.between { if (keep) repo.release() else repo.clear() }
+    SyncWorker.request(this)
   }
 
   /** The ways every build has; Google push comes with the build that includes it. */

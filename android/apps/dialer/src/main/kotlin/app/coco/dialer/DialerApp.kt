@@ -10,6 +10,7 @@ import android.provider.ContactsContract
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
+import app.coco.core.cloud.CloudSync
 import app.coco.core.common.CrashReporter
 import app.coco.dialer.call.CallNotifications
 import app.coco.dialer.data.AndroidPhone
@@ -47,6 +48,7 @@ class DialerApp : Application() {
       ContactSync(phone, DialerApi({ auth.servers.serverUrl }, auth), SyncFile(File(filesDir, "sync.json"))),
       account = { (auth.state.value as? AccountState.SignedIn)?.let { "${it.user.id}@${auth.servers.serverUrl}" } },
       signedIn = auth.state.map { it is AccountState.SignedIn }.stateIn(scope, SharingStarted.Eagerly, auth.isSignedIn),
+      ended = auth.state.map { (it as? AccountState.SignedOut)?.ended?.reason }.stateIn(scope, SharingStarted.Eagerly, (auth.state.value as? AccountState.SignedOut)?.ended?.reason),
       serverUrl = { auth.servers.serverUrl },
     )
   }
@@ -76,6 +78,7 @@ class DialerApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
+    CloudSync.init(this, account, APP_ID).check()
     CallNotifications.createChannels(this)
     scope.launch { contactsChanged.debounce(400).collect { data.readPeople() } }
     scope.launch { contactsChanged.debounce(3_000).collect { data.syncContacts() } }
@@ -87,7 +90,7 @@ class DialerApp : Application() {
           data.syncContacts()
         } else {
           SyncWorker.stop(this@DialerApp)
-          data.forgetSync()
+          data.clearStatus()
         }
       }
     }

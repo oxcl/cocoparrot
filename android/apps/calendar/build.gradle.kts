@@ -26,6 +26,7 @@ dependencies {
   implementation(project(":core:network"))
   implementation(project(":core:auth"))
   implementation(project(":core:ui"))
+  implementation(project(":core:update"))
   implementation(project(":core:push"))
   implementation(project(":core:reminders"))
   implementation(project(":core:handover"))

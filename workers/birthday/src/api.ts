@@ -4,8 +4,9 @@ import { Hono } from "hono";
 import { daysUntil, fromDayNumber, nextOccurrence, toIso, type CalDate } from "@coco/calendar";
 import { localDate } from "./dates";
 import { APP, now, type AppEnv } from "./lib";
-import { createPerson, deletePeople, getPerson, importPeople, listPeople, parsePerson, replacePerson, yearsAt, type Person } from "./people";
+import { createPerson, deletePeople, getPerson, listPeople, parsePerson, replacePerson, yearsAt, type Person } from "./people";
 import { getSettings, updateSettings } from "./settings";
+import { sync } from "./sync";
 
 type Env = { Bindings: AppEnv; Variables: { identity: Identity } };
 
@@ -49,6 +50,9 @@ api.get("/me", async (c) => {
 api.get("/settings", async (c) => c.json(await getSettings(c.env, userId(c))));
 api.put("/settings", async (c) => c.json(await updateSettings(c.env, userId(c), await readJsonObject(c))));
 
+/** What a phone changed goes in, everything there is comes out. docs/birthday/API.md "Sync". */
+api.post("/sync", async (c) => c.json(await sync(c.env, userId(c), await readJsonObject(c))));
+
 // ---------- People ----------
 
 api.get("/people", async (c) => {
@@ -60,9 +64,6 @@ api.post("/people", async (c) => {
 	const p = await createPerson(c.env, userId(c), parsePerson(await readJsonObject(c)));
 	return c.json(withNext(p, await todayFor(c.env, userId(c))), 201);
 });
-
-/** { people: [person…] } (at most 100): adds the ones whose contactKey isn't added yet. */
-api.post("/people/import", async (c) => c.json(await importPeople(c.env, userId(c), (await readJsonObject<{ people?: unknown }>(c)).people)));
 
 api.get("/people/:id", async (c) => c.json(withNext(await getPerson(c.env, userId(c), c.req.param("id")), await todayFor(c.env, userId(c)))));
 

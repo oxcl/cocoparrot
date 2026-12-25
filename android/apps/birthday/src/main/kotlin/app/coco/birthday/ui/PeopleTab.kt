@@ -20,7 +20,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.coco.birthday.data.PersonDto
-import app.coco.core.auth.PhoneAppState
+import app.coco.birthday.BuildConfig
+import app.coco.core.handover.CalendarBanner
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.CocoFab
 import app.coco.core.ui.CocoListRow
@@ -47,7 +48,6 @@ fun PeopleTab(
   query: String,
   onQueryChange: (String) -> Unit,
   error: String?,
-  calendar: PhoneAppState?,
   refreshing: Boolean,
   onRefresh: () -> Unit,
   selection: ListSelection,
@@ -70,7 +70,7 @@ fun PeopleTab(
     group = { soonText(it.event.daysAway) },
     header = {
       if (error != null) item(key = "error") { Box(Modifier.padding(bottom = 8.dp)) { ErrorBanner(error) } }
-      if (calendar.keepsQuiet) item(key = "calendar") { CalendarCard(calendar, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) }
+      item(key = "calendar") { CalendarBanner(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp), BuildConfig.CALENDAR_DOWNLOAD) }
       if (!nobody) item(key = "search") {
         SearchInputBar(
           query, onQueryChange, if (starredOnly) "Search starred people" else "Search people",

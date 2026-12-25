@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 
 internal val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-/** Syncs with the server when online: soon after a change, and every few hours so nothing is missed. */
+/** Syncs with the server when online, soon after a change. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
     if (!CocoAuth.account.isSignedIn) return Result.success()
@@ -51,12 +51,21 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
       WorkManager.getInstance(context).enqueueUniqueWork("sync-now", ExistingWorkPolicy.REPLACE, work)
     }
 
-    fun schedulePeriodic(context: Context) {
-      val work = PeriodicWorkRequestBuilder<SyncWorker>(3, TimeUnit.HOURS)
-        .setConstraints(online)
-        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
-        .build()
-      WorkManager.getInstance(context).enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.KEEP, work)
+  }
+}
+
+/** Every few hours, also with no account and no network: Calendar gets a fresh list, and what is missed is written down. Then a sync. */
+class KeepUpWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  override suspend fun doWork(): Result {
+    CalendarReminders.publish()
+    if (CocoAuth.account.isSignedIn) SyncWorker.request(applicationContext)
+    return Result.success()
+  }
+
+  companion object {
+    fun schedule(context: Context) {
+      val work = PeriodicWorkRequestBuilder<KeepUpWorker>(3, TimeUnit.HOURS).build()
+      WorkManager.getInstance(context).enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.UPDATE, work)
     }
   }
 }
