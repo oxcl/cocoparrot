@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 
 const jwt = (c: object) => `x.${btoa(JSON.stringify(c))}.x`;
 
@@ -11,6 +11,8 @@ export const calls = (name: string, args: object, call_id = "c1") => ({ type: "f
 export function fakeOpenAI() {
 	const seen = { calls: [] as { headers: Headers; body: any }[], control: [] as any[], refreshes: 0, joins: 0, recordings: [] as number[], asked: [] as any[] };
 	const state = { approved: false, expiresInSec: 3600, refreshStatus: 200, callStatus: 201, refusal: "", answers: [] as (object[] | Promise<object[]>)[], heard: "What time is it?", control: undefined as WebSocket | undefined };
+	/** Calls that were begun and haven't been joined yet. */
+	let unjoined = 0;
 	const tokens = (sec: number) =>
 		Response.json({
 			access_token: jwt({ exp: Math.floor(Date.now() / 1000) + sec }),
@@ -30,6 +32,7 @@ export function fakeOpenAI() {
 		}
 		if (url.pathname.endsWith("/realtime/calls")) {
 			seen.calls.push({ headers, body: JSON.parse(body) });
+			if (state.callStatus === 201) unjoined++;
 			return new Response(state.callStatus === 201 ? "v=0 answer" : state.refusal, { status: state.callStatus, headers: { location: "/v1/realtime/calls/rtc_1" } });
 		}
 		if (url.pathname === "/v1/live/rtc_1") {
@@ -38,6 +41,7 @@ export function fakeOpenAI() {
 			server.accept();
 			server.addEventListener("message", (m) => void seen.control.push(JSON.parse(String(m.data))));
 			state.control = server;
+			unjoined--;
 			return new Response(null, { status: 101, webSocket: client });
 		}
 		if (url.pathname === "/backend-api/transcribe") {
@@ -55,7 +59,12 @@ export function fakeOpenAI() {
 	});
 	/** The voice service tells something. The socket belongs to the user's object, so it is sent from there. */
 	const emit = (e: object, user = "1") => runInDurableObject(env.ASSISTANT.getByName(user), () => state.control!.send(JSON.stringify(e)));
-	return { seen, state, restore: () => spy.mockRestore(), emit };
+	/** Also a call that ended early is joined, to close it. That must not reach the next test, which would take its socket for its own. */
+	const restore = async () => {
+		await vi.waitFor(() => expect(unjoined).toBe(0), 5000);
+		spy.mockRestore();
+	};
+	return { seen, state, restore, emit };
 }
 
 export const delegation = (id: string, text: string) => ({ type: "delegation.created", item: { id, type: "delegation", target: "client", content: [{ type: "input_text", text }] } });
