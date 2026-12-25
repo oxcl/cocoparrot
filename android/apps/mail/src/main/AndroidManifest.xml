@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- INTERNET, POST_NOTIFICATIONS, the push service, the notification-button receiver, the network security
+         config and the backup rules for the Coco Auth token store come from the core modules (core:auth, core:push). -->
+
+    <!-- "Open in Calendar" on an invitation: is the Coco Calendar app here? -->
+    <queries>
+        <package android:name="com.cocoparrot.calendar" />
+    </queries>
+
+    <application
+        android:name=".MailApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="Coco Mail"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Coco">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Backend redirects here when the browser part of Google/Microsoft sign-in finishes -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cocomail" android:host="connected" />
+            </intent-filter>
+        </activity>
+        <!-- Peek (core:ui CocoPeekActivity): a card over whatever is on screen, opened from a notification. -->
+        <activity android:name=".PeekActivity" android:exported="false" android:theme="@style/Theme.Coco.Peek"
+            android:taskAffinity="" android:excludeFromRecents="true" android:launchMode="singleInstance" android:label="Coco Mail" />
+    </application>
+</manifest>

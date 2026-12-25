@@ -1,0 +1,32 @@
+// Every limit of Coco AI in one place. The SDK exports the ones clients can see (packages/ai-sdk).
+import { AI_LIMITS, type StepRequest } from "@coco/ai-sdk";
+
+export const MAX_TEXTS = AI_LIMITS.maxTexts;
+export const MAX_CHARS_PER_TEXT = AI_LIMITS.maxCharsPerText;
+export const MAX_CHARS_PER_REQUEST = AI_LIMITS.maxCharsPerRequest;
+export const MAX_DOCUMENT_BYTES = AI_LIMITS.maxDocumentBytes;
+export const MAX_DOCUMENT_CHARS = AI_LIMITS.maxDocumentChars;
+export const MAX_DOCUMENT_SEGMENTS = AI_LIMITS.maxDocumentSegments;
+
+/**
+ * How much of a document is read, to stay within a Worker's memory whatever a mail holds: tags and texts of HTML,
+ * characters of plain text. Far more than MAX_DOCUMENT_CHARS of words need; the rest stays as it is (`truncated`).
+ */
+export const MAX_PIECES = 100_000;
+export const MAX_PLAIN_CHARS = 500_000;
+
+/** The most tokens an answer may have (max_tokens). */
+export const MAX_ANSWER_TOKENS = 16_000;
+/** Texts are packed into one call until its answer is expected to need this much: half the maximum, for estimates that are off. */
+export const BATCH_TOKENS = 8_000;
+/** LLM calls of one request at the same time. */
+export const PARALLEL_CALLS = 3;
+
+export const MAX_STEP_CHARS = AI_LIMITS.maxStepChars;
+export const MAX_STEP_TOOLS = AI_LIMITS.maxStepTools;
+/** By feature: the most tokens one model turn may write, and how long the provider may take for it. Nobody waits for `writing` in front of a screen. */
+export const STEP: Record<StepRequest["feature"], { maxTokens: number; timeoutMs: number }> = {
+	search: { maxTokens: AI_LIMITS.maxStepTokens, timeoutMs: 25_000 },
+	assistant: { maxTokens: AI_LIMITS.maxStepTokens, timeoutMs: 25_000 },
+	writing: { maxTokens: AI_LIMITS.maxWritingTokens, timeoutMs: 180_000 },
+};

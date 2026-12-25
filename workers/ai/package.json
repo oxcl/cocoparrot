@@ -1,0 +1,25 @@
+{
+	"name": "@coco/ai-worker",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev",
+		"dev:llm": "node scripts/fake-llm.mjs",
+		"deploy": "wrangler deploy",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p test",
+		"test": "vitest run",
+		"db:migrate:local": "wrangler d1 migrations apply coco-ai --local",
+		"db:migrate:remote": "wrangler d1 migrations apply coco-ai --remote",
+		"cf-typegen": "wrangler types"
+	},
+	"dependencies": {
+		"@coco/ai-sdk": "*"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "^1.12.1",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.175.0"
+	}
+}

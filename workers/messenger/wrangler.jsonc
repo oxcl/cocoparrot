@@ -1,0 +1,42 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-messenger-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true,
+	},
+	"routes": [
+		{ "pattern": "messenger.cocoparrot.com", "custom_domain": true },
+		{ "pattern": "sms.cocoparrot.com", "custom_domain": true }
+	],
+	"workers_dev": false,
+	// Public static files (favicon/icon only). Everything else goes through the Worker.
+	"assets": { "directory": "./public" },
+	"vars": {
+		"APP_ENV": "production",
+		// Where people change their password, turn on two-step verification and manage sessions (the Coco Auth console).
+		"AUTH_CONSOLE_URL": "https://auth.cocoparrot.com",
+	},
+	// Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
+	"services": [
+		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
+		// Coco AI (translation, cached LLM calls) over RPC. Deploy coco-ai before this worker, or remove this line to run
+		// without translation. docs/ai/API.md
+		{ "binding": "AI", "service": "coco-ai", "entrypoint": "AiService" },
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "coco-messenger",
+			"database_id": "9d471095-7685-425f-8efd-a5cd0d5549f0",
+			"migrations_dir": "migrations",
+		},
+	],
+	// One object per phone that keeps its own connection open for push (@coco/push).
+	"durable_objects": { "bindings": [{ "name": "PUSH_HUB", "class_name": "PushHub" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }],
+	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
+	//   FCM_SERVICE_ACCOUNT  (optional) Firebase service-account JSON: phones may also use Google's push ("fcm")
+}

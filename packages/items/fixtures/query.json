@@ -1,0 +1,514 @@
+{
+ "about": "Coco query syntax, shared by every Coco search (server and device). parse(input, extraKeys = []) must return output exactly. Terms are folded (normalize.json); a term that looks like a phone number becomes its digits (last 10). Known keys (case-insensitive): from, to, with (either direction), in, is:unread, is:sent, is:received, after:YYYY-MM-DD, before:YYYY-MM-DD (a real calendar day, else the pair is a plain term; repeated: the latest after and the earliest before win). Other key:value pairs are kept as plain terms unless the app passes the key in extraKeys. At most 8 terms.",
+ "cases": [
+  {
+   "input": "invoice from:amazon is:unread",
+   "output": {
+    "terms": [
+     "invoice"
+    ],
+    "from": [
+     "amazon"
+    ],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": true,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "\"Exact   Phrase\" Café",
+   "output": {
+    "terms": [
+     "exact phrase",
+     "cafe"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "to:\"John Smith\" in:Work",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [
+     "john smith"
+    ],
+    "with": [],
+    "in": [
+     "work"
+    ],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "IS:UNREAD From:Bob",
+   "output": {
+    "terms": [],
+    "from": [
+     "bob"
+    ],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": true,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "tier:urgent account:gmail hello",
+   "extraKeys": [
+    "tier",
+    "account"
+   ],
+   "output": {
+    "terms": [
+     "hello"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {
+     "tier": [
+      "urgent"
+     ],
+     "account": [
+      "gmail"
+     ]
+    }
+   }
+  },
+  {
+   "input": "tier:urgent hello",
+   "output": {
+    "terms": [
+     "tier:urgent",
+     "hello"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "is:starred",
+   "output": {
+    "terms": [
+     "is:starred"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "from: lonely",
+   "output": {
+    "terms": [
+     "from:",
+     "lonely"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "555-1234 +1 (555) 123-4567",
+   "output": {
+    "terms": [
+     "5551234",
+     "1",
+     "555",
+     "1234567"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "+98 912 345 6789 0",
+   "output": {
+    "terms": [
+     "98",
+     "912",
+     "345",
+     "6789",
+     "0"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "+989123456789",
+   "output": {
+    "terms": [
+     "9123456789"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "علي كتاب",
+   "output": {
+    "terms": [
+     "علی",
+     "کتاب"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "https://example.com/x",
+   "output": {
+    "terms": [
+     "https://example.com/x"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "a b c d e f g h i j",
+   "output": {
+    "terms": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "   ",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "with:Ann flight",
+   "output": {
+    "terms": [
+     "flight"
+    ],
+    "from": [],
+    "to": [],
+    "with": [
+     "ann"
+    ],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "WITH:\"Mary Jane\" with:+15550100",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [],
+    "with": [
+     "mary jane",
+     "+15550100"
+    ],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "is:sent ticket",
+   "output": {
+    "terms": [
+     "ticket"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": true,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "IS:Received is:unread",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": true,
+    "sent": false,
+    "received": true,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "is:sent is:received",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": true,
+    "received": true,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "after:2026-03-01 before:2026-04-01",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": "2026-03-01",
+    "before": "2026-04-01",
+    "extra": {}
+   }
+  },
+  {
+   "input": "After:\"2026-01-31\"",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": "2026-01-31",
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "after:2026-01-01 after:2026-02-01 before:2026-06-01 before:2026-05-01",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": "2026-02-01",
+    "before": "2026-05-01",
+    "extra": {}
+   }
+  },
+  {
+   "input": "after:۲۰۲۶-۰۳-۰۵",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": "2026-03-05",
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "after:2028-02-29",
+   "output": {
+    "terms": [],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": "2028-02-29",
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "after:2026-02-29 before:2026-13-01",
+   "output": {
+    "terms": [
+     "after:2026-02-29",
+     "before:2026-13-01"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  },
+  {
+   "input": "after:2026-3-1 before:yesterday after:",
+   "output": {
+    "terms": [
+     "after:2026-3-1",
+     "before:yesterday",
+     "after:"
+    ],
+    "from": [],
+    "to": [],
+    "with": [],
+    "in": [],
+    "unread": false,
+    "sent": false,
+    "received": false,
+    "after": null,
+    "before": null,
+    "extra": {}
+   }
+  }
+ ]
+}

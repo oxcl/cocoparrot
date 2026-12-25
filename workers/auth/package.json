@@ -1,0 +1,28 @@
+{
+	"name": "@coco/auth-worker",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev",
+		"deploy": "wrangler deploy",
+		"test": "vitest",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p test",
+		"keygen": "node scripts/keygen.mjs",
+		"db:migrate:local": "wrangler d1 migrations apply coco-auth --local",
+		"db:migrate:remote": "wrangler d1 migrations apply coco-auth --remote",
+		"cf-typegen": "wrangler types"
+	},
+	"dependencies": {
+		"argon2id": "^1.0.1",
+		"hono": "^5.0.3",
+		"@coco/auth-sdk": "*",
+		"@coco/web-ui": "*"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "^1.12.1",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.175.0"
+	}
+}

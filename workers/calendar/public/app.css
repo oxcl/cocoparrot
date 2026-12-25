@@ -1,0 +1,209 @@
+/* Coco Calendar's own parts, over the suite's stylesheet (/coco.css, DESIGN.md). No text the app writes is cut. */
+.bad { border-color: var(--danger); }
+input[type="number"] { width: 5.5em; }
+input[type="color"] { width: 2.5rem; height: 2.5rem; padding: 0; border: 0; background: none; flex: none; }
+
+/* ---------- Frame ---------- */
+.side .drawn { display: flex; flex-direction: column; gap: 4px; }
+.drawn h3 { margin-top: 12px; padding: 2px 6px 4px; overflow-wrap: anywhere; }
+.drawn .nav-group { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
+.cal label { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 10px; overflow-wrap: anywhere; cursor: pointer; }
+.cal label:hover { background: var(--sunken); }
+.cal input { accent-color: var(--c); }
+.cal .error { font-size: .8125rem; padding: 0 6px 4px 34px; }
+.topbar { flex-wrap: wrap; }
+.arrows { display: flex; }
+/* What doesn't fit beside the title goes to a second line rather than squeezing it. */
+.period { flex: 1 0 13rem; }
+.period b { display: block; font-size: 1.125rem; line-height: 1.3; }
+.period small { display: block; color: var(--muted); font-size: .8125rem; }
+.topbar > .search { flex: 0 1 14rem; }
+.views > button { flex: 1 0 auto; padding-inline: 12px; }
+.view { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
+.main > .view:not(:has(> .agenda)) { margin: 4px 12px 12px; border: 1px solid var(--divider); border-radius: 14px; background: var(--surface); }
+
+/* ---------- Small months ---------- */
+.days .head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-left: 6px; }
+.days .head > span:last-child { display: flex; }
+.days > .muted { padding-left: 6px; font-size: .8125rem; }
+.days .selects { display: flex; gap: 6px; min-width: 0; }
+.days .selects .input { padding-inline: 8px; }
+.days .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 6px; }
+.days .wd { text-align: center; color: var(--muted); font-size: .75rem; padding: 2px 0; }
+.days .day { display: flex; flex-direction: column; align-items: center; padding: 3px 0; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; line-height: 1.2; cursor: pointer; }
+.days .day b { font-weight: 600; }
+.days .day small { font-size: .6875rem; color: var(--muted); }
+.days .day:hover { background: var(--sunken); }
+.days .out b { font-weight: 400; color: var(--muted); }
+.days .today { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.days .sel, .days .sel:hover { background: var(--fill); }
+.days .sel b, .days .sel small { color: var(--on-fill); }
+
+/* ---------- Events ---------- */
+.ev { --tint: color-mix(in srgb, var(--c) 24%, var(--surface)); min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.ev.declined { text-decoration: line-through; color: var(--muted); }
+.ev.done b, .ev.timed.done > span:last-child { text-decoration: line-through; }
+.ev.tentative, .ev.unanswered { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--c) 16%, transparent) 6px 9px); }
+.ev.bar { background-color: var(--tint); border-radius: 6px; padding: 2px 6px; margin: 0 3px; font-weight: 600; font-size: .8125rem; }
+.ev.bar.before { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
+.ev.bar.after { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
+.ev.timed { display: flex; gap: 5px; align-items: baseline; padding: 1px 6px; font-size: .8125rem; border-radius: 6px; }
+.ev time { font-variant-numeric: tabular-nums; }
+.ev.timed span:last-child { min-width: 0; }
+.ev.timed:hover { background-color: var(--tint); }
+.mark { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+
+/* ---------- Month ---------- */
+.month { min-height: 100%; display: flex; flex-direction: column; }
+.weeks { flex: 1; display: flex; flex-direction: column; }
+.weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-size: .8125rem; font-weight: 600; padding: 7px 0; background: var(--strip); position: sticky; top: 0; z-index: 2; }
+.week { flex: 1 0 auto; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: min-content; row-gap: 2px; min-height: 108px; padding-bottom: 4px; border-top: 1px solid var(--divider); position: relative; align-content: start; }
+.week .cell { grid-row: 1 / span 40; grid-column: 1; position: absolute; top: 0; bottom: 0; width: 100%; border-right: 1px solid var(--divider); cursor: pointer; }
+.week .cell:nth-child(7) { border-right: 0; }
+.week .cell.out { background: var(--sunken); }
+.week > .ev { position: relative; z-index: 1; align-self: start; }
+/* The cells' numbers have the first row to themselves. */
+.week::before { content: ""; grid-row: 1; grid-column: 1; height: 32px; }
+.num { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; width: 100%; padding: 3px 6px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.num b, .tg-head b { font-size: 1.0625rem; font-weight: 600; }
+.num i, .tg-head i { font-style: normal; font-size: .75rem; }
+.num small, .tg-head small { color: var(--muted); font-size: .75rem; text-align: end; }
+.cell.out .num b { font-weight: 400; color: var(--muted); }
+.cell.today { box-shadow: inset 0 3px 0 var(--accent); }
+.cell.today .num b { color: var(--on-selected); }
+.dots, .picked { display: none; }
+
+/* ---------- Week and day ---------- */
+/* The hours and the day headings stay put: what gets the focus is scrolled clear of them. */
+.timegrid { height: 100%; overflow: auto; border-radius: inherit; --gutter: 56px; scroll-padding: 110px 0 0 var(--gutter); }
+/* A week scrolls sideways rather than squeezing seven days. */
+.tg-inner { min-width: max(100%, calc(var(--gutter) + var(--weight) * 96px)); }
+.tg-top { position: sticky; top: 0; z-index: 5; background: var(--strip); border-bottom: 1px solid var(--divider); }
+.tg-head, .tg-allday, .tg-body { display: grid; grid-template-columns: var(--gutter) var(--columns); }
+.gutter { position: sticky; left: 0; z-index: 4; background: var(--surface); grid-column: 1; }
+.tg-top .gutter { background: var(--strip); }
+.tg-head button { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border: 0; border-left: 1px solid var(--divider); background: none; color: inherit; font: inherit; cursor: pointer; }
+.tg-head button > span { font-size: .8125rem; font-weight: 600; }
+.tg-head small { text-align: center; }
+.tg-head button.today { box-shadow: inset 0 3px 0 var(--accent); }
+.tg-head button.today b { color: var(--on-selected); }
+.tg-allday { position: relative; min-height: 30px; grid-auto-rows: minmax(20px, auto); row-gap: 2px; padding: 3px 0; border-top: 1px solid var(--divider); max-height: 30vh; overflow-y: auto; overflow-x: clip; }
+.tg-allday .gutter { grid-row: 1; font-size: .75rem; color: var(--muted); text-align: center; }
+.tg-allday .slot { position: absolute; top: 0; bottom: 0; width: 100%; grid-row: 1; border-left: 1px solid var(--divider); cursor: pointer; }
+.tg-allday .ev { z-index: 1; align-self: start; }
+.hours { display: flex; flex-direction: column; }
+.hours span { height: 48px; flex: none; font-size: .75rem; color: var(--muted); text-align: right; padding-right: 8px; transform: translateY(-8px); }
+.col { position: relative; height: 1152px; border-left: 1px solid var(--divider); background: repeating-linear-gradient(to bottom, transparent 0 47px, var(--divider) 47px 48px); cursor: pointer; }
+.col.today { background-color: var(--selected); }
+.ev.slab { position: absolute; display: flex; flex-direction: column; overflow: hidden; padding: 2px 6px; border-radius: 8px; background-color: var(--tint); border-left: 3px solid var(--c); font-size: .8125rem; line-height: 1.3; z-index: 1; user-select: none; }
+.ev.slab.short { flex-direction: row; column-gap: 6px; line-height: 1.2; padding-top: 1px; white-space: nowrap; }
+.ev.slab:hover { z-index: 2; }
+.ev.slab.dragging { box-shadow: 0 4px 14px rgb(40 28 10/.28); z-index: 6; }
+.resize { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+.now { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); z-index: 3; pointer-events: none; }
+.now::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+
+/* ---------- Agenda and a day's list ---------- */
+.agenda { max-width: 50rem; margin: 0 auto; min-height: 100%; padding-top: 4px; display: flex; flex-direction: column; }
+button.block-name { display: block; width: 100%; border: 0; color: inherit; font: inherit; font-size: .875rem; font-weight: 600; text-align: start; cursor: pointer; }
+button.block-name:hover { background: var(--sunken); }
+.block > p { padding: 12px 14px; }
+.ev.row { width: 100%; border-top: 1px solid var(--divider); box-shadow: inset 4px 0 0 var(--c); }
+.block-name + .ev.row { border-top: 0; }
+.ev.row time { flex: 0 0 7rem; }
+.ev.row > span { min-width: 0; }
+.ev.row b, .ev.row small { display: block; }
+.ev.row small { color: var(--muted); font-size: .8125rem; }
+
+/* ---------- Dialogs ---------- */
+dialog.dialog.wide { width: min(calc(100% - 24px), 45rem); }
+dialog.dialog.pop { width: min(calc(100% - 24px), 25rem); border-top: 6px solid var(--c); }
+.dialog h2, .dialog .notes, .dialog .found, .cal-name, .person { overflow-wrap: anywhere; }
+.dialog > footer { position: sticky; bottom: -20px; margin: 18px -20px -20px; padding: 12px 20px; border-top: 1px solid var(--divider); background: var(--surface); }
+.when-text { font-weight: 600; }
+.notes { white-space: pre-wrap; }
+.section > h3 { margin-bottom: 4px; }
+.section > .btn { margin-top: 8px; }
+.cal-name { display: flex; align-items: center; gap: 8px; }
+.cal-name i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); flex: none; }
+.person { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.person small { display: block; color: var(--muted); }
+.person em { font-style: normal; color: var(--muted); flex: none; }
+.person em.accepted { color: var(--ink); font-weight: 600; }
+.person em.declined { color: var(--danger); }
+.answers, .swatches, .weekpick { display: flex; flex-wrap: wrap; gap: 8px; }
+.title { font-size: 1.125rem; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.line .input { width: auto; }
+.line > .input:not([type]) { flex: 1 1 9rem; }
+.line label { display: inline-flex; align-items: center; gap: 4px; }
+.when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.when > span { min-width: 4rem; font-size: .8125rem; font-weight: 600; }
+.when .input { width: auto; }
+.datefield { display: flex; flex-direction: column; flex: 1; min-height: 2.5rem; padding: 5px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.datefield b { font-weight: 600; }
+.datefield small { color: var(--muted); font-size: .8125rem; }
+.swatches button { min-width: 2rem; height: 2rem; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--c, var(--surface)); color: inherit; font: inherit; font-size: .8125rem; cursor: pointer; }
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.weekpick button { min-height: 2.25rem; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.weekpick button[aria-pressed="true"] { border-color: transparent; background: var(--selected); color: var(--on-selected); }
+.alerts { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.alert { width: 100%; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 10px; }
+.alert .icon-btn { margin-left: auto; }
+.alert .muted { margin-top: 6px; }
+.converter { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.converter .one { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.settings { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+.settings > h3 { margin-top: 10px; font-size: 1rem; }
+.settings > .btn { align-self: flex-start; }
+.settings .calendar { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border: 1px solid var(--divider); border-radius: 14px; }
+.settings summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.settings h4 { margin: 10px 0 6px; font-size: .8125rem; }
+.phone { justify-content: space-between; }
+.phone small { display: block; color: var(--muted); }
+.found { padding: 10px 14px; border: 1px solid var(--divider); border-radius: 14px; }
+.found + .found { margin-top: 8px; }
+
+@media (min-width: 720px) {
+	/* The dialog's own buttons are always beside this one. */
+	.topbar > .top-action:not([hidden]) { margin-inline-start: 0; }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 719.9px) {
+	.views { display: none; }
+	.period { flex: 1 1 calc(100% - 9rem); }
+	.period b { font-size: 1rem; }
+	.period small { font-size: .75rem; }
+	/* Under the title: what it says needs the first line for itself. */
+	.topbar > .to-today { order: 1; }
+	.topbar > .search { flex: 1 1 8rem; margin: 0; }
+	.main > .view:not(:has(> .agenda)) { margin: 0 8px; }
+	/* Cells hold dots; the chosen day's events are listed under the grid. */
+	.main > .view:has(> .month) { border: 0; border-radius: 0; background: none; }
+	.month { min-height: 0; }
+	.weeks { flex: none; border-radius: 14px; overflow: hidden; background: var(--surface); }
+	.week { min-height: 56px; padding-bottom: 0; }
+	.week > .ev { display: none; }
+	.week .cell { position: static; grid-row: 1; display: flex; flex-direction: column; align-items: center; min-height: 56px; }
+	.week::before { display: none; }
+	.num { flex-direction: column; align-items: center; gap: 0; padding: 4px 1px 3px; line-height: 1.2; }
+	.num b i { display: block; text-align: center; font-size: .6875rem; }
+	.num small { text-align: center; font-size: .6875rem; }
+	.dots { display: flex; gap: 3px; justify-content: center; padding-bottom: 5px; }
+	.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+	.week .cell.sel { background: var(--selected); }
+	.picked { display: block; margin: 10px 0; }
+	.timegrid { --gutter: 44px; }
+	/* Wider columns for fingers. */
+	.tg-inner { min-width: calc(var(--gutter) + var(--weight) * 112px); }
+	/* The title of a long bar stays in sight while the days scroll. */
+	.tg-allday { max-height: none; overflow: visible; }
+	.tg-allday .ev > span { position: sticky; left: calc(var(--gutter) + 6px); }
+	.converter { grid-template-columns: minmax(0, 1fr); }
+	.when > span { width: 100%; }
+	/* A window that fills the phone has its buttons at the very bottom. */
+	dialog.dialog.sheet[open] { display: flex; flex-direction: column; }
+	dialog.dialog.sheet > footer { margin-top: auto; }
+	dialog.dialog.pop { margin-bottom: 12px; }
+}

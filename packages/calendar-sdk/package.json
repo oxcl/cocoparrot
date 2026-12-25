@@ -1,0 +1,19 @@
+{
+	"name": "@coco/calendar-sdk",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"description": "The RPC contracts around Coco Calendar (docs/calendar/API.md): what Mail and Birthday give the calendar worker, and what the calendar worker gives Mail. Types only.",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@coco/calendar": "*"
+	},
+	"devDependencies": {
+		"typescript": "^7.0.2"
+	}
+}

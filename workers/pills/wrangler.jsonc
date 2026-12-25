@@ -1,0 +1,41 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-pills-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true,
+	},
+	"routes": [{ "pattern": "pills.cocoparrot.com", "custom_domain": true }],
+	"workers_dev": false,
+	// Public static files (favicon/icon only). Everything else goes through the Worker.
+	"assets": { "directory": "./public" },
+	// None. Leaving this out would keep the ones an earlier version had.
+	"triggers": { "crons": [] },
+	"vars": {
+		"APP_ENV": "production",
+		// Where people change their password, turn on two-step verification and manage sessions (the Coco Auth console).
+		"AUTH_CONSOLE_URL": "https://auth.cocoparrot.com",
+	},
+	"services": [
+		// Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
+		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
+		// Hears that the doses changed. It binds this worker too: docs/DEPLOY.md.
+		{ "binding": "CALENDAR", "service": "coco-calendar-api", "entrypoint": "CalendarService" },
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "coco-pills",
+			// Replace with the id printed by `npx wrangler d1 create coco-pills` (docs/DEPLOY.md).
+			"database_id": "93dd0baa-db28-415b-8e06-84fe70787d2b",
+			"migrations_dir": "migrations",
+		},
+	],
+	// One object per phone that keeps its own connection open for push (@coco/push).
+	"durable_objects": { "bindings": [{ "name": "PUSH_HUB", "class_name": "PushHub" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }],
+	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
+	//   FCM_SERVICE_ACCOUNT  Firebase service-account JSON (the suite's one Firebase project). Without it phones can't use Google's push ("fcm").
+}

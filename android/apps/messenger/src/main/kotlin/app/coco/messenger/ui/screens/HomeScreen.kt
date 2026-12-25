@@ -1,0 +1,263 @@
+package app.coco.messenger.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.MarkChatRead
+import androidx.compose.material.icons.outlined.MarkChatUnread
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Report
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.coco.core.ai.translatedSnippet
+import app.coco.core.auth.CocoAuth
+import app.coco.core.items.CocoItem
+import app.coco.core.ui.CenteredProgress
+import app.coco.core.ui.CocoFab
+import app.coco.core.ui.CocoPagedList
+import app.coco.core.ui.CocoScaffold
+import app.coco.core.ui.CocoSnackbarHost
+import app.coco.core.ui.ErrorBanner
+import app.coco.core.ui.ListHeading
+import app.coco.core.ui.RefreshWhenOpen
+import app.coco.core.ui.SelectionAction
+import app.coco.core.ui.SelectionTopBar
+import app.coco.core.ui.ServerDrawer
+import app.coco.core.ui.SidebarTopBar
+import app.coco.core.ui.rememberListSelection
+import app.coco.core.ui.showUndo
+import app.coco.messenger.cloud.Cloud
+import app.coco.messenger.cloud.ConversationItem
+import app.coco.messenger.cloud.StateRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The unified inbox: a drawer whose views come from the server (GET /api/v1/views: Inbox/Starred/All/Archive,
+ * one entry per phone line, Sent/Drafts/Spam/Trash) plus Settings, and the selected view's conversations.
+ */
+@Composable
+fun HomeScreen(
+  view: String,
+  onSelectView: (String) -> Unit,
+  onOpen: (ConversationItem, String) -> Unit,
+  onCompose: () -> Unit,
+  onSettings: () -> Unit,
+  onOpenHit: (CocoItem) -> Unit,
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val drawer = rememberDrawerState(DrawerValue.Closed)
+  val views by Cloud.sidebar.sidebar.collectAsStateWithLifecycle()
+  val lists by Cloud.lists.collectAsStateWithLifecycle()
+  val list = lists[view]
+  var refreshing by remember { mutableStateOf(false) }
+  var error by remember { mutableStateOf<String?>(null) }
+  var resumed by remember { mutableStateOf(false) }
+  val tab = rememberHomeTab()
+  val current = views?.view(view)
+  // The ticked conversations; the bottom bar then shows the actions (core:ui ListSelection).
+  val selection = rememberListSelection(remember(list) { list?.items.orEmpty().map { it.id } }, backEnabled = !drawer.isOpen)
+  val multiLine = (views?.groups?.firstOrNull { it.id == "lines" }?.views?.size ?: 0) > 1
+
+  suspend fun refresh() {
+    try {
+      Cloud.refreshViews(context)
+      Cloud.refreshList(context, view)
+      error = null
+    } catch (e: CancellationException) {
+      throw e // the screen left or the view changed mid-refresh: not an error
+    } catch (e: Exception) {
+      error = e.message ?: "Offline"
+    }
+  }
+
+  LifecycleResumeEffect(Unit) {
+    resumed = true
+    onPauseOrDispose { resumed = false }
+  }
+  // Fresh while on screen: on open, every 10 s, and whenever something changed (push, upload, action).
+  LaunchedEffect(view, resumed) {
+    if (!resumed) return@LaunchedEffect
+    while (true) {
+      refresh()
+      delay(10_000)
+    }
+  }
+  // The copy kept on the phone draws at once; the refresh below only updates it.
+  LaunchedEffect(view) { withContext(Dispatchers.IO) { Cloud.showCachedList(context, view) } }
+  LaunchedEffect(view) { Cloud.changed.collect { refresh() } }
+  LaunchedEffect(view) { selection.clear() }
+  Cloud.sidebar.RefreshWhenOpen(drawer.isOpen)
+  BackHandler(enabled = !drawer.isOpen && !selection.active && tab.shown == MESSAGES && view != "inbox") { onSelectView("inbox") }
+
+  val snackbar = remember { SnackbarHostState() }
+  LaunchedEffect(Unit) { Cloud.notices.collect { snackbar.showSnackbar(it, duration = SnackbarDuration.Long) } }
+
+  fun act(label: String, block: suspend () -> Unit) {
+    scope.launch {
+      runCatching { block() }.onFailure {
+        if (it is CancellationException) throw it
+        Toast.makeText(context, "$label failed: ${it.message}", Toast.LENGTH_LONG).show()
+      }
+    }
+  }
+
+  val selected = list?.items.orEmpty().filter { it.id in selection }
+  val selecting = selection.active
+  fun forSelected(label: String, block: suspend (ConversationItem) -> Unit) {
+    val targets = selected
+    selection.clear()
+    act(label) { targets.forEach { block(it) } }
+  }
+  val selectionActions = if (!selecting) null else buildList<SelectionAction> {
+    add(selection.allAction(list?.items.orEmpty().map { it.id }))
+    if (view == "trash") {
+      add(SelectionAction("Restore", Icons.Outlined.Restore) { forSelected("Restore") { Cloud.setTrashed(context, it.lineId, it.addressKey, false) } })
+    } else {
+      val anyUnread = selected.any { it.unread > 0 }
+      val allStarred = selected.all { it.starred }
+      val allPinned = selected.all { it.pinned }
+      val allArchived = selected.all { it.archived }
+      add(SelectionAction(if (anyUnread) "Read" else "Unread", if (anyUnread) Icons.Outlined.MarkChatRead else Icons.Outlined.MarkChatUnread) {
+        forSelected("Mark") { Cloud.setState(context, it.lineId, it.addressKey, StateRequest(read = anyUnread)) }
+      })
+      add(SelectionAction(if (allStarred) "Unstar" else "Star", if (allStarred) Icons.Outlined.StarBorder else Icons.Filled.Star) {
+        forSelected("Star") { Cloud.setState(context, it.lineId, it.addressKey, StateRequest(starred = !allStarred)) }
+      })
+      add(SelectionAction(if (allPinned) "Unpin" else "Pin", Icons.Outlined.PushPin) {
+        forSelected("Pin") { Cloud.setState(context, it.lineId, it.addressKey, StateRequest(pinned = !allPinned)) }
+      })
+      add(SelectionAction(if (allArchived) "Inbox" else "Archive", if (allArchived) Icons.Outlined.Inbox else Icons.Outlined.Archive) {
+        forSelected("Archive") { Cloud.setState(context, it.lineId, it.addressKey, StateRequest(archived = !allArchived)) }
+      })
+      add(SelectionAction(if (view == "spam") "Not spam" else "Spam", Icons.Outlined.Report) {
+        if (view == "spam") forSelected("Not spam") { Cloud.setSpam(context, it.lineId, it.addressKey, false) }
+        else {
+          // They are hidden now; the spam is only sent once the snackbar is gone.
+          val spam = selected
+          selection.clear()
+          Cloud.spamWithUndo(context, spam)
+          snackbar.showUndo(scope, (spam.singleOrNull()?.address ?: "${spam.size} conversations") + " marked as spam") { Cloud.undoSpam() }
+        }
+      })
+      add(SelectionAction("Delete", Icons.Outlined.Delete) { forSelected("Delete") { Cloud.setTrashed(context, it.lineId, it.addressKey, true) } })
+    }
+  }
+
+  val openDrawer: () -> Unit = { scope.launch { drawer.open() } }
+  // Composed when the drawer opens, so that it comes before every other one.
+  if (drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
+  ModalNavigationDrawer(
+    drawerState = drawer,
+    gesturesEnabled = drawer.isOpen, // a swipe goes to the other tab
+    drawerContent = {
+      ServerDrawer(
+        subtitle = CocoAuth.account.user?.username,
+        sidebar = views,
+        selectedId = view,
+        onSelect = { v ->
+          tab.show(MESSAGES) // a view picked from the drawer is shown
+          onSelectView(v.id)
+          scope.launch { drawer.close() }
+        },
+        onSettings = {
+          scope.launch { drawer.close() }
+          onSettings()
+        },
+        dot = { it.line != null },
+        viewSubtitle = { v -> v.line?.let { it.deviceName + if (it.online) "" else " · offline" } },
+        // Offline lines are greyed out (their history is still readable).
+        dimmed = { v -> v.line?.online == false || !v.enabled },
+        emptyGroupText = { g -> "No phones yet".takeIf { g.id == "lines" } },
+      )
+    },
+  ) {
+    MessengerHome(tab, selectionActions, onOpenHit) {
+      CocoScaffold(
+        topBar = { if (selecting) SelectionTopBar(selection) else SidebarTopBar(openDrawer) },
+        snackbarHost = { CocoSnackbarHost(snackbar) },
+        floatingActionButton = { if (!selecting) CocoFab(Icons.Outlined.Edit, "Compose", onCompose) },
+      ) { padding ->
+        if (list == null) {
+          Box(Modifier.padding(padding)) {
+            if (error != null) Text("Can't reach the cloud: $error", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error)
+            else CenteredProgress()
+          }
+          return@CocoScaffold
+        }
+        CocoPagedList(
+          items = list.items,
+          key = { it.id + (it.draftId ?: "") },
+          modifier = Modifier.padding(padding),
+          refreshing = refreshing,
+          onRefresh = {
+            scope.launch {
+              refreshing = true
+              refresh()
+              refreshing = false
+            }
+          },
+          hasMore = list.hasMore,
+          onLoadMore = { scope.launch { runCatching { Cloud.loadMore(context, view) } } },
+          emptyText = "Nothing here.",
+          header = {
+            item(key = "heading") {
+              ListHeading(current?.name ?: "Inbox", current?.badge ?: 0, current?.line?.let { it.deviceName + if (it.online) "" else " · offline" })
+            }
+            if (error != null) item(key = "offline") { ErrorBanner("Offline: showing what was last loaded") }
+          },
+        ) { c ->
+          val toggle = { selection.toggle(c.id) }
+          ConversationRow(
+            title = c.address,
+            snippet = when {
+              view == "drafts" -> c.snippet
+              c.draft != null -> c.draft
+              c.fromMe -> "You: " + (Cloud.sentTranslations.typedFor(c.snippet) ?: c.snippet)
+              else -> translatedSnippet(c.snippet, "sms:${c.addressKey}", Cloud.translations, Cloud.translation) { Cloud.api(context).translate }
+            },
+            date = c.lastDate,
+            unread = c.unread,
+            onClick = { if (selecting) toggle() else onOpen(c, view) },
+            line = c.line.takeIf { multiLine && !view.startsWith("line:") && it.isNotEmpty() },
+            pinned = c.pinned,
+            starred = c.starred,
+            draft = c.draft != null,
+            selected = selection.tick(c.id),
+            onLongClick = if (view == "drafts") null else toggle,
+          )
+        }
+      }
+    }
+  }
+}

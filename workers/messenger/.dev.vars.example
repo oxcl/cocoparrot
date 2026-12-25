@@ -1,0 +1,2 @@
+# Copy to .dev.vars for `wrangler dev` (never commit .dev.vars). Sign-in goes through Coco Auth (run workers/auth too).
+# FCM_SERVICE_ACCOUNT={"type":"service_account",...}

@@ -1,0 +1,20 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-ai",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": { "enabled": true },
+	// Not reachable from the internet: no route, no workers.dev. Product workers call AiService over a service binding.
+	"workers_dev": false,
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "coco-ai",
+			"database_id": "3d17422a-564b-4c03-8f0b-b09a540c9807",
+			"migrations_dir": "migrations",
+		},
+	],
+	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
+	//   OPENCODE_API_KEY  OpenCode Go API key (also accepted by the OpenCode Zen free endpoint). Without it every call fails with ai_unavailable.
+}

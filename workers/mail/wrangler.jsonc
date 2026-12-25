@@ -1,0 +1,42 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "cocomail",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-01-01",
+  "observability": { "enabled": true },
+  "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/auth/*", "/img/*", "/pubsub", "/ws", "/coco.css", "/coco.js", "/parrot.svg"] },
+  "d1_databases": [
+    // database_id is filled in after `wrangler d1 create cocomail`
+    { "binding": "DB", "database_name": "cocomail", "database_id": "0b14633e-2ba9-4a5a-87f4-7870b7f3d9af", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "cocomail-images" }],
+  "queues": { "consumers": [{ "queue": "cocomail-email-events", "max_batch_size": 10, "max_batch_timeout": 5 }] },
+  "send_email": [{ "name": "EMAIL" }],
+  // Hub: the web's live events. PushHub: one object per phone that keeps its own connection open for push (@coco/push).
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }, { "name": "PUSH_HUB", "class_name": "PushHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }, { "tag": "v2", "new_sqlite_classes": ["PushHub"] }],
+  "routes": [{ "pattern": "mail.cocoparrot.com", "custom_domain": true }],
+  // Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
+  "services": [
+		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
+		// Coco AI (translation, cached LLM calls) over RPC. Deploy coco-ai before this worker. docs/ai/API.md
+		{ "binding": "AI", "service": "coco-ai", "entrypoint": "AiService" },
+		// Coco Calendar (invitations in mails) over RPC. The two workers bind each other: docs/DEPLOY.md. docs/calendar/API.md
+		{ "binding": "CALENDAR", "service": "coco-calendar-api", "entrypoint": "CalendarService" },
+	],
+  "triggers": { "crons": ["17 */6 * * *", "*/2 * * * *"] },
+  "vars": {
+    "BASE_URL": "https://mail.cocoparrot.com",
+    "PUBSUB_AUDIENCE": "https://mail.cocoparrot.com/pubsub",
+    "AUTH_CONSOLE_URL": "https://auth.cocoparrot.com"
+  }
+  // Secrets (`npx wrangler secret put NAME`; local dev: .dev.vars, see .dev.vars.example):
+  //   TOKEN_ENC_KEY         base64 32 bytes, encrypts provider refresh tokens
+  //   SESSION_SECRET        signs OAuth state, connect tickets and /img links
+  //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET  Google OAuth: the web client of your own Google Cloud project
+  //   PUBSUB_TOPIC          projects/<project>/topics/gmail-push (unset: no Gmail push, mail is polled)
+  //   PUBSUB_SA_EMAIL       the service account Pub/Sub pushes as: pubsub-push@<project>.iam.gserviceaccount.com
+  //   MS_CLIENT_ID, MS_CLIENT_SECRET  (optional) Microsoft OAuth
+  //   FCM_SERVICE_ACCOUNT   (optional) Firebase service-account JSON: phones may also use Google's push ("fcm")
+}

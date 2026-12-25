@@ -1,0 +1,29 @@
+# Root
+node_modules/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+
+# Wrangler / Workers
+.wrangler/
+.dev.vars
+.dev.vars.*
+
+# Android / Gradle (see also android/.gitignore)
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+*.jks
+*.keystore
+!android/debug.keystore
+captures/
+# Firebase settings of the owner's builds: CI writes them from the repo's secrets (android/README.md, "Secrets")
+android/apps/*/google-services.json
+.externalNativeBuild
+.cxx
+dist/

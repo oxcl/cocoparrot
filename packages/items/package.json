@@ -1,0 +1,28 @@
+{
+	"name": "@coco/items",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"description": "The engines every Coco app shares on the server (docs/SHARED.md): the item model, text folding and query syntax, the search route, push payloads and the server-defined sidebar.",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p test",
+		"cf-typegen": "wrangler types --include-env=false --include-main-module=false"
+	},
+	"dependencies": {
+		"@coco/worker-kit": "*"
+	},
+	"peerDependencies": {
+		"hono": "^5.0.3"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "^1.12.1",
+		"hono": "^5.0.3",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.175.0"
+	}
+}

@@ -1,0 +1,35 @@
+// What time alone puts on Today. Each finds what is due and marks it in the same batch, so it is said once.
+import { commit } from "../db";
+import { openItems } from "../items";
+import { jobName } from "../jobs/known";
+import type { AppEnv } from "../lib";
+import { tell } from "../push";
+
+const DAY = 86_400_000;
+
+/** A week after submitting without an answer: time to ask. The timer is over then. */
+export async function followUps(env: AppEnv, at: number): Promise<void> {
+	const due = "jobs.status = 'submitted' AND jobs.follow_up_at <= ?";
+	const [, { results }] = await commit(env, [
+		openItems(env, "followup", "todo", { sql: `SELECT jobs.id AS about, jobs.id AS job_id, jobs.id AS ref_id, '{}' AS data FROM jobs WHERE ${due}`, binds: [at] }, at, true),
+		env.DB.prepare(`UPDATE jobs SET follow_up_at = NULL WHERE ${due} RETURNING title, url, (SELECT name FROM companies WHERE id = jobs.company_id) AS company`).bind(at),
+	]);
+	const jobs = results as { title: string; url: string | null; company: string | null }[];
+	if (jobs.length) await tell(env, "followup", jobs.length === 1 ? `No answer for a week: ${jobName(jobs[0])}. Follow up?` : `${jobs.length} applications had no answer for a week. Follow up?`);
+}
+
+/** An agent that used to work on its own and stopped: it had runs on 3 days of the 14 before it was last seen, 2 days ago or more. */
+const QUIET = { runDays: 3, within: 14 * DAY, after: 2 * DAY };
+
+export async function quietAgents(env: AppEnv, at: number): Promise<void> {
+	const quiet = `agents.revoked_at IS NULL AND agents.quiet_since IS NULL AND agents.last_seen_at <= ?
+		AND (SELECT COUNT(DISTINCT date(opened_at / 1000, 'unixepoch')) FROM runs WHERE runs.agent_id = agents.id AND runs.opened_at BETWEEN agents.last_seen_at - ${QUIET.within} AND agents.last_seen_at) >= ${QUIET.runDays}`;
+	const since = at - QUIET.after;
+	const text = "agents.name || ' used to work regularly and hasn''t been seen since ' || date(agents.last_seen_at / 1000, 'unixepoch') || '. Look whether it still runs.'";
+	const [, { results }] = await commit(env, [
+		openItems(env, "quiet", "update", { sql: `SELECT agents.id AS about, NULL AS job_id, agents.id AS ref_id, json_object('text', ${text}) AS data FROM agents WHERE ${quiet}`, binds: [since] }, at, true),
+		env.DB.prepare(`UPDATE agents SET quiet_since = ? WHERE ${quiet} RETURNING name`).bind(at, since),
+	]);
+	const names = (results as { name: string }[]).map((r) => r.name);
+	if (names.length) await tell(env, "quiet", `${names.join(", ")} went quiet: not seen for two days.`);
+}

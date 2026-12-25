@@ -1,0 +1,69 @@
+{
+ "about": "Text folding shared by every Coco search (server and device). Each implementation must turn input into output exactly. Final sigma (ς) folds to σ.",
+ "cases": [
+  {
+   "input": "Café",
+   "output": "cafe"
+  },
+  {
+   "input": "ﬁle",
+   "output": "file"
+  },
+  {
+   "input": "ＡＢＣ123",
+   "output": "abc123"
+  },
+  {
+   "input": "علي",
+   "output": "علی"
+  },
+  {
+   "input": "كتاب",
+   "output": "کتاب"
+  },
+  {
+   "input": "مدرسة",
+   "output": "مدرسه"
+  },
+  {
+   "input": "أحمد إبراهيم آمنة",
+   "output": "احمد ابراهیم امنه"
+  },
+  {
+   "input": "رؤيا",
+   "output": "رویا"
+  },
+  {
+   "input": "۱۲۳٤٥٦",
+   "output": "123456"
+  },
+  {
+   "input": "می‌خواهم",
+   "output": "میخواهم"
+  },
+  {
+   "input": "کـــتاب",
+   "output": "کتاب"
+  },
+  {
+   "input": "ÉCOLE Naïve",
+   "output": "ecole naive"
+  },
+  {
+   "input": "Hello  World",
+   "output": "hello  world"
+  },
+  {
+   "input": "Straße",
+   "output": "straße"
+  },
+  {
+   "input": "İstanbul",
+   "output": "istanbul"
+  },
+  {
+   "input": "ΟΔΟΣ",
+   "output": "οδοσ"
+  }
+ ]
+}

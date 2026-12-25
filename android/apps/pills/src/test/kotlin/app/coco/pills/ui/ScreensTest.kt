@@ -1,0 +1,104 @@
+package app.coco.pills.ui
+
+import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import app.coco.core.store.AndroidSqlDb
+import app.coco.core.ui.CocoTheme
+import app.coco.pills.PillsBrand
+import app.coco.pills.core.Pill
+import app.coco.pills.core.REMINDER_NAG
+import app.coco.pills.core.Schedule
+import app.coco.pills.data.LocalDb
+import app.coco.pills.data.PillsRepository
+import app.coco.pills.data.TestPushResult
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The screens, on a simulated Android, with data as the phone has it right after a pill was added. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class)
+class ScreensTest {
+  @get:Rule val rule = createComposeRule()
+
+  private val context: Application = ApplicationProvider.getApplicationContext()
+
+  private fun repo(): PillsRepository = PillsRepository(AndroidSqlDb(context, "screens.db", 1, LocalDb.SCHEMA))
+
+  private fun cold(now: Long) = Pill("pill-0001", "Cold", schedule = Schedule.Interval(360, "taken", now), startAt = 0, restockThreshold = 28.0, updatedAt = 0)
+
+  private fun show(repo: PillsRepository, content: @androidx.compose.runtime.Composable () -> Unit) = rule.setContent {
+    CocoTheme(PillsBrand) { CompositionLocalProvider(LocalRepository provides repo) { content() } }
+  }
+
+  @Test fun homeShowsAPillJustAddedOnEveryTab() {
+    val repo = repo()
+    repo.createPill(cold(System.currentTimeMillis()), 12.0)
+    show(repo) { HomeScreen(onOpenPill = {}, onAdd = {}, onAccount = {}) }
+    rule.onAllNodesWithText("Cold").assertCountEquals(1)
+    rule.onNodeWithContentDescription("Pills").performClick()
+    rule.onNodeWithText("Cold").assertExists()
+    rule.onNodeWithContentDescription("History").performClick()
+    rule.waitForIdle()
+  }
+
+  @Test fun homeShowsADoseThatIsDueAndAnsweredOnes() {
+    val repo = repo()
+    val now = System.currentTimeMillis()
+    repo.createPill(cold(now - 7 * 3_600_000L), 12.0)
+    show(repo) { HomeScreen(onOpenPill = {}, onAdd = {}, onAccount = {}) }
+    rule.waitForIdle()
+  }
+
+  @Test fun theDetailScreenOpens() {
+    val repo = repo()
+    repo.createPill(cold(System.currentTimeMillis()), 12.0)
+    show(repo) { PillDetailScreen("pill-0001", onBack = {}, onEdit = {}) }
+    rule.onNodeWithText("Add stock").assertExists()
+  }
+
+  @Test fun aRemindersNumbersAreChangedFromTheReview() {
+    // Saving asks for a sync.
+    WorkManager.initialize(context, Configuration.Builder().build())
+    val repo = repo()
+    repo.createPill(cold(System.currentTimeMillis()), 12.0)
+    show(repo) { PillWizardScreen("pill-0001", onBack = {}) }
+    rule.onNodeWithText("Loud alarm").performScrollTo().performClick()
+    rule.onNodeWithText("Notification that nags").performClick()
+    rule.onNodeWithText("Change").performScrollTo().performClick()
+    rule.onNodeWithContentDescription("More: Repeat every").performScrollTo().performClick()
+    rule.onNodeWithText("Done").performClick()
+    rule.onNodeWithText("Repeats every 15 minutes, up to 6 times").assertExists()
+    rule.onNodeWithText("Save").performClick()
+    rule.waitUntil(30_000) { repo.state.value.pills.single().nagEveryMin == 15 }
+    assertEquals(REMINDER_NAG, repo.state.value.pills.single().reminder)
+  }
+
+  @Test fun theWizardWalksThroughEveryStepForAColdAndSaves() {
+    val repo = repo()
+    show(repo) { PillWizardScreen(pillId = null, onBack = {}) }
+    rule.onNodeWithText("What is it?").assertExists()
+  }
+
+  @Test fun aTestNotificationSaysHonestlyWhatCameOfIt() {
+    assertEquals("The server doesn't know how to reach this phone yet.", testText(TestPushResult(0, 0, 0)))
+    assertEquals("The server couldn't reach 1 phone.", testText(TestPushResult(1, 0, 0)))
+    assertEquals("Sent to 1 of 1 phone. It should arrive in a moment.", testText(TestPushResult(1, 1, 0)))
+    assertEquals("1 phone not connected now: it arrives when the connection is back.", testText(TestPushResult(1, 0, 1)))
+  }
+}

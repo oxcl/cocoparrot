@@ -1,0 +1,44 @@
+# Coco Mail for Android
+
+The mail app, `android/apps/mail`, a client of `workers/mail` ([`API.md`](API.md)). Modules, build and CI are described
+in [`android/README.md`](../../android/README.md).
+
+## What it does
+
+- Sign in with the Coco account (app `mail`); the servers can be changed on the sign-in screen.
+- Smart views across accounts, and each account's own folders, from the drawer. Lists, bodies and search hits are kept
+  on the phone, so they open at once and offline.
+- Read, star, archive, spam, trash, read or unread, one at a time or several (long-press); reply; compose with
+  attachments; connect Gmail, Outlook, Proton, IMAP and own domains; aliases.
+- Translation of mail and of notifications (`core:ai`).
+- Live updates over `/ws` while the app is open.
+
+## Notifications
+
+Chosen at the first start, before sign-in, and in Settings (docs/SHARED.md §5):
+
+| Choice | How |
+|---|---|
+| Google push | FCM; only in the `full` build, and when the server has a Firebase key |
+| Always connected | the app's own socket, `/api/device/push/socket`, in a foreground service |
+| Check now and then | WorkManager, about every 15 minutes: `GET /api/device/new`, shown the same way as a push |
+
+The server is told with `PUT /api/device/push` after sign-in, at each start and on change (`MailDelivery.kt`), and
+`"none"` before signing out. While the app is on screen nothing buzzes.
+
+## Builds
+
+`full` (`coco-mail.apk`, application id `com.cocoparrot.cocomail`) and `foss` (`coco-mail-foss.apk`, the same id: no
+Google code, no default servers).
+
+    cd android
+    ./gradlew :apps:mail:testDebugUnitTest :apps:mail:assembleDebug   # apps/mail/build/outputs/apk/<flavor>/debug/
+
+## Dates and navigation
+
+- **Calendars:** every date in the app (list rows, message header, the quoted "On … wrote:" line, Peek, an alias's last
+  mail) goes through `CocoTime` with the user's calendar (`MailSettings.calendar`, picked in Settings → Dates). It shows
+  the preferred calendar first and the other beside it ("Dec 17 · 26 Azar" / "26 Azar · Dec 17"); see
+  `docs/SHARED.md` §7.
+- **Bottom tabs:** Mail, Search and Folders (opens the drawer). Search highlights its tab and opens the field above the
+  tabs with the keyboard up; Mail closes it.

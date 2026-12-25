@@ -1,0 +1,46 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-jobs-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true,
+	},
+	"routes": [{ "pattern": "jobs.cocoparrot.com", "custom_domain": true }],
+	"workers_dev": false,
+	// Bundled as they are: the fonts of the CV (fonts/, src/cv/pdf.ts).
+	"rules": [
+		{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true },
+	],
+	// Public static files (favicon/icon only). Everything else goes through the Worker.
+	"assets": { "directory": "./public" },
+	// Every 10 minutes: what time alone brings about (src/cron.ts). Every minute: the next application (src/work/writer.ts).
+	"triggers": { "crons": ["*/10 * * * *", "* * * * *"] },
+	"vars": {
+		"APP_ENV": "production",
+		// Coco Auth's public address: where the owner manages their account.
+		"AUTH_CONSOLE_URL": "https://auth.cocoparrot.com",
+	},
+	"services": [
+		// Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
+		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
+		// Coco AI writes the applications. Deploy coco-ai first, or remove this line and let an agent write them. docs/ai/API.md
+		{ "binding": "AI", "service": "coco-ai", "entrypoint": "AiService" },
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "coco-jobs",
+			"database_id": "5e0bc6b0-68e2-49cf-b76d-6ea996c08998",
+			"migrations_dir": "migrations",
+		},
+	],
+	// One object per phone that keeps its own connection open for push (@coco/push).
+	"durable_objects": { "bindings": [{ "name": "PUSH_HUB", "class_name": "PushHub" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }],
+	// Documents, postings and CV files. Never public: everything is read through the Worker.
+	"r2_buckets": [{ "binding": "FILES", "bucket_name": "coco-jobs" }],
+	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
+	//   FCM_SERVICE_ACCOUNT  (optional) Firebase service-account JSON: phones may also use Google's push ("fcm")
+}

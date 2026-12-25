@@ -1,0 +1,135 @@
+package app.coco.messenger.cloud
+
+import app.coco.core.ai.TranslateClient
+import app.coco.core.ai.TranslationMemory
+import app.coco.core.network.BearerTokenProvider
+import app.coco.core.network.CocoHttp
+import app.coco.core.network.pathSegment
+import app.coco.core.push.PushRegistration
+import app.coco.core.search.AgentSearchClient
+import app.coco.core.search.SearchClient
+import io.ktor.client.call.body
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+
+/**
+ * HTTP client for the messenger Worker: phone endpoints (`/api/device/…`) and the v1 API (docs/messenger/API.md). Every call
+ * carries the Coco Auth access token from [auth] (refreshed automatically); errors are core:network ApiExceptions.
+ * [serverUrl] is read per request, so changing it in settings needs no new client.
+ */
+class CloudApi(
+  serverUrl: () -> String,
+  auth: BearerTokenProvider?,
+  translations: TranslationMemory = TranslationMemory(),
+  engine: HttpClientEngine = OkHttp.create(),
+) : AutoCloseable {
+  constructor(serverUrl: String, auth: BearerTokenProvider?, engine: HttpClientEngine = OkHttp.create()) :
+    this({ serverUrl }, auth, engine = engine)
+
+  private val http = CocoHttp.client(
+    baseUrl = { serverUrl().trimEnd('/') + "/api/" },
+    engine = engine,
+    auth = auth,
+    requestTimeoutMs = 30_000,
+  )
+
+  private fun conv(lineId: Int, key: String) = "v1/conversations/$lineId/${pathSegment(key)}"
+
+  // ---------- Phone endpoints ----------
+
+  /** Registers this phone for the signed-in session; the same [installationId] always means the same device. */
+  suspend fun register(name: String, installationId: String, push: PushRegistration?): RegisterResponse =
+    http.post("device/register") { setBody(RegisterRequest(name, installationId, push)) }.body()
+
+  suspend fun registerLines(lines: List<SimLine>): List<OwnLine> =
+    http.post("device/lines") { setBody(LinesRequest(lines)) }.body<OwnLinesResponse>().lines
+
+  suspend fun uploadMessages(messages: List<UploadMessage>) {
+    http.post("device/messages") { setBody(UploadRequest(messages)) }
+  }
+
+  suspend fun action(localIds: List<Long>, action: String) {
+    http.post("device/messages/action") { setBody(ActionRequest(localIds, action)) }
+  }
+
+  /** How the server reaches this phone from now on; "409 push_unsupported" if it can't deliver that. Answers what it can. */
+  suspend fun setPush(push: PushRegistration): List<String> =
+    http.put("device/push") { setBody(push) }.body<PushResponse>().pushTransports
+
+  suspend fun claimOutbox(): List<OutboxItem> = http.get("device/outbox").body<OutboxResponse>().items
+
+  suspend fun reportOutbox(id: String, sent: Boolean, error: String?) {
+    http.post("device/outbox/${pathSegment(id)}") { setBody(OutboxReport(if (sent) "sent" else "failed", error)) }
+  }
+
+  suspend fun reportCrash(report: String) {
+    http.post("device/crash") { setBody(CrashReport(report)) }
+  }
+
+  // ---------- v1 ----------
+
+  suspend fun me(): MeResponse = http.get("v1/me").body()
+
+  suspend fun views(): ViewsResponse = http.get("v1/views").body()
+
+  /** Message search across every line this user can read: the shared contract (core:search), `tier=index`. */
+  val search = SearchClient(http, "v1/search")
+
+  /** Agentic search (core:search): `POST /api/v1/search/agent`, answered as a stream. */
+  val agent = AgentSearchClient(http, "v1/search/agent")
+
+  /** Translation of messages (the shared core:ai client; this phone keeps the answers). */
+  val translate = TranslateClient(http, "v1/translate", translations)
+
+  suspend fun lines(): List<Line> = http.get("v1/lines").body<LinesResponse>().lines
+
+  suspend fun conversations(view: String, before: Long? = null, limit: Int = 50): ConversationList =
+    http.get("v1/conversations") {
+      parameter("view", view)
+      before?.let { parameter("before", it) }
+      parameter("limit", limit)
+    }.body()
+
+  suspend fun thread(lineId: Int, key: String, trash: Boolean = false): ThreadResponse =
+    http.get(conv(lineId, key)) { if (trash) parameter("view", "trash") }.body()
+
+  suspend fun setState(lineId: Int, key: String, state: StateRequest) {
+    http.post("${conv(lineId, key)}/state") { setBody(state) }
+  }
+
+  suspend fun setSpam(lineId: Int, key: String, spam: Boolean) {
+    http.post("${conv(lineId, key)}/spam") { setBody(SpamRequest(spam)) }
+  }
+
+  suspend fun setTrashed(lineId: Int, key: String, trashed: Boolean) {
+    http.post("${conv(lineId, key)}/trash") { setBody(TrashRequest(trashed)) }
+  }
+
+  suspend fun messageAction(ids: List<String>, action: String) {
+    http.post("v1/messages/action") { setBody(MessageActionRequest(ids, action)) }
+  }
+
+  /** Safe to retry with the same [clientId]: the server queues it once. */
+  suspend fun send(lineId: Int, to: String, body: String, clientId: String? = null): SendResponse =
+    http.post("v1/send") { setBody(SendRequest(lineId, to, body, clientId)) }.body()
+
+  /** An empty [body] deletes the draft. */
+  suspend fun saveDraft(lineId: Int?, to: String, body: String) {
+    http.put("v1/drafts") { setBody(DraftRequest(lineId, to, body)) }
+  }
+
+  /** Removes a phone (this one, on sign-out): its lines go offline and anything waiting to be sent from them fails. */
+  suspend fun removeDevice(id: String) {
+    http.delete("v1/devices/${pathSegment(id)}")
+  }
+
+  suspend fun changes(since: Long): ChangesResponse = http.get("v1/changes") { parameter("since", since) }.body()
+
+  override fun close() = http.close()
+}

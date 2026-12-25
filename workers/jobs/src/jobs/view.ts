@@ -1,0 +1,224 @@
+// Jobs as they are read: one with everything about it, and the lists of the Jobs tab.
+import { decodeCursor, encodeCursor, normalize, parse } from "@coco/items";
+import { jobActivity, type Activity } from "../activity";
+import { isOwner, type Caller } from "../caller";
+import { getResearch, type Contact, type Research } from "../companies";
+import { HttpError, type AppEnv } from "../lib";
+import { jobItems, type Item } from "../today/read";
+import { getAnswers, type Answer } from "./answers";
+import { getCv, type Cv } from "./application";
+import { SELECT_JOB, type JobRow } from "./facts";
+import { NO_PRIORITY, priorityOf } from "./known";
+import { listNotes, type Note } from "./notes";
+import { readPosting } from "./posting";
+import { STATUSES, type Status } from "./status";
+import { AT_ONCE, WRITES_FROM } from "../work/lifecycle";
+
+export interface JobSummary {
+	id: string;
+	title: string;
+	company: string;
+	location: string;
+	salary: string;
+	status: Status;
+	statusReason: string;
+	verdict: JobRow["verdict"];
+	verdictLine: string;
+	/** 1 to 5, 5 first; null while no agent gave it one. */
+	priority: number | null;
+	postedOn: string | null;
+	createdAt: number;
+	needsDetails: boolean;
+	url: string | null;
+	submittedAt: number | null;
+	/** Its application got as far as an interview, whatever came of it. */
+	interviewed: boolean;
+}
+
+export const toSummary = (r: JobRow): JobSummary => ({
+	id: r.id,
+	title: r.title,
+	company: r.company,
+	location: r.location,
+	salary: r.salary,
+	status: r.status,
+	statusReason: r.status_reason,
+	verdict: r.verdict,
+	verdictLine: r.verdict_line,
+	priority: r.priority,
+	postedOn: r.posted_on,
+	createdAt: r.created_at,
+	needsDetails: !!r.needs_details,
+	url: r.url,
+	submittedAt: r.submitted_at,
+	interviewed: !!r.interviewed,
+});
+
+export interface Job extends JobSummary {
+	source: string;
+	language: string;
+	visa: string;
+	deadline: string | null;
+	posting: string;
+	reasons: string[];
+	foundBy: string;
+	run: { id: string; purpose: string } | null;
+	notes: Note[];
+	research: Research | null;
+	contacts: Contact[];
+	cv: Cv | null;
+	answers: Answer[];
+	followUpAt: number | null;
+	nextStep: string;
+	items?: Item[];
+	activity?: Activity[];
+}
+
+async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
+	const work = await env.DB.prepare("SELECT status FROM work WHERE status IN ('waiting', 'claimed', 'failed') AND (job_id = ? OR company_id = ?)").bind(r.id, r.status === "shortlisted" ? r.company_id : null).first<string>("status");
+	if (work === "failed") {
+		const asks = await env.DB.prepare("SELECT 1 FROM items JOIN work ON work.id = items.ref_id WHERE items.type = 'failed' AND items.state = 'open' AND (work.job_id = ? OR work.company_id = ?)").bind(r.id, r.company_id).first();
+		return `An agent failed at this 3 times. ${asks ? "Start it again in Today." : "Skip the job and bring it back to start again."}`;
+	}
+	switch (r.status) {
+		case "found":
+			return "An agent judges it next.";
+		case "shortlisted":
+			return "An agent researches the company next.";
+		case "preparing": {
+			if (work === "claimed") return "Its application is being written.";
+			if (work) {
+				if (!env.AI) return "An agent writes the CV next.";
+				if ((r.priority ?? NO_PRIORITY) < WRITES_FROM && !(await env.DB.prepare("SELECT 1 FROM cvs WHERE job_id = ?").bind(r.id).first())) return "Coco writes applications for jobs of high and top priority. Raise its priority to have one written.";
+				return `Coco writes its application. The best jobs come first, and at most ${AT_ONCE} wait for you at a time.`;
+			}
+			const open = await env.DB.prepare("SELECT 1 FROM items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')").bind(r.id).first();
+			if (open) return "Write what Today asks for this job.";
+			const problem = await env.DB.prepare("SELECT pdf_problem FROM cvs WHERE job_id = ?").bind(r.id).first<string>("pdf_problem");
+			return problem ? `Its CV can't be made. ${problem}.` : "Its application isn't finished yet.";
+		}
+		case "ready":
+			return "Submit it, then mark it submitted.";
+		case "submitted":
+			return "Wait for an answer; Today reminds you to follow up.";
+		case "interview":
+			return "Prepare for the interview.";
+		case "offer":
+			return "Decide on the offer.";
+		case "skipped":
+		case "rejected":
+		case "closed":
+			return "Nothing is left to do.";
+	}
+}
+
+/** Everything about a job. Its Today items and history are the owner's. */
+export async function getJob(env: AppEnv, caller: Caller, r: JobRow): Promise<Job> {
+	const summary = toSummary(r);
+	const [posting, notes, about, cv, answers, step, run, items, activity] = await Promise.all([
+		readPosting(env, r.posting_hash),
+		listNotes(env, r.id),
+		getResearch(env, r.company_id),
+		getCv(env, caller, r),
+		getAnswers(env, caller, r.id),
+		nextStep(env, r),
+		env.DB.prepare("SELECT id, purpose FROM runs WHERE id = ?").bind(r.run_id).first<{ id: string; purpose: string }>(),
+		isOwner(caller) ? jobItems(env, caller, r.id) : undefined,
+		isOwner(caller) ? jobActivity(env, caller, r.id, 30) : undefined,
+	]);
+	return {
+		...summary,
+		source: r.source,
+		language: r.language,
+		visa: r.visa,
+		deadline: r.deadline,
+		posting,
+		reasons: JSON.parse(r.reasons),
+		foundBy: r.found_by,
+		run,
+		notes,
+		...about,
+		cv,
+		answers,
+		followUpAt: r.follow_up_at,
+		nextStep: step,
+		items,
+		activity,
+	};
+}
+
+/** The tabs of the list. Every status is in one of them, and in `all`. */
+export const FILTERS = {
+	active: ["found", "shortlisted", "preparing", "ready"],
+	submitted: ["submitted", "interview", "offer"],
+	skipped: ["skipped"],
+	closed: ["rejected", "closed"],
+	all: STATUSES,
+} as const satisfies Record<string, readonly Status[]>;
+type Filter = keyof typeof FILTERS;
+
+const PAGE = 50;
+
+/** The ids of the jobs in which every word of `q` is found (title, company, location), however it is spelled. */
+async function matching(env: AppEnv, q: string): Promise<string[] | null> {
+	const { terms } = parse(q);
+	if (!terms.length) return null;
+	const { results } = await env.DB.prepare("SELECT jobs.id, jobs.title || char(10) || COALESCE(companies.name, '') || char(10) || jobs.location || char(10) || COALESCE(jobs.url, '') || char(10) || COALESCE((SELECT name || '@' || mail_domain FROM names, settings WHERE job_id = jobs.id), '') AS words FROM jobs LEFT JOIN companies ON companies.id = jobs.company_id").all<{
+		id: string;
+		words: string;
+	}>();
+	return results.filter((r) => terms.every((term) => normalize(r.words).includes(term))).map((r) => r.id);
+}
+
+/** One tab, newest first (what is active: the highest priority first), and how many there are in each tab (of what `q` finds). */
+export async function listJobs(env: AppEnv, query: { filter?: string; q?: string; cursor?: string }): Promise<{ jobs: JobSummary[]; next: string | null; counts: Record<Filter, number> }> {
+	const filter = (query.filter ?? "active") as Filter;
+	if (!Object.hasOwn(FILTERS, filter)) throw new HttpError(400, `filter must be one of: ${Object.keys(FILTERS).join(", ")}`);
+	if (query.q && query.q.length > 200) throw new HttpError(400, "q is too long: at most 200 characters");
+	const [level, at, after] = query.cursor ? decodeCursor(query.cursor, ["number", "number", "string"]) : [null, null, null];
+	// Not a bare 0: SQL takes that for the number of a column.
+	const order = filter === "active" ? priorityOf() : "(0 + 0)";
+	const ids = await matching(env, query.q ?? "");
+	const found = "(?1 IS NULL OR jobs.id IN (SELECT value FROM json_each(?1)))";
+	const list = ids && JSON.stringify(ids);
+	const [per, page] = await Promise.all([
+		env.DB.prepare(`SELECT status, COUNT(*) AS n FROM jobs WHERE ${found} GROUP BY status`).bind(list).all<{ status: Status; n: number }>(),
+		env.DB.prepare(
+			`${SELECT_JOB} WHERE ${found} AND jobs.status IN (SELECT value FROM json_each(?2)) AND (?3 IS NULL OR (${order}, jobs.created_at, jobs.id) < (?3, ?4, ?5))
+			 ORDER BY ${order} DESC, jobs.created_at DESC, jobs.id DESC LIMIT ${PAGE + 1}`,
+		)
+			.bind(list, JSON.stringify(FILTERS[filter]), level, at, after)
+			.all<JobRow>(),
+	]);
+	const jobs = page.results.slice(0, PAGE);
+	const last = jobs.at(-1);
+	const count = (statuses: readonly Status[]) => per.results.filter((r) => statuses.includes(r.status)).reduce((sum, r) => sum + r.n, 0);
+	return {
+		jobs: jobs.map(toSummary),
+		next: page.results.length > PAGE && last ? encodeCursor([filter === "active" ? (last.priority ?? NO_PRIORITY) : 0, last.created_at, last.id]) : null,
+		counts: Object.fromEntries(Object.entries(FILTERS).map(([name, statuses]) => [name, count(statuses)])) as Record<Filter, number>,
+	};
+}
+
+/** The other jobs of the same company, newest first. */
+export async function jobsBeside(env: AppEnv, job: JobRow): Promise<JobSummary[]> {
+	return (await env.DB.prepare(`${SELECT_JOB} WHERE jobs.company_id = ? AND jobs.id <> ? ORDER BY jobs.created_at DESC, jobs.id DESC LIMIT ${PAGE}`).bind(job.company_id, job.id).all<JobRow>()).results.map(toSummary);
+}
+
+/** What came of the applications that were sent. */
+export interface TrackRecord {
+	sent: number;
+	/** No answer yet. */
+	waiting: number;
+	/** Got as far as an interview, whatever came of it. */
+	interviewed: number;
+	offers: number;
+	rejected: number;
+}
+
+export async function trackRecord(env: AppEnv): Promise<TrackRecord> {
+	return (await env.DB.prepare(
+		`SELECT COUNT(*) AS sent, COALESCE(SUM(status = 'submitted'), 0) AS waiting, COALESCE(SUM(interviewed), 0) AS interviewed, COALESCE(SUM(status = 'offer'), 0) AS offers, COALESCE(SUM(status = 'rejected'), 0) AS rejected
+		 FROM (${SELECT_JOB} WHERE jobs.submitted_at IS NOT NULL)`,
+	).first<TrackRecord>())!;
+}

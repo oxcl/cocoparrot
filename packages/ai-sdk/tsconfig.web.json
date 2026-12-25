@@ -1,0 +1,7 @@
+{
+	// The browser module products serve (web/translate.js, JavaScript checked through its JSDoc types) and its test.
+	"extends": "./tsconfig.json",
+	"compilerOptions": { "lib": ["es2024", "DOM", "DOM.Iterable"], "checkJs": true, "resolveJsonModule": true },
+	"include": ["web/**/*.js", "test/translate.test.ts"],
+	"exclude": []
+}

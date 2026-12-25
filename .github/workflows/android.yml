@@ -1,0 +1,79 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml", "!**/*.md"]
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: "Apps to release even if unchanged (space-separated); empty: those that changed"
+        required: false
+
+# One run at a time and none cut short: a release that stops halfway is made again by the next run, but two at once
+# would race for the same releases.
+concurrency:
+  group: android
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the releases and their tags
+
+jobs:
+  test-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tags: what changed since each app's last release
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      # The runner's SDK lacks only this platform and build-tools; keep them instead of downloading them every run.
+      - id: sdk
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-37.2
+            ${{ env.ANDROID_HOME }}/build-tools/37.0.0
+          key: android-sdk-37.2-37.0.0
+      - if: steps.sdk.outputs.cache-hit != 'true'
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+      # Robolectric's Android jars (a few hundred MB), fetched at test time and not part of Gradle's cache.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+      # Gradle's dependencies, wrapper and build cache: modules that didn't change come out of the cache, tests included.
+      - uses: gradle/actions/setup-gradle@v4
+      # Without the release key (a fork): the tests only.
+      - if: github.repository_owner != 'oxcl'
+        run: ./gradlew testDebugUnitTest
+      # The tests and the release builds of the apps that changed, in one Gradle run; then signs and publishes them.
+      - if: github.repository_owner == 'oxcl'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE_BASE64: ${{ secrets.COCO_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.COCO_KEYSTORE_PASSWORD }}
+          GOOGLE_SERVICES_CALENDAR: ${{ secrets.GOOGLE_SERVICES_CALENDAR }}
+          GOOGLE_SERVICES_JOBS: ${{ secrets.GOOGLE_SERVICES_JOBS }}
+          GOOGLE_SERVICES_MAIL: ${{ secrets.GOOGLE_SERVICES_MAIL }}
+          GOOGLE_SERVICES_MESSENGER: ${{ secrets.GOOGLE_SERVICES_MESSENGER }}
+          GOOGLE_SERVICES_PILLS: ${{ secrets.GOOGLE_SERVICES_PILLS }}
+          APPS: ${{ inputs.apps }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::The secret COCO_KEYSTORE_BASE64 is missing (android/README.md, \"Secrets\")."; exit 1; }
+          export COCO_KEYSTORE=$RUNNER_TEMP/coco.keystore COCO_KEYSTORE_PASSWORD=$RUNNER_TEMP/coco.keystore.password
+          base64 -d <<< "$KEYSTORE_BASE64" > "$COCO_KEYSTORE"
+          printf '%s' "$KEYSTORE_PASSWORD" > "$COCO_KEYSTORE_PASSWORD"
+          for app in calendar jobs mail messenger pills; do
+            var=GOOGLE_SERVICES_${app^^}
+            [ -z "${!var}" ] || printf '%s' "${!var}" > "apps/$app/google-services.json"
+          done
+          ./release.sh $APPS

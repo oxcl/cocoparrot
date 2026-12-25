@@ -1,0 +1,126 @@
+// What the owner does with an item. Each is one batch: the item is closed and what follows from it is written, or
+// nothing. The item remembers what it was closed with, so the same request again is answered the same.
+import { commitChange, record } from "../activity";
+import type { Owner } from "../caller";
+import { again, must, mustChange } from "../db";
+import type { ItemType } from "../items";
+import { answerTarget, droppingAnswer, settling, type Answer } from "../jobs/answers";
+import { HttpError, now, type AppEnv } from "../lib";
+import { dropping, getBullet, rewriting } from "../profile/bullets";
+import { answering } from "../profile/material";
+import type { Fields } from "../target";
+import { restartWork, startNextRound } from "../work/lifecycle";
+import { ITEM_COLUMNS, readItem, type ItemRow } from "./read";
+
+interface Doing {
+	env: AppEnv;
+	owner: Owner;
+	item: ItemRow;
+	body: Fields;
+	at: number;
+}
+
+export interface Action {
+	/** The items it can be done with. */
+	for: readonly ItemType[];
+	/** The fields of its body. */
+	takes: readonly string[];
+	run(doing: Doing): Promise<D1PreparedStatement[]>;
+}
+
+/** Writes down what was done, for what leaves no other trace. */
+async function noting({ env, owner, item, at }: Doing, action: string, says: string): Promise<D1PreparedStatement> {
+	const { title } = await readItem(env, owner, item);
+	return record(env, owner, { action: `item.${action}`, targetType: "item", targetId: item.id, jobId: item.job_id, summary: `${says}: ${title}` }, at);
+}
+
+/** The text a Rewrite item is about. */
+async function textOf({ env, owner, item }: Doing) {
+	if (JSON.parse(item.data).kind === "bullet") return { bullet: await getBullet(env, item.ref_id!) };
+	return { answer: (await env.DB.prepare(`SELECT id, question, text, author, draft FROM ${answerTarget.table} WHERE id = ?`).bind(item.ref_id).first<Answer>())! };
+}
+
+export const ACTIONS = {
+	rewrite: {
+		for: ["rewrite"],
+		takes: ["text"],
+		async run(doing) {
+			const { env, owner, item, body, at } = doing;
+			const { bullet, answer } = await textOf(doing);
+			if (bullet) return rewriting(env, owner, bullet, body.text, item.job_id, at);
+			return settling(env, owner, answer, body.text ?? "", item.job_id!, at);
+		},
+	},
+	accept: {
+		for: ["rewrite"],
+		takes: [],
+		async run(doing) {
+			const { answer } = await textOf(doing);
+			if (!answer) throw new HttpError(400, "A bullet can't be accepted as it is: only your own words go on a CV. Rewrite it or drop it");
+			return settling(doing.env, doing.owner, answer, null, doing.item.job_id!, doing.at);
+		},
+	},
+	drop: {
+		for: ["rewrite"],
+		takes: [],
+		async run(doing) {
+			const { env, owner, item, at } = doing;
+			const { bullet, answer } = await textOf(doing);
+			return bullet ? dropping(env, owner, bullet, item.job_id, at) : droppingAnswer(env, owner, answer, item.job_id!, at);
+		},
+	},
+	answer: {
+		for: ["answer"],
+		takes: ["text", "entryId"],
+		async run({ env, owner, item, body, at }) {
+			const { id, statements } = await answering(env, owner, JSON.parse(item.data).question, body, item.job_id, at);
+			return [...statements, env.DB.prepare("UPDATE items SET ref_id = ? WHERE id = ?").bind(id, item.id), startNextRound(env, "?", [item.job_id], at)];
+		},
+	},
+	dismiss: {
+		for: ["answer", "message", "followup"],
+		takes: [],
+		async run(doing) {
+			const { env, item, at } = doing;
+			// It may have been answered before, and the answer taken back.
+			const unanswered = env.DB.prepare("UPDATE items SET ref_id = NULL WHERE id = ? AND type = 'answer'").bind(item.id);
+			return [await noting(doing, "dismiss", "Not needed"), ...(item.type === "answer" ? [unanswered, startNextRound(env, "?", [item.job_id], at)] : [])];
+		},
+	},
+	done: {
+		for: ["message", "followup", "prepare", "rejected", "confirmed", "interview", "quiet", "failed"],
+		takes: [],
+		// Having read an update changes nothing worth a line.
+		run: async (doing) => (doing.item.section === "update" ? [] : [await noting(doing, "done", "Done")]),
+	},
+	retry: {
+		for: ["failed"],
+		takes: [],
+		async run(doing) {
+			const { env, item, at } = doing;
+			return [must(env, "(SELECT status FROM work WHERE id = ?) = 'failed'", item.ref_id), ...restartWork(env, "id = ?", [item.ref_id], at), await noting(doing, "retry", "Started again")];
+		},
+	},
+} as const satisfies Record<string, Action>;
+
+export type ActionName = keyof typeof ACTIONS;
+
+export function act(env: AppEnv, owner: Owner, id: string, name: ActionName, body: Fields): Promise<void> {
+	const action: Action = ACTIONS[name];
+	const doneWith = JSON.stringify({ action: name, ...body });
+	return again(async () => {
+		const item = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ?`).bind(id).first<ItemRow>();
+		if (!item) throw new HttpError(404, "No such item");
+		if (!action.for.includes(item.type)) throw new HttpError(400, `This isn't something to ${name}: the item is of the type ${item.type}`);
+		if (item.state !== "open") {
+			if (item.done_with === doneWith) return;
+			throw new HttpError(409, item.state === "done" ? "This is done already" : "This isn't needed any more");
+		}
+		const at = now();
+		await commitChange(env, owner, [
+			env.DB.prepare("UPDATE items SET state = 'done', closed_at = ?, done_with = ? WHERE id = ? AND state = 'open'").bind(at, doneWith, id),
+			mustChange(env),
+			...(await action.run({ env, owner, item, body, at })),
+		]);
+	});
+}

@@ -1,0 +1,26 @@
+{
+	"name": "@coco/web-ui",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"description": "The look of every Coco web page (DESIGN.md): colours, stylesheet, icons, a small script and Hono JSX components.",
+	"exports": {
+		".": "./src/index.ts",
+		"./pages": "./src/pages/index.ts"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p test"
+	},
+	"dependencies": {
+		"@coco/calendar": "*",
+		"@coco/items": "*",
+		"@coco/worker-kit": "*",
+		"hono": "^5.0.3"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}

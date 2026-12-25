@@ -1,0 +1,224 @@
+// An item of Today: a card that says what is needed, and opens in place into everything needed to do it.
+import { Act, Actions, Area, Avatar, Away, Button, Choice, Copyable, Facts, FileLink, Form, hostOf, IconTile, isWebAddress, OpenCard, Pill, Prose, Row, Rows, useRefused, type IconName, type Tone } from "@coco/web-ui/pages";
+import type { Child } from "hono/jsx";
+import type { Contact } from "../companies";
+import type { ItemType } from "../items";
+import type { Material } from "../profile/material";
+import type { Item } from "../today/read";
+import { bothDates } from "./dates";
+import { MaterialText, When } from "./pieces";
+import { IN_GENERAL, jobTitle } from "./words";
+
+const KINDS: Record<ItemType, { label: string; tone: Tone; icon: IconName }> = {
+	rewrite: { label: "Rewrite", tone: "yellow", icon: "edit" },
+	answer: { label: "Answer", tone: "blue", icon: "speech" },
+	submit: { label: "Submit", tone: "green", icon: "send" },
+	message: { label: "Message", tone: "blue", icon: "mail" },
+	followup: { label: "Follow up", tone: "yellow", icon: "clock" },
+	prepare: { label: "Prepare", tone: "green", icon: "users" },
+	reply: { label: "Reply", tone: "green", icon: "mail" },
+	rejected: { label: "Rejected", tone: "red", icon: "close" },
+	confirmed: { label: "Received", tone: "green", icon: "inbox" },
+	interview: { label: "Interview", tone: "green", icon: "calendar" },
+	quiet: { label: "Quiet agent", tone: "yellow", icon: "robot" },
+	failed: { label: "Failed", tone: "red", icon: "alert" },
+};
+
+/** People at a company, each with what to know before writing to them. */
+export const Contacts = ({ contacts }: { contacts: readonly Omit<Contact, "id">[] }) => (
+	<Rows>
+		{contacts.map((c) => (
+			<Row lead={<Avatar name={c.name} words={2} />} title={c.name}>
+				<div>{c.role}</div>
+				<Facts
+					long
+					facts={[
+						...(c.facts ? [{ label: "About them", value: c.facts }] : []),
+						...(c.matching ? [{ label: "What you have in common", value: c.matching }] : []),
+						...(c.link ? [{ label: "Where to find them", value: <Away href={c.link} /> }] : []),
+					]}
+				/>
+			</Row>
+		))}
+	</Rows>
+);
+
+export const FormAnswers = ({ answers }: { answers: readonly { question: string; text: string; note?: string }[] }) => (
+	<>
+		{answers.map((a) => (
+			<>
+				<h4>{a.question}</h4>
+				<Copyable text={a.text} />
+				{a.note && <p class="muted">{a.note}</p>}
+			</>
+		))}
+	</>
+);
+
+export const CvLink = ({ jobId, about }: { jobId: string; about?: Child }) => <FileLink href={`/jobs/${jobId}/cv.pdf`} name="Open the CV (PDF)" about={about} tone="red" away />;
+
+function Rewrite({ item }: { item: Item }) {
+	const d = item.data as { kind: "bullet" | "answer"; draft: string; sources: Material[]; entry?: { id: string; title: string }; question?: string };
+	const to = (action: string) => `/today/${item.id}/${action}`;
+	return (
+		<>
+			{d.entry && (
+				<p>
+					For <a href={`/profile/entries/${d.entry.id}`}>{d.entry.title}</a>
+				</p>
+			)}
+			<h3>The draft</h3>
+			<Copyable text={d.draft} />
+			{d.sources.length > 0 && <h3>What it rests on</h3>}
+			{d.sources.map((m) => (
+				<MaterialText m={m} />
+			))}
+			<Form action={to("rewrite")} back>
+				<Area name="text" label="In your words" rows={d.kind === "answer" ? 10 : 3} required />
+				<Button kind="primary" icon="check">
+					Save my words
+				</Button>
+			</Form>
+			<Actions>
+				{d.kind === "answer" && <Act action={to("accept")} label="Accept it as it is" />}
+				<Act action={to("drop")} label={d.kind === "answer" ? "Leave this answer out" : "Drop this line"} kind="danger" />
+			</Actions>
+		</>
+	);
+}
+
+function Answer({ item }: { item: Item }) {
+	const d = item.data as { question: string; reason: string; entryId?: string; entries: { id: string; title: string }[] };
+	return (
+		<>
+			<Form action={`/today/${item.id}/answer`} back>
+				<Area name="text" label="Your answer" rows={6} required />
+				<Choice
+					name="entryId"
+					label="Keep it with"
+					value={d.entryId}
+					options={[["", IN_GENERAL], ...d.entries.map((e) => [e.id, e.title] as const)]}
+					hint="It is saved as material there, where agents read it, so nobody asks again."
+				/>
+				<Button kind="primary" icon="check">
+					Save the answer
+				</Button>
+			</Form>
+			<Actions>
+				<Act action={`/today/${item.id}/dismiss`} label="Not needed" />
+			</Actions>
+		</>
+	);
+}
+
+function Submit({ item }: { item: Item }) {
+	const d = item.data as { url: string | null; pdf: object | null; answers: { question: string; text: string }[]; deadline: string | null };
+	const id = item.job!.id;
+	return (
+		<>
+			{d.deadline && <Facts facts={[{ label: "Apply until", value: bothDates(d.deadline), icon: "hourglass" }]} />}
+			{d.pdf && <CvLink jobId={id} />}
+			{d.answers.length > 0 && <h3>Answers for the form</h3>}
+			<FormAnswers answers={d.answers} />
+			<Actions>
+				{isWebAddress(d.url) && (
+					<Button href={d.url} away icon="away">
+						Open on {hostOf(d.url)}
+					</Button>
+				)}
+				<Act action={`/jobs/${id}/submitted`} label="I submitted it" kind="primary" icon="check" />
+			</Actions>
+		</>
+	);
+}
+
+/** The briefing and the buttons of an item. */
+function Body({ item }: { item: Item }): Child {
+	const done = (label = "Done") => <Act action={`/today/${item.id}/done`} label={label} kind="primary" icon="check" />;
+	const dismiss = <Act action={`/today/${item.id}/dismiss`} label="Not needed" />;
+	const { contact, contacts = [], submittedAt, text } = item.data as { contact?: Contact; contacts?: Contact[]; submittedAt?: number; text?: string };
+	switch (item.type) {
+		case "rewrite":
+			return <Rewrite item={item} />;
+		case "answer":
+			return <Answer item={item} />;
+		case "submit":
+			return <Submit item={item} />;
+		case "message":
+			return (
+				<>
+					<Contacts contacts={[contact!]} />
+					<Actions>
+						{done("I wrote to them")}
+						{dismiss}
+					</Actions>
+				</>
+			);
+		case "followup":
+			return (
+				<>
+					<Facts facts={[{ label: "Submitted", value: <When at={submittedAt!} />, icon: "send" }]} />
+					{contacts.length > 0 && <h3>Who to write to</h3>}
+					{contacts.length > 0 && <Contacts contacts={contacts} />}
+					<Actions>
+						{done("I followed up")}
+						{dismiss}
+					</Actions>
+				</>
+			);
+		case "prepare":
+			return (
+				<>
+					<p>
+						Everything about the job, the company and its people, and what you sent, is on <a href={`/jobs/${item.job!.id}`}>the page of the job</a>.
+					</p>
+					<Actions>{done("I'm prepared")}</Actions>
+				</>
+			);
+		default:
+			return (
+				<>
+					{/* Without a reason the text is in the summary already. */}
+					{text && item.why && <Prose>{text}</Prose>}
+					<Actions>
+						{item.type === "failed" && <Act action={`/today/${item.id}/retry`} label="Try again" kind="primary" icon="retry" />}
+						<Act action={`/today/${item.id}/done`} label="Got it" />
+					</Actions>
+				</>
+			);
+	}
+}
+
+/** `job`: the card says which job it is about, where that isn't clear from the page. */
+export function ItemCard({ item, job = true }: { item: Item; job?: boolean }) {
+	const refused = [useRefused(`/today/${item.id}/rewrite`), useRefused(`/today/${item.id}/answer`)].some(Boolean);
+	const text = item.data.text;
+	const kind = KINDS[item.type];
+	return (
+		<OpenCard
+			id={`item-${item.id}`}
+			open={refused}
+			lead={<IconTile name={kind.icon} tone={kind.tone} />}
+			title={item.title}
+			about={
+				<>
+					{(item.why || text) && <div class="muted">{item.why || String(text)}</div>}
+					{job && item.job && (
+						<div class="muted">
+							{jobTitle(item.job)}
+							{item.job.company && <div>{item.job.company}</div>}
+						</div>
+					)}
+				</>
+			}
+			end={<Pill tone={kind.tone}>{kind.label}</Pill>}
+		>
+			{job && item.job && item.type !== "prepare" && (
+				<p>
+					<a href={`/jobs/${item.job.id}`}>Open the job</a>
+				</p>
+			)}
+			<Body item={item} />
+		</OpenCard>
+	);
+}

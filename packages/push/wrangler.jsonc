@@ -1,0 +1,10 @@
+// Not deployed. Gives `wrangler types` and the vitest Workers pool a runtime matching the Coco workers, with a PushHub.
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-push-test",
+	"main": "test/worker.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"durable_objects": { "bindings": [{ "name": "PUSH_HUB", "class_name": "PushHub" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }]
+}

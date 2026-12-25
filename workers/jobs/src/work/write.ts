@@ -1,0 +1,322 @@
+// Write: puts the CV for a job together from the profile, and drafts what is missing. What an agent writes here never
+// goes out as it is: every draft and every question becomes an item on Today. docs/jobs/API.md "Writing rules".
+import { normalize } from "@coco/items";
+import { record, type Entered } from "../activity";
+import type { Agent } from "../caller";
+import { emailOf, nameFor } from "../cv/names";
+import { generalResume, listResumes } from "../cv/resumes";
+import { onlyOnce, readCoursework, readHeadline, readIntroId, readSections, readSkillGroups, SECTIONS, type ChosenEntry } from "../cv/selection";
+import { getResearch } from "../companies";
+import { must } from "../db";
+import { ANSWER_MAX, ANSWERABLE, WELL_FOUNDED } from "../jobs/answers";
+import { getCv } from "../jobs/application";
+import { jobRow } from "../jobs/facts";
+import { jobName } from "../jobs/known";
+import { openItems, syncRewrites } from "../items";
+import { HttpError, newId, type AppEnv } from "../lib";
+import { getBasics } from "../profile/basics";
+import { listBullets, readAngle, readDraft, readSkills, readSources } from "../profile/bullets";
+import { listEntries } from "../profile/entries";
+import { getProfile } from "../profile/overview";
+import { tell } from "../push";
+import type { Fields } from "../target";
+import { list, object, oneLine, oneOf, requiredText, uuid } from "../validation";
+import { partExists } from "../visible";
+import type { Kind } from "./kind";
+import { startNextRound } from "./lifecycle";
+import { overlap } from "./overlap";
+import { jobForWork } from "./payload";
+
+/** What a CV may hold at most, far above any real one. A job may have as many drafts as fit on it. */
+const MAX_ENTRIES = 60;
+const MAX_BULLETS = 30;
+/** From how much overlap on a draft only rewords a bullet of the owner, and two lines of a CV say the same thing. */
+const REWORDED = 0.6;
+const SAID_TWICE = 0.5;
+
+/** Form answers in the owner's own words, newest first, except those that rest on material that is gone. */
+async function ownAnswers(env: AppEnv): Promise<{ question: string; text: string; sources: string[] }[]> {
+	const { results } = await env.DB.prepare(`SELECT question, text, sources FROM answers WHERE author = 'owner' AND ${WELL_FOUNDED} ORDER BY updated_at DESC, id LIMIT 100`).all<{
+		question: string;
+		text: string;
+		sources: string;
+	}>();
+	return results.map((r) => ({ ...r, sources: JSON.parse(r.sources) }));
+}
+
+/** The answers this job has from the round before. */
+const previousAnswers = async (env: AppEnv, jobId: string) =>
+	(await env.DB.prepare(`SELECT question, text, author FROM answers WHERE job_id = ? AND ${WELL_FOUNDED} ORDER BY position, id`).bind(jobId).all<{ question: string; text: string; author: string }>()).results;
+
+/** What the owner was asked for this job, with the answer. */
+const asked = async (env: AppEnv, jobId: string) =>
+	(
+		await env.DB.prepare(
+			`SELECT items.data ->> '$.question' AS question, (SELECT text FROM material WHERE material.id = items.ref_id AND ${partExists("material")}) AS answer
+			 FROM items WHERE items.type = 'answer' AND items.job_id = ? AND items.state <> 'cancelled' ORDER BY items.created_at, items.rowid`,
+		)
+			.bind(jobId)
+			.all<{ question: string; answer: string | null }>()
+	).results;
+
+interface Draft {
+	id: string;
+	key: string;
+	entryId: string;
+	text: string;
+	sources: string[];
+	skills: string[];
+	angle: string;
+}
+
+async function readDrafts(env: AppEnv, agent: Agent, v: unknown): Promise<Draft[]> {
+	const drafts = list(v ?? [], "drafts", MAX_ENTRIES * MAX_BULLETS, (item, what) => {
+		const d = object(item, what, ["key", "entryId", "text", "sources", "skills", "angle"]);
+		return {
+			id: newId(),
+			key: oneLine(d.key, `${what}.key`, 100),
+			entryId: uuid(d.entryId, `${what}.entryId`),
+			text: readDraft(d.text, `${what}.text`),
+			sent: { sources: d.sources, what: `${what}.sources` },
+			skills: readSkills(d.skills),
+			angle: readAngle(d.angle),
+		};
+	});
+	const twice = drafts.find((d, i) => drafts.findIndex((o) => o.key === d.key) !== i);
+	if (twice) throw new HttpError(400, `Two drafts have the key ${twice.key}. Give each its own`);
+	return Promise.all(drafts.map(async ({ sent, ...d }) => ({ ...d, sources: await readSources(env, agent, d.entryId, sent.sources, sent.what) })));
+}
+
+/** The selection with ids in place of the keys of drafts: only entries that may be on CVs, and in them only their own bullets, by the owner or drafted for this very job. */
+async function readCv(env: AppEnv, agent: Agent, jobId: string, v: unknown, drafts: readonly Draft[]) {
+	const cv = object(v, "cv", ["headline", "introId", "sections", "entries", "skillGroups"]);
+	const [basics, general, entries, bullets, { results: ours }] = await Promise.all([
+		getBasics(env),
+		generalResume(env),
+		listEntries(env, agent),
+		listBullets(env),
+		env.DB.prepare("SELECT id FROM bullets WHERE draft_job_id = ? AND deleted_at IS NULL").bind(jobId).all<{ id: string }>(),
+	]);
+	// What isn't said is as on the general resume.
+	const rest = {
+		headline: cv.headline === undefined ? general.headline : readHeadline(cv.headline, "cv.headline"),
+		introId: readIntroId(cv.introId, "cv.introId", basics),
+		sections: cv.sections === undefined ? general.sections : readSections(cv.sections, "cv.sections"),
+		skillGroups: cv.skillGroups === undefined ? general.skillGroups : readSkillGroups(cv.skillGroups, "cv.skillGroups", basics),
+	};
+
+	for (const d of drafts) {
+		const has = bullets.find((b) => b.author === "owner" && b.entryId === d.entryId && overlap(b.text, d.text) >= REWORDED);
+		if (has) throw new HttpError(400, `The draft ${d.key} only rewords the owner's bullet ${has.id} ("${has.text}"). Use that one by its id, or leave the draft out`);
+	}
+
+	const used = new Set<string>();
+	const unique = onlyOnce();
+	const once = (id: string, what: string) => {
+		used.add(unique(id, what));
+		return id;
+	};
+	const selection = list(cv.entries, "cv.entries", MAX_ENTRIES, (item, what): ChosenEntry => {
+		const e = object(item, what, ["id", "bullets", "coursework"]);
+		const entryId = once(uuid(e.id, `${what}.id`), `${what}.id`);
+		const entry = entries.find((x) => x.id === entryId);
+		if (!entry) throw new HttpError(400, `${what}.id: there is no entry ${entryId}`);
+		if (!entry.onCv) throw new HttpError(400, `${what}.id: the owner keeps the entry ${entryId} off CVs. Leave it out`);
+		const chosen = list(e.bullets ?? [], `${what}.bullets`, MAX_BULLETS, (b, where) => {
+			const draft = drafts.find((d) => d.key === b);
+			if (draft) {
+				if (draft.entryId !== entryId) throw new HttpError(400, `${where}: the draft ${draft.key} belongs to the entry ${draft.entryId}. Put it there`);
+				return once(draft.id, where);
+			}
+			const bullet = bullets.find((x) => x.id === b && x.entryId === entryId);
+			if (!bullet) throw new HttpError(400, `${where} must be the id of a bullet of this entry, or the key of one of the drafts`);
+			if (bullet.author === "ai" && !ours.some((x) => x.id === bullet.id)) {
+				throw new HttpError(400, `${where}: the owner hasn't rewritten this bullet, and it wasn't drafted for this job. Use a bullet with author owner, or draft your own`);
+			}
+			return once(bullet.id, where);
+		});
+		const lines = chosen.map((id) => [...drafts, ...bullets].find((b) => b.id === id)!.text);
+		lines.forEach((line, i) => {
+			const other = lines.findIndex((l, k) => k < i && overlap(l, line) >= SAID_TWICE);
+			if (other >= 0) throw new HttpError(400, `${what}.bullets says the same thing twice: "${lines[other]}" and "${line}". Keep the one that fits this job better`);
+		});
+		const coursework = readCoursework(e.coursework, `${what}.coursework`, entry);
+		return { id: entryId, bullets: chosen, ...(coursework && { coursework }) };
+	});
+	if (!selection.length) throw new HttpError(400, "cv.entries is empty: a CV needs at least one entry");
+	const unused = drafts.find((d) => !used.has(d.id));
+	if (unused) throw new HttpError(400, `The draft ${unused.key} isn't on the CV. Put its key among the bullets of its entry, or leave it out`);
+	return { ...rest, selection };
+}
+
+/** The address this application shows, which goes with its name from now on. */
+async function emailFor(env: AppEnv, jobId: string): Promise<string> {
+	await nameFor(env, "job_id", jobId);
+	return (await env.DB.prepare(`SELECT ${emailOf("names.job_id = ?")} AS email`).bind(jobId).first<string>("email"))!;
+}
+
+async function readAnswers(env: AppEnv, jobId: string, v: unknown) {
+	const basics = { ...(await getBasics(env)), email: await emailFor(env, jobId) };
+	const answers = list(v ?? [], "answers", 50, (item, what) => {
+		const a = object(item, what, ["question", "basics", "text", "sources"]);
+		const question = requiredText(a.question, `${what}.question`, 1000);
+		if (a.basics === undefined) {
+			const sources = [...new Set(list(a.sources ?? [], `${what}.sources`, 50, uuid))];
+			if (!sources.length) throw new HttpError(400, `${what}.sources is missing: name the material this answer is based on, or send { question, basics } to copy a field of the basics`);
+			return { what, question, author: "ai", text: requiredText(a.text, `${what}.text`, ANSWER_MAX), basics: null, sources };
+		}
+		if (a.text !== undefined || a.sources !== undefined) throw new HttpError(400, `${what}: send either basics or text with sources, not both`);
+		const field = oneOf(a.basics, `${what}.basics`, ANSWERABLE);
+		if (!basics[field]) throw new HttpError(400, `${what}.basics: the owner hasn't filled in ${field}. Ask it as a question instead`);
+		return { what, question, author: "basics", text: basics[field], basics: field, sources: [] };
+	});
+	const ids = JSON.stringify(answers.flatMap((a) => a.sources));
+	const { results } = await env.DB.prepare(`SELECT id FROM material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("material")}`).bind(ids).all<{ id: string }>();
+	for (const a of answers) {
+		const missing = a.sources.find((id) => !results.some((m) => m.id === id));
+		if (missing) throw new HttpError(400, `${a.what}.sources: there is no material ${missing}`);
+	}
+	return answers;
+}
+
+async function readQuestions(env: AppEnv, agent: Agent, v: unknown) {
+	const entries = await listEntries(env, agent);
+	return list(v ?? [], "questions", 20, (item, what) => {
+		const q = object(item, what, ["question", "why", "entryId"]);
+		const entryId = q.entryId === undefined || q.entryId === null ? null : uuid(q.entryId, `${what}.entryId`);
+		if (entryId && !entries.some((e) => e.id === entryId)) throw new HttpError(400, `${what}.entryId: there is no entry ${entryId}`);
+		return { question: requiredText(q.question, `${what}.question`, 1000), reason: requiredText(q.why, `${what}.why`, 1000), entryId };
+	});
+}
+
+/** One notice for all there is to write now. When nothing is, the job is ready and that is the news. */
+async function tellWhatToWrite(env: AppEnv, jobId: string, name: string): Promise<void> {
+	const row = await env.DB.prepare("SELECT COALESCE(SUM(type = 'rewrite'), 0) AS texts, COALESCE(SUM(type = 'answer'), 0) AS questions FROM items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')")
+		.bind(jobId)
+		.first<{ texts: number; questions: number }>();
+	const { texts, questions } = row!;
+	const said = [texts && `${texts} ${texts === 1 ? "text" : "texts"} to rewrite`, questions && `${questions} ${questions === 1 ? "question" : "questions"} to answer`].filter(Boolean);
+	if (said.length) await tell(env, "write", `${name}: ${said.join(" and ")}.`);
+}
+
+export const write: Kind = {
+	about: "Put together the CV for a job that fits from what the profile holds, and prepare the answers to the application form.",
+	gives:
+		"job (with posting and notes), email (the address of the owner for this application: use it, not the one in basics, wherever one is needed), research, contacts, profile (entries with material and bullets, basics, general material), resumes (the owner's own, the general one first: your starting point), ownAnswers (form answers the owner wrote for any job, with their sources), and from earlier rounds for this job, else null or empty: previousCv (then start from that), previousAnswers, asked (what the owner was asked, with the answer or null)",
+	fields: {
+		cv: `{ headline? (the title under the owner's name, like Backend Developer), introId? (one of basics.intros), entries: [{ id, bullets: [id of a bullet, or key of a draft], coursework? (names of an education's, left out: all) }], skillGroups? ([{ id, items: [ids of skills] }] of basics.skillGroups), sections? (their order, of ${SECTIONS.join(", ")}) }, everything in the order it appears. Without headline, skillGroups or sections they are as on the general resume`,
+		drafts: `list of new bullets, as many as the job needs: { key (your own name for it, used in cv), entryId, text, sources: [ids of material], skills?, angle? }`,
+		answers: `the form's questions you can answer: { question, basics: ${ANSWERABLE.join(", ")} } to copy a field, or { question, text, sources: [ids of material] }. They replace what agents answered before; what the owner wrote stays`,
+		questions: "what the material doesn't answer: { question, why, entryId? }. The owner is asked",
+	},
+	example: {
+		cv: { headline: "Android Developer", entries: [{ id: "6f1d1f3e-0000-4000-a000-000000000001", bullets: ["6f1d1f3e-0000-4000-a000-000000000002", "offline"] }] },
+		drafts: [{ key: "offline", entryId: "6f1d1f3e-0000-4000-a000-000000000001", text: "Built the offline cache of a maps app", sources: ["6f1d1f3e-0000-4000-a000-000000000003"], skills: ["Kotlin"] }],
+		answers: [{ question: "When can you start?", basics: "earliestStart" }],
+		questions: [{ question: "How many people used the app?", why: "The posting asks for work at scale" }],
+	},
+	rules: [
+		"Begin with the resume that is closest to the job, and change what makes it fit this one: the headline, the intro, which entries, bullets and skills, and their order. The headline is true of the owner and close to what the posting calls the role.",
+		"Only entries with onCv true go on the CV. The others are for form answers.",
+		"Bullets the owner wrote (author owner) come first, then another version that the owner wrote.",
+		"Prefer those: the owner has to rewrite every draft. Where none says what this job asks for and the material does, draft one. There is no limit. A draft of an earlier round is used by its id.",
+		"A draft that only rewords a bullet of the owner is refused, and so is a CV that says the same thing twice, in two versions of a bullet for example.",
+		"Every draft names the material it rests on, of the same entry or general. Without a source it is refused.",
+		"A draft never goes out as it is: the owner rewrites it in their own words first.",
+		"What the material doesn't say is a question, never an invention. Don't ask again what is in asked.",
+	],
+
+	async payload(env, agent, work) {
+		const row = await jobRow(env, work.job_id!);
+		const [job, email, about, profile, own, previousCv, before, questions, resumes] = await Promise.all([
+			jobForWork(env, row),
+			emailFor(env, row.id),
+			getResearch(env, row.company_id),
+			getProfile(env, agent),
+			ownAnswers(env),
+			getCv(env, agent, row),
+			previousAnswers(env, row.id),
+			asked(env, row.id),
+			listResumes(env),
+		]);
+		return { job, email, ...about, profile, resumes, ownAnswers: own, previousCv, previousAnswers: before, asked: questions };
+	},
+
+	async complete(env, agent, work, body: Fields, runId, at) {
+		const jobId = work.job_id!;
+		const drafts = await readDrafts(env, agent, body.drafts);
+		const [{ headline, introId, sections, skillGroups, selection }, answers, questions] = [await readCv(env, agent, jobId, body.cv, drafts), await readAnswers(env, jobId, body.answers), await readQuestions(env, agent, body.questions)];
+		const job = await jobRow(env, jobId);
+		const name = jobName(job);
+
+		const newBullets = drafts.map((d) => ({ id: d.id, entryId: d.entryId, text: d.text, sources: d.sources, skills: d.skills, angle: d.angle }));
+		const chosen = JSON.stringify(selection.flatMap((s) => s.bullets).filter((id) => !drafts.some((d) => d.id === id)));
+		const onCv = JSON.stringify(selection.map((s) => s.id));
+		const askedAbout = JSON.stringify([...new Set(questions.flatMap((q) => q.entryId ?? []))]);
+		const materialIds = JSON.stringify([...new Set([...drafts, ...answers].flatMap((x) => x.sources))]);
+		const all = (table: string, condition: string, ids: string, ...binds: unknown[]) => must(env, `NOT EXISTS (SELECT 1 FROM json_each(?) x WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE ${table}.id = x.value AND ${condition}))`, ids, ...binds);
+		return {
+			result: { job: { id: jobId }, drafts: drafts.map(({ key, id }) => ({ key, id })) },
+			statements: [
+				// What the checks above were made for is still so.
+				all("entries", "entries.deleted_at IS NULL AND entries.on_cv = 1", onCv),
+				all("entries", "entries.deleted_at IS NULL", askedAbout),
+				all("bullets", `${partExists("bullets")} AND (bullets.author = 'owner' OR bullets.draft_job_id = ?)`, chosen, jobId),
+				all("material", partExists("material"), materialIds),
+				env.DB.prepare(
+					`INSERT INTO bullets (id, entry_id, text, author, draft_job_id, sources, skills, angle, created_at, updated_at)
+					 SELECT value ->> '$.id', value ->> '$.entryId', value ->> '$.text', 'ai', ?1, value -> '$.sources', value -> '$.skills', value ->> '$.angle', ?2, ?2 FROM json_each(?3)`,
+				).bind(jobId, at, JSON.stringify(newBullets)),
+				env.DB.prepare(
+					`INSERT INTO cvs (job_id, headline, intro_id, sections, entries, skill_groups, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+					 ON CONFLICT (job_id) DO UPDATE SET headline = excluded.headline, intro_id = excluded.intro_id, sections = excluded.sections, entries = excluded.entries, skill_groups = excluded.skill_groups, updated_at = excluded.updated_at, pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_problem = '', pdf_as_of = NULL`,
+				).bind(jobId, headline, introId, JSON.stringify(sections), JSON.stringify(selection), JSON.stringify(skillGroups), at),
+				// What the owner answered stays, and isn't answered a second time.
+				env.DB.prepare("UPDATE answers SET deleted_at = ? WHERE job_id = ? AND author <> 'owner' AND deleted_at IS NULL").bind(at, jobId),
+				env.DB.prepare(
+					`INSERT INTO answers (id, job_id, position, question, text, author, basics, sources, updated_at)
+					 SELECT value ->> '$.id', ?1, key, value ->> '$.question', value ->> '$.text', value ->> '$.author', value ->> '$.basics', value -> '$.sources', ?2 FROM json_each(?3)
+					 WHERE NOT EXISTS (SELECT 1 FROM answers WHERE job_id = ?1 AND deleted_at IS NULL AND author = 'owner' AND question = value ->> '$.question' COLLATE NOCASE)`,
+				).bind(jobId, at, JSON.stringify(answers.map(({ what: _, ...a }) => ({ id: newId(), ...a })))),
+				openItems(
+					env,
+					"rewrite",
+					"todo",
+					{
+						sql: `SELECT bullets.id AS about, cvs.job_id AS job_id, bullets.id AS ref_id, '{"kind":"bullet"}' AS data
+						      FROM cvs, json_each(cvs.entries) s, json_each(s.value, '$.bullets') b JOIN bullets ON bullets.id = b.value WHERE cvs.job_id = ? AND bullets.author = 'ai'`,
+						binds: [jobId],
+					},
+					at,
+				),
+				openItems(env, "rewrite", "todo", { sql: `SELECT id AS about, job_id, id AS ref_id, '{"kind":"answer"}' AS data FROM answers WHERE job_id = ? AND author = 'ai' AND deleted_at IS NULL`, binds: [jobId] }, at),
+				openItems(
+					env,
+					"answer",
+					"todo",
+					{
+						sql: "SELECT ? || ':' || (value ->> '$.about') AS about, ? AS job_id, NULL AS ref_id, value -> '$.data' AS data FROM json_each(?)",
+						binds: [jobId, jobId, JSON.stringify(questions.map((q) => ({ about: normalize(q.question).trim().replace(/\s+/g, " "), data: q })))],
+					},
+					at,
+				),
+				// Drafts and answers that this round let go of need nothing any more.
+				syncRewrites(env, "bullets", "items.job_id = ?", [jobId], at),
+				syncRewrites(env, "answers", "items.job_id = ?", [jobId], at),
+				startNextRound(env, "?", [jobId], at),
+				record(
+					env,
+					agent,
+					[
+						...newBullets.map(
+							({ id, entryId: _, ...held }): Entered => ({ action: "bullet.add", targetType: "bullet", targetId: id, jobId, runId, summary: `Drafted a bullet for ${name}`, before: { deleted: true }, after: { deleted: false, author: "ai", ...held } }),
+						),
+						{ action: "job.write", targetType: "job", targetId: jobId, jobId, runId, summary: `Put together the CV for ${name}` },
+					],
+					at,
+				),
+			],
+			after: () => tellWhatToWrite(env, jobId, name),
+		};
+	},
+};

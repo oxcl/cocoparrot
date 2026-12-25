@@ -1,0 +1,126 @@
+import { cocoAuth, type Identity } from "@coco/auth-sdk";
+import { HttpError, cocoSecureHeaders, jsonErrorHandler, jsonNotFound, noStore } from "@coco/worker-kit";
+import { Hono } from "hono";
+import { logger } from "hono/logger";
+import { APP, type AppEnv } from "./lib";
+import { OpenAiError } from "./lib";
+import { quickAction, type Outcome } from "./phone";
+import { answerTo, type AskRequest } from "./simple";
+import type { CallRequest, OwnedCall } from "./assistant";
+export { Assistant } from "./assistant";
+
+const MAX_OFFER_CHARS = 64 * 1024;
+const MAX_RECORDING_BYTES = 8 * 1024 * 1024;
+
+type Env = { Bindings: AppEnv; Variables: { identity: Identity } };
+
+const app = new Hono<Env>();
+app.use("*", logger());
+app.get("/health", (c) => c.json({ status: "ok", env: c.env.APP_ENV, time: new Date().toISOString() }));
+
+/** The API of the phone app (docs/assistant/API.md). */
+const api = new Hono<Env>();
+api.use("*", cocoAuth({ app: APP }));
+
+const mine = (c: { env: AppEnv; var: { identity: Identity } }) => c.env.ASSISTANT.getByName(String(c.var.identity.userId));
+
+/** What OpenAI answered is shown to the user: it is their account and they can act on it. */
+const upstream = <T>(p: Promise<T>) => p.catch((e: unknown): never => {
+	console.error("openai", e);
+	throw new HttpError(502, e instanceof Error ? e.message : String(e));
+});
+
+const http = new Hono<Env>();
+http.use("*", cocoSecureHeaders());
+http.use("*", noStore());
+http.get("/chatgpt", async (c) => c.json({ connected: await mine(c).connected() }));
+http.post("/chatgpt/connect", async (c) => c.json(await upstream(mine(c).startLogin())));
+http.post("/chatgpt/poll", async (c) => c.json({ connected: await upstream(mine(c).pollLogin()) }));
+http.delete("/chatgpt", async (c) => {
+	await mine(c).disconnect();
+	return c.json({ connected: false });
+});
+
+// The call: the phone's WebRTC offer, answered by a stream of JSON lines with the answer first, then what is said. One
+// request on a connection the phone has open already, because every round trip here is waiting time.
+http.post("/call", async (c) => {
+	const wanted = await c.req.json<Partial<CallRequest>>().catch(() => ({}) as Partial<CallRequest>);
+	if (typeof wanted.sdp !== "string" || !wanted.sdp.startsWith("v=0") || wanted.sdp.length > MAX_OFFER_CHARS) throw new HttpError(400, "Expected a WebRTC offer");
+	const owned = { ...(wanted as CallRequest), userId: c.var.identity.userId } satisfies OwnedCall;
+	const call = await mine(c).fetch("https://assistant/call", { method: "POST", body: JSON.stringify(owned) });
+	return new Response(call.body, call); // whose headers can be added to
+});
+
+// The simple voice: one recording (or its text) in, what was said and the answer to it out, in the same JSON lines as a call.
+http.post("/ask", async (c) => {
+	if (Number(c.req.header("content-length") ?? 0) > MAX_RECORDING_BYTES) throw new HttpError(413, "The recording is too long");
+	const form = await c.req.formData().catch(() => undefined);
+	const file = form?.get("file");
+	let wanted: AskRequest;
+	try {
+		wanted = JSON.parse(String(form!.get("request") ?? "{}"));
+	} catch {
+		throw new HttpError(400, "Expected a request");
+	}
+	const own = typeof wanted?.text === "string" ? wanted.text.trim().slice(0, 4000) : "";
+	const recording = file instanceof File && file.size && file.size <= MAX_RECORDING_BYTES ? await file.arrayBuffer() : undefined;
+	if (!own && !recording) throw new HttpError(400, "Expected a recording or a text");
+	return new Response(
+		lines(async (tell) => {
+			const text = own || (await mine(c).dictate(recording!));
+			// The phone then writes down by itself what is said.
+			if (text === undefined) return tell({ type: "error", reason: "dictation" });
+			tell({ type: "said", role: "user", text });
+			if (!text) return;
+			const action = quickAction(text, true);
+			let outcome: Outcome | undefined;
+			if (action) {
+				const id = crypto.randomUUID();
+				const coming = mine(c).outcome(id);
+				tell({ type: "do", id, action });
+				outcome = await coming;
+			}
+			tell({ type: "said", role: "assistant", ...(await answerTo(c.env, c.var.identity.userId, text, wanted, outcome?.ok ? outcome.text : undefined)) });
+		}),
+		{ headers: { "content-type": "application/x-ndjson", "cache-control": "no-store, no-transform" } },
+	);
+});
+
+// The models with which the phone recognises commands by itself (docs/assistant/API.md "On the phone").
+http.get("/speech/:file{[a-z]+-[0-9]+\\.zip}", async (c) => {
+	const file = await c.env.SPEECH.get(c.req.param("file"));
+	if (!file) throw new HttpError(404, "There is no such model");
+	return new Response(file.body, { headers: { "content-type": "application/zip", "content-length": String(file.size) } });
+});
+
+// What came of an action that a stream told the phone to do.
+http.post("/done", async (c) => {
+	const { id, ok, text } = await c.req.json<{ id?: unknown; ok?: unknown; text?: unknown }>().catch(() => ({}) as Record<string, undefined>);
+	if (typeof id !== "string" || typeof ok !== "boolean" || typeof text !== "string") throw new HttpError(400, "Expected id, ok and text");
+	await mine(c).report(id, { ok, text: text.slice(0, 500) });
+	return c.body(null, 204);
+});
+
+/** A stream of JSON lines, sent as `work` tells them. */
+function lines(work: (tell: (message: object) => void) => Promise<void>): ReadableStream<Uint8Array> {
+	const encoder = new TextEncoder();
+	return new ReadableStream({
+		async start(out) {
+			const tell = (message: object) => out.enqueue(encoder.encode(`${JSON.stringify(message)}\n`));
+			try {
+				await work(tell);
+			} catch (e) {
+				console.error("ask", e);
+				tell(OpenAiError.event(e));
+			}
+			out.close();
+		},
+	});
+}
+
+api.route("/", http);
+app.route("/api/v1", api);
+app.notFound(jsonNotFound);
+app.onError(jsonErrorHandler());
+
+export default app;

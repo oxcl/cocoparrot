@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Coco Messenger</string>
+    <string name="channel_messages">Messages</string>
+    <string name="channel_sync">Cloud sync</string>
+    <string name="sending_from_web">Sending messages queued in the cloud…</string>
+    <string name="syncing">Syncing…</string>
+</resources>

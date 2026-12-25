@@ -1,0 +1,377 @@
+package app.coco.messenger.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.telephony.SmsMessage
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import app.coco.core.ai.SendDialog
+import app.coco.core.ai.TranslatableRow
+import app.coco.core.ai.TranslateBar
+import app.coco.core.ai.TranslateWhatShows
+import app.coco.core.ai.TranslatingPill
+import app.coco.core.ai.rememberConversationTranslation
+import app.coco.core.ui.CocoAvatar
+import app.coco.core.ui.CocoTheme
+import app.coco.core.ui.CocoTopBar
+import app.coco.core.ui.MessageComposer
+import app.coco.core.ui.SelectionAction
+import app.coco.core.ui.SelectionBar
+import app.coco.core.ui.SelectionTopBar
+import app.coco.core.ui.StarButton
+import app.coco.core.ui.TickBox
+import app.coco.core.ui.colors
+import app.coco.core.ui.rememberListSelection
+import app.coco.messenger.CocoApp
+import app.coco.messenger.cloud.Cloud
+import app.coco.messenger.cloud.CloudMessage
+import app.coco.messenger.cloud.StateRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * One conversation (a contact on one line), from the cloud: the chat screen. (Peek, from a notification, shows the
+ * end of it with the shared core:ui Peek card: see PeekActivity.)
+ *
+ * It draws immediately from the cache / this phone's SMS, then refreshes from the server every few seconds and
+ * whenever something changes (push, upload, action).
+ */
+@Composable
+fun ConversationView(
+  lineId: Int,
+  addressKey: String,
+  address: String,
+  onClose: () -> Unit,
+  onSettings: () -> Unit,
+  trash: Boolean = false,
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val appScope = (context.applicationContext as CocoApp).scope
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  // First frame comes from memory only (no disk, no database: the chat must open instantly); the disk cache and this
+  // phone's own SMS are merged in right after, then the server's copy.
+  var thread by remember(lineId, addressKey) { mutableStateOf(if (trash) null else Cloud.memorySnapshot(lineId, addressKey)) }
+  var error by remember { mutableStateOf<String?>(null) }
+  var text by rememberSaveable(lineId, addressKey) { mutableStateOf("") }
+  // The draft as the server last gave it to this screen (null until the server answered). Only a draft that differs
+  // from it is saved on leaving, so a stale screen never overwrites a draft written elsewhere.
+  var loadedDraft by rememberSaveable(lineId, addressKey) { mutableStateOf<String?>(null) }
+  var marking by remember(lineId, addressKey) { mutableStateOf(false) }
+
+  suspend fun reload() {
+    runCatching { Cloud.thread(context, lineId, addressKey, trash) }
+      .onSuccess { fresh ->
+        thread = withContext(Dispatchers.IO) { if (trash) fresh else Cloud.mergeLocal(context, fresh, lineId, addressKey, address) }
+        error = null
+        if (loadedDraft == null) {
+          val draft = fresh.conversation.draft.orEmpty()
+          loadedDraft = draft
+          if (text.isEmpty()) text = draft
+        }
+      }
+      .onFailure {
+        if (it is CancellationException) throw it // the screen closed mid-load: not an error
+        error = it.message ?: "Offline"
+      }
+  }
+
+  fun act(label: String, closeAfter: Boolean, block: suspend () -> Unit) {
+    scope.launch {
+      runCatching { block() }
+        .onSuccess { if (closeAfter) onClose() else reload() }
+        .onFailure {
+          if (it is CancellationException) throw it
+          Toast.makeText(context, "$label failed: ${it.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+  }
+
+  LaunchedEffect(lineId, addressKey) {
+    if (!trash) withContext(Dispatchers.IO) { Cloud.localSnapshot(context, lineId, addressKey, address) }?.let { snap ->
+      // Don't replace a server copy that raced in first.
+      if (thread == null || thread?.messages.orEmpty().size < snap.messages.size) thread = snap
+    }
+    // Only while on screen: a chat left in the back stack doesn't keep polling (or reading new messages).
+    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+      // Clear this conversation's notifications as soon as it's on screen.
+      withContext(Dispatchers.IO) { Cloud.markLocalRead(context, lineId, addressKey, Long.MAX_VALUE) }
+      launch { Cloud.changed.collect { reload() } }
+      while (true) {
+        reload()
+        delay(8_000)
+      }
+    }
+  }
+
+  val conv = thread?.conversation
+  val resumed by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+  // Having the chat open reads it (for you, on all your clients), including messages that arrive while it's open.
+  LaunchedEffect(conv?.unread, resumed) {
+    if (!trash && conv != null && conv.unread > 0 && !marking &&
+      resumed.isAtLeast(Lifecycle.State.RESUMED)
+    ) {
+      marking = true
+      runCatching { Cloud.setState(context, lineId, addressKey, StateRequest(read = true)) }
+      reload()
+      marking = false
+    }
+  }
+  // Leaving with unsent text keeps it as a draft (yours, on every client); clearing it removes the draft.
+  DisposableEffect(lineId, addressKey) {
+    onDispose {
+      if (trash) return@onDispose
+      val current = text.trim()
+      val known = loadedDraft
+      val changed = if (known == null) current.isNotEmpty() else current != known.trim()
+      if (changed) appScope.launch { runCatching { Cloud.saveDraft(context, lineId, address, current) } }
+    }
+  }
+
+  val title = conv?.address ?: address
+  val subtitle = conv?.let { it.line + if (it.lineOnline) "" else " · offline" }.orEmpty()
+  val messages = thread?.messages.orEmpty()
+  // Chrome-style translation of what the other side wrote (core:ai): the bar asks, the bubbles show the answer.
+  val received = remember(messages) { messages.filter { !it.fromMe }.map { it.body } }
+  val translation = rememberConversationTranslation(Cloud.api(context).translate, Cloud.translation, Cloud.sentTranslations, "sms:$addressKey", received)
+  val list = rememberLazyListState()
+  TranslateWhatShows(translation, list, remember(messages) { messages.asReversed().map { m -> TranslatableRow(m.id, m.body.takeIf { !m.fromMe }) } })
+  val pending = thread?.pending.orEmpty()
+  ShowNewest(list, pending.lastOrNull()?.let { "p" + it.id } ?: messages.lastOrNull()?.id, mine = pending.isNotEmpty() || messages.lastOrNull()?.fromMe == true)
+  // Selection mode, like the chat list: long-press selects a message, taps add or remove, the actions replace the composer.
+  val selection = rememberListSelection(remember(messages) { messages.map { it.id } })
+  val selecting = selection.active
+  val shown: (CloudMessage) -> String = { m -> (if (m.fromMe) translation.typedFor(m.body) else translation.translated(m.body)) ?: m.body }
+
+  fun deliver(typed: String, body: String) {
+    if (text.trim() == typed) text = "" // not what was written while it was being translated
+    scope.launch {
+      runCatching { Cloud.send(context, lineId, conv?.address ?: address, body) }
+        .onSuccess {
+          loadedDraft = "" // sending cleared the draft on the server
+          reload()
+        }
+        .onFailure {
+          if (text.isBlank()) text = typed
+          Toast.makeText(context, "Couldn't send: ${it.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+  }
+
+  SendDialog(translation, ::smsNote)
+
+  val body: @Composable (Modifier) -> Unit = { modifier ->
+    Column(modifier) {
+      if (!trash) TranslateBar(translation, what = "conversation", contact = title, onSettings = onSettings)
+      Box(Modifier.weight(1f).fillMaxWidth()) {
+      if (error != null && thread == null) {
+        Text("Can't load this conversation: $error", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+      }
+      LazyColumn(
+        state = list,
+        modifier = Modifier.fillMaxSize(),
+        reverseLayout = true,
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        items(pending.asReversed(), key = { "p" + it.id }) { p ->
+          val typed = translation.typedFor(p.body)
+          Bubble(typed ?: p.body, p.createdAt, fromMe = true, sent = p.body.takeIf { typed != null }, failed = p.status == "failed",
+            status = if (p.status == "failed") "Failed: ${p.error ?: "unknown"}" else if (conv?.lineOnline == false) "Waiting for the phone…" else "Sending…")
+        }
+        items(messages.asReversed(), key = { it.id }) { m ->
+          Bubble(shown(m), m.date, m.fromMe, sent = m.body.takeIf { m.fromMe && it != shown(m) }, failed = m.status == "failed",
+            status = when (m.status) { "sending" -> "Sending…"; "failed" -> "Failed"; else -> null },
+            selected = selection.tick(m.id),
+            onClick = if (selecting) ({ selection.toggle(m.id) }) else null,
+            // A selected message leaves the long-press to its text (the selection handles); tap deselects.
+            onLongClick = if (m.id in selection) null else ({ selection.toggle(m.id) }))
+        }
+      }
+      TranslatingPill(translation.busy || translation.outgoing?.asks == false, Modifier.fillMaxWidth())
+      }
+      if (trash || selecting) return@Column
+      if (conv?.canSend == false) {
+        Text("You can read this line but not send from it.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+      } else {
+        MessageComposer(text, { text = it }, if (conv?.lineOnline == false) "Message (sends when that phone is back)" else "Message", onSend = {
+          val typed = text.trim()
+          translation.send(typed) { deliver(typed, it) }
+        })
+      }
+    }
+  }
+
+  val unreadAction = { act("Mark unread", true) { Cloud.setState(context, lineId, addressKey, StateRequest(read = false)) } }
+  val archiveAction = { act("Archive", true) { Cloud.setState(context, lineId, addressKey, StateRequest(archived = conv?.archived != true)) } }
+  val starAction = { act("Star", false) { Cloud.setState(context, lineId, addressKey, StateRequest(starred = conv?.starred != true)) } }
+  val pinAction = { act("Pin", false) { Cloud.setState(context, lineId, addressKey, StateRequest(pinned = conv?.pinned != true)) } }
+  val spamAction = { act("Spam", true) { Cloud.setSpam(context, lineId, addressKey, messages.none { it.spam }) } }
+  val deleteAction = { act(if (trash) "Restore" else "Delete", true) { Cloud.setTrashed(context, lineId, addressKey, !trash) } }
+
+  Scaffold(
+    topBar = {
+      if (selecting) SelectionTopBar(selection) else CocoTopBar(
+        title,
+        onBack = onClose,
+        subtitle = subtitle,
+        avatar = { CocoAvatar(title, size = 38.dp) },
+        actions = {
+          StarButton(conv?.starred == true, starAction)
+          var menu by remember { mutableStateOf(false) }
+          IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
+          DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            val item = @Composable { label: String, onClick: () -> Unit ->
+              DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; onClick() })
+            }
+            if (!trash) {
+              item(if (conv?.pinned == true) "Unpin" else "Pin", pinAction)
+              item(if (conv?.archived == true) "Move to inbox" else "Archive", archiveAction)
+              item("Mark unread", unreadAction)
+            }
+            if (conv?.canOrganize != false) {
+              if (!trash) item(if (messages.any { it.spam }) "Not spam" else "Report spam", spamAction)
+              item(if (trash) "Restore" else "Delete", deleteAction)
+            }
+          }
+        },
+      )
+    },
+    bottomBar = {
+      if (selecting) {
+        val chosen = messages.filter { it.id in selection }
+        SelectionBar(
+          listOf(
+            SelectionAction("Copy", Icons.Outlined.ContentCopy) {
+              val clip = context.getSystemService(ClipboardManager::class.java)
+              clip.setPrimaryClip(ClipData.newPlainText("Messages", chosen.joinToString("\n") { shown(it) }))
+              Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+              selection.clear()
+            },
+            selection.allAction(messages.map { it.id }),
+            SelectionAction("Retranslate", Icons.Outlined.Translate, rare = true, enabled = chosen.any { !it.fromMe }) {
+              translation.retranslate(chosen.filter { !it.fromMe }.map { it.body })
+              selection.clear()
+            },
+          ),
+        )
+      }
+    },
+  ) { padding -> body(Modifier.padding(padding).fillMaxSize().imePadding()) }
+}
+
+/**
+ * Keeps the end of a conversation (item 0 of its reversed [list]) in sight when the [newest] message changes: always for
+ * one of [mine], for theirs only if the end was in sight. Otherwise a list stays with the message it showed.
+ */
+@Composable
+fun ShowNewest(list: LazyListState, newest: Any?, mine: Boolean) {
+  // An effect, before the list is laid out with the new message: it still knows where it was.
+  DisposableEffect(list, newest) {
+    if (mine || list.firstVisibleItemIndex == 0) list.requestScrollToItem(0)
+    onDispose {}
+  }
+}
+
+/** What a text costs to send, when that is more than one SMS (letters outside the Latin alphabet fit only 70 in one). */
+fun smsNote(text: String): String? = SmsMessage.calculateLength(text, false)[0].takeIf { it > 1 }?.let { "Goes out as $it SMS" }
+
+/**
+ * One message: theirs white at the left, yours on a tint of the accent at the right, one that couldn't be sent outlined in the
+ * error colour. [sent] is what really went out, when [body] is what was typed before translating. In selection mode [selected] is true or false (a tick circle at the row's start), otherwise null.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Bubble(
+  body: String,
+  date: Long,
+  fromMe: Boolean,
+  sent: String? = null,
+  failed: Boolean = false,
+  status: String? = null,
+  selected: Boolean? = null,
+  onClick: (() -> Unit)? = null,
+  onLongClick: (() -> Unit)? = null,
+) {
+  val context = LocalContext.current
+  val scheme = MaterialTheme.colorScheme
+  val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromMe) 18.dp else 10.dp, bottomEnd = if (fromMe) 10.dp else 18.dp)
+  val fill = if (fromMe && !failed) scheme.primaryContainer else CocoTheme.colors.card
+  val edge = when {
+    failed -> scheme.error
+    selected == true -> scheme.primary
+    fromMe -> Color.Transparent
+    else -> CocoTheme.colors.divider
+  }
+  // A selected message is tinted across the row; its text can then be selected (long-press again: the two handles).
+  val row = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+    .background(if (selected == true) scheme.primary.copy(alpha = 0.10f) else Color.Transparent)
+    .let { if (onClick != null || onLongClick != null) it.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick) else it }
+  Row(row, verticalAlignment = Alignment.CenterVertically) {
+    if (selected != null) TickBox(selected, Modifier.padding(start = 4.dp, end = 10.dp))
+    Box(Modifier.weight(1f), contentAlignment = if (fromMe) Alignment.CenterEnd else Alignment.CenterStart) {
+      Column(Modifier.widthIn(max = 310.dp).background(fill, shape).border(1.dp, edge, shape).padding(horizontal = 14.dp, vertical = 9.dp)) {
+        if (selected == true) SelectionContainer { Text(body, color = scheme.onSurface) } else Text(body, color = scheme.onSurface)
+        if (sent != null) Text(sent, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
+        Text(
+          formatTime(context, date) + (status?.let { " · $it" } ?: ""),
+          color = if (failed) scheme.error else scheme.onSurfaceVariant,
+          style = MaterialTheme.typography.labelSmall,
+          modifier = Modifier.padding(top = 3.dp).align(if (fromMe) Alignment.End else Alignment.Start),
+        )
+      }
+    }
+  }
+}

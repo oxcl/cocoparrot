@@ -1,0 +1,20 @@
+{
+	"name": "@coco/calendar",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"description": "The calendars every Coco app shares (docs/SHARED.md §7): Gregorian and Jalali (Shamsi) dates, conversion between them, repeating events (RFC 5545 rules, in Shamsi too), local time in a zone, and iCalendar files (./ics). Pure code; android/core/calendar is its twin.",
+	"exports": {
+		".": "./src/index.ts",
+		"./ics": "./src/ics.ts"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p test",
+		"web": "node -e \"const fs=require('fs');fs.writeFileSync('web/calendar.js',require('module').stripTypeScriptTypes(fs.readFileSync('src/dates.ts','utf8')))\""
+	},
+	"devDependencies": {
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}

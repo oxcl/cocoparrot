@@ -1,0 +1,637 @@
+{
+	"_": "Executable contract of the schedule logic: workers/pills/src/schedule.ts and the Kotlin port (android/apps/pills, app.coco.pills.core.Schedule) both run every case. Times are ISO-8601; `first` of an interval schedule is one too; `records[].at` too.",
+	"cases": [
+		{
+			"name": "daily twice, morning dose is due, the rest upcoming",
+			"tz": "Europe/Berlin",
+			"now": "2026-12-20T09:00:00+01:00",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "day",
+					"times": [
+						"08:00",
+						"20:00"
+					],
+					"start": "2026-12-20"
+				},
+				"startAt": "2026-12-20T00:00:00+01:00",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-12-20T00:00:00+01:00",
+			"until": "2026-12-21T23:59:00+01:00",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T08:00:00+01:00",
+					"state": "due"
+				},
+				{
+					"dueAt": "2026-12-20T20:00:00+01:00",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2026-12-21T08:00:00+01:00",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2026-12-21T20:00:00+01:00",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "an unanswered dose is missed after its window",
+			"tz": "Europe/Berlin",
+			"now": "2026-12-20T12:00:00+01:00",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "day",
+					"times": [
+						"08:00",
+						"20:00"
+					],
+					"start": "2026-12-20"
+				},
+				"startAt": "2026-12-20T00:00:00+01:00",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-12-20T00:00:00+01:00",
+			"until": "2026-12-20T23:59:00+01:00",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T08:00:00+01:00",
+					"state": "missed"
+				},
+				{
+					"dueAt": "2026-12-20T20:00:00+01:00",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "the window ends at the next dose when that comes first",
+			"tz": "Europe/Berlin",
+			"now": "2026-12-20T20:00:00+01:00",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "day",
+					"times": [
+						"08:00",
+						"20:00"
+					],
+					"start": "2026-12-20"
+				},
+				"startAt": "2026-12-20T00:00:00+01:00",
+				"archivedAt": null,
+				"missedAfterMin": 900
+			},
+			"records": [],
+			"from": "2026-12-20T00:00:00+01:00",
+			"until": "2026-12-20T23:59:00+01:00",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T08:00:00+01:00",
+					"state": "missed"
+				},
+				{
+					"dueAt": "2026-12-20T20:00:00+01:00",
+					"state": "due"
+				}
+			]
+		},
+		{
+			"name": "recorded doses keep their status",
+			"tz": "Europe/Berlin",
+			"now": "2026-12-20T21:00:00+01:00",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "day",
+					"times": [
+						"08:00",
+						"20:00"
+					],
+					"start": "2026-12-20"
+				},
+				"startAt": "2026-12-20T00:00:00+01:00",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [
+				{
+					"dueAt": "2026-12-20T08:00:00+01:00",
+					"status": "taken",
+					"at": "2026-12-20T08:05:00+01:00"
+				},
+				{
+					"dueAt": "2026-12-20T20:00:00+01:00",
+					"status": "skipped",
+					"at": "2026-12-20T20:10:00+01:00"
+				}
+			],
+			"from": "2026-12-20T00:00:00+01:00",
+			"until": "2026-12-20T23:59:00+01:00",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T08:00:00+01:00",
+					"state": "taken"
+				},
+				{
+					"dueAt": "2026-12-20T20:00:00+01:00",
+					"state": "skipped"
+				}
+			]
+		},
+		{
+			"name": "a missed record stays missed",
+			"tz": "Europe/Berlin",
+			"now": "2026-12-20T21:00:00+01:00",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "day",
+					"times": [
+						"08:00",
+						"20:00"
+					],
+					"start": "2026-12-20"
+				},
+				"startAt": "2026-12-20T00:00:00+01:00",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [
+				{
+					"dueAt": "2026-12-20T08:00:00+01:00",
+					"status": "missed",
+					"at": "2026-12-20T10:00:00+01:00"
+				}
+			],
+			"from": "2026-12-20T00:00:00+01:00",
+			"until": "2026-12-20T09:00:00+01:00",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T08:00:00+01:00",
+					"state": "missed"
+				}
+			]
+		},
+		{
+			"name": "nothing is due before the pill started",
+			"tz": "Europe/Berlin",
+			"now": "2026-12-20T13:00:00+01:00",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "day",
+					"times": [
+						"08:00",
+						"20:00"
+					],
+					"start": "2026-12-20"
+				},
+				"startAt": "2026-12-20T12:00:00+01:00",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-12-20T00:00:00+01:00",
+			"until": "2026-12-20T23:59:00+01:00",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T20:00:00+01:00",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "nothing is due after the pill was archived",
+			"tz": "UTC",
+			"now": "2026-12-21T00:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "day",
+					"times": [
+						"08:00",
+						"20:00"
+					],
+					"start": "2026-12-20"
+				},
+				"startAt": "2026-12-19T00:00:00Z",
+				"archivedAt": "2026-12-20T10:00:00Z",
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-12-20T00:00:00Z",
+			"until": "2026-12-21T23:59:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T08:00:00Z",
+					"state": "missed"
+				}
+			]
+		},
+		{
+			"name": "every three weeks",
+			"tz": "UTC",
+			"now": "2026-12-01T00:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 3,
+					"unit": "week",
+					"times": [
+						"09:00"
+					],
+					"start": "2026-12-01"
+				},
+				"startAt": "2026-12-01T00:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-12-01T00:00:00Z",
+			"until": "2027-03-01T00:00:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-01T09:00:00Z",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2026-12-22T09:00:00Z",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2027-01-12T09:00:00Z",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2027-02-02T09:00:00Z",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2027-02-23T09:00:00Z",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "every two days",
+			"tz": "UTC",
+			"now": "2026-12-01T00:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 2,
+					"unit": "day",
+					"times": [
+						"09:00"
+					],
+					"start": "2026-12-01"
+				},
+				"startAt": "2026-12-01T00:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-12-04T00:00:00Z",
+			"until": "2026-12-09T00:00:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-05T09:00:00Z",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2026-12-07T09:00:00Z",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "monthly keeps the day, shortened in short months",
+			"tz": "UTC",
+			"now": "2026-01-01T00:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "month",
+					"times": [
+						"09:00"
+					],
+					"start": "2026-01-31"
+				},
+				"startAt": "2026-01-01T00:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-01-01T00:00:00Z",
+			"until": "2026-05-01T00:00:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-01-31T09:00:00Z",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2026-02-28T09:00:00Z",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2026-03-31T09:00:00Z",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2026-04-30T09:00:00Z",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "clock times follow the zone's offset across the change to summer time",
+			"tz": "Europe/Berlin",
+			"now": "2027-03-20T00:00:00+01:00",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "day",
+					"times": [
+						"08:00"
+					],
+					"start": "2027-03-20"
+				},
+				"startAt": "2027-03-20T00:00:00+01:00",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2027-03-27T00:00:00+01:00",
+			"until": "2027-03-29T23:59:00+02:00",
+			"expect": [
+				{
+					"dueAt": "2027-03-27T08:00:00+01:00",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2027-03-28T08:00:00+02:00",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2027-03-29T08:00:00+02:00",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "clock times in a zone behind UTC",
+			"tz": "America/New_York",
+			"now": "2026-12-20T00:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "calendar",
+					"every": 1,
+					"unit": "day",
+					"times": [
+						"22:30"
+					],
+					"start": "2026-12-20"
+				},
+				"startAt": "2026-12-20T00:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-12-20T00:00:00Z",
+			"until": "2026-12-22T12:00:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T22:30:00-05:00",
+					"state": "upcoming"
+				},
+				{
+					"dueAt": "2026-12-21T22:30:00-05:00",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "an interval from the last intake follows when it was really taken",
+			"tz": "UTC",
+			"now": "2026-12-20T18:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "interval",
+					"everyMinutes": 480,
+					"from": "taken",
+					"first": "2026-12-20T09:00:00Z"
+				},
+				"startAt": "2026-12-20T09:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [
+				{
+					"dueAt": "2026-12-20T09:00:00Z",
+					"status": "taken",
+					"at": "2026-12-20T09:40:00Z"
+				}
+			],
+			"from": "2026-12-20T00:00:00Z",
+			"until": "2026-12-21T12:00:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T09:00:00Z",
+					"state": "taken"
+				},
+				{
+					"dueAt": "2026-12-20T17:40:00Z",
+					"state": "due"
+				}
+			]
+		},
+		{
+			"name": "an interval waits for a dose that is not due yet",
+			"tz": "UTC",
+			"now": "2026-12-20T10:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "interval",
+					"everyMinutes": 480,
+					"from": "taken",
+					"first": "2026-12-20T09:00:00Z"
+				},
+				"startAt": "2026-12-20T09:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [
+				{
+					"dueAt": "2026-12-20T09:00:00Z",
+					"status": "taken",
+					"at": "2026-12-20T09:40:00Z"
+				}
+			],
+			"from": "2026-12-20T00:00:00Z",
+			"until": "2026-12-22T00:00:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T09:00:00Z",
+					"state": "taken"
+				},
+				{
+					"dueAt": "2026-12-20T17:40:00Z",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "a missed interval dose does not stop the chain",
+			"tz": "UTC",
+			"now": "2026-12-20T20:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "interval",
+					"everyMinutes": 480,
+					"from": "taken",
+					"first": "2026-12-20T09:00:00Z"
+				},
+				"startAt": "2026-12-20T09:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-12-20T00:00:00Z",
+			"until": "2026-12-21T12:00:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T09:00:00Z",
+					"state": "missed"
+				},
+				{
+					"dueAt": "2026-12-20T17:00:00Z",
+					"state": "missed"
+				},
+				{
+					"dueAt": "2026-12-21T01:00:00Z",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "a skipped interval dose continues from its due time",
+			"tz": "UTC",
+			"now": "2026-12-20T10:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "interval",
+					"everyMinutes": 480,
+					"from": "taken",
+					"first": "2026-12-20T09:00:00Z"
+				},
+				"startAt": "2026-12-20T09:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [
+				{
+					"dueAt": "2026-12-20T09:00:00Z",
+					"status": "skipped",
+					"at": "2026-12-20T09:30:00Z"
+				}
+			],
+			"from": "2026-12-20T00:00:00Z",
+			"until": "2026-12-21T12:00:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T09:00:00Z",
+					"state": "skipped"
+				},
+				{
+					"dueAt": "2026-12-20T17:00:00Z",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "an interval on a fixed grid",
+			"tz": "UTC",
+			"now": "2026-12-20T12:30:00Z",
+			"pill": {
+				"schedule": {
+					"type": "interval",
+					"everyMinutes": 360,
+					"from": "clock",
+					"first": "2026-12-20T06:00:00Z"
+				},
+				"startAt": "2026-12-20T06:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 120
+			},
+			"records": [],
+			"from": "2026-12-20T06:00:00Z",
+			"until": "2026-12-20T18:00:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T06:00:00Z",
+					"state": "missed"
+				},
+				{
+					"dueAt": "2026-12-20T12:00:00Z",
+					"state": "due"
+				},
+				{
+					"dueAt": "2026-12-20T18:00:00Z",
+					"state": "upcoming"
+				}
+			]
+		},
+		{
+			"name": "a grid dose is missed when the next one is due before the window ends",
+			"tz": "UTC",
+			"now": "2026-12-20T09:00:00Z",
+			"pill": {
+				"schedule": {
+					"type": "interval",
+					"everyMinutes": 60,
+					"from": "clock",
+					"first": "2026-12-20T06:00:00Z"
+				},
+				"startAt": "2026-12-20T06:00:00Z",
+				"archivedAt": null,
+				"missedAfterMin": 600
+			},
+			"records": [],
+			"from": "2026-12-20T07:00:00Z",
+			"until": "2026-12-20T09:30:00Z",
+			"expect": [
+				{
+					"dueAt": "2026-12-20T07:00:00Z",
+					"state": "missed"
+				},
+				{
+					"dueAt": "2026-12-20T08:00:00Z",
+					"state": "missed"
+				},
+				{
+					"dueAt": "2026-12-20T09:00:00Z",
+					"state": "due"
+				}
+			]
+		}
+	]
+}

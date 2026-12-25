@@ -1,0 +1,285 @@
+package app.coco.jobs.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import app.coco.core.ui.IconLine
+import app.coco.core.ui.Inset
+import app.coco.core.ui.ItemCard
+import app.coco.core.ui.LabelPill
+import app.coco.core.ui.PrimaryButton
+import app.coco.core.ui.SecondaryButton
+import app.coco.core.ui.Tones
+import app.coco.jobs.OpenAgents
+import app.coco.jobs.OpenHistory
+import app.coco.jobs.OpenJob
+import app.coco.jobs.data.Change
+import app.coco.jobs.data.Draft
+import app.coco.jobs.data.DraftState
+import app.coco.jobs.data.FormAnswer
+import app.coco.jobs.data.Material
+import app.coco.jobs.data.TodayItem
+import kotlinx.coroutines.Dispatchers
+
+/** Text an agent may make this long is shown whole at once; of longer text there is a button to see the rest. */
+private const val WHOLE = 800
+
+/** A to-do: what kind of thing it is, what is needed and for which job; when [open], also everything needed to do it. */
+@Composable
+fun TodoCard(item: TodayItem, open: Boolean, onToggle: () -> Unit, go: (NavKey) -> Unit) {
+  val writes = item.type == REWRITE || item.type == ANSWER
+  val begun = writes && LocalDrafts.current.forItem(item.id, item.data.entryId).collectState().unsaved
+  ItemCard(
+    title = item.title,
+    onClick = onToggle,
+    above = {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        LabelPill(itemType(item.type), tone = itemTone(item.type))
+        Spacer(Modifier.weight(1f))
+        Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    },
+    body = {
+      About(item)
+      if (begun && !open) LabelPill("What you wrote so far is kept.", tone = Tones.Blue)
+    },
+    expansion = if (!open) null else {
+      {
+        HorizontalDivider()
+        when (item.type) {
+          REWRITE -> Rewriting(item, go)
+          ANSWER -> Answering(item, go)
+          SUBMIT -> Submitting(item, go)
+          MESSAGE -> {
+            item.data.contact?.let { Inset("Whom to write to") { ContactFacts(it) } }
+            Done(item, "I wrote to them")
+            Buttons { NotNeeded(item); OpenItsJob(item, go) }
+          }
+          FOLLOW_UP -> {
+            item.data.submittedAt?.let { Fact("Submitted", momentText(it, use24Hour())) }
+            item.data.contacts.forEach { Inset("Person there") { ContactFacts(it) } }
+            Done(item, "I followed up")
+            Buttons { NotNeeded(item); OpenItsJob(item, go) }
+          }
+          PREPARE -> {
+            Text("Everything about the job, the company and its people, and what you sent them, is on the job's page.")
+            item.job?.let { job -> PrimaryButton(onClick = { go(OpenJob(job.id)) }, modifier = Modifier.fillMaxWidth()) { Text("Open the job") } }
+            Done(item, "I'm prepared", main = false)
+          }
+          else -> Buttons { OpenItsJob(item, go) }
+        }
+      }
+    },
+  )
+}
+
+/** The job an item is about and, below it, why it is there (or all that happened). */
+@Composable
+private fun About(item: TodayItem) {
+  item.job?.let { IconLine(Icons.Outlined.WorkOutline, jobAndCompany(it), description = "Job") }
+  itemText(item)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+/** Something that happened. It is all there to read, so it needs no opening: a tap leads to what it is about. */
+@Composable
+fun UpdateCard(item: TodayItem, go: (NavKey) -> Unit) {
+  val undo = LocalUndo.current
+  val repo = LocalData.current.today
+  ItemCard(
+    title = item.title,
+    time = dayText(item.createdAt),
+    onClick = { go(item.job?.let { OpenJob(it.id) } ?: if (item.type == FAILED) OpenHistory else OpenAgents) },
+    above = { LabelPill(itemType(item.type), tone = itemTone(item.type)) },
+    body = { About(item) },
+    expansion = {
+      Buttons {
+        if (item.type == FAILED) PrimaryButton(onClick = { undo.each(listOf("retry"), "Started again. An agent takes it up next", NOT_DONE) { repo.act(item, it) } }) { Text("Try again") }
+        SecondaryButton(onClick = { undo.each(listOf("done"), null, NOT_DONE) { repo.act(item, it) } }) { Text("Got it") }
+      }
+    },
+  )
+}
+
+private const val NOT_DONE = "Not done"
+
+// ---------------------------------------------------------------- By type
+
+/** The draft, what it rests on, and room for the owner's words right below, so both stay in view while they write. */
+@Composable
+private fun ColumnScope.Rewriting(item: TodayItem, go: (NavKey) -> Unit) {
+  val repo = LocalData.current.today
+  val undo = LocalUndo.current
+  val answer = item.data.kind == "answer"
+  item.data.draft?.let { draft -> Inset("The draft", tone = Tones.Blue) { SelectionContainer { Text(draft) } } }
+  if (item.data.sources.isNotEmpty()) Inset("What it rests on") { item.data.sources.forEach { SourceText(it) } }
+  OwnWords(
+    item, "In your words", "Save my words", "Saved in your words", send = { repo.rewrite(item, it) },
+    also = { if (answer) SecondaryButton(onClick = { undo.each(listOf("accept"), "Accepted as it is", NOT_DONE) { repo.act(item, it) } }) { Text("Accept it as it is") } },
+  ) {
+    TextButton(onClick = { undo.each(listOf("drop"), "Dropped", NOT_DONE) { repo.act(item, it) } }) {
+      Text(if (answer) "Leave this answer out" else "Drop this line", color = MaterialTheme.colorScheme.error)
+    }
+    OpenItsJob(item, go)
+  }
+}
+
+@Composable
+private fun ColumnScope.Answering(item: TodayItem, go: (NavKey) -> Unit) {
+  val repo = LocalData.current.today
+  val draft = LocalDrafts.current.forItem(item.id, item.data.entryId)
+  val state = draft.collectState()
+  val entries = item.data.entries
+  // An entry that was deleted meanwhile isn't offered any more.
+  val kept = entries.firstOrNull { it.id == state.written.entryId }
+  val where = @Composable {
+    BelongsTo(kept?.id, entries.map { EntryOption(it.id, it.title, "") }, enabled = !state.sending, label = "Kept as material about", onSelect = draft::keepWith)
+    Hint("Agents read it there, so nobody asks again.")
+  }
+  OwnWords(
+    item, "Your answer", "Save the answer", "Answer saved", send = { repo.answer(item, it, kept?.id) }, below = where,
+    also = { NotNeeded(item) },
+  ) { OpenItsJob(item, go) }
+}
+
+@Composable
+private fun ColumnScope.Submitting(item: TodayItem, go: (NavKey) -> Unit) {
+  val repo = LocalData.current.today
+  val undo = LocalUndo.current
+  val browser = LocalUriHandler.current
+  val job = item.job ?: return
+  var asking by rememberSaveable { mutableStateOf(false) }
+  item.data.deadline?.let { Fact("Apply until", bothDates(it)) }
+  val url = item.data.url?.takeIf { webAddress(it) == it }
+  if (url != null) SecondaryButton(
+    onClick = { runCatching { browser.openUri(url) }.onFailure { undo.tell("No app on this phone opens web addresses", problem = true) } },
+    modifier = Modifier.fillMaxWidth(),
+    icon = Icons.AutoMirrored.Outlined.OpenInNew,
+  ) { Text("Open on ${hostOf(url) ?: "the web"}") }
+  else Hint("The address of the form isn't known. Look where you saw the ad.")
+  Inset("The CV") { CvFile(job.id, item.data.pdf) }
+  if (item.data.answers.isNotEmpty()) Text("Answers for the form", style = MaterialTheme.typography.titleSmall)
+  item.data.answers.forEach { AnswerToCopy(it) }
+  PrimaryButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text("I submitted it") }
+  Buttons { OpenItsJob(item, go) }
+  if (asking) SubmittedDialog(jobAndCompany(job), { asking = false }) {
+    asking = false
+    undo.each(listOf(item), "Marked as submitted", "Not changed") { repo.submitted(it) }
+  }
+}
+
+// ---------------------------------------------------------------- Pieces
+
+/** What is written so far. Collected at once: a text field shown an older text, even for a moment, loses what is typed. */
+@Composable
+private fun Draft.collectState(): DraftState = state.collectAsStateWithLifecycle(context = Dispatchers.Main.immediate).value
+
+/**
+ * What the owner writes for [item]. It is kept as it grows and stays until it is sent, also when the card is closed or
+ * the app is killed. [below] comes under the text, [also] and [links], which lead away from the item, under
+ * the button that sends it.
+ */
+@Composable
+private fun ColumnScope.OwnWords(
+  item: TodayItem,
+  label: String,
+  save: String,
+  saved: String,
+  send: suspend (text: String) -> Change,
+  below: @Composable () -> Unit = {},
+  also: @Composable () -> Unit = {},
+  links: @Composable () -> Unit,
+) {
+  val undo = LocalUndo.current
+  val draft = LocalDrafts.current.forItem(item.id, item.data.entryId)
+  val state = draft.collectState()
+  LongText(state.written.text, draft::edit, label, enabled = !state.sending)
+  Column { below() }
+  PrimaryButton(
+    modifier = Modifier.fillMaxWidth(),
+    enabled = state.ready,
+    onClick = { undo.each(listOf(draft), saved, "Not saved", undone = draft::restore) { it.send(send) } },
+  ) { Text(save) }
+  Buttons {
+    also()
+    links()
+  }
+}
+
+/** A piece of material a draft rests on, with who added it. */
+@Composable
+private fun SourceText(m: Material) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+  var whole by rememberSaveable(m.id) { mutableStateOf(m.text.length <= WHOLE) }
+  SelectionContainer { Text(if (whole) m.text else preview(m.text, WHOLE)) }
+  Hint((listOf(materialAuthor(m)) + sourceLines(m)).joinToString("\n"))
+  if (!whole) TextButton(onClick = { whole = true }) { Text("Show all of it") }
+}
+
+/** An answer as it goes into the form, with a button that copies it. */
+@Composable
+private fun AnswerToCopy(a: FormAnswer) {
+  val context = LocalContext.current
+  Inset(a.question) {
+    SelectionContainer { Text(a.text) }
+    SecondaryButton(
+      onClick = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(a.question, a.text)) },
+      icon = Icons.Outlined.ContentCopy,
+    ) { Text("Copy") }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Buttons(content: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+
+@Composable
+private fun Done(item: TodayItem, label: String, main: Boolean = true) {
+  val undo = LocalUndo.current
+  val repo = LocalData.current.today
+  val act = { undo.each(listOf("done"), "Done", NOT_DONE) { repo.act(item, it) } }
+  if (main) PrimaryButton(onClick = act, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text(label) }
+  else SecondaryButton(onClick = act, modifier = Modifier.fillMaxWidth()) { Text(label) }
+}
+
+@Composable
+private fun NotNeeded(item: TodayItem) {
+  val undo = LocalUndo.current
+  val repo = LocalData.current.today
+  SecondaryButton(onClick = { undo.each(listOf("dismiss"), "Not needed: noted", NOT_DONE) { repo.act(item, it) } }) { Text("Not needed") }
+}
+
+@Composable
+private fun OpenItsJob(item: TodayItem, go: (NavKey) -> Unit) {
+  item.job?.let { job -> TextButton(onClick = { go(OpenJob(job.id)) }) { Text("Open the job") } }
+}

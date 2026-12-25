@@ -1,0 +1,31 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-assistant-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": { "enabled": true },
+	"routes": [{ "pattern": "assistant.cocoparrot.com", "custom_domain": true }],
+	"workers_dev": false,
+	"vars": {
+		"APP_ENV": "production",
+		// Listens and talks.
+		"VOICE_MODEL": "gpt-live-1.1-codex",
+		// Thinks, and uses the Coco apps (src/apps.ts).
+		"AGENT_MODEL": "gpt-6.2-sol",
+	},
+	// Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
+	"services": [
+		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
+		// Coco AI writes the answers of the simple voice. Deploy coco-ai first. docs/ai/API.md
+		{ "binding": "AI", "service": "coco-ai", "entrypoint": "AiService" },
+		// The apps that Coco can use. Deploy them first. docs/assistant/API.md "Apps"
+		{ "binding": "BIRTHDAY", "service": "coco-birthday-api", "entrypoint": "McpService" },
+		{ "binding": "CALENDAR", "service": "coco-calendar-api", "entrypoint": "McpService" },
+	],
+	// What the phone needs to recognise commands by itself: en-1.zip, fa-1.zip.
+	"r2_buckets": [{ "binding": "SPEECH", "bucket_name": "coco-assistant-speech" }],
+	// One object per user: their ChatGPT login and the call that is running.
+	"durable_objects": { "bindings": [{ "name": "ASSISTANT", "class_name": "Assistant" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Assistant"] }],
+}

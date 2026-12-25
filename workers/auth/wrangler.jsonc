@@ -1,0 +1,39 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-auth",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": { "enabled": true },
+	"routes": [{ "pattern": "auth.cocoparrot.com", "custom_domain": true }],
+	"workers_dev": false,
+	// The owner console: plain static files. /v1/* and /.well-known/* always reach the Worker first.
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS",
+		"run_worker_first": ["/v1/*", "/.well-known/*", "/health"],
+	},
+	"vars": {
+		"ISSUER": "https://auth.cocoparrot.com",
+		// "true": the owner must turn on two-step verification before signing in to any app but the console.
+		"REQUIRE_OWNER_MFA": "false",
+		// Every app of the suite (comma-separated). The owner may use all of them; others need a user_apps row.
+		"APPS": "mail,messenger,birthday,pills,calendar,assistant,jobs",
+	},
+	// Daily clean-up of old throttling rows, used TOTP steps, finished MFA challenges and long-dead sessions.
+	"triggers": { "crons": ["17 3 * * *"] },
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "coco-auth",
+			// PLACEHOLDER: create the database with `npx wrangler d1 create coco-auth` and paste its id here.
+			"database_id": "8d89fbf9-ffb4-4d45-8128-2765710cb67f",
+			"migrations_dir": "migrations",
+		},
+	],
+	// Secrets (`npx wrangler secret put NAME`; local dev reads .dev.vars, see .dev.vars.example).
+	// `npm run keygen` prints fresh values for the first two.
+	//   AUTH_SIGNING_KEYS  JSON array of Ed25519 private JWKs, each with a "kid". The first signs, all verify.
+	//   PASSWORD_PEPPER    JSON {"current":"<id>","keys":{"<id>":"<base64 secret>", ...}}
+	//   SETUP_TOKEN        one-time secret needed by POST /v1/setup to create the owner
+}

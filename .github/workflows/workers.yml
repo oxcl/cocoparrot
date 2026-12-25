@@ -1,0 +1,34 @@
+name: Workers
+
+on:
+  push:
+    branches: [main]
+    paths: ["workers/**", "packages/**", "package.json", "package-lock.json", ".github/workflows/workers.yml", "!**/*.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: workers
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The installed packages themselves, not npm's download cache: with an unchanged lockfile `npm ci` is skipped.
+      - id: modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+            workers/*/node_modules
+          key: modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test

@@ -1,0 +1,373 @@
+{
+	"anchors": [
+		{
+			"name": "Unix epoch",
+			"jalali": [
+				1348,
+				10,
+				11
+			],
+			"gregorian": [
+				1970,
+				1,
+				1
+			]
+		},
+		{
+			"name": "Revolution day 1357",
+			"jalali": [
+				1357,
+				11,
+				22
+			],
+			"gregorian": [
+				1979,
+				2,
+				11
+			]
+		},
+		{
+			"name": "1 Jan 2000",
+			"jalali": [
+				1378,
+				10,
+				11
+			],
+			"gregorian": [
+				2000,
+				1,
+				1
+			]
+		},
+		{
+			"name": "Nowruz 1399",
+			"jalali": [
+				1399,
+				1,
+				1
+			],
+			"gregorian": [
+				2020,
+				3,
+				20
+			]
+		},
+		{
+			"name": "Nowruz 1400",
+			"jalali": [
+				1400,
+				1,
+				1
+			],
+			"gregorian": [
+				2021,
+				3,
+				21
+			]
+		},
+		{
+			"name": "Nowruz 1403",
+			"jalali": [
+				1403,
+				1,
+				1
+			],
+			"gregorian": [
+				2024,
+				3,
+				20
+			]
+		},
+		{
+			"name": "last day of leap 1403",
+			"jalali": [
+				1403,
+				12,
+				30
+			],
+			"gregorian": [
+				2025,
+				3,
+				20
+			]
+		},
+		{
+			"name": "Nowruz 1404",
+			"jalali": [
+				1404,
+				1,
+				1
+			],
+			"gregorian": [
+				2025,
+				3,
+				21
+			]
+		},
+		{
+			"name": "last day of 1404",
+			"jalali": [
+				1404,
+				12,
+				29
+			],
+			"gregorian": [
+				2026,
+				3,
+				20
+			]
+		},
+		{
+			"name": "Nowruz 1405",
+			"jalali": [
+				1405,
+				1,
+				1
+			],
+			"gregorian": [
+				2026,
+				3,
+				21
+			]
+		},
+		{
+			"name": "Mehr 1405",
+			"jalali": [
+				1405,
+				7,
+				1
+			],
+			"gregorian": [
+				2026,
+				9,
+				23
+			]
+		},
+		{
+			"name": "Yalda 1405",
+			"jalali": [
+				1405,
+				9,
+				30
+			],
+			"gregorian": [
+				2026,
+				12,
+				21
+			]
+		},
+		{
+			"name": "a day in 1405",
+			"jalali": [
+				1405,
+				9,
+				29
+			],
+			"gregorian": [
+				2026,
+				12,
+				20
+			]
+		},
+		{
+			"name": "Nowruz 1406",
+			"jalali": [
+				1406,
+				1,
+				1
+			],
+			"gregorian": [
+				2027,
+				3,
+				21
+			]
+		}
+	],
+	"leapJalali": [
+		1399,
+		1403,
+		1408,
+		1412,
+		1416,
+		1420
+	],
+	"commonJalali": [
+		1400,
+		1401,
+		1402,
+		1404,
+		1405,
+		1406,
+		1407
+	],
+	"nextOccurrence": [
+		{
+			"calendar": "jalali",
+			"m": 1,
+			"d": 1,
+			"today": [
+				2026,
+				12,
+				20
+			],
+			"date": [
+				1406,
+				1,
+				1
+			],
+			"gregorian": [
+				2027,
+				3,
+				21
+			],
+			"daysAway": 91
+		},
+		{
+			"calendar": "jalali",
+			"m": 9,
+			"d": 29,
+			"today": [
+				2026,
+				12,
+				20
+			],
+			"date": [
+				1405,
+				9,
+				29
+			],
+			"gregorian": [
+				2026,
+				12,
+				20
+			],
+			"daysAway": 0
+		},
+		{
+			"calendar": "jalali",
+			"m": 12,
+			"d": 30,
+			"today": [
+				2026,
+				12,
+				20
+			],
+			"date": [
+				1405,
+				12,
+				29
+			],
+			"gregorian": [
+				2027,
+				3,
+				20
+			],
+			"daysAway": 90
+		},
+		{
+			"calendar": "jalali",
+			"m": 12,
+			"d": 30,
+			"today": [
+				2028,
+				1,
+				1
+			],
+			"date": [
+				1406,
+				12,
+				29
+			],
+			"gregorian": [
+				2028,
+				3,
+				19
+			],
+			"daysAway": 78
+		},
+		{
+			"calendar": "gregorian",
+			"m": 2,
+			"d": 29,
+			"today": [
+				2026,
+				12,
+				20
+			],
+			"date": [
+				2027,
+				2,
+				28
+			],
+			"gregorian": [
+				2027,
+				2,
+				28
+			],
+			"daysAway": 70
+		},
+		{
+			"calendar": "gregorian",
+			"m": 2,
+			"d": 29,
+			"today": [
+				2027,
+				3,
+				1
+			],
+			"date": [
+				2028,
+				2,
+				29
+			],
+			"gregorian": [
+				2028,
+				2,
+				29
+			],
+			"daysAway": 365
+		},
+		{
+			"calendar": "gregorian",
+			"m": 12,
+			"d": 20,
+			"today": [
+				2026,
+				12,
+				20
+			],
+			"date": [
+				2026,
+				12,
+				20
+			],
+			"gregorian": [
+				2026,
+				12,
+				20
+			],
+			"daysAway": 0
+		},
+		{
+			"calendar": "gregorian",
+			"m": 1,
+			"d": 1,
+			"today": [
+				2026,
+				12,
+				20
+			],
+			"date": [
+				2027,
+				1,
+				1
+			],
+			"gregorian": [
+				2027,
+				1,
+				1
+			],
+			"daysAway": 12
+		}
+	]
+}

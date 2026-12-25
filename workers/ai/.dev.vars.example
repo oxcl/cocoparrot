@@ -1,0 +1,3 @@
+# Local development without the provider: `npm run dev:llm` starts a fake model. Only a loopback URL is used; anything
+# else is ignored, and with it set the real provider is never called.
+DEV_LLM_URL="http://127.0.0.1:8799/v1/chat/completions"

@@ -1,0 +1,9 @@
+// A tiny product-shaped worker used only by the SDK tests: it binds AUTH exactly like a real product does.
+{
+	"$schema": "../../../node_modules/wrangler/config-schema.json",
+	"name": "auth-sdk-test",
+	"main": "./worker.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"services": [{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" }],
+}

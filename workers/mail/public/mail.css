@@ -1,0 +1,120 @@
+/* What only Mail has: the reader, its frame and files, the lines of a new message, the edges that resize the columns.
+   Everything else is /coco.css (packages/web-ui). */
+.shell{position:relative}
+.grow{flex:1}
+.wrap{min-width:0;overflow-wrap:anywhere}
+.live{display:flex;align-items:center;gap:8px;padding:0 12px;margin-top:auto}
+.side>.btn{flex:none}
+.scroller{flex:1;min-height:0;overflow-y:auto}
+.pane.list{overflow:hidden}
+/* The bar of an AI search is at the bottom of the screen, also under a few results. */
+.scroller:has(.ai-bar){display:flex;flex-direction:column}
+.scroller:has(.ai-bar)>.rows{flex:1 0 auto;display:flex;flex-direction:column}
+.list-title{align-items:center}
+.list-title p{flex-basis:100%}
+.row>.row-main{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.row>.row-main span,.row>.row-main b{text-align:start}
+.row .row-top b{flex:1;font-weight:500}
+.row-top{align-items:center}
+.row-top .unread-mark{flex:none}
+.row .avatar{width:2.375rem;height:2.375rem}
+.row .pill{flex:none;font-size:.6875rem}
+.subject-line{flex:1;font-size:.875rem;color:var(--muted)}
+.row.unread .subject-line{color:var(--ink);font-weight:600}
+.snippet{font-size:.875rem;color:var(--muted)}
+.snippet.full{color:var(--ink);overflow-wrap:anywhere}
+.row-bottom{align-items:center}
+.tick{display:inline-flex;flex:none;align-items:center}
+.tick .icon{width:1.125rem;height:1.125rem}
+.tick.muted{color:var(--muted)}
+.tick.good{color:var(--on-tint-0)}
+.tick.slow{color:var(--on-tint-3)}
+.more{display:flex;justify-content:center}
+.block-name{margin:0}
+.link{padding:8px 6px;border:0;border-radius:10px;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+.list-title{padding-inline:20px}
+.list-title .count{margin-inline-start:auto;font-size:.8125rem}
+.list-title.picking{padding-inline:10px}
+.list-title.picking h1{flex:1;text-align:center}
+.topbar>.find{display:none}
+
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px 10px;border-bottom:1px solid var(--divider)}
+.reader{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
+.message-head{display:flex;flex-direction:column;gap:12px;padding:16px}
+.title{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.title h1{min-width:0;text-align:start}
+.title .pill{flex:none}
+.sender{display:flex;flex-wrap:wrap;gap:4px 12px}
+.who{min-width:0;flex:1 1 11rem}
+.sender>time{padding-top:2px}
+@media(max-width:719.9px){.sender>time{flex-basis:100%;padding-inline-start:3.25rem}}
+.who summary{cursor:pointer}
+.sender time{white-space:normal}
+.notes .actions{margin-inline:-6px}
+.link.danger{color:var(--danger)}
+.delivery{display:inline-flex;align-items:center;gap:6px;margin-top:4px;padding:4px 10px;border:1px solid var(--border);border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:.8125rem;font-weight:600;cursor:pointer}
+.notes{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border:1px solid var(--divider);border-radius:14px;background:var(--strip)}
+.notes.stacked{flex-direction:column;align-items:stretch}
+.invite{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--divider);border-radius:14px;background:var(--strip)}
+.invite .event{display:flex;flex-direction:column;gap:4px}
+.invite .event+.event{padding-top:10px;border-top:1px solid var(--divider)}
+.invite .line{display:flex;gap:8px;align-items:flex-start}
+.invite .line .icon,.invite .line svg{flex:none;margin-top:2px}
+.invite summary{cursor:pointer}
+.invite ul{margin:4px 0 0;padding-inline-start:20px}
+.files{display:flex;flex-wrap:wrap;gap:8px}
+.files:empty{display:none}
+.file{display:inline-flex;align-items:center;gap:10px;max-width:100%;padding:8px 10px 8px 12px;border:1px solid var(--divider);border-radius:14px;color:inherit;text-decoration:none}
+a.file:hover{background:var(--sunken)}
+.file>span{display:flex;flex-direction:column}
+.body{flex:1 0 auto;display:flex;flex-direction:column;border-top:1px solid var(--divider)}
+.mail-frame{flex:1 0 24rem;width:100%;border:0;color-scheme:light}
+.mail-text{flex:1 0 auto;margin:0;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;text-align:start}
+
+.page-title{display:flex;align-items:center;gap:8px}
+#accounts .item{flex-direction:column;align-items:stretch}
+#accounts .item-main{flex:none}
+.card>.muted.small{padding:0 16px 12px;margin-top:-8px}
+.card>div>.muted:only-child{padding:0 16px 14px}
+details.new>summary{list-style:none;width:fit-content}
+details.new>summary::-webkit-details-marker{display:none}
+details.new[open]>summary{margin-bottom:14px}
+
+dialog.compose{width:min(calc(100% - 24px),34rem)}
+/* The lines of a new message are divided, not boxed. */
+.compose .stack{gap:0}
+.compose .line{min-height:2.5rem;border-bottom:1px solid var(--divider)}
+.compose .input{border:0;border-radius:0;background:none;padding-inline:4px}
+.compose .input:focus-visible{outline:0;box-shadow:inset 0 -2px var(--accent)}
+.compose textarea.input:focus-visible{box-shadow:none}
+.compose select.input{background:var(--surface)}
+.compose .files,.compose .error{margin-top:10px}
+.compose .actions{margin-top:12px}
+.discard{margin-inline-start:auto}
+.compose .line{display:flex;align-items:center;gap:10px}
+.compose .line>.muted:first-child{flex:none;min-width:3.75rem}
+.compose .line>.input{flex:1;min-width:0}
+.compose textarea{min-height:12rem}
+
+.grip{position:absolute;width:9px;z-index:5;cursor:col-resize;touch-action:none;border-radius:4px}
+.grip:hover,.grip.drag{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+
+/* The back button is the phone's; a bar with nothing else in it (a login that may only read) goes too. */
+@media (min-width:720px){.tools .phone-only,.tools:not(:has(>:not(.phone-only,.grow))){display:none}}
+@media (max-width:719.9px){
+.message-head{padding:14px 12px}
+.panes[data-open=list]>.pane.list{padding-bottom:0}
+/* The top: the name, search and more; searching, the field alone. The folders tab opens the sidebar. */
+.topbar{flex-wrap:nowrap;padding:12px 8px 4px 18px}
+/* Not seen, but the shade it casts still closes the open sidebar. */
+.topbar .nav-toggle>summary{width:0;height:0;overflow:hidden}
+.topbar .nav-toggle{position:absolute}
+.topbar>.search{display:none;margin:0}
+.topbar>.find{display:inline-flex;margin-inline-start:auto}
+.topbar>.menu{margin-inline-start:0}
+.topbar.searching{padding-inline:12px}
+.topbar.searching>.search{display:block;order:0}
+.topbar.searching>.brand,.topbar.searching>.find{display:none}
+.compose textarea{min-height:40dvh}
+.compose .input{font-size:1rem}
+}

@@ -1,0 +1,5 @@
+# Local development secrets for `wrangler dev`. Generate real values with:  npm run keygen -- --dev-vars > .dev.vars
+# Never commit .dev.vars.
+AUTH_SIGNING_KEYS='[{"kty":"OKP","crv":"Ed25519","d":"<base64url private key>","x":"<base64url public key>","kid":"2026-12-18-abcd1234","alg":"EdDSA","use":"sig"}]'
+PASSWORD_PEPPER='{"current":"p20261218","keys":{"p20261218":"<at least 16 random characters>"}}'
+SETUP_TOKEN='<random string>'

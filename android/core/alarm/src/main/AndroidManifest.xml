@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Loud alarms open over the lock screen. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- And over other apps while the phone is in use. The person switches it on. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- AlarmRingService, while a loud alarm sounds. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Phones drop the alarms of an app whose battery use they limit. The person allows it. -->
+    <uses-permission
+        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        tools:ignore="BatteryLife" />
+    <!-- The exact alarm for the next reminder. USE_EXACT_ALARM is granted at install on most phones; some (Xiaomi,
+         Android 16) do not, so SCHEDULE_EXACT_ALARM is declared too: the person can switch it on under "Alarms & reminders". -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Alarms are forgotten when the phone restarts: schedule them again. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application>
+        <service
+            android:name="app.coco.core.alarm.AlarmRingService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted|mediaPlayback" />
+
+        <activity
+            android:name="app.coco.core.alarm.CocoAlarmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:theme="@style/Theme.Coco"
+            android:turnScreenOn="true" />
+
+        <!-- What the phone must allow, one thing after the other. -->
+        <activity
+            android:name="app.coco.core.alarm.AlarmSetupActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Coco" />
+
+        <!-- The exact alarm, and everything that makes the phone forget or misplace it (the system reaches it unexported). -->
+        <receiver
+            android:name="app.coco.core.alarm.AlarmWakeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The buttons of a reminder's notification. -->
+        <receiver android:name="app.coco.core.alarm.AlarmActionReceiver" android:exported="false" />
+    </application>
+</manifest>

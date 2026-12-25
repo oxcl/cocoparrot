@@ -1,0 +1,113 @@
+// Items as the apps show them, each with everything needed to do it.
+import type { Owner } from "../caller";
+import { getResearch, type Contact } from "../companies";
+import type { ItemType, Section } from "../items";
+import { getAnswers } from "../jobs/answers";
+import { getCv } from "../jobs/application";
+import { jobRow, type JobRow } from "../jobs/facts";
+import { type AppEnv } from "../lib";
+import { getBullet } from "../profile/bullets";
+import { listEntries } from "../profile/entries";
+import { entryTitle } from "../profile/entry-data";
+import { materialOf } from "../profile/material";
+import { MAX_ATTEMPTS } from "../work/lifecycle";
+
+export interface ItemJob {
+	id: string;
+	title: string;
+	company: string;
+	url: string | null;
+}
+
+export interface Item {
+	id: string;
+	type: ItemType;
+	section: Section;
+	job: ItemJob | null;
+	/** What is needed, in one line. */
+	title: string;
+	why: string;
+	createdAt: number;
+	data: Record<string, unknown>;
+}
+
+export interface ItemRow {
+	id: string;
+	type: ItemType;
+	section: Section;
+	job_id: string | null;
+	ref_id: string | null;
+	data: string;
+	state: "open" | "done" | "cancelled";
+	created_at: number;
+	done_with: string | null;
+}
+export const ITEM_COLUMNS = "items.id, items.type, items.section, items.job_id, items.ref_id, items.data, items.state, items.created_at, items.done_with";
+
+type Said = Pick<Item, "title" | "why" | "data">;
+type Reader = (env: AppEnv, owner: Owner, item: ItemRow, job: JobRow, data: Record<string, any>) => Promise<Said>;
+
+/** An update has its whole message in `text`. */
+const update =
+	(title: string): Reader =>
+	async (_env, _owner, _item, _job, data) => ({ title, why: "", data });
+
+const entriesOf = async (env: AppEnv, owner: Owner) => (await listEntries(env, owner)).map((e) => ({ id: e.id, title: entryTitle(e.type, e.data) }));
+
+export const contactOf = (env: AppEnv, id: string) => env.DB.prepare("SELECT name, role, link, facts, matching FROM contacts WHERE id = ?").bind(id).first<Omit<Contact, "id">>();
+
+const answerText = (env: AppEnv, id: string) => env.DB.prepare("SELECT question, text, sources FROM answers WHERE id = ?").bind(id).first<{ question: string; text: string; sources: string }>();
+
+const READ: Record<ItemType, Reader> = {
+	async rewrite(env, owner, item, _job, { kind }) {
+		if (kind === "answer") {
+			const answer = (await answerText(env, item.ref_id!))!;
+			return { title: `Check the answer to: ${answer.question}`, why: "An agent drafted it. Write it in your words, or accept it as it is", data: { kind, draft: answer.text, sources: await materialOf(env, JSON.parse(answer.sources)), question: answer.question } };
+		}
+		const bullet = await getBullet(env, item.ref_id!);
+		const [sources, entries] = await Promise.all([materialOf(env, bullet.sources), entriesOf(env, owner)]);
+		const entry = entries.find((e) => e.id === bullet.entryId);
+		return { title: `Write a line about ${entry!.title} in your words`, why: "Only your own words go on a CV", data: { kind, draft: bullet.text, sources, entry } };
+	},
+	async answer(env, owner, _item, _job, { question, reason, entryId }) {
+		return { title: question, why: reason, data: { question, reason, ...(entryId ? { entryId } : {}), entries: await entriesOf(env, owner) } };
+	},
+	async submit(env, owner, _item, job) {
+		const [cv, answers] = await Promise.all([getCv(env, owner, job), getAnswers(env, owner, job.id)]);
+		return { title: "Submit the application", why: "The CV and the answers are ready", data: { url: job.url, pdf: cv?.pdf ?? null, answers: answers.map(({ question, text }) => ({ question, text })), deadline: job.deadline } };
+	},
+	async message(env, _owner, item) {
+		const contact = (await contactOf(env, item.ref_id!))!;
+		return { title: `Write to ${contact.name}, ${contact.role}`, why: "You applied, and this person works there", data: { contact } };
+	},
+	async followup(env, _owner, _item, job) {
+		const { contacts } = await getResearch(env, job.company_id);
+		return { title: "Follow up on your application", why: "There was no answer for a week", data: { submittedAt: job.submitted_at, contacts } };
+	},
+	prepare: async () => ({ title: "Prepare for the interview", why: "You are invited", data: {} }),
+	reply: update("Reply"),
+	rejected: update("Rejected"),
+	confirmed: update("Application received"),
+	interview: update("Invited to an interview"),
+	quiet: update("An agent went quiet"),
+	failed: async (_env, _owner, _item, _job, data) => ({ title: "Work failed", why: `It was tried ${MAX_ATTEMPTS} times`, data }),
+};
+
+export async function readItem(env: AppEnv, owner: Owner, item: ItemRow): Promise<Item> {
+	// Only updates may be about no job, and those read none.
+	const job = item.job_id ? await jobRow(env, item.job_id) : null;
+	return {
+		id: item.id,
+		type: item.type,
+		section: item.section,
+		job: job && { id: job.id, title: job.title, company: job.company, url: job.url },
+		createdAt: item.created_at,
+		...(await READ[item.type](env, owner, item, job!, JSON.parse(item.data))),
+	};
+}
+
+/** The open items of a job, oldest first. */
+export async function jobItems(env: AppEnv, owner: Owner, jobId: string): Promise<Item[]> {
+	const { results } = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE job_id = ? AND state = 'open' ORDER BY created_at, rowid`).bind(jobId).all<ItemRow>();
+	return Promise.all(results.map((row) => readItem(env, owner, row)));
+}

@@ -1,0 +1,228 @@
+package app.coco.jobs.data
+
+import app.coco.core.items.CocoQuery
+import app.coco.core.items.TextFold
+import app.coco.core.network.ApiException
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+const val FILTER_ACTIVE = "active"
+const val FILTER_SUBMITTED = "submitted"
+const val FILTER_SKIPPED = "skipped"
+const val FILTER_CLOSED = "closed"
+
+/** The part of the Jobs tab that shows jobs of this status. */
+fun filterOf(status: String): String = when (status) {
+  SUBMITTED, INTERVIEW, OFFER -> FILTER_SUBMITTED
+  SKIPPED -> FILTER_SKIPPED
+  REJECTED, CLOSED -> FILTER_CLOSED
+  else -> FILTER_ACTIVE
+}
+
+/** The jobs the Jobs tab shows: those of [filter] in which [query] is found, as far as they are loaded. */
+@Serializable
+data class JobList(
+  val filter: String = FILTER_ACTIVE,
+  val query: String = "",
+  val jobs: List<JobSummary> = emptyList(),
+  /** Where the next page starts; null when this is all. */
+  val next: String? = null,
+  val counts: Map<String, Int> = emptyMap(),
+  /** The server answered for this filter and query, now or before. */
+  val loaded: Boolean = false,
+)
+
+/**
+ * The jobs on this phone: the list the Jobs tab shows and the jobs that were opened, as last seen (from [seen]) and
+ * refreshed from the server. Everything is saved on the server first, and every change can be undone ([ServerData.undo]).
+ */
+class JobsRepository(
+  private val seen: SeenStore,
+  private val scope: CoroutineScope,
+  private val io: CoroutineContext = Dispatchers.IO,
+  private val api: () -> JobsApi,
+) {
+  private val _list = MutableStateFlow(JobList())
+  private val _details = MutableStateFlow<Map<String, Job>>(emptyMap())
+  private val changes = Changes()
+
+  val list: StateFlow<JobList> = _list.asStateFlow()
+
+  /** The jobs that were opened, whole, by id. */
+  val details: StateFlow<Map<String, Job>> = _details.asStateFlow()
+
+  // ---------------------------------------------------------------- The list
+
+  /** Shows [filter] and [query]: at once what is known of them, then what the server says. Throws when it can't be reached. */
+  suspend fun show(filter: String, query: String = "") = withContext(io) {
+    val now = _list.value
+    if (now.filter != filter || now.query != query || !now.loaded) {
+      val kept = seen.get(listKey(filter), JobList.serializer()) ?: JobList(filter)
+      val terms = CocoQuery.parse(query).terms
+      _list.value = if (terms.isEmpty()) kept.copy(query = query)
+      else JobList(filter, query, kept.jobs.filter { job -> TextFold.normalize(listOf(job.title, job.company, job.location, job.url.orEmpty()).joinToString("\n")).let { text -> terms.all { it in text } } }, counts = now.counts)
+    }
+    refresh()
+  }
+
+  /** Loads what is shown again, as far as it was scrolled. */
+  suspend fun refresh() = withContext(io) {
+    val asked = _list.value
+    val fresh = changes.latest {
+      var page = api().jobs(asked.filter, asked.query)
+      val jobs = page.jobs.toMutableList()
+      while (page.next != null && jobs.size < asked.jobs.size) {
+        page = api().jobs(asked.filter, asked.query, page.next)
+        jobs += page.jobs
+      }
+      asked.copy(jobs = jobs.distinctBy { it.id }, next = page.next, counts = page.counts, loaded = true)
+    }
+    showing(asked) { fresh }
+  }
+
+  /** The next page, below what is there. */
+  suspend fun more() = withContext(io) {
+    val asked = _list.value
+    val next = asked.next ?: return@withContext
+    val page = api().jobs(asked.filter, asked.query, next)
+    showing(asked) { now -> if (now.next == next) now.copy(jobs = (now.jobs + page.jobs).distinctBy { it.id }, next = page.next, counts = page.counts) else now }
+  }
+
+  /** Changes the list unless another filter or query was chosen since [asked]. */
+  private fun showing(asked: JobList, edit: (JobList) -> JobList) {
+    _list.update { if (it.filter == asked.filter && it.query == asked.query) edit(it) else it }
+    keepList()
+  }
+
+  private fun keepList() {
+    val now = _list.value
+    if (now.loaded && now.query.isEmpty()) seen.put(listKey(now.filter), JobList.serializer(), now)
+  }
+
+  // ---------------------------------------------------------------- One job
+
+  suspend fun refreshJob(id: String) = withContext(io) {
+    if (id !in _details.value) seen.get(jobKey(id), Job.serializer())?.let { kept -> _details.update { if (id in it) it else it + (id to kept) } }
+    try {
+      put(changes.latest { api().job(id) })
+    } catch (e: ApiException) {
+      if (e.status == 404) {
+        _details.update { it - id }
+        seen.remove(jobKey(id))
+      }
+      throw e
+    }
+  }
+
+  /** The file of a job's CV. */
+  suspend fun cvFile(jobId: String): ByteArray = api().cvPdf(jobId)
+
+  // ---------------------------------------------------------------- Changes
+
+  /** Adds a job from its address or the text of its ad; an agent finds out the rest. The same job is never added twice. */
+  suspend fun add(job: NewJob): SavedJob {
+    val saved = api().addJob(job).value
+    changes.note()
+    withContext(io) { put(saved.job) }
+    quietly { refresh() }
+    return saved
+  }
+
+  /** All of them, or none when the server refuses one; at most 100 at a time. */
+  suspend fun setStatus(ids: Collection<String>, status: String, reason: String = ""): Change {
+    val answer = api().setJobStatus(StatusChange(ids.toList(), status, reason.trim().ifEmpty { null }))
+    moved(ids.toSet(), status, reason.trim())
+    return Change(answer.undoOrder, jobs = ids.toSet())
+  }
+
+  /** The owner sent the application. */
+  suspend fun submitted(id: String): Change {
+    val answer = api().submitted(id)
+    moved(setOf(id), SUBMITTED, "")
+    return Change(answer.undoOrder, jobs = setOf(id))
+  }
+
+  /** Changes the facts in [facts] and no others; a null empties one. */
+  suspend fun save(id: String, facts: JsonObject): Change = changed(id, api().saveJob(id, facts)) { it }
+
+  suspend fun addNote(jobId: String, noteId: String, text: String): Change =
+    changed(jobId, changes.create(noteId, { api().addNote(jobId, NewNote(noteId, text)) }, { api().saveNote(noteId, text) })) { saved -> withNote(jobId, saved) }
+
+  suspend fun saveNote(jobId: String, noteId: String, text: String): Change = changed(jobId, api().saveNote(noteId, text)) { saved -> withNote(jobId, saved) }
+
+  suspend fun deleteNote(jobId: String, noteId: String): Change =
+    changed(jobId, api().deleteNote(noteId)) { _details.value[jobId]?.let { job -> job.copy(notes = job.notes.filter { it.id != noteId }) } }
+
+  /** [change] was taken back: shows what the server has now. */
+  suspend fun undone(change: Change) {
+    changes.note()
+    if (_list.value.loaded) refresh()
+    change.jobs.forEach { if (it in _details.value) refreshJob(it) }
+  }
+
+  /** Signed out: nothing is held any more. */
+  fun clear() {
+    changes.forget()
+    _list.value = JobList()
+    _details.value = emptyMap()
+  }
+
+  // ---------------------------------------------------------------- Internals
+
+  /** Shows the new status at once; what follows from it (the next step, new work) is the server's to say. */
+  private suspend fun moved(ids: Set<String>, status: String, reason: String) {
+    changes.note()
+    withContext(io) {
+      _list.update { now ->
+        val counts = now.counts.toMutableMap()
+        val jobs = now.jobs.mapNotNull { job ->
+          if (job.id !in ids) return@mapNotNull job
+          counts.computeIfPresent(filterOf(job.status)) { _, n -> n - 1 }
+          counts.computeIfPresent(filterOf(status)) { _, n -> n + 1 }
+          job.copy(status = status, statusReason = reason).takeIf { filterOf(status) == now.filter }
+        }
+        now.copy(jobs = jobs, counts = counts)
+      }
+      keepList()
+      ids.forEach { id -> _details.value[id]?.let { put(it.copy(status = status, statusReason = reason)) } }
+    }
+    quietly { refresh() }
+    ids.filter { it in _details.value }.forEach { quietly { refreshJob(it) } }
+  }
+
+  private suspend fun <T> changed(jobId: String, answer: Changed<T>, show: (T) -> Job?): Change {
+    changes.note()
+    withContext(io) { show(answer.value)?.let(::put) }
+    quietly { refresh() }
+    quietly { refreshJob(jobId) }
+    return Change(answer.undoOrder, jobs = setOf(jobId))
+  }
+
+  /** Not worth waiting for, or failing over. */
+  private fun quietly(load: suspend () -> Unit) {
+    scope.launch { failure { load() } }
+  }
+
+  private fun withNote(jobId: String, note: Note): Job? = _details.value[jobId]?.let { job ->
+    job.copy(notes = if (job.notes.any { it.id == note.id }) job.notes.map { if (it.id == note.id) note else it } else job.notes + note)
+  }
+
+  private fun put(job: Job) {
+    _details.update { it + (job.id to job) }
+    seen.put(jobKey(job.id), Job.serializer(), job)
+  }
+
+  private companion object {
+    fun listKey(filter: String) = "jobs:$filter"
+    fun jobKey(id: String) = "job:$id"
+  }
+}

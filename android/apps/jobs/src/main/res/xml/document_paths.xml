@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Documents and CVs fetched for another app (Documents.kt). -->
+<paths>
+    <cache-path
+        name="documents"
+        path="documents/" />
+</paths>

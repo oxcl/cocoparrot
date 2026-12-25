@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Filled in by the app's build (coco.firebase, from google-services.json); empty means the build has no Google push. -->
+    <string name="coco_fcm_app_id" translatable="false"></string>
+    <string name="coco_fcm_api_key" translatable="false"></string>
+    <string name="coco_fcm_project_id" translatable="false"></string>
+    <string name="coco_fcm_sender_id" translatable="false"></string>
+</resources>

@@ -1,0 +1,135 @@
+// The RPC contract of Coco AI (workers/ai, entrypoint "AiService"). Product workers bind it as
+//   "services": [{ "binding": "AI", "service": "coco-ai", "entrypoint": "AiService" }]
+// and never see the LLM provider, its key or the cache. Expected failures come back as AiError values, not exceptions.
+
+/** Hard limits (checked in Coco AI; the product routes report them as 400/413). */
+export const AI_LIMITS = {
+	maxTexts: 50,
+	maxCharsPerText: 8_000,
+	maxCharsPerRequest: 40_000,
+	/** A document request: the whole body. Mails carry their inline pictures as data: URIs, which costs nothing to translate. */
+	maxDocumentBytes: 8 * 1024 * 1024,
+	/** A document is translated from its start up to this much text; the rest stays as it is (`truncated`). */
+	maxDocumentChars: 60_000,
+	/** … and up to this many pieces of text (paragraphs, table cells, buttons). */
+	maxDocumentSegments: 1_500,
+	/** One model turn (`step`): characters of messages and tool schemas, number of tools, completion tokens (and of the feature `writing`). */
+	maxStepChars: 800_000,
+	maxStepTools: 16,
+	maxStepTokens: 4_000,
+	maxWritingTokens: 12_000,
+} as const;
+
+export interface TranslateRequest {
+	/** Who asks (Identity.userId): part of the session id the provider sees. */
+	userId: number;
+	/** Target language, BCP-47 primary tag ("en", "hy", "pt-BR"). */
+	target: string;
+	texts: string[];
+	/** Known source language; the model still reports `from`. */
+	source?: string;
+	/** Retranslate: ignore the cached answer and replace it with a new one. */
+	fresh?: boolean;
+}
+
+export interface TranslatedItem {
+	/** The translation (the text unchanged when it already was in the target language). */
+	text: string;
+	/** Detected source language, lowercase primary code ("hy", "fa", "en"). */
+	from: string;
+}
+
+export interface TranslateResult {
+	target: string;
+	/** Same order as the request's `texts`. */
+	items: TranslatedItem[];
+}
+
+/** A whole mail or page: subject, body or both. The body is `html` or `text`, not both. */
+export interface TranslateDocumentRequest {
+	userId: number;
+	target: string;
+	subject?: string;
+	html?: string;
+	text?: string;
+	/** Retranslate the whole document (see TranslateRequest.fresh). */
+	fresh?: boolean;
+}
+
+export interface TranslateDocumentResult {
+	target: string;
+	/** The language most of the translated text was in; the target's when there was nothing to translate. */
+	from: string;
+	/** The fields of the request, with only their words replaced (escaped in `html`). */
+	subject?: string;
+	html?: string;
+	text?: string;
+	/** The document was longer than AI_LIMITS allows: its end is not translated. */
+	truncated: boolean;
+}
+
+export type AiErrorCode =
+	| "invalid_request" // 400: bad target / texts / document
+	| "too_large" // 413: over a per-request cap
+	| "ai_unavailable"; // 502: the provider failed
+
+export interface AiError {
+	error: AiErrorCode;
+	status: 400 | 413 | 502;
+	/** Safe to show to the caller (never provider output or keys). */
+	message?: string;
+}
+
+export function isAiError(v: unknown): v is AiError {
+	return typeof v === "object" && v !== null && typeof (v as AiError).error === "string" && typeof (v as AiError).status === "number";
+}
+
+/** A tool call of the model; `arguments` is the JSON text it wrote (not necessarily valid). */
+export interface ToolCall {
+	id: string;
+	name: string;
+	arguments: string;
+}
+
+/** The provider-neutral message history of a tool-calling run. Every `toolCalls` entry is answered by one `tool` message. */
+export type ChatMessage =
+	| { role: "system" | "user"; content: string }
+	| { role: "assistant"; content: string; toolCalls?: ToolCall[] }
+	| { role: "tool"; toolCallId: string; content: string };
+
+export interface ToolSpec {
+	name: string;
+	description: string;
+	/** JSON schema of the arguments (an object). */
+	parameters: Record<string, unknown>;
+}
+
+export type ToolChoice = "auto" | "required" | { name: string };
+
+/** ONE model turn of an agent loop; the loop itself (`runAgent`) runs in the product. */
+export interface StepRequest {
+	/** Who asks; as above. */
+	userId: number;
+	/** What it is for; part of the session id the provider sees. */
+	feature: "search" | "assistant" | "writing";
+	messages: ChatMessage[];
+	tools: ToolSpec[];
+	toolChoice?: ToolChoice;
+	maxTokens: number;
+}
+
+export interface StepResult {
+	text: string;
+	toolCalls: ToolCall[];
+	/** Prompt and completion tokens as the provider counted them, when it said so. */
+	tokens?: number;
+}
+
+export interface AiServiceMethods {
+	translate(req: TranslateRequest): Promise<TranslateResult | AiError>;
+	translateDocument(req: TranslateDocumentRequest): Promise<TranslateDocumentResult | AiError>;
+	step(req: StepRequest): Promise<StepResult | AiError>;
+}
+
+export interface AiServiceRpc extends AiServiceMethods, Rpc.WorkerEntrypointBranded {}
+export type AiBinding = Service<AiServiceRpc>;

@@ -1,0 +1,159 @@
+# Coco Assistant
+
+A voice assistant for the phone. Choose it as the phone's digital assistant and the assistant gesture or button opens a card
+that listens at once. You talk with it freely: it listens while it speaks, so it can be interrupted.
+
+- Android: `android/apps/assistant` (`com.cocoparrot.assistant`). Worker: `workers/assistant` (`coco-assistant-api`,
+  https://assistant.cocoparrot.com). No web page, no D1. Sign-in is Coco Auth, app id `assistant`.
+- It runs on the user's own ChatGPT plan, through the same endpoints as OpenAI's Codex CLI. They are not a public API:
+  OpenAI can change or refuse them at any time, and may not allow this use.
+- When the plan's voice time is used up, or if the user always wants it, the simple voice takes over (below).
+- Otherwise the voice model talks from what it knows, and hands harder work to a text model, which can use the Coco apps that are
+  connected ("Apps" below). There is no internet search. It can do a few things with the phone ("The phone" below), but not call or write to anyone.
+- What guards the apps, and what is still missing: [GUARD.md](GUARD.md).
+
+## How a call works
+
+```
+phone ══ WebRTC audio, both ways ══ OpenAI voice model (gpt-live)
+  │                                        │
+  │ POST /call, a streamed answer          │ control WebSocket
+  └──── Durable Object, one per user ──────┘
+```
+
+1. The card opens and the microphone runs at once. Beside it, all at the same time, the phone opens its connection to the
+   worker, renews its access token and prepares a WebRTC offer (without waiting for its own addresses; OpenAI's are public).
+2. `POST /call` sends the offer. The worker creates the call at OpenAI and passes the answer on immediately, then joins the
+   call's control socket. Audio never passes through the worker.
+3. What was said before the connection stood is sent first, without its silences and at one and a half times the speed, until it
+   has caught up with the live sound (`Backlog.kt`).
+4. The voice model answers when it hears a pause, and has no setting for that. In a crowd there is none, so the phone lets only
+   the voice close to it through and sends silence for the rest (`NearVoice.kt`, before everything else; it can be turned off in
+   the settings). In a trial with recorded voices, four people talking around a fifth, the unfiltered sound never had a pause;
+   filtered, there was one within about a second, with nearly all of the user's words kept while they were 10 dB louder than the
+   crowd, and less the closer that gets. For the rest there is "Answer now": the phone sends silence until the answer has come.
+5. When the voice model hands work over (`delegation.created`), the text model (`AGENT_MODEL`, on the same ChatGPT plan) does it in
+   `src/agent.ts` and its sentences go back to the voice as they come. It remembers the call. A newer request stops the running one
+   but not a tool that has begun. After 50 seconds it gives up.
+
+The call ends when the card closes or loses the screen, after a minute with nothing said or done, or when another call of the
+same user starts.
+
+The voice's character is in `src/voice.ts`. The user can choose another voice and write their own prompt in the app; both are kept
+on the phone and sent with each call.
+
+The prompts are minimal on purpose (`src/voice.ts`): how Coco should work isn't decided yet. The apps explain themselves.
+
+## Apps
+
+Coco apps are used over MCP, through service bindings (`src/apps.ts`). To connect one:
+
+1. Its worker has the entrypoint `McpService` (`McpServiceMethods` in `@coco/worker-kit`; `workers/birthday/src/rpc.ts` is the example):
+   `answer(userId, message)` for `initialize`, `tools/list` and `tools/call`. There is no key: the assistant has signed the user
+   in, and the app checks that they may use it.
+2. The `instructions` in its answer to `initialize` say in a few sentences what the app is for and how to use it. They go into the text model's prompt.
+3. Every tool says honestly in its `annotations` what it does. Only `readOnlyHint: true` and `destructiveHint: false` (adds
+   something, changes or deletes nothing) can be used; a tool that says neither counts as destructive. An app with
+   `mayChange` in `appsOf` may use all its tools: for now that is the calendar, by the owner's decision.
+4. Answers are short, for a voice: at most 50 000 characters are read, and a tool has 20 seconds.
+5. Here: the binding in `wrangler.jsonc` and `src/lib.ts`, and a line in `appsOf`.
+
+Apps are used only on an unlocked phone. They are asked for their tools at the start of each call; one that doesn't answer is
+left out. The simple voice can't use apps yet.
+
+Connected: Coco Birthday (docs/birthday/API.md "MCP") and Coco Calendar (docs/calendar/API.md "MCP (for assistants)"), which is also
+where reminders go.
+
+## The phone
+
+`src/phone.ts` says what the phone can be told to do: flashlight, camera, opening an app, ending the conversation, timer, alarm,
+volume. `Phone.kt` does it. A command is recognised in layers, each for what the one before it missed:
+
+1. **On the phone** (`instant/`), without the internet and before the call is even connected. Two small Vosk models, English and Persian,
+   listen beside the call for the phrases in `Commands.kt`, "open" with each installed app, and the learned ones. A long phrase
+   counts at once, a short one ("flashlight") when nothing follows (`Spotter.kt`). In a trial with computer voices in a quiet room, 113 of
+   120 English and 23 of 26 Persian commands were recognised, half of them within 0.2 seconds of the last sound; of 199 other sentences only
+   "take a break" was taken for one ("take a picture"), and is now among the sentences the model is told apart from commands. With loud voices around it recognises
+   next to nothing, and the next layers do it.
+2. **Learned sentences** (`Learned.kt`). When the text model does something, it says whether the user's sentence always means exactly
+   that (`always`). The phone then keeps it and does it by itself from then on. The user sees them in the app and can remove them. One
+   that turns out to mean something else is forgotten. Timers and alarms aren't learned: their numbers are misheard too easily.
+3. **From the user's words as OpenAI writes them down** (`quickAction`), while they are still being said, for the flashlight and the camera; else
+   at the end of the sentence. The whole sentence has to be the command: "don't turn on the flashlight" isn't one.
+4. **The text model**, for which these are tools like those of an app.
+
+The same sentence is often recognised by several of them; `Once.kt` makes it count once, and the voice hears that it is done.
+
+- They also work on a locked phone. The camera is then the one that shows no pictures; opening an app, a timer and an alarm make Android ask to unlock first.
+- Opening the camera or an app ends the call, and so does saying goodbye. The light goes out if Android ends the app's process.
+
+The models are `vosk-model-small-en-us-0.15` and `vosk-model-small-fa-0.42` (Apache 2.0, alphacephei.com) without their language model
+`Gr.fst`, which a fixed list of phrases doesn't need: `docs/assistant/slim-models.py`. The app fetches them once (60 MB), by itself only
+where that costs nothing, and checks their hash. A new version gets a new name.
+
+## The simple voice
+
+If a call is refused with `limit`, the card goes on by itself, starting with what was already said. The phone finds the end of a
+sentence by its pause (`Utterances.kt`) and sends the recording to `POST /ask`. Codex's dictation
+(`chatgpt.com/backend-api/transcribe`) writes it down, which goes on working while voice calls are refused; its own limit is
+unknown, and OpenAI's answer suggests that it keeps recordings for 30 days. Coco AI (`step`, feature `assistant`, docs/ai/API.md)
+writes the answer, and Android's own text-to-speech reads it aloud (`Speaker.kt`). It takes turns: nothing is heard while it thinks
+or speaks, and Stop ends an answer.
+
+If the dictation fails too, `/ask` says `dictation`, and for the rest of the conversation the phone's own speech recognition
+(`Listener.kt`) listens instead and sends the text. It needs the microphone for itself, so the sentence that failed has to be
+said again. "Always use the simple voice" in the app's settings never calls the voice model.
+
+## API
+
+Base `https://assistant.cocoparrot.com/api/v1`, `Authorization: Bearer <Coco Auth access token>`. Errors are `{ error }`; what
+OpenAI refused comes as `502`.
+
+| Call | Answer |
+|---|---|
+| `GET /chatgpt` | `{ connected }` |
+| `POST /chatgpt/connect` | `{ userCode, url, intervalSec }`: enter the code at `url`, it works for 15 minutes |
+| `POST /chatgpt/poll` | `{ connected }`: ask every `intervalSec` seconds |
+| `DELETE /chatgpt` | `{ connected: false }`; also ends a running call |
+| `POST /call` | a stream, below |
+| `POST /ask` | the simple voice, below |
+| `GET /speech/en-1.zip`, `/speech/fa-1.zip` | the models for layer 1, from the R2 bucket `coco-assistant-speech` |
+| `POST /done` | 204; body `{ id, ok, text }`: what came of a `do`, in words for the model. After 8 seconds it isn't waited for |
+
+The login is stored in the user's Durable Object and renewed there. If OpenAI ends it, the app offers to connect again.
+
+### `/call`
+
+Body: `{ sdp, timeZone, locked, voice?, prompt?, languages? }`: the WebRTC offer, whether the phone is locked (without it: yes), one of the `VOICES` in `src/voice.ts` (another one is ignored), who
+Coco should be (at most 4000 characters are used), and the codes of the phone's languages, a hint for when it is loud. The answer is `application/x-ndjson`, one message a line, for as long as the
+call lasts; an empty line every 10 seconds means nothing.
+
+| Message | Meaning |
+|---|---|
+| `{ type: "answer", sdp }` | the WebRTC answer |
+| `{ type: "speaking", role, text }` | the next piece of what `user` or `assistant` is saying |
+| `{ type: "said", role, text }` | the whole of it |
+| `{ type: "do", id, action, learn? }` | the phone is to do this (`Action` in `src/phone.ts`) and say so with `/done`; from now on by itself when it hears the sentence `learn`; also in the stream of `/ask` |
+| `{ type: "error", reason, until? }` | the call can't go on; the stream ends |
+
+`reason` is `limit` (the plan's voice time is used up, until `until` in milliseconds if OpenAI says so), `login` (ChatGPT must be
+connected, again) or `failed`. The phone has the words for each; what OpenAI really answered is in the worker's log.
+
+The phone hangs up by closing the request, the server by ending the stream.
+
+### `/ask`
+
+`multipart/form-data`: `file`, a WAV of at most 8 MB, and `request`, JSON `{ turns: [{ role, text }], timeZone, prompt?, text? }` with what was
+said before (the last 30 are used). The answer is the same kind of stream: `said` of the `user` (empty text: nothing was
+understood, and no answer follows), then `said` of the `assistant` with its `language` ("en") if known, or an `error`, whose
+`reason` is `dictation` when the recording couldn't be written down. With `text`, what the phone understood by itself, no `file` is
+needed.
+
+## Android
+
+`AssistActivity` handles `android.intent.action.ASSIST`, which is enough for Android to list the app under "Digital assistant
+app"; only the user can choose it there. The card also opens over the lock screen (`showWhenLocked`) without
+unlocking: anyone who holds the phone can talk to Coco there, but it can't use the apps, and they see no earlier conversation. Whatever leaves the card asks to
+unlock first. Xiaomi's phones show it there only with their own switch "Show on Lock screen" on; the app says so while it is off
+(`Xiaomi` in `core:common`). The microphone is used only while the
+card is on screen.

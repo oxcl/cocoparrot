@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The other Coco apps on the phone (PhoneSignIn.kt). -->
+    <queries>
+        <intent>
+            <action android:name="app.coco.action.PHONE_SIGN_IN" />
+        </intent>
+    </queries>
+
+    <!--
+      Merged into every app: no cleartext HTTP in release (debug builds allow localhost / 10.0.2.2 for wrangler dev),
+      and the encrypted token file never goes into cloud backups or device-to-device transfers.
+    -->
+    <application
+        android:dataExtractionRules="@xml/coco_data_extraction_rules"
+        android:fullBackupContent="@xml/coco_backup_rules"
+        android:networkSecurityConfig="@xml/coco_network_security"
+        android:usesCleartextTraffic="false">
+        <!-- Open to every app because the Coco apps can't be named here; it answers only those signed with the same key. -->
+        <provider
+            android:name="app.coco.core.auth.PhoneSignInProvider"
+            android:authorities="${applicationId}.signin"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.coco.action.PHONE_SIGN_IN" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>

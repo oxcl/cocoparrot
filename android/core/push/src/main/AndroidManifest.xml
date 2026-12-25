@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <!-- Every notification button (Reply, Mark read, Copy code) of every app: CocoActionReceiver -> ItemActions. -->
+        <receiver android:name="app.coco.core.push.CocoActionReceiver" android:exported="false" />
+    </application>
+</manifest>

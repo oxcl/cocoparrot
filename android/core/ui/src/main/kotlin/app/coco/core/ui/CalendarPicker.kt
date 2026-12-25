@@ -1,0 +1,263 @@
+package app.coco.core.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.coco.core.calendar.Cal
+import app.coco.core.calendar.CalDate
+import app.coco.core.calendar.Calendar
+import app.coco.core.calendar.Lang
+import app.coco.core.calendar.YearlyDate
+import java.time.LocalDate
+
+/**
+ * A date chosen in a calendar: [year] is null for a yearly date whose year isn't known ("14 July", every year).
+ * Month and day are numbers of [calendar].
+ */
+data class PickedDate(val calendar: Calendar, val month: Int, val day: Int, val year: Int?)
+
+private fun today(): CalDate = LocalDate.now().let { CalDate(it.year, it.monthValue, it.dayOfMonth) }
+
+/** "14 July 1990", "23 Tir" (no year). */
+fun PickedDate.text(): String = Cal.format(calendar, CalDate(year ?: 0, month, day), year = year != null)
+
+/** The same day in the other calendar ("23 Tir 1369"; a date without a year is the next time it comes round). */
+fun PickedDate.inOther(): String {
+  val other = if (calendar == Calendar.Jalali) Calendar.Gregorian else Calendar.Jalali
+  val moved = Cal.reanchor(calendar, other, YearlyDate(month, day, year), today())
+  return PickedDate(other, moved.month, moved.day, moved.year).text()
+}
+
+/** The date in both calendars, the picked one first: "14 July 1990 · 23 Tir 1369". A line only breaks between the two. */
+fun PickedDate.textBoth(): String = "${text()} ·".replace(' ', '\u00A0') + " " + inOther().replace(' ', '\u00A0')
+
+/**
+ * One tappable row showing a date (in both calendars) that opens [CalendarPickerDialog]. Use it wherever a date is
+ * entered: a birthday, a due date, a start day. [value] null shows [placeholder]; [error] says under it what is wrong.
+ */
+@Composable
+fun CalendarDateField(
+  value: PickedDate?,
+  onChange: (PickedDate) -> Unit,
+  modifier: Modifier = Modifier,
+  label: String = "Date",
+  placeholder: String = "Pick a date",
+  startCalendar: Calendar = Calendar.Gregorian,
+  allowNoYear: Boolean = true,
+  error: String? = null,
+) {
+  var open by remember { mutableStateOf(false) }
+  PickerField(value?.textBoth(), { open = true }, modifier, label, placeholder, icon = Icons.Outlined.DateRange, error = error)
+  if (open) {
+    CalendarPickerDialog(
+      initial = value,
+      startCalendar = startCalendar,
+      allowNoYear = allowNoYear,
+      title = label,
+      onDismiss = { open = false },
+      onPick = { open = false; onChange(it) },
+    )
+  }
+}
+
+private val GREGORIAN_WEEK = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
+private val JALALI_WEEK = listOf("ش", "ی", "د", "س", "چ", "پ", "ج")
+
+// A year that has every day of every month (29 February, 30 Esfand), for choosing a day without a year.
+private fun leapReference(cal: Calendar) = if (cal == Calendar.Jalali) 1403 else 2024
+
+/**
+ * A date picker with a tab per calendar (Gregorian, Shamsi): a month grid with previous/next, a year list behind the
+ * month title, and (with [allowNoYear]) a switch for a yearly date whose year isn't known. Switching the tab keeps
+ * the chosen day, written in the other calendar.
+ */
+@Composable
+fun CalendarPickerDialog(
+  initial: PickedDate?,
+  onDismiss: () -> Unit,
+  onPick: (PickedDate) -> Unit,
+  startCalendar: Calendar = Calendar.Gregorian,
+  allowNoYear: Boolean = true,
+  title: String = "Date",
+) {
+  var calendar by remember { mutableStateOf(initial?.calendar ?: startCalendar) }
+  var selected by remember { mutableStateOf(initial) }
+  var noYear by remember { mutableStateOf(allowNoYear && initial != null && initial.year == null) }
+  val now = remember { today() }
+  // The month on show.
+  var viewYear by remember {
+    mutableStateOf(initial?.year ?: if (initial != null) leapReference(initial.calendar) else Cal.fromDayNumber(calendar, Cal.toDayNumber(Calendar.Gregorian, now)).y)
+  }
+  var viewMonth by remember { mutableStateOf(initial?.month ?: Cal.fromDayNumber(calendar, Cal.toDayNumber(Calendar.Gregorian, now)).m) }
+  var choosingYear by remember { mutableStateOf(false) }
+
+  fun switchTo(c: Calendar) {
+    if (c == calendar) return
+    val s = selected
+    if (s != null) {
+      val moved = Cal.reanchor(calendar, c, YearlyDate(s.month, s.day, if (noYear) null else s.year), now)
+      selected = PickedDate(c, moved.month, moved.day, moved.year)
+      viewYear = moved.year ?: leapReference(c)
+      viewMonth = moved.month
+    } else {
+      val t = Cal.fromDayNumber(c, Cal.toDayNumber(Calendar.Gregorian, now))
+      viewYear = if (noYear) leapReference(c) else t.y
+      viewMonth = t.m
+    }
+    calendar = c
+    choosingYear = false
+  }
+
+  fun setNoYear(on: Boolean) {
+    noYear = on
+    choosingYear = false
+    if (on) {
+      viewYear = leapReference(calendar)
+      selected = selected?.copy(year = null)
+    } else {
+      val t = Cal.fromDayNumber(calendar, Cal.toDayNumber(Calendar.Gregorian, now))
+      viewYear = t.y
+      selected = selected?.copy(year = null)
+    }
+  }
+
+  fun step(delta: Int) {
+    var m = viewMonth + delta
+    var y = viewYear
+    if (m < 1) { m = 12; if (!noYear) y-- }
+    if (m > 12) { m = 1; if (!noYear) y++ }
+    viewMonth = m
+    viewYear = y
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = {
+      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PartTabs(Calendar.entries.map { it to it.displayName }, calendar, ::switchTo)
+        // Always there, so that the days don't move under the finger that chooses one.
+        Text(
+          selected?.let { if (noYear) "${it.text()} · every year" else it.textBoth() } ?: "No day chosen yet",
+          style = MaterialTheme.typography.bodyMedium,
+          color = if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (allowNoYear) {
+          SwitchRow("I don't know the year", noYear, ::setNoYear)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          IconButton(onClick = { step(-1) }, enabled = !choosingYear) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
+          Text(
+            if (noYear) monthLabel(calendar, viewMonth) else "${monthLabel(calendar, viewMonth)} $viewYear",
+            Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(enabled = !noYear) { choosingYear = !choosingYear }.padding(8.dp),
+            textAlign = TextAlign.Center,
+            fontWeight = FontWeight.Medium,
+          )
+          IconButton(onClick = { step(1) }, enabled = !choosingYear) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
+        }
+        if (choosingYear) {
+          YearGrid(calendar, viewYear, now) { viewYear = it; choosingYear = false }
+        } else {
+          MonthGrid(calendar, viewYear, viewMonth, selected?.takeIf { it.calendar == calendar && it.month == viewMonth && (noYear || it.year == viewYear) }?.day, todayDay = todayIn(calendar, viewYear, viewMonth, now)) { day ->
+            selected = PickedDate(calendar, viewMonth, day, if (noYear) null else viewYear)
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(enabled = selected != null, onClick = { onPick(selected!!) }) { Text("OK") } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+  )
+}
+
+private fun todayIn(calendar: Calendar, year: Int, month: Int, now: CalDate): Int? =
+  Cal.fromDayNumber(calendar, Cal.toDayNumber(Calendar.Gregorian, now)).takeIf { it.y == year && it.m == month }?.d
+
+/** "January", "Farvardin · فروردین": a month as the calendar's own menu shows it. The mark keeps a year behind it on the right. */
+fun monthLabel(calendar: Calendar, month: Int): String =
+  if (calendar == Calendar.Jalali) "${Cal.monthName(calendar, month)} · ${Cal.monthName(calendar, month, Lang.Fa)}\u200E" else Cal.monthName(calendar, month)
+
+@Composable
+private fun MonthGrid(calendar: Calendar, year: Int, month: Int, selectedDay: Int?, todayDay: Int?, onDay: (Int) -> Unit) {
+  val start = Cal.weekStart(calendar)
+  val names = if (calendar == Calendar.Jalali) JALALI_WEEK else GREGORIAN_WEEK // Saturday-first and Monday-first, see Cal.weekStart
+  val blanks = Cal.firstColumn(calendar, year, month, start)
+  val days = Cal.daysInMonth(calendar, year, month)
+  Column {
+    Row(Modifier.fillMaxWidth()) {
+      names.forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    val rows = (blanks + days + 6) / 7
+    repeat(rows) { r ->
+      Row(Modifier.fillMaxWidth()) {
+        repeat(7) { col ->
+          val day = r * 7 + col - blanks + 1
+          Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp), contentAlignment = Alignment.Center) {
+            if (day in 1..days) {
+              val on = day == selectedDay
+              Box(
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape)
+                  .then(if (on) Modifier.background(MaterialTheme.colorScheme.primary) else if (day == todayDay) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+                  .clickable { onDay(day) },
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(day.toString(), style = MaterialTheme.typography.bodyMedium, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun YearGrid(calendar: Calendar, current: Int, now: CalDate, onYear: (Int) -> Unit) {
+  val thisYear = Cal.fromDayNumber(calendar, Cal.toDayNumber(Calendar.Gregorian, now)).y
+  val years = remember(calendar) { (thisYear + 10 downTo thisYear - 120).toList() }
+  val state = rememberLazyGridState()
+  LaunchedEffect(calendar) { state.scrollToItem((years.indexOf(current).coerceAtLeast(0) - 3).coerceAtLeast(0)) }
+  LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxWidth().height(280.dp), state = state) {
+    items(years) { y ->
+      Box(Modifier.fillMaxWidth().padding(2.dp).clip(MaterialTheme.shapes.small).then(if (y == current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier).clickable { onYear(y) }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Text(y.toString(), color = if (y == current) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+      }
+    }
+  }
+}

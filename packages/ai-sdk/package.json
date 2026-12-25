@@ -1,0 +1,30 @@
+{
+	"name": "@coco/ai-sdk",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"description": "How a Coco product worker uses Coco AI: RPC types, the /translate, /translate/document and /search/agent Hono routes, the agent loop, a fake AiService for tests, and web/: the translate bar, pill and settings a web page serves.",
+	"exports": {
+		".": "./src/index.ts",
+		"./testing/vitest": "./src/testing/vitest.ts",
+		"./testing/fake-ai-service.js": "./src/testing/fake-ai-service.js"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p test"
+	},
+	"dependencies": {
+		"@coco/auth-sdk": "*",
+		"@coco/items": "*",
+		"@coco/worker-kit": "*"
+	},
+	"peerDependencies": {
+		"hono": "^5.0.3"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.12",
+		"hono": "^5.0.3",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}

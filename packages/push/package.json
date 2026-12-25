@@ -1,0 +1,24 @@
+{
+	"name": "@coco/push",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"description": "How a Coco worker reaches a phone: the push registration a phone sends, one sender per transport (Google's FCM, the phone's own WebSocket) and the PushHub Durable Object behind that socket.",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p test",
+		"cf-typegen": "wrangler types --include-env=false --include-main-module=false"
+	},
+	"dependencies": {
+		"@coco/worker-kit": "*"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "^1.12.1",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.175.0"
+	}
+}

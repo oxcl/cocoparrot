@@ -1,0 +1,380 @@
+import {
+	AiButton,
+	Avatar,
+	Dialog,
+	EmptyState,
+	Field,
+	FilterBar,
+	filterParams,
+	hasFilters,
+	Icon,
+	IconButton,
+	ListRow,
+	NO_FILTERS,
+	Panes,
+	Pill,
+	Time,
+	today,
+	type IconName,
+} from "@coco/web-ui";
+import { Hono, type Context } from "hono";
+import type { Child } from "hono/jsx";
+import type { View } from "../core";
+import { ApiError, conversations, listLines, saveDraft, send, setConversationFlag, setState, thread, views, type Conversation } from "../core";
+import { aiValues, pageOf, runAiSearch, streamOf } from "./ai";
+import { AppPage, requireLogin, type WebEnv } from "./layout";
+import { convHref, convPath, listHref, listParams, listRef, query, timeZone, wire, type ListRef } from "./list";
+
+/** The conversation list beside an open conversation, and the messages themselves. */
+export const mailbox = new Hono<WebEnv>();
+
+/** Views the agentic search can't look through (it never sees spam or deleted messages, and drafts aren't messages). */
+const NO_AI = new Set(["drafts", "spam", "trash"]);
+
+/** The filter chips of the list, with the phone lines as the app's containers. */
+function Filters({ list, tz, lines, contacts }: { list: ListRef; tz: string; lines: View[]; contacts: string[] }) {
+	const open = lines.find((v) => v.id === list.view);
+	const at = (view: string) => listHref({ view, q: list.q, filters: list.filters });
+	return (
+		<FilterBar
+			filters={list.filters}
+			href={(filters) => listHref({ view: list.view, q: list.q, filters })}
+			action={`/v/${encodeURIComponent(list.view)}`}
+			keep={list.q ? { q: list.q } : {}}
+			contacts={contacts}
+			today={today(tz)}
+			container={
+				lines.length > 1
+					? {
+							title: "Phone line",
+							label: open?.name ?? "Line",
+							clear: open ? at("all") : undefined,
+							options: [{ label: "All lines", href: at("all"), active: !open }, ...lines.map((v) => ({ label: v.name, href: at(v.id), active: v.id === list.view }))],
+						}
+					: undefined
+			}
+		/>
+	);
+}
+
+/** A page of the list, with `detail` (the open conversation) beside it; `ai` stands in the list's place. */
+async function ListPage(props: {
+	c: Context<WebEnv>;
+	list: ListRef;
+	title?: string;
+	open?: { lineId: number; addressKey: string };
+	detail?: Child;
+	dialog?: Child;
+	ai?: Child;
+}) {
+	const { c, list: ref, open, ai } = props;
+	const tz = timeZone(c);
+	const [list, { groups }] = await Promise.all([
+		conversations(c.env, c.var.p, { view: ref.view, q: wire(ref, tz), tz, before: ref.before ? Number(ref.before) : undefined }),
+		views(c.env, c.var.p),
+	]);
+	const all = groups.flatMap((g) => g.views);
+	const view = all.find((v) => v.id === ref.view);
+	const name = view?.name ?? "Messages";
+	const count = view?.unread ?? view?.count;
+	const searching = !!ref.q || hasFilters(ref.filters);
+	const action = `/v/${encodeURIComponent(ref.view)}`;
+	const askAi = !!c.env.AI && !!ref.q.trim() && !ref.before && !NO_AI.has(ref.view);
+	return (
+		<AppPage
+			c={c}
+			title={props.title ?? name}
+			groups={groups}
+			active={ref.view}
+			search={{ action, placeholder: `Search in ${name}`, value: ref.q, keep: filterParams(ref.filters) }}
+			dialog={props.dialog}
+		>
+			<Panes
+				open={props.detail ? "detail" : "list"}
+				list={
+					<div id="list" class="list">
+						{ref.view !== "drafts" && <Filters list={ref} tz={tz} lines={all.filter((v) => v.line)} contacts={list.items.map((r) => r.address)} />}
+						<div id="results" class="list" data-user={String(c.var.identity.userId)} data-list={listHref({ ...ref, ai: false, before: undefined })} data-live={ai ? undefined : true}>
+							{ai ?? (
+								<>
+									<div class="list-title">
+										<h1>{ref.q ? `“${ref.q}” in ${name}` : name}</h1>
+										{!!count && !searching && <span class="count">{count}</span>}
+										{searching && <a href={action}>Clear search</a>}
+									</div>
+									{list.items.length === 0 ? (
+										<div class="empty">
+											<p>{searching ? "Nothing found." : "Nothing here."}</p>
+											{askAi && <AiButton action="/search/agent" values={aiValues(ref)} primary />}
+										</div>
+									) : (
+										askAi && <AiButton action="/search/agent" values={aiValues(ref)} />
+									)}
+									{list.items.length > 0 && (
+										<div class="block">
+											{list.items.map((r) => (
+												<ConversationRow r={r} list={ref} selected={open?.lineId === r.lineId && open.addressKey === r.addressKey} />
+											))}
+										</div>
+									)}
+									{list.hasMore && list.next !== null && (
+										<div class="more">
+											<a class="btn" href={listHref({ ...ref, before: String(list.next) })}>
+												Older conversations
+											</a>
+										</div>
+									)}
+								</>
+							)}
+						</div>
+					</div>
+				}
+				detail={props.detail ?? <EmptyState>Choose a conversation to read it here.</EmptyState>}
+			/>
+		</AppPage>
+	);
+}
+
+function ConversationRow({ r, list, selected }: { r: Conversation; list: ListRef; selected: boolean }) {
+	const drafts = list.view === "drafts";
+	return (
+		<ListRow
+			href={drafts ? `/compose${query({ line: String(r.lineId), to: r.address, body: r.draft ?? "", view: "drafts" })}` : convHref(r, list)}
+			name={r.address}
+			time={r.lastDate}
+			unread={r.unread}
+			selected={selected}
+			text={
+				r.draft && !drafts ? (
+					<>
+						<span class="error">Draft: </span>
+						{r.draft}
+					</>
+				) : (
+					`${r.fromMe && !drafts ? "You: " : ""}${r.snippet}`
+				)
+			}
+			meta={
+				(r.line || r.pinned || r.starred) && (
+					<>
+						{r.pinned && <Mark icon="pin" label="Pinned" />}
+						{r.starred && <Mark icon="star" label="Starred" />}
+						{r.line && <Pill>{r.line}</Pill>}
+					</>
+				)
+			}
+		/>
+	);
+}
+
+const Mark = ({ icon, label }: { icon: IconName; label: string }) => (
+	<span title={label} role="img" aria-label={label}>
+		<Icon name={icon} filled />
+	</span>
+);
+
+mailbox.get("/", (c) => c.redirect("/v/inbox"));
+
+const pageList = (c: Context<WebEnv>, view?: string) => listRef(new URL(c.req.url).searchParams, view);
+
+mailbox.get("/v/:view", requireLogin, async (c) => c.html(<ListPage c={c} list={pageList(c, c.req.param("view"))} />));
+
+/** A POST, so that a reload or a prefetch never spends money on the AI. */
+mailbox.post("/search/agent", requireLogin, async (c) => {
+	const form = new URLSearchParams(Object.entries(await c.req.parseBody()).filter((e): e is [string, string] => typeof e[1] === "string"));
+	const list = listRef(form);
+	const run = await runAiSearch(c, list, timeZone(c));
+	if (c.req.header("accept") === "application/x-ndjson") return streamOf(run, list);
+	return pageOf(run, list, (slot) => c.html(<ListPage c={c} list={list} ai={slot} />));
+});
+
+// ---------- One conversation ----------
+
+mailbox.get("/c/:line/:key", requireLogin, async (c) => {
+	const lineId = Number(c.req.param("line"));
+	const key = c.req.param("key");
+	const list = pageList(c);
+	const trash = list.view === "trash";
+	let t = await thread(c.env, c.var.p, lineId, key, { trash });
+	// Opening a conversation in the browser means this user has seen it.
+	if (t.conversation.unread > 0 && !trash) {
+		await setState(c.env, c.executionCtx, c.var.p, lineId, key, { read: true });
+		t = await thread(c.env, c.var.p, lineId, key, { trash });
+	}
+	return c.html(<ListPage c={c} list={list} title={t.conversation.address} open={t.conversation} detail={<Conversation t={t} list={list} />} />);
+});
+
+function Conversation({ t, list }: { t: Awaited<ReturnType<typeof thread>>; list: ListRef }) {
+	const conv = t.conversation;
+	const spam = t.messages.some((m) => m.spam);
+	const trash = list.view === "trash";
+	const back = query({ view: list.view, ...listParams(list) });
+	const action = (kind: "state" | "flag", field: string, value: boolean, icon: IconName, label: string, on = false) => (
+		<form method="post" action={`${convPath(conv)}/${kind}${back}`}>
+			<input type="hidden" name={kind === "state" ? "field" : "flag"} value={field} />
+			<input type="hidden" name="value" value={value ? "1" : "0"} />
+			<IconButton icon={icon} label={label} filled={on} />
+		</form>
+	);
+	return (
+		<>
+			<header class="subject">
+				<div class="subject-main">
+					<a class="icon-btn" href={listHref(list)} data-close aria-label="Back to the list" title="Back to the list">
+						<Icon name="back" />
+					</a>
+					<Avatar name={conv.address} />
+					<div>
+						<h1 dir="auto">{conv.address}</h1>
+						<div class="muted small" id="line" data-live>
+							{conv.line}
+							{conv.lineOnline ? "" : " · phone offline"}
+						</div>
+					</div>
+				</div>
+				<div class="actions">
+					{action("state", "read", false, "unread", "Mark unread")}
+					{action("state", "starred", !conv.starred, "star", conv.starred ? "Unstar" : "Star", conv.starred)}
+					{action("state", "pinned", !conv.pinned, "pin", conv.pinned ? "Unpin" : "Pin", conv.pinned)}
+					{conv.archived ? action("state", "archived", false, "unarchive", "Move to inbox") : action("state", "archived", true, "archive", "Archive")}
+					{conv.canOrganize && (spam ? action("flag", "spam", false, "inbox", "Not spam") : action("flag", "spam", true, "spam", "Report spam"))}
+					{conv.canOrganize && (trash ? action("flag", "trashed", false, "restore", "Restore") : action("flag", "trashed", true, "trash", "Delete"))}
+				</div>
+			</header>
+			<div class="thread-scroll" data-scroll-end>
+				<div class="thread" id="thread" data-live>
+					{t.messages.length === 0 && t.pending.length === 0 && <p class="empty">No messages.</p>}
+					{t.messages.map((m) => (
+						<div class={`msg ${m.fromMe ? "out" : "in"}${m.status === "failed" ? " failed" : ""}`}>
+							<div dir="auto">{m.body}</div>
+							<footer class={m.status === "failed" ? "error" : undefined}>
+								{m.status === "failed" && "Not sent · "}
+								<Time ms={m.date} />
+							</footer>
+						</div>
+					))}
+					{t.pending.map((o) => (
+						<div class={`msg out ${o.status === "failed" ? "failed" : "waiting"}`}>
+							<div dir="auto">{o.body}</div>
+							<footer class={o.status === "failed" ? "error" : undefined}>
+								{o.status === "failed" ? `Failed: ${o.error ?? "unknown error"}` : `${o.status}…`}
+							</footer>
+						</div>
+					))}
+				</div>
+			</div>
+			{conv.canSend ? (
+				<form method="post" action={`/send${back}`} class="composer">
+					<input type="hidden" name="line" value={String(conv.lineId)} />
+					<input type="hidden" name="to" value={conv.address} />
+					<textarea
+						class="input"
+						name="body"
+						rows={conv.lineOnline ? 1 : 2}
+						aria-label="Message"
+						placeholder={conv.lineOnline ? "Message" : "Message (this phone is offline; it sends when it's back)"}
+						dir="auto"
+						required
+					>
+						{conv.draft ?? ""}
+					</textarea>
+					<SendButtons />
+				</form>
+			) : (
+				<p class="composer muted">You can read this line but not send from it.</p>
+			)}
+		</>
+	);
+}
+
+/** Send comes first: Enter in the number field presses the first button of the form. */
+const SendButtons = () => (
+	<>
+		<button class="btn primary" name="action" value="send">
+			<Icon name="send" />
+			Send
+		</button>
+		<button class="btn" name="action" value="draft">
+			Save draft
+		</button>
+	</>
+);
+
+mailbox.post("/c/:line/:key/state", requireLogin, async (c) => {
+	const form = await c.req.parseBody();
+	const field = String(form.field);
+	const value = form.value === "1";
+	const conv = { lineId: Number(c.req.param("line")), addressKey: c.req.param("key") };
+	if (!["read", "starred", "archived", "pinned"].includes(field)) throw new ApiError(400, "Bad field");
+	await setState(c.env, c.executionCtx, c.var.p, conv.lineId, conv.addressKey, { [field]: value });
+	const list = pageList(c);
+	// Marking unread or archiving takes you back to the list (staying would mark it read again).
+	return c.redirect((field === "read" && !value) || (field === "archived" && value) ? listHref(list) : convHref(conv, list));
+});
+
+/** Spam and trash move the conversation out of the list it was opened from, so this goes back to that list. */
+mailbox.post("/c/:line/:key/flag", requireLogin, async (c) => {
+	const form = await c.req.parseBody();
+	const flag = form.flag === "spam" ? "spam" : "trashed";
+	await setConversationFlag(c.env, c.executionCtx, c.var.p, Number(c.req.param("line")), c.req.param("key"), flag, form.value === "1");
+	return c.redirect(listHref(pageList(c)));
+});
+
+// ---------- Compose and send ----------
+
+mailbox.get("/compose", requireLogin, async (c) => {
+	const lines = (await listLines(c.env, c.var.p)).filter((l) => l.perms.send);
+	const line = Number(c.req.query("line")) || lines.find((l) => l.online)?.id;
+	const to = c.req.query("to");
+	const list: ListRef = { view: c.req.query("view") || "inbox", q: "", filters: NO_FILTERS };
+	const form = (
+		<form method="post" action="/send" class="stack">
+			<Field label="From">
+				<select class="input" name="line" required>
+					{lines.map((l) => (
+						<option value={String(l.id)} selected={l.id === line}>
+							{l.name} · {l.deviceName}
+							{l.online ? "" : " (offline)"}
+						</option>
+					))}
+				</select>
+			</Field>
+			<Field label="To">
+				<input class="input" name="to" type="tel" placeholder="Phone number" value={to} required autofocus={!to} />
+			</Field>
+			<Field label="Message">
+				<textarea class="input" name="body" required rows={5} dir="auto" autofocus={!!to}>
+					{c.req.query("body") ?? ""}
+				</textarea>
+			</Field>
+			<div class="actions">
+				<SendButtons />
+			</div>
+		</form>
+	);
+	return c.html(
+		<ListPage
+			c={c}
+			list={list}
+			title="New message"
+			dialog={
+				<Dialog title="New message" closeHref={listHref(list)}>
+					{lines.length === 0 ? <p class="muted">You don't have permission to send from any line.</p> : form}
+				</Dialog>
+			}
+		/>,
+	);
+});
+
+/** Queue an SMS for the phone that owns the line (woken by a push), or save it as a draft. */
+mailbox.post("/send", requireLogin, async (c) => {
+	const form = await c.req.parseBody();
+	const input = { line: Number(form.line) || undefined, to: String(form.to ?? ""), body: String(form.body ?? "") };
+	if (form.action === "draft") {
+		await saveDraft(c.env, c.var.p, input);
+		return c.redirect("/v/drafts");
+	}
+	const r = await send(c.env, c.executionCtx, c.var.p, input);
+	const [lineId, ...key] = r.conversation.split(":");
+	return c.redirect(convHref({ lineId: Number(lineId), addressKey: key.join(":") }, pageList(c)));
+});

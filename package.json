@@ -1,0 +1,21 @@
+{
+	"name": "coco",
+	"private": true,
+	"description": "Coco suite: Android apps (Kotlin) + Cloudflare Workers backends sharing one identity (Coco Auth).",
+	"workspaces": [
+		"packages/*",
+		"workers/*"
+	],
+	"scripts": {
+		"typecheck": "npm run typecheck --workspaces --if-present",
+		"test": "npm run test --workspaces --if-present",
+		"dev:mail": "npm run dev -w @coco/mail-worker",
+		"dev:messenger": "npm run dev -w @coco/messenger-worker",
+		"dev:auth": "npm run dev -w @coco/auth-worker",
+		"dev:birthday": "npm run dev -w @coco/birthday-worker",
+		"dev:pills": "npm run dev -w @coco/pills-worker",
+		"dev:calendar": "npm run dev -w @coco/calendar-worker",
+		"dev:assistant": "npm run dev -w @coco/assistant-worker",
+		"dev:jobs": "npm run dev -w @coco/jobs-worker"
+	}
+}

@@ -1,0 +1,44 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-calendar-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true,
+	},
+	"routes": [{ "pattern": "calendar.cocoparrot.com", "custom_domain": true }],
+	"workers_dev": false,
+	// Public static files: icons and the web app's scripts and styles. Everything else goes through the Worker.
+	"assets": { "directory": "./public" },
+	// public/lib/calendar.js is the browser's copy of @coco/calendar, compiled from the package source (src/browser.ts).
+	"build": { "command": "npm run build:client", "watch_dir": ["src", "../../packages/calendar/src"] },
+	// Every minute: wakes the phones whose next alarm is due (src/push.ts, wakePhones). Every 5 minutes: refreshes the Google
+	// and Outlook calendars that were refreshed longest ago, a bounded number per run (src/refresh.ts).
+	"triggers": { "crons": ["* * * * *", "*/5 * * * *"] },
+	"vars": {
+		"APP_ENV": "production",
+		// Where people change their password, turn on two-step verification and manage sessions (the Coco Auth console).
+		"AUTH_CONSOLE_URL": "https://auth.cocoparrot.com",
+	},
+	"services": [
+		// Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
+		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
+		// The Google and Microsoft accounts and calls to their calendar APIs. cocomail binds this worker too: docs/DEPLOY.md.
+		{ "binding": "MAIL", "service": "cocomail", "entrypoint": "MailAccounts" },
+		// The dates of the Birthdays calendar.
+		{ "binding": "BIRTHDAY", "service": "coco-birthday-api", "entrypoint": "BirthdayService" },
+		// The doses of the Pills calendar. coco-pills-api binds this worker too: docs/DEPLOY.md.
+		{ "binding": "PILLS", "service": "coco-pills-api", "entrypoint": "PillsService" },
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "coco-calendar",
+			"database_id": "7e836cdc-3dab-46d2-a5ab-161bc825be2c",
+			"migrations_dir": "migrations",
+		},
+	],
+	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
+	//   FCM_SERVICE_ACCOUNT  Firebase service-account JSON (the suite's one Firebase project). Without it no phone is told to sync.
+}

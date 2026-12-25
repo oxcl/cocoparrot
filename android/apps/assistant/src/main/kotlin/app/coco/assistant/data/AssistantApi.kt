@@ -1,0 +1,176 @@
+package app.coco.assistant.data
+
+import app.coco.core.network.BearerTokenProvider
+import app.coco.core.network.CocoHttp
+import app.coco.core.network.CocoJson
+import app.coco.core.network.SkipAuth
+import io.ktor.client.call.body
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
+import io.ktor.client.request.preparePost
+import io.ktor.client.request.setBody
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.utils.io.jvm.javaio.toInputStream
+import io.ktor.utils.io.readLine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.io.OutputStream
+
+@Serializable data class ChatGptState(val connected: Boolean)
+
+/** Enter [userCode] at [url]; ask every [intervalSec] seconds whether that was done. */
+@Serializable data class LoginCode(val userCode: String, val url: String, val intervalSec: Int)
+
+/** What goes to the simple voice: what was said before ([turns]), who Coco should be, and the [text] if there is no recording. */
+@Serializable data class Question(val turns: List<Turn>, val timeZone: String, val prompt: String? = null, val text: String? = null, val languages: List<String> = emptyList()) {
+  @Serializable data class Turn(val role: Role, val text: String)
+}
+
+/** Asks for a call. Without [voice] or [prompt] (who Coco should be) the server's own are used; while the phone is [locked], Coco can't use the user's apps. */
+@Serializable data class Offer(val sdp: String, val timeZone: String, val locked: Boolean, val voice: String? = null, val prompt: String? = null, val languages: List<String> = emptyList())
+
+@Serializable
+enum class Role {
+  @SerialName("user") User,
+  @SerialName("assistant") Assistant,
+}
+
+/** What the phone can be told to do. */
+@Serializable
+sealed interface Action {
+  @Serializable @SerialName("flashlight") data class Flashlight(val on: Boolean) : Action
+
+  @Serializable @SerialName("toggle_flashlight") data object ToggleFlashlight : Action
+
+  /** Ends the conversation. */
+  @Serializable @SerialName("close") data object Close : Action
+
+  @Serializable @SerialName("camera") data class Camera(val mode: Mode) : Action {
+    @Serializable enum class Mode { @SerialName("photo") Photo, @SerialName("selfie") Selfie, @SerialName("video") Video }
+  }
+
+  /** [exact]: only an app with exactly this name. */
+  @Serializable @SerialName("open_app") data class OpenApp(val name: String, val exact: Boolean) : Action
+  @Serializable @SerialName("timer") data class Timer(val seconds: Int, val label: String) : Action
+  @Serializable @SerialName("alarm") data class Alarm(val hour: Int, val minute: Int, val label: String) : Action
+  @Serializable @SerialName("volume") data class Volume(val percent: Int) : Action
+}
+
+@Serializable private data class Done(val id: String, val ok: Boolean, val text: String)
+
+/** What the server tells during a call (docs/assistant/API.md). */
+@Serializable
+sealed interface CallEvent {
+  /** The other side of the audio connection. */
+  @Serializable @SerialName("answer") data class Answer(val sdp: String) : CallEvent
+
+  /** The next piece of what is being said. */
+  @Serializable @SerialName("speaking") data class Speaking(val role: Role, val text: String) : CallEvent
+
+  /** The whole of what was said; with its [language] (a code like "en") when the phone is to read it aloud. */
+  @Serializable @SerialName("said") data class Said(val role: Role, val text: String, val language: String? = null) : CallEvent
+
+  /** The phone is to do something, and say with [AssistantApi.done] what came of it. From now on it does it by itself when it hears [learn]. */
+  @Serializable @SerialName("do") data class Do(val id: String, val action: Action, val learn: String? = null) : CallEvent
+
+  /** The call can't go on; the server ends it. */
+  @Serializable @SerialName("error") data class Failed(val reason: Reason, val until: Long? = null) : CallEvent
+
+  @Serializable
+  enum class Reason {
+    /** The ChatGPT plan's voice time is used up, until [Failed.until] if that is known. */
+    @SerialName("limit") Limit,
+    /** ChatGPT must be connected, or connected again. */
+    @SerialName("login") Login,
+    /** The recording couldn't be written down. */
+    @SerialName("dictation") Dictation,
+    @SerialName("failed") Failed,
+  }
+}
+
+/** HTTP client for the assistant Worker (docs/assistant/API.md), with the Coco Auth access token on every call. */
+class AssistantApi(private val serverUrl: () -> String, private val auth: BearerTokenProvider, engine: HttpClientEngine = CocoHttp.engine()) {
+  private fun base() = serverUrl().trimEnd('/') + "/api/v1/"
+  private val http = CocoHttp.client(baseUrl = ::base, engine = engine, auth = auth, requestTimeoutMs = 30_000)
+
+  suspend fun chatGpt(): ChatGptState = http.get("chatgpt").body()
+
+  suspend fun connectChatGpt(): LoginCode = http.post("chatgpt/connect").body()
+
+  suspend fun pollChatGpt(): ChatGptState = http.post("chatgpt/poll").body()
+
+  suspend fun disconnectChatGpt(): ChatGptState = http.delete("chatgpt").body()
+
+  /** Opens the connection to the server and renews the access token if it is old, so that [call] needn't wait for either. */
+  suspend fun warmUp() = coroutineScope {
+    launch { quietly { http.get("/health") { attributes.put(SkipAuth, true) } } }
+    launch { quietly { auth.accessToken() } }
+    Unit
+  }
+
+  /** Opens a call and hands [onEvent] what happens until the server hangs up. Cancel to hang up. */
+  suspend fun call(offer: Offer, onEvent: suspend (CallEvent) -> Unit) {
+    val request = http.preparePost("call") {
+      setBody(offer)
+      timeout {
+        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+        socketTimeoutMillis = 25_000 // the server sends an empty line every 10 s
+      }
+    }
+    request.execute { it.events(onEvent) }
+  }
+
+  /** Sends a [recording] (WAV), or the question's text, and hands [onEvent] what was said in it and the answer. */
+  suspend fun ask(recording: ByteArray?, question: Question, onEvent: suspend (CallEvent) -> Unit) {
+    val body = formData {
+      append("request", CocoJson.encodeToString(Question.serializer(), question))
+      if (recording != null) append("file", recording, Headers.build {
+        append(HttpHeaders.ContentType, "audio/wav")
+        append(HttpHeaders.ContentDisposition, "filename=\"audio.wav\"")
+      })
+    }
+    http.preparePost("ask") { setBody(MultiPartFormDataContent(body)) }.execute { it.events(onEvent) }
+  }
+
+  /** Says what came of a [CallEvent.Do]. */
+  suspend fun done(id: String, ok: Boolean, text: String) {
+    http.post("done") { setBody(Done(id, ok, text)) }
+  }
+
+  /** Writes a model for recognising commands to [to]. */
+  suspend fun speechModel(file: String, to: OutputStream) = http.prepareGet("speech/$file") {
+    timeout {
+      requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+      socketTimeoutMillis = 30_000
+    }
+  }.execute { it.bodyAsChannel().toInputStream().copyTo(to) }.let {}
+
+  private suspend fun HttpResponse.events(onEvent: suspend (CallEvent) -> Unit) {
+    val lines = bodyAsChannel()
+    while (true) {
+      val line = lines.readLine() ?: break
+      if (line.isNotBlank()) onEvent(CocoJson.decodeFromString(CallEvent.serializer(), line))
+    }
+  }
+
+  /** What fails here fails again, and is told, in the call itself. */
+  private suspend fun quietly(block: suspend () -> Unit) = try {
+    block()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (_: Exception) {
+  }
+}

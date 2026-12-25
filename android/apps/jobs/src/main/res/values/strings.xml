@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Coco Jobs</string>
+    <string name="channel_notices">Job news and things to do</string>
+    <string name="share_label">Add to Coco Jobs</string>
+</resources>

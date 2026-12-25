@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: Coco Auth tokens (coco_auth.xml, encrypted with a Keystore key that never leaves the phone) stay out
+     of cloud backups and device-to-device transfers. So does how this phone gets its notifications (core:push): it
+     belongs to this phone's registration with the server. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="coco_auth.xml" />
+        <exclude domain="sharedpref" path="coco_push.xml" />
+        <exclude domain="sharedpref" path="coco_push_socket.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="coco_auth.xml" />
+        <exclude domain="sharedpref" path="coco_push.xml" />
+        <exclude domain="sharedpref" path="coco_push_socket.xml" />
+    </device-transfer>
+</data-extraction-rules>

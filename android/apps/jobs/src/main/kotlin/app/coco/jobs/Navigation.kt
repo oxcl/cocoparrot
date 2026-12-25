@@ -1,0 +1,230 @@
+package app.coco.jobs
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import app.coco.core.auth.CocoAccountScreen
+import app.coco.core.auth.CocoAuth
+import app.coco.jobs.data.Registration
+import app.coco.jobs.ui.ActivityScreen
+import app.coco.jobs.ui.AddJobScreen
+import app.coco.jobs.ui.AgentScreen
+import app.coco.jobs.ui.AgentsScreen
+import app.coco.jobs.ui.BasicsScreen
+import app.coco.jobs.ui.BulletScreen
+import app.coco.jobs.ui.ConnectScreen
+import app.coco.jobs.ui.EntryFormScreen
+import app.coco.jobs.ui.EntryScreen
+import app.coco.jobs.ui.GuideScreen
+import app.coco.jobs.ui.HistoryScreen
+import app.coco.jobs.ui.HomeScreen
+import app.coco.jobs.ui.IntroScreen
+import app.coco.jobs.ui.JobFormScreen
+import app.coco.jobs.ui.JobScreen
+import app.coco.jobs.ui.LocalData
+import app.coco.jobs.ui.LocalDrafts
+import app.coco.jobs.ui.LocalNewJob
+import app.coco.jobs.ui.LocalUndo
+import app.coco.jobs.ui.MaterialScreen
+import app.coco.jobs.ui.NoteScreen
+import app.coco.jobs.ui.PostingScreen
+import app.coco.jobs.ui.ResumeEntryScreen
+import app.coco.jobs.ui.ResumeFormScreen
+import app.coco.jobs.ui.ResumeScreen
+import app.coco.jobs.ui.ResumeSkillsScreen
+import app.coco.jobs.ui.RunScreen
+import app.coco.jobs.ui.SearchListScreen
+import app.coco.jobs.ui.SearchListsScreen
+import app.coco.jobs.ui.SearchScreen
+import app.coco.jobs.ui.SearchWizardScreen
+import app.coco.jobs.ui.SettingFieldScreen
+import app.coco.jobs.ui.SettingsScreen
+import app.coco.jobs.ui.SkillsScreen
+import app.coco.jobs.ui.TODAY
+import app.coco.jobs.ui.TodayTab
+import app.coco.jobs.ui.UndoBar
+import app.coco.jobs.ui.WebsiteHookScreen
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+
+/** The tabs. */
+@Serializable data object Home : NavKey
+
+/** Today on top of whatever was open, so a tap on a notification takes no half-filled form away. */
+@Serializable data object ShowToday : NavKey
+
+@Serializable data object EditBasics : NavKey
+
+/** An introduction; a new one without [introId]. */
+@Serializable data class EditIntro(val introId: String? = null) : NavKey
+
+/** A group of skills; a new one without [groupId]. */
+@Serializable data class EditSkills(val groupId: String? = null) : NavKey
+
+@Serializable data class OpenResume(val resumeId: String) : NavKey
+
+/** Name, title, introduction and page of a resume; a new one without [resumeId]. */
+@Serializable data class EditResume(val resumeId: String? = null) : NavKey
+
+/** What a resume shows of an entry. */
+@Serializable data class EditResumeEntry(val resumeId: String, val entryId: String) : NavKey
+
+@Serializable data class EditResumeSkills(val resumeId: String) : NavKey
+
+@Serializable data class OpenEntry(val entryId: String) : NavKey
+
+/** The fields of [entryId], or of a new entry, of the given [type]. */
+@Serializable data class EditEntry(val type: String, val entryId: String? = null) : NavKey
+
+/** One piece of material, or without [materialId] a new one; [entryId] null: about the owner in general. */
+@Serializable data class EditMaterial(val entryId: String?, val materialId: String? = null) : NavKey
+
+@Serializable data class EditBullet(val entryId: String, val bulletId: String? = null) : NavKey
+
+@Serializable data class OpenJob(val jobId: String) : NavKey
+
+@Serializable data class EditJob(val jobId: String) : NavKey
+
+/** The whole text of a job's ad. */
+@Serializable data class OpenPosting(val jobId: String) : NavKey
+
+/** A note on a job; a new one without [noteId]. */
+@Serializable data class EditNote(val jobId: String, val noteId: String? = null) : NavKey
+
+/** A job being added, typed or shared: what it holds so far is in data/NewJobDraft.kt. */
+@Serializable data object AddJob : NavKey
+
+@Serializable data object OpenHistory : NavKey
+
+/** One row of the history. */
+@Serializable data class OpenActivity(val id: Long) : NavKey
+
+@Serializable data class OpenRun(val runId: String) : NavKey
+
+@Serializable data object OpenSearch : NavKey
+
+/** A search, in steps; a new one without [searchId]. */
+@Serializable data class EditSearch(val searchId: String? = null) : NavKey
+
+/** The lists that hold for every search. */
+@Serializable data object OpenSearchLists : NavKey
+
+/** One of the lists that hold for every search (ui/ControlFormat.kt). */
+@Serializable data class EditSearchList(val field: String) : NavKey
+
+@Serializable data object OpenAgents : NavKey
+
+/** An agent; a new one without [agentId]. */
+@Serializable data class EditAgent(val agentId: String? = null) : NavKey
+
+/** The agents' guide, as [agentId] reads it or as one with every right. */
+@Serializable data class OpenGuide(val agentId: String? = null) : NavKey
+
+/** How an assistant is connected to the MCP server. */
+@Serializable data object OpenConnect : NavKey
+
+@Serializable data object OpenSettings : NavKey
+
+/** Where the public part of the profile is sent. */
+@Serializable data object OpenWebsiteHook : NavKey
+
+@Serializable data class EditSetting(val field: String) : NavKey
+
+/** The Coco account, from Settings. */
+@Serializable data object OpenAccount : NavKey
+
+/**
+ * Everything behind the sign-in. [toToday] gets a value whenever Today is to be shown (a tap on a notification).
+ */
+@Composable
+fun MainNavigation(toToday: Flow<Unit>) {
+  val backStack = rememberNavBackStack(Home)
+  var tab by rememberSaveable { mutableIntStateOf(TODAY) }
+  val back: () -> Unit = { backStack.removeLastOrNull() }
+  val go: (NavKey) -> Unit = { backStack.add(it) }
+  val data = LocalData.current
+  val app = LocalContext.current.applicationContext
+  val drafts = LocalDrafts.current
+  val draftJob = LocalNewJob.current
+  // Outlives the screens: what was saved or deleted on one can be undone on the one it leads back to.
+  val scope = rememberCoroutineScope()
+  val undo = remember { UndoBar(SnackbarHostState(), scope, data::undo) }
+  // A job shared from another app, now or before signing in, waits for an answer.
+  val newJob by draftJob.state.collectAsStateWithLifecycle()
+  LaunchedEffect(newJob?.id) { if (newJob != null && AddJob !in backStack) go(AddJob) }
+  LaunchedEffect(toToday) {
+    toToday.collect {
+      backStack.remove(ShowToday)
+      if (backStack.last() == Home) tab = TODAY else go(ShowToday)
+    }
+  }
+  CompositionLocalProvider(LocalUndo provides undo) {
+    NavDisplay(
+      backStack = backStack,
+      onBack = back,
+      entryProvider = entryProvider {
+        entry<Home> { HomeScreen(tab, { tab = it }, go) }
+        entry<ShowToday> { TodayTab(go, back) }
+        entry<EditBasics> { BasicsScreen(back) }
+        entry<EditIntro> { IntroScreen(it.introId, back) }
+        entry<EditSkills> { SkillsScreen(it.groupId, back) }
+        entry<OpenResume> { ResumeScreen(it.resumeId, go, back) }
+        entry<EditResume> { key -> ResumeFormScreen(key.resumeId, onBack = back, onAdded = { id -> back(); go(OpenResume(id)) }, onDeleted = { back(); back() }) }
+        entry<EditResumeEntry> { ResumeEntryScreen(it.resumeId, it.entryId, back) }
+        entry<EditResumeSkills> { ResumeSkillsScreen(it.resumeId, back) }
+        entry<OpenEntry> { EntryScreen(it.entryId, go, back) }
+        entry<EditEntry> { key ->
+          EntryFormScreen(key.type, key.entryId, onBack = back, onAdded = { id -> back(); go(OpenEntry(id)) })
+        }
+        entry<EditMaterial> { MaterialScreen(it.entryId, it.materialId, back) }
+        entry<EditBullet> { BulletScreen(it.entryId, it.bulletId, back) }
+        entry<OpenJob> { JobScreen(it.jobId, go, back) }
+        entry<EditJob> { JobFormScreen(it.jobId, back) }
+        entry<OpenPosting> { PostingScreen(it.jobId, back) }
+        entry<EditNote> { NoteScreen(it.jobId, it.noteId, back) }
+        entry<AddJob> {
+          AddJobScreen(back, onAdded = { saved ->
+            back()
+            go(OpenJob(saved.job.id))
+            undo.tell(if (saved.duplicate) "This job was here already" else "Added. An agent judges it next")
+          })
+        }
+        entry<OpenHistory> { HistoryScreen(go, back) }
+        entry<OpenActivity> { ActivityScreen(it.id, go, back) }
+        entry<OpenRun> { RunScreen(it.runId, go, back) }
+        entry<OpenSearch> { SearchScreen(go, back) }
+        entry<EditSearch> { SearchWizardScreen(it.searchId, back) }
+        entry<OpenSearchLists> { SearchListsScreen(go, back) }
+        entry<EditSearchList> { SearchListScreen(it.field, back) }
+        entry<OpenAgents> { AgentsScreen(go, back) }
+        entry<EditAgent> { AgentScreen(it.agentId, go, back) }
+        entry<OpenGuide> { GuideScreen(it.agentId, back) }
+        entry<OpenConnect> { ConnectScreen(back) }
+        entry<OpenWebsiteHook> { WebsiteHookScreen(back) }
+        entry<OpenSettings> { SettingsScreen(go, back) }
+        entry<EditSetting> { SettingFieldScreen(it.field, back) }
+        entry<OpenAccount> {
+          CocoAccountScreen(CocoAuth.account, onBack = back, onSignOut = {
+            Registration.forget(app)
+            drafts.clear()
+            draftJob.clear()
+            CocoAuth.account.signOut()
+          })
+        }
+      },
+    )
+  }
+}

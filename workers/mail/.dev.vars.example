@@ -1,0 +1,9 @@
+# copy to .dev.vars for local dev; in production use `wrangler secret put`. Sign-in goes through Coco Auth (run workers/auth too).
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# PUBSUB_TOPIC=projects/<project>/topics/gmail-push
+# PUBSUB_SA_EMAIL=pubsub-push@<project>.iam.gserviceaccount.com
+TOKEN_ENC_KEY=   # base64 32 bytes: openssl rand -base64 32
+SESSION_SECRET=  # openssl rand -base64 32 (OAuth state, connect tickets, image links)
+# MS_CLIENT_ID= / MS_CLIENT_SECRET=
+# FCM_SERVICE_ACCOUNT={"type":"service_account",...}

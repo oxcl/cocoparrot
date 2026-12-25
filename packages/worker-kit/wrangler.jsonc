@@ -1,0 +1,8 @@
+// Not deployed. Gives `wrangler types` and the vitest Workers pool a runtime matching the Coco workers.
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "coco-worker-kit-test",
+	"main": "test/worker.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"]
+}

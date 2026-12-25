@@ -1,0 +1,74 @@
+package app.coco.jobs.ui
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import app.coco.core.ui.BottomTab
+import app.coco.core.ui.ListSelection
+import app.coco.core.ui.SelectionAction
+import app.coco.core.ui.TabbedHome
+import app.coco.core.ui.rememberListSelection
+import app.coco.jobs.data.ProfileRepository
+import app.coco.jobs.data.ProfileResponse
+
+private val TABS = listOf(
+  BottomTab("Today", Icons.Outlined.Today),
+  BottomTab("Jobs", Icons.Outlined.WorkOutline),
+  BottomTab("Profile", Icons.Outlined.Person),
+  BottomTab("Control", Icons.Outlined.Tune),
+)
+const val TODAY = 0
+private const val JOBS = 1
+private const val PROFILE = 2
+
+/** The four tabs, [tab] shown. A selection in a list puts its actions where the tabs are. */
+@Composable
+fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
+  val data = LocalData.current
+  val profile by data.profile.profile.collectAsStateWithLifecycle()
+  val jobs by data.jobs.list.collectAsStateWithLifecycle()
+
+  val ids = remember(profile, jobs, tab) {
+    when (tab) {
+      JOBS -> jobs.jobs.map { it.id }
+      PROFILE -> profile?.let { p -> p.entries.map { it.id } + p.general.map { it.id } }.orEmpty()
+      else -> emptyList()
+    }
+  }
+  val selection = rememberListSelection(ids)
+  val actions = when {
+    !selection.active -> null
+    tab == JOBS -> rememberJobActions(jobs.jobs, selection, data.jobs)
+    else -> profileActions(profile ?: ProfileResponse(), ids, selection, data.profile, LocalUndo.current)
+  }
+
+  TabbedHome(TABS, tab, onTab, actions) { shown ->
+    when (shown) {
+      TODAY -> TodayTab(go)
+      JOBS -> JobsTab(selection, go)
+      PROFILE -> ProfileTab(selection, go)
+      else -> ControlTab(go)
+    }
+  }
+}
+
+private fun profileActions(profile: ProfileResponse, ids: List<String>, selection: ListSelection, repo: ProfileRepository, undo: UndoBar) = listOf(
+  selection.allAction(ids),
+  SelectionAction("Delete", Icons.Outlined.Delete) {
+    val entries = profile.entries.filter { it.id in selection }
+    val material = profile.general.filter { it.id in selection }
+    val count = entries.size + material.size
+    undo.each(entries.map { it.id to null } + material.map { it.id to it }, if (count == 1) "Deleted" else "$count deleted", "Not all deleted") { (id, m) ->
+      if (m == null) repo.deleteEntry(id) else repo.deleteMaterial(m)
+    }
+    selection.clear()
+  },
+)
