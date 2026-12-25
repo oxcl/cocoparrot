@@ -154,6 +154,7 @@ class TodayScreensTest : ScreenTest() {
     fun copied() = context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text
     press("Copy")
     assertEquals("I walk a lot.", copied())
+    rule.onNodeWithText("23 characters").assertExists()
     press("Copy the letter")
     assertEquals("Dear Example Maps team,", copied())
     press("jh-desk@example.org")

@@ -11,7 +11,7 @@ import { onlyOnce, readCoursework, readHeadline, readIntroId, readSections, read
 import { getResearch } from "../companies";
 import { must } from "../db";
 import { ANSWER_MAX, ANSWERABLE, WELL_FOUNDED } from "../jobs/answers";
-import { getCv } from "../jobs/application";
+import { getCv, signed } from "../jobs/application";
 import { jobRow } from "../jobs/facts";
 import { jobName } from "../jobs/known";
 import { openItems, syncRewrites } from "../items";
@@ -23,7 +23,7 @@ import { getProfile } from "../profile/overview";
 import { tell } from "../push";
 import { getSettings } from "../settings";
 import type { Fields } from "../target";
-import { list, object, oneLine, oneOf, requiredText, uuid, yesNo } from "../validation";
+import { list, number, object, oneLine, oneOf, requiredText, uuid, yesNo } from "../validation";
 import { partExists } from "../visible";
 import type { Kind } from "./kind";
 import { startNextRound } from "./lifecycle";
@@ -200,12 +200,19 @@ async function readAnswers(env: AppEnv, jobId: string, v: unknown) {
 /** The cover letter with what it rests on. */
 async function readLetter(env: AppEnv, v: unknown) {
 	if (v === undefined || v === null) return { text: "", sources: [] };
-	const l = object(v, "letter", ["text", "sources"]);
+	const l = object(v, "letter", ["text", "sources", "max"]);
+	const letter = requiredText(l.text, "letter.text", LETTER_MAX);
+	const max = l.max === undefined || l.max === null ? 0 : number(l.max, "letter.max", 0, LETTER_MAX, true);
+	// Counted here, because models can't. Some forms count a new line as two.
+	const long = signed(letter, (await getBasics(env)).name).replace(/\n/g, "\r\n").length;
+	if (max && long > max) {
+		throw new HttpError(400, `letter.text has ${long} characters with the owner's name under it, and the form takes ${max}. Write it anew with at most ${Math.floor(max / 8)} words in all: say one thing well instead of shortening everything`);
+	}
 	const sources = [...new Set(list(l.sources ?? [], "letter.sources", 50, uuid))];
 	const { results } = await env.DB.prepare(`SELECT id FROM material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("material")}`).bind(JSON.stringify(sources)).all<{ id: string }>();
 	const missing = sources.find((id) => !results.some((m) => m.id === id));
 	if (missing) throw new HttpError(400, `letter.sources: there is no material ${missing}`);
-	return { text: requiredText(l.text, "letter.text", LETTER_MAX), sources };
+	return { text: letter, sources };
 }
 
 async function readQuestions(env: AppEnv, agent: Agent, v: unknown) {
@@ -236,14 +243,14 @@ export const write: Kind = {
 		cv: `{ headline? (the title under the owner's name, like Backend Developer), introId? (one of basics.intros), entries: [{ id, bullets: [id of a bullet, or key of a draft], coursework? (names of an education's, left out: all) }], skillGroups? ([{ id, items: [ids of skills] }] of basics.skillGroups), sections? (their order, of ${SECTIONS.join(", ")}), photo? (true: with the owner's photo; left out: without) }, everything in the order it appears. Without headline, skillGroups or sections they are as on the general resume`,
 		drafts: `list of new bullets, as many as the job needs: { key (your own name for it, used in cv), entryId, text, sources: [ids of material], skills?, angle? }`,
 		answers: `the form's questions you can answer: { question, basics: ${ANSWERABLE.join(", ")} } to copy a field, or { question, text, sources: [ids of material] }. They replace what agents answered before; what the owner wrote stays`,
-		letter: "the cover letter, always: { text, sources: [ids of material it uses] }. It replaces the one before",
+		letter: "the cover letter, always: { text, sources: [ids of material it uses], max (the most characters the form takes, when the rules, the owner's notes on this job or the posting say so for this job or the site it is on; else 0) }. It replaces the one before. The characters are counted, and one that is longer than max is refused",
 		questions: "what the material doesn't answer: { question, why, entryId? }. The owner is asked",
 	},
 	example: {
 		cv: { headline: "Android Developer", entries: [{ id: "6f1d1f3e-0000-4000-a000-000000000001", bullets: ["6f1d1f3e-0000-4000-a000-000000000002", "offline"] }] },
 		drafts: [{ key: "offline", entryId: "6f1d1f3e-0000-4000-a000-000000000001", text: "Built the offline cache of a maps app", sources: ["6f1d1f3e-0000-4000-a000-000000000003"], skills: ["Kotlin"] }],
 		answers: [{ question: "When can you start?", basics: "earliestStart" }],
-		letter: { text: "Dear Example Maps team,\n\nYour app has to work where there is no network. I built the offline cache of a maps app.\n\nKind regards,", sources: ["6f1d1f3e-0000-4000-a000-000000000003"] },
+		letter: { text: "Dear Example Maps team,\n\nYour app has to work where there is no network. I built the offline cache of a maps app.\n\nKind regards,", sources: ["6f1d1f3e-0000-4000-a000-000000000003"], max: 0 },
 		questions: [{ question: "How many people used the app?", why: "The posting asks for work at scale" }],
 	},
 	rules: [

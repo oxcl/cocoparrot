@@ -36,6 +36,9 @@ export interface Cv {
 	pdf: { hash: string; size: number } | null;
 }
 
+/** A cover letter as it is sent. */
+export const signed = (letter: string, name: string): string => `${letter}\n${name}`.trim();
+
 /** The CV as the caller may see it. Until it is sent, an entry that isn't for CVs any more isn't on it. */
 export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<Cv | null> {
 	const row = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, CASE WHEN ? OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, (SELECT name FROM names WHERE job_id = cvs.job_id) AS alias, ${emailOf("names.job_id = cvs.job_id")} AS email, CASE WHEN ? OR ${allThere("cvs.letter_sources")} THEN letter ELSE '' END AS letter FROM cvs WHERE job_id = ?`)
@@ -53,7 +56,7 @@ export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<C
 		sections: selection.sections,
 		photo: !selection.photo ? "no" : basics.photo ? "yes" : "missing",
 		skillGroups: skillsOf(selection.skillGroups, basics.skillGroups),
-		letter: isOwner(caller) && row.letter ? `${row.letter}\n${basics.name}`.trim() : row.letter,
+		letter: isOwner(caller) && row.letter ? signed(row.letter, basics.name) : row.letter,
 		entries: selection.entries.flatMap((s) => {
 			const entry = entries.find((e) => e.id === s.id && (e.onCv || job.submitted_at !== null));
 			return entry ? [{ id: entry.id, heading: entryTitle(entry.type, entry.data), bullets: s.bullets.flatMap((id) => bullets.find((b) => b.id === id) ?? []), ...(s.coursework && { coursework: s.coursework }) }] : [];

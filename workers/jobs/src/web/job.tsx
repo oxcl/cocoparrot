@@ -82,6 +82,7 @@ function Resume({ job }: { job: Job }) {
 				<Section title="Cover letter">
 					<Card class="pad">
 						<Copyable text={cv.letter} />
+						<p class="muted">{cv.letter.length} characters</p>
 					</Card>
 				</Section>
 			)}

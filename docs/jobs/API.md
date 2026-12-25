@@ -336,7 +336,8 @@ rewrite or accept as it is.
 
 Every application has a cover letter (`letter` of a result of Write), whether or not the posting asks for one: a form often does when the
 posting doesn't say so. It isn't a draft to be accepted and holds nothing up: the owner reads it on the Submit item, where it is copied from.
-Coco's own writer is refused a letter that is missing or names what the owner never said. A new round replaces it.
+With `letter.max` (the form's limit, from the owner's rules or notes or the posting) the worker counts the characters, the name
+included and a new line as two, and refuses a longer one. Coco's own writer is refused a letter that is missing or names what the owner never said. A new round replaces it.
 
 A job is `ready` by itself when its CV has no `ai` bullet left, no `ai` answer, no open Answer item and no open Write
 work. Editing one of its bullets, intros, entries or basics before it is submitted makes the PDF anew. When

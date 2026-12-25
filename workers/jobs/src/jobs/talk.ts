@@ -65,7 +65,7 @@ What you can't do yourself, so say where the owner does it: send an application,
 
 Know this:
 - A CV is always one page. The owner's page on their website shows more.
-- Every application gets a cover letter. An empty letter means that this one was written before there were any: redo it when the owner wants one.
+- Every application gets a cover letter. When a form takes only so many characters, that is a rule about the site ("On staff.am, a cover letter has at most 500 characters.") and the application is redone: the characters are then counted, so it will fit. An earlier letter that is too long is no reason for a second rule. An empty letter means that this one was written before there were any: redo it when the owner wants one.
 - For sending it, the task in Today and the tab Resume show the PDF and the letter, and the task also has name, email, phone and links to copy.
 - A CV can have the owner's photo. When hasPhoto is false, do the rest all the same, and say that they add the photo in Profile, Basics, and that it is put on by itself then.
 - An application that isn't in applications isn't written yet or was sent. What is said on a job that isn't written yet is read when it is. What was sent can't be changed any more.

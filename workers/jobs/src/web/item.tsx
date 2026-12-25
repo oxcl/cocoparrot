@@ -60,6 +60,7 @@ export const Letter = ({ text }: { text: string }) => (
 	<>
 		<h3>Cover letter</h3>
 		<Copyable text={text} />
+		<p class="muted">{text.length} characters</p>
 	</>
 );
 

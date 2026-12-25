@@ -503,6 +503,17 @@ describe("a second round", () => {
 		expect(JSON.stringify(cv)).not.toContain(two);
 	});
 
+	it("a cover letter is no longer than the form takes, the name included", async () => {
+		const a = await application();
+		const letter = (words: number, max?: number) => ({ letter: { text: `Dear team,\n\n${"maps ".repeat(words).trim()}\n\nKind regards,`, sources: [], ...(max !== undefined && { max }) } });
+		// 10 + 4 + 5 * words - 1 + 4 + 13, and 2 + 13 for the name.
+		expect((await a.complete({ cv: a.cv(), ...letter(12, 100) })).data.error).toContain("letter.text has 105 characters with the owner's name under it, and the form takes 100");
+		const w = await a.claim();
+		const send = (l: object) => call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, cv: a.cv(), ...l });
+		expect((await send(letter(12, -1))).status).toBe(400);
+		expect((await send(letter(11, 100))).status).toBe(200);
+	});
+
 	it("an agent doesn't read an answer that rests on something that is gone", async () => {
 		const a = await application();
 		await a.complete({ cv: a.cv(), answers: [{ question: "Why?", text: "Drawn from the entry", sources: [a.material.id] }], letter: { text: "A letter from the entry", sources: [a.material.id] } });

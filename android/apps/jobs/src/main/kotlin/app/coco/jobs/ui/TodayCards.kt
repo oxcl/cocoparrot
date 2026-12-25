@@ -247,8 +247,12 @@ private fun SourceText(m: Material) = Column(verticalArrangement = Arrangement.s
 @Composable
 private fun AnswerToCopy(a: FormAnswer) = Inset(a.question) { TextToCopy(a.question, a.text, "Copy") }
 
+/** With its length, because forms often take only so many characters. */
 @Composable
-fun LetterToCopy(text: String) = TextToCopy("Cover letter", text, "Copy the letter")
+fun LetterToCopy(text: String) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  TextToCopy("Cover letter", text, "Copy the letter")
+  Hint("${text.length} characters")
+}
 
 @Composable
 private fun TextToCopy(name: String, text: String, button: String) {

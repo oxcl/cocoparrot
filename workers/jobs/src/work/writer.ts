@@ -100,7 +100,7 @@ const RESULT = {
 			required: ["entries"],
 		},
 		drafts: listOf({ key: text, entryId: text, text, sources: texts, skills: texts, angle: text }, ["key", "entryId", "text", "sources"]),
-		letter: { type: "object", properties: { text, sources: texts }, required: ["text", "sources"] },
+		letter: { type: "object", properties: { max: { type: "integer" }, text, sources: texts }, required: ["max", "text", "sources"] },
 		answers: listOf({ question: text, basics: { type: "string", enum: ANSWERABLE }, text, sources: texts }, ["question"]),
 		questions: listOf({ question: text, why: text, entryId: text }, ["question", "why"]),
 	},
