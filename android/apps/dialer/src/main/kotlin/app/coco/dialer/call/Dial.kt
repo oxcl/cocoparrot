@@ -12,6 +12,9 @@ import android.telephony.TelephonyManager
 
 fun isPhoneApp(context: Context): Boolean = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
 
+/** Android's question whether this app becomes the phone app. */
+fun phoneAppRequest(context: Context): Intent = context.getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_DIALER)
+
 /** Calls [number], through the phone's own dialer while this app isn't allowed to. Without a SIM that's chosen for calls the call screen asks. */
 fun dial(context: Context, number: String) = place(context, telUri(number))
 

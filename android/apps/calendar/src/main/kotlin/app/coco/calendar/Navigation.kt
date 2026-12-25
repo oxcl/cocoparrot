@@ -16,6 +16,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.coco.calendar.core.Occurrence
+import app.coco.calendar.ui.CalendarOnboarding
 import app.coco.calendar.ui.CalendarScreen
 import app.coco.calendar.ui.EditorScreen
 import app.coco.calendar.ui.EventScreen
@@ -27,11 +28,7 @@ import app.coco.calendar.ui.SettingsScreen
 import app.coco.calendar.ui.app
 import app.coco.calendar.ui.dayOf
 import app.coco.calendar.ui.say
-import app.coco.core.auth.CocoAccountScreen
-import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.SyncScreen
-import app.coco.core.cloud.ownServer
+import app.coco.core.onboarding.AccountPage
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
@@ -46,10 +43,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object ImportKey : NavKey
 @Serializable data object SettingsKey : NavKey
 
-/** Turning on sync. */
-@Serializable data object SyncKey : NavKey
-
-/** The Coco account. */
+/** The account and sync. */
 @Serializable data object AccountKey : NavKey
 
 /** [incoming] is what a link, notification or file asks to show; whoever shows it sets it to null. */
@@ -91,7 +85,7 @@ fun MainNavigation(incoming: MutableStateFlow<Incoming?>) {
     onBack = ::back,
     entryProvider = entryProvider {
       entry<Home> {
-        CompositionLocalProvider(LocalSignIn provides { backStack.add(SyncKey) }) { HomeScreen(
+        CompositionLocalProvider(LocalSignIn provides { backStack.add(AccountKey) }) { HomeScreen(
           tab, { tab = it }, focus, { focus = it }, ::open,
           onNew = { day, minute -> backStack.add(EditorKey(day = day, minute = minute)) },
           onSearch = { backStack.add(SearchKey) },
@@ -113,11 +107,8 @@ fun MainNavigation(incoming: MutableStateFlow<Incoming?>) {
         }
       }
       entry<SearchKey> { SearchScreen(::back, ::open) }
-      entry<SettingsKey> { SettingsScreen(::back, onSync = { backStack.add(SyncKey) }, onAccount = { backStack.add(AccountKey) }) { backStack.add(CalendarKey(it)) } }
-      entry<SyncKey> { SyncScreen(CocoAuth.account, CalendarBrand.appName, "your events", CloudSync.shared, onBack = ::back, onDone = ::back) }
-      entry<AccountKey> {
-        CocoAccountScreen(CocoAuth.account, onBack = ::back, onSignOut = app(context)::signOut, what = "events", ownServer = ownServer(CloudSync.shared))
-      }
+      entry<SettingsKey> { SettingsScreen(::back, onAccount = { backStack.add(AccountKey) }) { backStack.add(CalendarKey(it)) } }
+      entry<AccountKey> { AccountPage(CalendarOnboarding, onBack = ::back, onSignOut = app(context)::signOut, what = "events") }
       entry<CalendarKey> { CalendarScreen(it.id, ::back) }
       entry<ImportKey> {
         // Kept while the screen animates away, after [incoming] is cleared.

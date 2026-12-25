@@ -49,7 +49,7 @@ import kotlinx.coroutines.launch
 private val FIRST_GROUPS = listOf("Mine", "Birthdays", "Pills")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onSync: () -> Unit, onAccount: () -> Unit, onCalendar: (String) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onCalendar: (String) -> Unit) {
   val agenda = rememberAgenda()
   val repo = rememberRepo()
   val context = LocalContext.current
@@ -99,7 +99,7 @@ fun SettingsScreen(onBack: () -> Unit, onSync: () -> Unit, onAccount: () -> Unit
       }
     }
     AlarmSettingsSection()
-    SyncRow(CocoAuth.account, "your events", onSetUp = onSync, onAccount = onAccount)
+    SyncRow(CocoAuth.account, "your events", onSetUp = onAccount, onAccount = onAccount)
     if (signedIn) SettingsSection("Sync") { SyncState() }
     AboutSection(CalendarBrand.appName, BuildConfig.VERSION_NAME)
   }
