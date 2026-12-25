@@ -25,7 +25,7 @@
 			"binding": "DB",
 			"database_name": "coco-dialer",
 			// `npx wrangler d1 create coco-dialer` prints the real one (docs/DEPLOY.md).
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "5135b3ff-906b-4496-90cd-ccb4fbd98636",
 			"migrations_dir": "migrations",
 		},
 	],

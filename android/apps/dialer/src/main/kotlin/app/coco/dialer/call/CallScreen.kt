@@ -165,13 +165,13 @@ private fun Talking(call: OneCall, calls: List<OneCall>, sound: Sound, control: 
       PrimaryButton({ control.sendWaiting(call.id, true) }, Modifier.weight(1f)) { Text("Send") }
     }
   }
-  if (keypad) {
-    Text(typed, Modifier.fillMaxWidth().heightIn(min = 32.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-    Keypad(onKey = { typed += it; control.tone(call.id, it) })
-  }
   val active = call.phase == Phase.Active
   Surface(shape = RoundedCornerShape(18.dp), color = CocoTheme.colors.card) {
     Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      if (keypad) {
+        if (typed.isNotEmpty()) Text(typed, Modifier.fillMaxWidth().padding(top = 6.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Keypad(onKey = { typed += it; control.tone(call.id, it) })
+      }
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Switch("Mute", Icons.Outlined.MicOff, sound.muted) { control.mute(!sound.muted) }
         Switch("Keypad", Icons.Outlined.Dialpad, keypad) { keypad = !keypad }

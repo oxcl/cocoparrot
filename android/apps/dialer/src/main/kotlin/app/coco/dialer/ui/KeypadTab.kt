@@ -45,11 +45,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.CocoAvatar
+import app.coco.core.ui.CocoCard
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
+import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.ListSelection
 import app.coco.core.ui.LocalBarSpace
 import app.coco.core.ui.PrimaryButton
@@ -95,32 +96,35 @@ fun HomeBar(title: String, paths: Paths) = CocoTopBar(title) { IconButton(paths.
 @Composable
 private fun Dialler(typed: String, onTyped: (String) -> Unit, modifier: Modifier, paths: Paths) {
   val tone = rememberKeyTones()
-  Column(modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    if (typed.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-      // A long one scrolls with its end in sight: that is where the typing is.
-      Text(
-        typed, Modifier.weight(1f).horizontalScroll(rememberScrollState(), reverseScrolling = true).padding(start = 48.dp),
-        style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+  // The number, the keys and the call are one thing.
+  CocoCard(modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)) {
+    Column(Modifier.padding(8.dp)) {
+      if (typed.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+        // A long one scrolls with its end in sight: that is where the typing is.
+        Text(
+          typed, Modifier.weight(1f).horizontalScroll(rememberScrollState(), reverseScrolling = true).padding(start = 48.dp),
+          style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+        )
+        Icon(
+          Icons.AutoMirrored.Outlined.Backspace, "Delete the last digit",
+          Modifier.combinedClickable(onLongClickLabel = "Clear", onLongClick = { onTyped("") }) { onTyped(typed.dropLast(1)) }.padding(12.dp).size(24.dp),
+        )
+      }
+      Keypad(
+        onKey = {
+          tone(it)
+          onTyped(typed + it)
+        },
+        onHold = { key ->
+          when {
+            key == '0' -> true.also { onTyped("$typed+") }
+            key == '1' && typed.isEmpty() -> true.also { paths.voicemail() }
+            else -> false
+          }
+        },
       )
-      Icon(
-        Icons.AutoMirrored.Outlined.Backspace, "Delete the last digit",
-        Modifier.combinedClickable(onLongClickLabel = "Clear", onLongClick = { onTyped("") }) { onTyped(typed.dropLast(1)) }.padding(12.dp).size(24.dp),
-      )
+      PrimaryButton({ paths.call(typed) }, Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 52.dp), enabled = typed.isNotEmpty(), icon = Icons.Outlined.Call) { Text("Call") }
     }
-    Keypad(
-      onKey = {
-        tone(it)
-        onTyped(typed + it)
-      },
-      onHold = { key ->
-        when {
-          key == '0' -> true.also { onTyped("$typed+") }
-          key == '1' && typed.isEmpty() -> true.also { paths.voicemail() }
-          else -> false
-        }
-      },
-    )
-    PrimaryButton({ paths.call(typed) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = typed.isNotEmpty(), icon = Icons.Outlined.Call) { Text("Call") }
   }
 }
 
