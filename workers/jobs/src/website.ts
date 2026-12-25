@@ -3,7 +3,7 @@
 import { randomToken, sha256Hex, toBytes, hex } from "@coco/worker-kit";
 import { HttpError, now, type AppEnv } from "./lib";
 import { listResumes, publicSource } from "./cv/resumes";
-import { chosen, type Selection } from "./cv/selection";
+import { chosen, type ChosenEntry, type Selection, type Source } from "./cv/selection";
 import { emailOf } from "./cv/names";
 import { selectionOf, SELECTION_COLUMNS, type SelectionRow } from "./cv/stored";
 import { text, url } from "./validation";
@@ -30,14 +30,23 @@ async function applications(env: AppEnv) {
 	return results.map((r) => ({ head: { path: `/${r.name}`, listed: false, email: r.email }, selection: selectionOf(r) }));
 }
 
+/** The projects an application didn't pick. Its CV has no room for them, its page has: first those of the general resume, as they are there. */
+function otherProjects(selection: Selection, general: Selection, { entries }: Source): ChosenEntry[] {
+	const all = new Map(entries.filter((e) => e.type === "project" && e.onCv).map((e): [string, ChosenEntry] => [e.id, { id: e.id, bullets: [] }]));
+	const others = new Map(general.entries.filter((e) => all.has(e.id)).map((e) => [e.id, e]));
+	for (const [id, e] of all) if (!others.has(id)) others.set(id, e);
+	for (const { id } of selection.entries) others.delete(id);
+	return [...others.values()];
+}
+
 /** Everything the website shows, each page put together already. Null while the general resume, its main page, is empty. */
 async function publicProfile(env: AppEnv): Promise<object | null> {
 	const [source, resumes, sent] = await Promise.all([publicSource(env), listResumes(env), applications(env)]);
 	const { basics } = source;
-	const own = resumes.filter((r) => r.path).map((r) => ({ head: { path: r.path, ...(r.alias && { alias: `/${r.alias}` }), listed: true, email: r.email }, selection: r as Selection }));
-	const pages = [...own, ...sent]
-		.map(({ head, selection }) => {
-			const { headline, intro, sections, entries, skillGroups } = chosen(selection, source);
+	const own = resumes.filter((r) => r.path).map((r) => ({ head: { path: r.path, ...(r.alias && { alias: `/${r.alias}` }), listed: true, email: r.email }, selection: r as Selection, more: [] as ChosenEntry[] }));
+	const pages = [...own, ...sent.map((a) => ({ ...a, more: otherProjects(a.selection, resumes[0], source) }))]
+		.map(({ head, selection, more }) => {
+			const { headline, intro, sections, entries, skillGroups } = chosen({ ...selection, entries: [...selection.entries, ...more] }, source);
 			return {
 				...head,
 				headline,
@@ -48,6 +57,7 @@ async function publicProfile(env: AppEnv): Promise<object | null> {
 					type,
 					data: Object.fromEntries(Object.entries(data).filter(([name]) => !NOT_PUBLIC.includes(name))),
 					bullets: bullets.map((b) => ({ id: b.id, text: b.text, skills: b.skills })),
+					...(more.some((m) => m.id === id) && { pageOnly: true }),
 				})),
 				skills: skillGroups.map(({ id, name, items }) => ({ id, group: name, items })),
 			};

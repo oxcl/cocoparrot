@@ -45,6 +45,9 @@ class FakeServer {
 
   /** Today as it is answered; doing an item takes it away. [later] are the to-dos after the batch. */
   var today = Today()
+
+  /** Where the server finds that an answer belongs. */
+  var answerKeptWith: String? = "e1"
   var later = emptyList<TodayItem>()
 
   /** What the server says to the next change instead of making it. */
@@ -219,7 +222,7 @@ class FakeServer {
     }
     path.startsWith("today/") -> {
       done(path.split('/')[1])
-      """{"ok":true}"""
+      if (path.endsWith("/answer")) """{"ok":true,"entryId":${answerKeptWith?.let { "\"$it\"" }}}""" else """{"ok":true}"""
     }
     else -> null
   }
@@ -341,7 +344,7 @@ val REWRITE_ANSWER = TodayItem(
 )
 val QUESTION = TodayItem(
   "t3", "answer", job = MAPS_REF, title = "How many people used it?", why = "The form asks for numbers",
-  data = ItemData(question = "How many people used it?", reason = "The form asks for numbers", entryId = "e1", entries = listOf(EntryRef("e1", "Backend developer"), EntryRef("e2", "Night job"))),
+  data = ItemData(question = "How many people used it?", reason = "The form asks for numbers"),
 )
 val TO_SUBMIT = TodayItem(
   "t4", "submit", job = MAPS_REF, title = "Submit the application", why = "The CV and the answers are ready",

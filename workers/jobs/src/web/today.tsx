@@ -24,7 +24,7 @@ const SAYS: Record<ActionName, string> = {
 
 const BODY: Partial<Record<ActionName, (form: FormData) => Record<string, unknown>>> = {
 	rewrite: (form) => ({ text: textOf(form, "text") }),
-	answer: (form) => ({ text: textOf(form, "text"), entryId: textOf(form, "entryId") || null }),
+	answer: (form) => ({ text: textOf(form, "text") }),
 };
 
 const Items = ({ items }: { items: Item[] }) => (

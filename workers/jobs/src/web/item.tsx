@@ -1,5 +1,5 @@
 // An item of Today: a card that says what is needed, and opens in place into everything needed to do it.
-import { Act, Actions, Area, Avatar, Away, Button, Choice, Copyable, Facts, FileLink, Form, hostOf, IconTile, isWebAddress, OpenCard, Pill, Prose, Row, Rows, useRefused, type IconName, type Tone } from "@coco/web-ui/pages";
+import { Act, Actions, Area, Avatar, Away, Button, Copyable, Facts, FileLink, Form, hostOf, IconTile, isWebAddress, OpenCard, Pill, Prose, Row, Rows, useRefused, type IconName, type Tone } from "@coco/web-ui/pages";
 import type { Child } from "hono/jsx";
 import type { Contact } from "../companies";
 import type { ItemType } from "../items";
@@ -7,7 +7,7 @@ import type { Material } from "../profile/material";
 import type { Item } from "../today/read";
 import { bothDates } from "./dates";
 import { MaterialText, When } from "./pieces";
-import { IN_GENERAL, jobTitle } from "./words";
+import { jobTitle } from "./words";
 
 const KINDS: Record<ItemType, { label: string; tone: Tone; icon: IconName }> = {
 	rewrite: { label: "Rewrite", tone: "yellow", icon: "edit" },
@@ -88,18 +88,10 @@ function Rewrite({ item }: { item: Item }) {
 }
 
 function Answer({ item }: { item: Item }) {
-	const d = item.data as { question: string; reason: string; entryId?: string; entries: { id: string; title: string }[] };
 	return (
 		<>
 			<Form action={`/today/${item.id}/answer`} back>
-				<Area name="text" label="Your answer" rows={6} required />
-				<Choice
-					name="entryId"
-					label="Keep it with"
-					value={d.entryId}
-					options={[["", IN_GENERAL], ...d.entries.map((e) => [e.id, e.title] as const)]}
-					hint="It is saved as material there, where agents read it, so nobody asks again."
-				/>
+				<Area name="text" label="Your answer" rows={6} required hint="It is kept in your profile where it belongs, so nobody asks again." />
 				<Button kind="primary" icon="check">
 					Save the answer
 				</Button>

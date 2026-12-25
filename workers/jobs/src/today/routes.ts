@@ -16,8 +16,8 @@ export const todayRoutes: Route[] = [
 			access: "owner",
 			takes: ACTIONS[name].takes,
 			handle: async (c) => {
-				await act(c.env, owner(c), idOf(c), name, ACTIONS[name].takes.length ? (await readWrite(c)).body : {});
-				return c.json({ ok: true });
+				const more = await act(c.env, owner(c), idOf(c), name, ACTIONS[name].takes.length ? (await readWrite(c)).body : {});
+				return c.json({ ok: true, ...more });
 			},
 		}),
 	),

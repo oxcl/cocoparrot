@@ -15,6 +15,7 @@ import app.coco.core.network.ApiException
 import app.coco.core.network.CocoJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
@@ -58,6 +60,7 @@ data class Draft(
   val bcc: String = "",
   val subject: String = "",
   val text: String = "",
+  val marks: List<Mark> = emptyList(),
   val inReplyTo: String? = null,
   val references: String? = null,
   val threadId: String? = null,
@@ -69,6 +72,10 @@ data class Draft(
 ) {
   /** What the person wrote, without how far it got. */
   val content get() = copy(id = "", rev = 0, state = "draft", error = null, updatedAt = 0)
+  /** The files beside the text: the others are images in it. */
+  val attached get() = marks.mapNotNullTo(HashSet()) { it.file }.let { shown -> files.filter { it.id !in shown } }
+  /** The text on one line of a list. */
+  val firstWords get() = text.replace(IMAGE, ' ').trim().lineSequence().first()
   val isBlank get() = listOf(to, cc, bcc, subject, text).all { it.isBlank() } && files.isEmpty()
 }
 
@@ -206,6 +213,12 @@ class DraftBox(private val dir: File, private val api: () -> MailApi, private va
     }
     if (size > room) { file.delete(); return null }
     return f.copy(size = size)
+  }
+
+  /** What is in a file of [draft]: this phone's own copy, or the server's. */
+  suspend fun content(draft: String, file: String): ByteArray {
+    val at = idOf(draft)
+    return withContext(Dispatchers.IO) { File(files(at), file).takeIf { it.exists() }?.readBytes() } ?: api().draftFile(at, file)
   }
 
   /** The server's drafts again. */

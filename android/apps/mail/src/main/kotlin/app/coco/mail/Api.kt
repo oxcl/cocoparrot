@@ -106,6 +106,8 @@ class MailApi(
     }
   }
 
+  suspend fun draftFile(id: String, file: String): ByteArray = http.get("api/drafts/$id/files/$file").readRawBytes()
+
   suspend fun deleteDraft(id: String) { http.delete("api/drafts/$id") }
 
   /** The server sends it in a few seconds; until then [cancelDraft] takes it back. */

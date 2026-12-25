@@ -115,12 +115,12 @@ export async function loadThread(env: Env, id: number, threadId: string): Promis
   return p === "proton" ? protonThread(env, id, threadId) : p === "microsoft" ? msThread(env, id, threadId) : gmailThread(env, id, threadId);
 }
 
-export async function send(env: Env, acc: { id: number; email: string }, b: { from?: string; references?: string; to: string; cc?: string; bcc?: string; subject: string; text: string; threadId?: string; inReplyTo?: string; attachments?: OutAttachment[] }) {
+export async function send(env: Env, acc: { id: number; email: string }, b: { from?: string; references?: string; to: string; cc?: string; bcc?: string; subject: string; text: string; html?: string; threadId?: string; inReplyTo?: string; attachments?: OutAttachment[] }) {
   if ((await providerOf(env, acc.id)) === "domain") return domainSend(env, acc, b as any);
   if ((await providerOf(env, acc.id)) === "imap") return imapSend(env, acc.id, acc, b);
   if ((await providerOf(env, acc.id)) === "proton") return protonSend(env, acc.id, b);
   if ((await providerOf(env, acc.id)) === "microsoft") return msSend(env, acc.id, b);
-  const raw = buildRaw({ from: acc.email, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text: b.text, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments });
+  const raw = buildRaw({ from: acc.email, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text: b.text, html: b.html, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments });
   return gmail<{ id: string }>(env, acc.id, "messages/send", { method: "POST", json: { raw, threadId: b.threadId } });
 }
 

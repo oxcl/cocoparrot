@@ -223,7 +223,7 @@ private fun MailTab(vm: AppViewModel, list: MailList, selection: ListSelection, 
                     }
                 },
                 header = {
-                    item(key = "heading") { ListHeading(view.title, vm.sidebar.view(view.key)?.unread ?: 0) }
+                    item(key = "heading") { ListHeading(view.title, if (view.key == "DRAFT") 0 else vm.sidebar.view(view.key)?.unread ?: 0) }
                     // What is being written in Coco comes before the drafts a provider keeps.
                     rowGroups(drafts, key = { "draft:${it.id}" }) { DraftRow(it) { vm.resume(it) } }
                 },
@@ -307,7 +307,7 @@ private fun DraftRow(d: Draft, onOpen: () -> Unit) {
         title = "To: " + to.joinToString { senderName(it) }.ifEmpty { "(no one yet)" },
         time = rowTime(d.updatedAt, use24Hour = use24Hour),
         onClick = onOpen,
-        subtitle = d.subject.ifBlank { d.text.trim().lineSequence().firstOrNull()?.ifBlank { null } ?: "(empty)" },
+        subtitle = d.subject.ifBlank { d.firstWords.ifBlank { "(empty)" } },
         snippet = d.error?.let { "Not sent: $it" },
         snippetColor = MaterialTheme.colorScheme.error,
         snippetMaxLines = Int.MAX_VALUE,

@@ -149,8 +149,8 @@ function folded(row, key) {
  */
 const LOOK = () =>
 	matchMedia("(prefers-color-scheme:dark)").matches
-		? "html{background:#c8c5c2;color:#37290a;filter:invert(1) hue-rotate(180deg)}img,picture,video{filter:invert(1) hue-rotate(180deg)}"
-		: "html{background:#fbf1c7;color:#3c3836}";
+		? "html{background:#e3e2e0;color:#1d1a13;filter:invert(1) hue-rotate(180deg)}img,picture,video{filter:invert(1) hue-rotate(180deg)}"
+		: "html{background:#faf8f3;color:#26241f}";
 
 /**
  * A mail's body, the original or its translation: HTML in the sandboxed frame, plain text as text.

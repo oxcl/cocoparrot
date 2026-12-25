@@ -161,9 +161,8 @@ class JobsApi(
 
   suspend fun rewrite(itemId: String, text: String): Changed<Unit> = http.post("today/$itemId/rewrite") { setBody(TextBody(text)) }.done()
 
-  suspend fun answer(itemId: String, text: String, entryId: String?): Changed<Unit> = http.post("today/$itemId/answer") {
-    setBody(buildJsonObject { put("text", text); put("entryId", entryId) })
-  }.done()
+  /** Gives the entry the answer is kept with now, which the server decides. */
+  suspend fun answer(itemId: String, text: String): Changed<Answered> = http.post("today/$itemId/answer") { setBody(TextBody(text)) }.changed()
 
   /** The actions without words: `accept`, `drop`, `dismiss`, `done`, `retry`. */
   suspend fun act(itemId: String, action: String): Changed<Unit> = http.post("today/$itemId/$action").done()

@@ -24,6 +24,7 @@ export interface CvEntry {
 
 /** One section. `title` is "" where none is needed. */
 export interface Part {
+	of: Section;
 	title: string;
 	paragraphs?: string[];
 	entries?: CvEntry[];
@@ -111,13 +112,13 @@ export function cvContent(selection: Selection, source: Source, { email, website
 	const part = (name: Section, first: boolean): Part => {
 		switch (name) {
 			case "intro":
-				return { title: first ? "" : TITLES.intro, paragraphs: paragraphs(c.intro) };
+				return { of: name, title: first ? "" : TITLES.intro, paragraphs: paragraphs(c.intro) };
 			case "skills":
-				return { title: TITLES.skills, skills: c.skillGroups.map((g) => ({ name: line(g.name), items: g.items.map((s) => line(s.name)).join(", ") })) };
+				return { of: name, title: TITLES.skills, skills: c.skillGroups.map((g) => ({ name: line(g.name), items: g.items.map((s) => line(s.name)).join(", ") })) };
 			case "languages":
-				return { title: TITLES.languages, items: basics.languages.map((l) => `${line(l.language)} (${SPOKEN[l.level]})`) };
+				return { of: name, title: TITLES.languages, items: basics.languages.map((l) => `${line(l.language)} (${SPOKEN[l.level]})`) };
 			default:
-				return { title: TITLES[name], entries: c.entries.filter((e) => SECTION_OF[e.type] === name).map((e) => ({ ...describe(e), bullets: e.bullets.map((b) => bulletLine(b.text)) })) };
+				return { of: name, title: TITLES[name], entries: c.entries.filter((e) => SECTION_OF[e.type] === name).map((e) => ({ ...describe(e), bullets: e.bullets.map((b) => bulletLine(b.text)) })) };
 		}
 	};
 	const site = website ? [address(website)] : [];

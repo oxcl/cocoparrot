@@ -58,9 +58,9 @@ class TodayRepository(
   /** The owner's own words in place of an agent's draft. */
   suspend fun rewrite(item: TodayItem, text: String): Change = doing(item) { Change(api().rewrite(item.id, text).undoOrder) }
 
-  /** The answer becomes material of [entryId], or about the owner in general (null). */
-  suspend fun answer(item: TodayItem, text: String, entryId: String?): Change =
-    doing(item) { Change(api().answer(item.id, text, entryId).undoOrder, entries = setOfNotNull(entryId)) }
+  /** The answer becomes material where the server finds that it belongs. */
+  suspend fun answer(item: TodayItem, text: String): Change =
+    doing(item) { api().answer(item.id, text).let { Change(it.undoOrder, entries = setOfNotNull(it.value.entryId)) } }
 
   /** An action without words: `accept`, `drop`, `dismiss`, `done` or `retry`. */
   suspend fun act(item: TodayItem, action: String): Change = doing(item) { Change(api().act(item.id, action).undoOrder) }

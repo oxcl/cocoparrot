@@ -6,14 +6,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.Serializable
 
-/** What the owner wrote so far. [entryId] is the entry it will be kept with; null: about the owner in general. */
-@Serializable
-data class DraftText(val text: String = "", val entryId: String? = null)
-
-data class DraftState(val written: DraftText, val sending: Boolean = false) {
-  val unsaved: Boolean get() = written.text.isNotBlank()
+/** What the owner wrote so far. */
+data class DraftState(val text: String = "", val sending: Boolean = false) {
+  val unsaved: Boolean get() = text.isNotBlank()
   val ready: Boolean get() = unsaved && !sending
 }
 
@@ -21,19 +17,13 @@ data class DraftState(val written: DraftText, val sending: Boolean = false) {
  * What the owner writes for one to-do of Today. It is a file as it grows and stays until it was sent, so nothing is
  * lost when the phone is offline, the card is closed or the app is killed.
  */
-class Draft(private val file: File, startEntryId: String?) {
-  private val empty = DraftText(entryId = startEntryId)
-
+class Draft(private val file: File) {
   /** What was sent last, for [restore]. */
-  private var sent: DraftText? = null
+  private var sent: String? = null
   private val _state = MutableStateFlow(
-    DraftState(runCatching { CocoJson.decodeFromString(DraftText.serializer(), file.readText()) }.getOrNull() ?: empty),
+    DraftState(runCatching { CocoJson.decodeFromString(TextBody.serializer(), file.readText()).text }.getOrDefault("")),
   )
   val state: StateFlow<DraftState> = _state.asStateFlow()
-
-  fun edit(text: String) = remember(_state.value.written.copy(text = text))
-
-  fun keepWith(entryId: String?) = remember(_state.value.written.copy(entryId = entryId))
 
   /** Sends the text with [send] and starts afresh. When that fails the text stays, and what went wrong is thrown. */
   suspend fun send(send: suspend (text: String) -> Change): Change {
@@ -42,11 +32,11 @@ class Draft(private val file: File, startEntryId: String?) {
     _state.update { it.copy(sending = true) }
     var done = false
     try {
-      return send(state.written.text.trim()).also { done = true }
+      return send(state.text.trim()).also { done = true }
     } finally {
       if (done) {
         drop()
-        sent = state.written
+        sent = state.text
       } else _state.update { it.copy(sending = false) }
     }
   }
@@ -54,21 +44,21 @@ class Draft(private val file: File, startEntryId: String?) {
   /** Sending was undone: the text is back to be changed, unless something new was begun. */
   fun restore() {
     val before = sent ?: return
-    if (!_state.value.unsaved) remember(before)
+    if (!_state.value.unsaved) edit(before)
   }
 
   fun drop() {
     file.delete()
     sent = null
-    _state.value = DraftState(empty)
+    _state.value = DraftState()
   }
 
-  private fun remember(written: DraftText) {
-    _state.update { it.copy(written = written) }
+  fun edit(text: String) {
+    _state.update { it.copy(text = text) }
     // Written beside and renamed, so a half-written draft never replaces a whole one.
     file.parentFile?.mkdirs()
     val next = File("${file.path}.tmp")
-    next.writeText(CocoJson.encodeToString(DraftText.serializer(), written))
+    next.writeText(CocoJson.encodeToString(TextBody.serializer(), TextBody(text)))
     next.renameTo(file)
   }
 }
@@ -77,9 +67,8 @@ class Draft(private val file: File, startEntryId: String?) {
 class Drafts(private val dir: File) {
   private val open = HashMap<String, Draft>()
 
-  /** For a question, [entryId] is where its answer is kept unless the owner chooses otherwise. */
   @Synchronized
-  fun forItem(itemId: String, entryId: String?): Draft = open.getOrPut(itemId) { Draft(File(dir, "$itemId.json"), entryId) }
+  fun forItem(itemId: String): Draft = open.getOrPut(itemId) { Draft(File(dir, "$itemId.json")) }
 
   /** Signing out on purpose: what isn't sent goes too. */
   @Synchronized

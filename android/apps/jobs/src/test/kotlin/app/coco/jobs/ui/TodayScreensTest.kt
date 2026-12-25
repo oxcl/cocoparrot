@@ -102,7 +102,7 @@ class TodayScreensTest : ScreenTest() {
     waitFor("Saved in your words")
     assertEquals("""{"text":"I kept the checkout up"}""", server.sent)
     gone(REWRITE_LINE.title)
-    assertTrue(!drafts.forItem("t1", null).state.value.unsaved)
+    assertTrue(!drafts.forItem("t1").state.value.unsaved)
     server.today = Today(todo = listOf(REWRITE_LINE))
     click("Undo")
     waitFor("Undone")
@@ -137,15 +137,14 @@ class TodayScreensTest : ScreenTest() {
     assertEquals("POST today/t2/accept", server.calls.last { it.startsWith("POST") })
   }
 
-  @Test fun aQuestionIsAnsweredAndKeptWhereTheOwnerSays() {
+  @Test fun aQuestionIsAnsweredWithoutSayingWhereItBelongs() {
     today(QUESTION)
     open(QUESTION)
     rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("I ran the night shift")
-    press("Kept as material about")
-    click("Night job")
+    rule.onNodeWithText("Kept as material about").assertDoesNotExist()
     press("Save the answer")
     waitFor("Answer saved")
-    assertEquals("""{"text":"I ran the night shift","entryId":"e2"}""", server.sent)
+    assertEquals("""{"text":"I ran the night shift"}""", server.sent)
   }
 
   @Test fun submittingCopiesTheAnswersAndAsksBeforeItIsMarked() {

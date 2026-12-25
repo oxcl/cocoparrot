@@ -14,7 +14,7 @@ with a `path` (`API.md`, "Resumes") is a page; the general one is `/`. So is eve
     "path", "alias"?, "listed",                        // alias: a second path of the same page. listed: false for applications
     "email", "headline", "intro",                      // texts; "" when there is none
     "sections": ["intro", "experience", …],            // only those with something in them, in order
-    "entries": [{ "id", "type", "data", "bullets": [{id, text, skills}] }],
+    "entries": [{ "id", "type", "data", "bullets": [{id, text, skills}], "pageOnly"? }],
     "skills": [{ "id", "group", "items": [{id, name, icon?}] }]
   }]
 } }
@@ -23,6 +23,8 @@ with a `path` (`API.md`, "Resumes") is a page; the general one is `/`. So is eve
 - `listed: false`: only who has the address finds the page. The website links to it nowhere, keeps it out of its sitemap and
   tells search engines not to index it. Paths beginning with `/jh-` are never pages of the owner's own resumes, only their
   `alias`. One that the website doesn't know (yet) shows the main page, not an error: it may stand on a CV already.
+- `pageOnly: true`: a project the application didn't pick. A CV is one page, a web page has room: an application's page shows every
+  project, the picked ones first, then the rest in the order of the general resume. A PDF of the page leaves these out.
 - `email` is the address that page shows, wherever the website shows one.
 - Each page is complete: the website joins nothing. Every list is in the order to show. An entry belongs to the section of
   its type: `job` experience, `project` projects, `volunteer` volunteering, `education` education, `writing` writing.

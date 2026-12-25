@@ -246,10 +246,10 @@ describe("Today on the web", () => {
 	it("saves an answer as material", async () => {
 		const cookie = await login();
 		const a = await application();
-		await a.complete({ cv: a.cv(), drafts: [], answers: [], questions: [{ question: "How many people?", why: "The form asks" }] });
+		await a.complete({ cv: a.cv(), drafts: [], answers: [], questions: [{ question: "How many people?", why: "The form asks", entryId: a.entry.id }] });
 		const { id } = await a.item("answer");
 		const text = `Five of us ${unique()}`;
-		await follow(cookie, await post(cookie, `/today/${id}/answer`, { text, entryId: a.entry.id, back: "/" }));
+		await follow(cookie, await post(cookie, `/today/${id}/answer`, { text, back: "/" }));
 		const saved = (await ok(signIn(), "GET", `/profile/entries/${a.entry.id}`)).material.find((m: { text: string }) => m.text.includes(text));
 		expect(saved.addedBy).toBe("owner");
 	});
