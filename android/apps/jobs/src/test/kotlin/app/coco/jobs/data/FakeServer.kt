@@ -361,8 +361,8 @@ val QUESTION = TodayItem(
   data = ItemData(question = "How many people used it?", reason = "The form asks for numbers"),
 )
 val TO_SUBMIT = TodayItem(
-  "t4", "submit", job = MAPS_REF, title = "Submit the application", why = "The CV and the answers are ready",
-  data = ItemData(url = "https://jobs.example.org/kotlin", pdf = PdfInfo("abc", 84_000), answers = listOf(FormAnswer(question = "Why us?", text = "I walk a lot.")), deadline = "2027-01-31"),
+  "t4", "submit", job = MAPS_REF, title = "Submit the application", why = "The CV and the cover letter are ready",
+  data = ItemData(url = "https://jobs.example.org/kotlin", details = listOf(Detail("Email", "jh-desk@example.org")), pdf = PdfInfo("abc", 84_000), letter = "Dear Example Maps team,", answers = listOf(FormAnswer(question = "Why us?", text = "I walk a lot.")), deadline = "2027-01-31"),
 )
 val TO_WRITE_TO = TodayItem(
   "t5", "message", job = MAPS_REF, title = "Write to Robin Example, Lead developer", why = "You applied, and this person works there", data = ItemData(contact = MAPS.contacts.single()),

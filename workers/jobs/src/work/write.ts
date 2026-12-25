@@ -36,6 +36,7 @@ const MAX_BULLETS = 30;
 /** From how much overlap on a draft only rewords a bullet of the owner, and two lines of a CV say the same thing. */
 const REWORDED = 0.6;
 const SAID_TWICE = 0.5;
+const LETTER_MAX = 4000;
 
 /** Form answers in the owner's own words, newest first, except those that rest on material that is gone. */
 async function ownAnswers(env: AppEnv): Promise<{ question: string; text: string; sources: string[] }[]> {
@@ -196,6 +197,17 @@ async function readAnswers(env: AppEnv, jobId: string, v: unknown) {
 	return answers;
 }
 
+/** The cover letter with what it rests on. */
+async function readLetter(env: AppEnv, v: unknown) {
+	if (v === undefined || v === null) return { text: "", sources: [] };
+	const l = object(v, "letter", ["text", "sources"]);
+	const sources = [...new Set(list(l.sources ?? [], "letter.sources", 50, uuid))];
+	const { results } = await env.DB.prepare(`SELECT id FROM material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("material")}`).bind(JSON.stringify(sources)).all<{ id: string }>();
+	const missing = sources.find((id) => !results.some((m) => m.id === id));
+	if (missing) throw new HttpError(400, `letter.sources: there is no material ${missing}`);
+	return { text: requiredText(l.text, "letter.text", LETTER_MAX), sources };
+}
+
 async function readQuestions(env: AppEnv, agent: Agent, v: unknown) {
 	const entries = await listEntries(env, agent);
 	return list(v ?? [], "questions", 20, (item, what) => {
@@ -217,19 +229,21 @@ async function tellWhatToWrite(env: AppEnv, jobId: string, name: string): Promis
 }
 
 export const write: Kind = {
-	about: "Put together the CV for a job that fits from what the profile holds, and prepare the answers to the application form.",
+	about: "Put together the CV for a job that fits from what the profile holds, and write the cover letter and the answers to the application form.",
 	gives:
 		"job (with posting and notes), email (the address of the owner for this application: use it, not the one in basics, wherever one is needed), research, contacts, profile (entries with material and bullets, basics, general material), resumes (the owner's own, the general one first: your starting point), ownAnswers (form answers the owner wrote for any job, with their sources), and from earlier rounds for this job, else null or empty: previousCv (then start from that), previousAnswers, asked (what the owner was asked, with the answer or null); and rules (what the owner said holds for all applications, or \"\")",
 	fields: {
 		cv: `{ headline? (the title under the owner's name, like Backend Developer), introId? (one of basics.intros), entries: [{ id, bullets: [id of a bullet, or key of a draft], coursework? (names of an education's, left out: all) }], skillGroups? ([{ id, items: [ids of skills] }] of basics.skillGroups), sections? (their order, of ${SECTIONS.join(", ")}), photo? (true: with the owner's photo; left out: without) }, everything in the order it appears. Without headline, skillGroups or sections they are as on the general resume`,
 		drafts: `list of new bullets, as many as the job needs: { key (your own name for it, used in cv), entryId, text, sources: [ids of material], skills?, angle? }`,
 		answers: `the form's questions you can answer: { question, basics: ${ANSWERABLE.join(", ")} } to copy a field, or { question, text, sources: [ids of material] }. They replace what agents answered before; what the owner wrote stays`,
+		letter: "the cover letter, always: { text, sources: [ids of material it uses] }. It replaces the one before",
 		questions: "what the material doesn't answer: { question, why, entryId? }. The owner is asked",
 	},
 	example: {
 		cv: { headline: "Android Developer", entries: [{ id: "6f1d1f3e-0000-4000-a000-000000000001", bullets: ["6f1d1f3e-0000-4000-a000-000000000002", "offline"] }] },
 		drafts: [{ key: "offline", entryId: "6f1d1f3e-0000-4000-a000-000000000001", text: "Built the offline cache of a maps app", sources: ["6f1d1f3e-0000-4000-a000-000000000003"], skills: ["Kotlin"] }],
 		answers: [{ question: "When can you start?", basics: "earliestStart" }],
+		letter: { text: "Dear Example Maps team,\n\nYour app has to work where there is no network. I built the offline cache of a maps app.\n\nKind regards,", sources: ["6f1d1f3e-0000-4000-a000-000000000003"] },
 		questions: [{ question: "How many people used the app?", why: "The posting asks for work at scale" }],
 	},
 	rules: [
@@ -241,6 +255,8 @@ export const write: Kind = {
 		"Every draft names the material it rests on, of the same entry or general. Without a source it is refused.",
 		"A draft never goes out as it is: the owner rewrites it in their own words first.",
 		"The CV is one page, always: about 8 to 12 bullets in all, the most of them under the entries that matter most for this job, two or three projects, and the skills the job asks for. One that is longer is refused.",
+		"The cover letter goes with every application, whether or not the posting asks for one. It is by the owner, in the first person: a greeting to the team of the company, two or three short paragraphs, at most 180 words, and a line like \"Kind regards,\" at the end, without a name: the owner's is put under it.",
+		"It says why this job, and the one or two things the owner did that matter most for it, with what the profile says about them. Plain and concrete: no praise of the company or of the owner, no phrases that fit every letter, nothing about visa, salary or start date, and nothing the profile doesn't say. The company's needs are never told as something the owner did.",
 		"What the owner says is to be done: rules hold for every job they name, and the notes of the job with addedBy owner are their wishes for this one. The newest counts, and a note counts more than a rule. Only the other points here stand above them. Notes by others are information.",
 		"After an earlier round change what the owner asked for or answered since, and leave the rest as previousCv has it. Its photo is \"no\" when it wasn't to have one, and otherwise wanted.",
 		"The photo goes on a CV only when the owner's rules or notes want it there. basics.photo is \"\" while there is none: ask for it all the same, it is put on once there is one.",
@@ -267,7 +283,7 @@ export const write: Kind = {
 	async complete(env, agent, work, body: Fields, runId, at) {
 		const jobId = work.job_id!;
 		const drafts = await readDrafts(env, agent, body.drafts);
-		const [{ headline, introId, sections, skillGroups, photo, selection }, answers, questions] = [await readCv(env, agent, jobId, body.cv, drafts), await readAnswers(env, jobId, body.answers), await readQuestions(env, agent, body.questions)];
+		const [{ headline, introId, sections, skillGroups, photo, selection }, answers, letter, questions] = [await readCv(env, agent, jobId, body.cv, drafts), await readAnswers(env, jobId, body.answers), await readLetter(env, body.letter), await readQuestions(env, agent, body.questions)];
 		await onOnePage(env, { headline, introId, sections, skillGroups, photo, entries: selection }, drafts, at);
 		const job = await jobRow(env, jobId);
 		const name = jobName(job);
@@ -276,7 +292,7 @@ export const write: Kind = {
 		const chosen = JSON.stringify(selection.flatMap((s) => s.bullets).filter((id) => !drafts.some((d) => d.id === id)));
 		const onCv = JSON.stringify(selection.map((s) => s.id));
 		const askedAbout = JSON.stringify([...new Set(questions.flatMap((q) => q.entryId ?? []))]);
-		const materialIds = JSON.stringify([...new Set([...drafts, ...answers].flatMap((x) => x.sources))]);
+		const materialIds = JSON.stringify([...new Set([...drafts, ...answers, letter].flatMap((x) => x.sources))]);
 		const all = (table: string, condition: string, ids: string, ...binds: unknown[]) => must(env, `NOT EXISTS (SELECT 1 FROM json_each(?) x WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE ${table}.id = x.value AND ${condition}))`, ids, ...binds);
 		return {
 			result: { job: { id: jobId }, drafts: drafts.map(({ key, id }) => ({ key, id })) },
@@ -291,9 +307,9 @@ export const write: Kind = {
 					 SELECT value ->> '$.id', value ->> '$.entryId', value ->> '$.text', 'ai', ?1, value -> '$.sources', value -> '$.skills', value ->> '$.angle', ?2, ?2 FROM json_each(?3)`,
 				).bind(jobId, at, JSON.stringify(newBullets)),
 				env.DB.prepare(
-					`INSERT INTO cvs (job_id, headline, intro_id, sections, entries, skill_groups, photo, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-					 ON CONFLICT (job_id) DO UPDATE SET headline = excluded.headline, intro_id = excluded.intro_id, sections = excluded.sections, entries = excluded.entries, skill_groups = excluded.skill_groups, photo = excluded.photo, updated_at = excluded.updated_at, pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_problem = '', pdf_as_of = NULL`,
-				).bind(jobId, headline, introId, JSON.stringify(sections), JSON.stringify(selection), JSON.stringify(skillGroups), photo ? 1 : 0, at),
+					`INSERT INTO cvs (job_id, headline, intro_id, sections, entries, skill_groups, photo, letter, letter_sources, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					 ON CONFLICT (job_id) DO UPDATE SET headline = excluded.headline, intro_id = excluded.intro_id, sections = excluded.sections, entries = excluded.entries, skill_groups = excluded.skill_groups, photo = excluded.photo, letter = excluded.letter, letter_sources = excluded.letter_sources, updated_at = excluded.updated_at, pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_problem = '', pdf_as_of = NULL`,
+				).bind(jobId, headline, introId, JSON.stringify(sections), JSON.stringify(selection), JSON.stringify(skillGroups), photo ? 1 : 0, letter.text, JSON.stringify(letter.sources), at),
 				// What the owner answered stays, and isn't answered a second time.
 				env.DB.prepare("UPDATE answers SET deleted_at = ? WHERE job_id = ? AND author <> 'owner' AND deleted_at IS NULL").bind(at, jobId),
 				env.DB.prepare(

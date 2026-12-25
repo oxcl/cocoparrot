@@ -99,10 +99,11 @@ const RESULT = {
 			required: ["entries"],
 		},
 		drafts: listOf({ key: text, entryId: text, text, sources: texts, skills: texts, angle: text }, ["key", "entryId", "text", "sources"]),
+		letter: { type: "object", properties: { text, sources: texts }, required: ["text", "sources"] },
 		answers: listOf({ question: text, basics: { type: "string", enum: ANSWERABLE }, text, sources: texts }, ["question"]),
 		questions: listOf({ question: text, why: text, entryId: text }, ["question", "why"]),
 	},
-	required: ["cv"],
+	required: ["cv", "letter"],
 };
 
 /** What the model needs of a claim: not how to reach the owner, wherever that is written, and not who works at the company. */
@@ -145,21 +146,27 @@ async function writeOne(env: AppEnv, ai: NonNullable<AppEnv["AI"]>, id: string):
 	const claim = claimed.claim as string;
 	const { shorten, lengthen } = shortIds();
 	const known = ownWords(claimed);
+	const { title, company } = claimed.job as { title: string; company: string };
 	/** Drafts of earlier rounds, which it may use again. */
 	const earlier = (claimed.profile as Profile).entries.flatMap((e) => ("bullets" in e ? e.bullets : [])).filter((b) => b.author === "ai").map((b) => ({ key: b.id, text: b.text }));
 	const over = new AbortController();
 	const handIn: AgentTool<Record<string, unknown>> = {
 		name: "hand_in",
-		description: "Hands in the whole application: cv, drafts, answers, questions.",
+		description: "Hands in the whole application: cv, letter, drafts, answers, questions.",
 		parameters: RESULT,
 		bareKeys: ["cv"],
-		parse: ({ cv, drafts = [], answers = [], questions = [] }) => ({ ok: true, value: lengthen({ cv, drafts, answers, questions }) as Record<string, unknown> }),
+		parse: ({ cv, letter, drafts = [], answers = [], questions = [] }) => ({ ok: true, value: lengthen({ cv, letter, drafts, answers, questions }) as Record<string, unknown> }),
 		async run(result) {
 			const sent = JSON.stringify(result.cv);
 			for (const d of [...(Array.isArray(result.drafts) ? result.drafts : []), ...earlier.filter((b) => sent.includes(b.key))]) {
 				const names = unheardOf(String(d?.text ?? ""), known);
 				if (names.length) return `Refused: the draft ${shorten(String(d.key))} names ${names.join(", ")}, which the owner never said. Leave that out, or ask about it in questions`;
 			}
+			const letter = String((result.letter as { text?: unknown } | undefined)?.text ?? "");
+			if (!letter.trim()) return "Refused: letter is missing. Every application has a cover letter";
+			// A new paragraph is a new sentence. Whom it is to is known, too.
+			const names = letter.split(/\n+/).flatMap((line) => unheardOf(line, `${known} ${title} ${company} Dear Hello I'm I've I'd I'll Kind Best Regards`));
+			if (names.length) return `Refused: the letter names ${names.join(", ")}, which the owner never said. Leave that out, or say it in plain words without a name`;
 			try {
 				await completeWork(env, WRITER, id, { claim, ...result, questions: worthAsking(result.questions, claimed.asked as { question: string }[]) }, null);
 			} catch (e) {

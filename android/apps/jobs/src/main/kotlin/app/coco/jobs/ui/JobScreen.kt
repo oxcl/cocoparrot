@@ -299,6 +299,10 @@ private fun LazyListScope.resume(job: Job, go: (NavKey) -> Unit) {
       if (sent) Hint("What was sent is the file. Below is your profile as it is now.")
     }
   }
+  if (cv.letter.isNotBlank()) {
+    item { SectionHeading("Cover letter") }
+    item { PaddedCard { LetterToCopy(cv.letter) } }
+  }
   cv.intro?.let {
     item { SectionHeading("Introduction") }
     item { PaddedCard { SelectionContainer { MarkedText(it.text) } } }

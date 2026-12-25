@@ -2,6 +2,8 @@ package app.coco.jobs.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -46,6 +49,7 @@ import app.coco.jobs.OpenAgents
 import app.coco.jobs.OpenHistory
 import app.coco.jobs.OpenJob
 import app.coco.jobs.data.Change
+import app.coco.jobs.data.Detail
 import app.coco.jobs.data.Draft
 import app.coco.jobs.data.DraftState
 import app.coco.jobs.data.FormAnswer
@@ -179,7 +183,9 @@ private fun ColumnScope.Submitting(item: TodayItem, go: (NavKey) -> Unit) {
     icon = Icons.AutoMirrored.Outlined.OpenInNew,
   ) { Text("Open on ${hostOf(url) ?: "the web"}") }
   else Hint("The address of the form isn't known. Look where you saw the ad.")
+  if (item.data.details.isNotEmpty()) Inset("Your details") { item.data.details.forEach { DetailToCopy(it) } }
   Inset("The CV") { CvFile(job.id, job.company, item.data.pdf) }
+  if (item.data.letter.isNotBlank()) Inset("Cover letter") { LetterToCopy(item.data.letter) }
   if (item.data.answers.isNotEmpty()) Text("Answers for the form", style = MaterialTheme.typography.titleSmall)
   item.data.answers.forEach { AnswerToCopy(it) }
   PrimaryButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text("I submitted it") }
@@ -239,16 +245,35 @@ private fun SourceText(m: Material) = Column(verticalArrangement = Arrangement.s
 
 /** An answer as it goes into the form, with a button that copies it. */
 @Composable
-private fun AnswerToCopy(a: FormAnswer) {
+private fun AnswerToCopy(a: FormAnswer) = Inset(a.question) { TextToCopy(a.question, a.text, "Copy") }
+
+@Composable
+fun LetterToCopy(text: String) = TextToCopy("Cover letter", text, "Copy the letter")
+
+@Composable
+private fun TextToCopy(name: String, text: String, button: String) {
   val context = LocalContext.current
-  Inset(a.question) {
-    SelectionContainer { Text(a.text) }
-    SecondaryButton(
-      onClick = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(a.question, a.text)) },
-      icon = Icons.Outlined.ContentCopy,
-    ) { Text("Copy") }
+  SelectionContainer { Text(text) }
+  SecondaryButton(onClick = { copy(context, name, text) }, icon = Icons.Outlined.ContentCopy) { Text(button) }
+}
+
+/** One short thing for one field of a form; a tap anywhere on it copies it. */
+@Composable
+private fun DetailToCopy(d: Detail) {
+  val context = LocalContext.current
+  Row(
+    Modifier.fillMaxWidth().clickable(onClickLabel = "Copy") { copy(context, d.name, d.text) }.padding(vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Column(Modifier.weight(1f)) {
+      Text(d.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(d.text)
+    }
+    Icon(Icons.Outlined.ContentCopy, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
+
+private fun copy(context: Context, name: String, text: String) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(name, text))
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

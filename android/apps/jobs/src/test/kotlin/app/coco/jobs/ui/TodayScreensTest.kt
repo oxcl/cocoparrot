@@ -151,8 +151,13 @@ class TodayScreensTest : ScreenTest() {
     today(TO_SUBMIT)
     open(TO_SUBMIT)
     listOf("31 January 2027", "Open on jobs.example.org", "Download the PDF", "Open the PDF", "Share the PDF").forEach { rule.onNode(hasText(it, substring = true)).performScrollTo() }
+    fun copied() = context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text
     press("Copy")
-    assertEquals("I walk a lot.", context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text)
+    assertEquals("I walk a lot.", copied())
+    press("Copy the letter")
+    assertEquals("Dear Example Maps team,", copied())
+    press("jh-desk@example.org")
+    assertEquals("jh-desk@example.org", copied())
     press("I submitted it")
     waitFor("Did you send the application?")
     assertEquals(READY, server.jobs.getValue("j1").status)

@@ -142,10 +142,10 @@ describe("a result of Write", () => {
 describe("becoming ready", () => {
 	it("happens by itself when nothing is open, with the file", async () => {
 		const a = await application();
-		await a.complete({ cv: { introId: INTRO.id, ...a.cv() }, answers: [{ question: "Start?", basics: "earliestStart" }] });
+		await a.complete({ cv: { introId: INTRO.id, ...a.cv() }, answers: [{ question: "Start?", basics: "earliestStart" }], letter: { text: "Dear team,\n\nI like maps.\n\nKind regards,", sources: [a.material.id] } });
 		const job = await a.get();
 		expect(job).toMatchObject({ status: "ready", cv: { pdf: { size: expect.any(Number) } } });
-		expect(job.items).toMatchObject([{ type: "submit", title: "Submit the application", data: { url: a.job.url, pdf: job.cv.pdf, answers: [{ question: "Start?", text: "In May" }], deadline: null } }]);
+		expect(job.items).toMatchObject([{ type: "submit", title: "Submit the application", why: "The CV and the cover letter are ready", data: { url: a.job.url, pdf: job.cv.pdf, letter: "Dear team,\n\nI like maps.\n\nKind regards,\nMika Beispiel", details: expect.arrayContaining([{ name: "Name", text: "Mika Beispiel" }, { name: "Email", text: job.cv.email }]), answers: [{ question: "Start?", text: "In May" }], deadline: null } }]);
 		expect(job.activity[0]).toMatchObject({ actor: "system", action: "job.status", summary: `Engineer, ${a.job.company} is ready to submit` });
 		const file = await pdf(a.job.id);
 		expect(file.headers.get("content-type")).toBe("application/pdf");
@@ -505,8 +505,9 @@ describe("a second round", () => {
 
 	it("an agent doesn't read an answer that rests on something that is gone", async () => {
 		const a = await application();
-		await a.complete({ cv: a.cv(), answers: [{ question: "Why?", text: "Drawn from the entry", sources: [a.material.id] }] });
+		await a.complete({ cv: a.cv(), answers: [{ question: "Why?", text: "Drawn from the entry", sources: [a.material.id] }], letter: { text: "A letter from the entry", sources: [a.material.id] } });
 		const { key } = await agent(["manage"]);
+		expect((await ok(key, "GET", `/jobs/${a.job.id}`)).cv.letter).toBe("A letter from the entry");
 		expect((await ok(key, "GET", `/jobs/${a.job.id}`)).answers).toMatchObject([{ text: "Drawn from the entry" }]);
 		await ok(t, "PUT", `/profile/entries/${a.entry.id}`, { onCv: false });
 		expect((await ok(key, "GET", `/jobs/${a.job.id}`)).answers).toHaveLength(1);
@@ -514,9 +515,11 @@ describe("a second round", () => {
 		for (const [method, body] of [["GET", undefined], ["PUT", {}]] as const) {
 			const seen = await ok(key, method, `/jobs/${a.job.id}`, body);
 			expect(seen.answers).toEqual([]);
-			expect(JSON.stringify(seen)).not.toContain("Drawn from the entry");
+			expect(JSON.stringify(seen)).not.toContain("from the entry");
 		}
-		expect((await a.get()).answers).toMatchObject([{ text: "Drawn from the entry" }]);
+		const own = await a.get();
+		expect(own.answers).toMatchObject([{ text: "Drawn from the entry" }]);
+		expect(own.cv.letter).toContain("A letter from the entry");
 	});
 
 	it("keeps the answers the owner wrote and replaces the agents'", async () => {

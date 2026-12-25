@@ -1,7 +1,7 @@
 // What is sent for a job: the CV (a stored selection of the profile and the file made of it) and the answers to the
 // form's questions. docs/jobs/API.md "Writing rules".
 import { must } from "../db";
-import type { Caller } from "../caller";
+import { isOwner, type Caller } from "../caller";
 import { emailOf, website } from "../cv/names";
 import { FILE_FRESH, makeFile } from "../cv/file";
 import { skillsOf, type Section } from "../cv/selection";
@@ -11,6 +11,7 @@ import { getBasics, type Intro, type SkillGroup } from "../profile/basics";
 import { listBullets, type Bullet } from "../profile/bullets";
 import { listEntries } from "../profile/entries";
 import { entryTitle } from "../profile/entry-data";
+import { allThere } from "./answers";
 import type { JobRow } from "./facts";
 import { jobName } from "./known";
 
@@ -29,15 +30,17 @@ export interface Cv {
 	skillGroups: SkillGroup[];
 	/** Whether it is made with the owner's photo: `missing` when it should be and there is none yet. */
 	photo: "no" | "yes" | "missing";
+	/** The cover letter, for the owner with their name under it; "" when there is none, or one the caller may not see. */
+	letter: string;
 	/** Null while there is none that is up to date. */
 	pdf: { hash: string; size: number } | null;
 }
 
 /** The CV as the caller may see it. Until it is sent, an entry that isn't for CVs any more isn't on it. */
 export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<Cv | null> {
-	const row = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, CASE WHEN ? OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, (SELECT name FROM names WHERE job_id = cvs.job_id) AS alias, ${emailOf("names.job_id = cvs.job_id")} AS email FROM cvs WHERE job_id = ?`)
-		.bind(job.submitted_at === null ? 0 : 1, job.id)
-		.first<SelectionRow & { hash: string | null; pdf_size: number | null; alias: string; email: string }>();
+	const row = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, CASE WHEN ? OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, (SELECT name FROM names WHERE job_id = cvs.job_id) AS alias, ${emailOf("names.job_id = cvs.job_id")} AS email, CASE WHEN ? OR ${allThere("cvs.letter_sources")} THEN letter ELSE '' END AS letter FROM cvs WHERE job_id = ?`)
+		.bind(job.submitted_at === null ? 0 : 1, isOwner(caller) ? 1 : 0, job.id)
+		.first<SelectionRow & { hash: string | null; pdf_size: number | null; alias: string; email: string; letter: string }>();
 	if (!row) return null;
 	const [site, basics, entries, bullets] = await Promise.all([website(env), getBasics(env), listEntries(env, caller), listBullets(env)]);
 	const selection = selectionOf(row);
@@ -50,12 +53,19 @@ export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<C
 		sections: selection.sections,
 		photo: !selection.photo ? "no" : basics.photo ? "yes" : "missing",
 		skillGroups: skillsOf(selection.skillGroups, basics.skillGroups),
+		letter: isOwner(caller) && row.letter ? `${row.letter}\n${basics.name}`.trim() : row.letter,
 		entries: selection.entries.flatMap((s) => {
 			const entry = entries.find((e) => e.id === s.id && (e.onCv || job.submitted_at !== null));
 			return entry ? [{ id: entry.id, heading: entryTitle(entry.type, entry.data), bullets: s.bullets.flatMap((id) => bullets.find((b) => b.id === id) ?? []), ...(s.coursework && { coursework: s.coursework }) }] : [];
 		}),
 		pdf: row.hash ? { hash: row.hash, size: row.pdf_size! } : null,
 	};
+}
+
+/** What every form asks for, to copy into it: with the address of this application. */
+export async function detailsOf(env: AppEnv, email: string): Promise<{ name: string; text: string }[]> {
+	const { name, phone, location, links } = await getBasics(env);
+	return [{ name: "Name", text: name }, { name: "Email", text: email }, { name: "Phone", text: phone }, { name: "Location", text: location }, ...links.map((l) => ({ name: l.label || "Link", text: l.url }))].filter((d) => d.text);
 }
 
 /** The CV of this job should have the owner's photo and there is none. */

@@ -9,7 +9,8 @@ const e = env as unknown as AppEnv;
 const ai = (path: string, body?: unknown) => (env.AI as unknown as Fetcher).fetch(`https://ai.test${path}`, body === undefined ? undefined : { method: "POST", body: JSON.stringify(body) });
 /** What the model does next, a turn each. */
 const script = (...turns: object[]) => ai("/script", turns);
-const handIn = (result: object) => ({ toolCalls: [{ name: "hand_in", arguments: result }] });
+const LETTER = { text: "Dear team,\n\nI like what you do.\n\nKind regards,", sources: [] };
+const handIn = (result: object) => ({ toolCalls: [{ name: "hand_in", arguments: { letter: LETTER, ...result } }] });
 /** What the AI was asked, without the proofreading of every bullet the owner writes. */
 const steps = async () => ((await (await ai("/steps")).json()) as { feature: string; messages: { role: string; content: string }[] }[]).filter((s) => !s.messages[0].content.startsWith("You proofread"));
 
@@ -60,6 +61,19 @@ beforeEach(async () => {
 });
 
 describe("Coco's writer", () => {
+	it("writes a cover letter each time, and only with what the owner said", async () => {
+		const a = await wanted();
+		const r = await peek(a);
+		const cv = { entries: [{ id: r.entry, bullets: [r.bullet] }] };
+		const good = { text: `Dear ${a.job.company} team,\n\nYour maps are what I'd like to work on.\n\nKind regards,`, sources: [r.material] };
+		await script(handIn({ cv, letter: undefined }), handIn({ cv, letter: { text: "Dear team,\n\nI ran Kubernetes for years.", sources: [] } }), handIn({ cv, letter: good }));
+		await writeNext(e);
+		const told = JSON.stringify((await steps()).at(-1)!.messages);
+		expect(told).toContain("letter is missing");
+		expect(told).toContain("the letter names Kubernetes");
+		expect((await a.get()).cv.letter).toContain(good.text);
+	});
+
 	it("writes an application with short ids, and what it drafts waits for the owner's words", async () => {
 		const a = await wanted();
 		await ok(signIn(), "PUT", "/profile/basics", { name: "Mika Beispiel", phone: "+49 30 000000", email: "mika@example.com", visa: "Citizen" });

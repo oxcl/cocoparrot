@@ -154,6 +154,7 @@ const write = (job, over = {}) =>
 	doWork("write", job, () => ({
 		cv: { introId: intro, entries: [{ id: work.id, bullets: [planner.id, "alarms"] }, { id: app.id, bullets: [offline.id] }] },
 		drafts: [{ key: "alarms", entryId: work.id, text: "Reduced alert volume by over 90% through systematic root-cause remediation across the on-call rotation", sources: [onCall.id], skills: ["Operations"], angle: "Reliability" }],
+		letter: { text: `Dear ${job.company} team,\n\nYou make maps for people who are outside. In my own time I built Radkarte, a map that works without a connection.\n\nI would like to do that work with you.\n\nKind regards,`, sources: [tiles.id] },
 		answers: [
 			{ question: "Your full name", basics: "name" },
 			{ question: "When can you start?", basics: "earliestStart" },

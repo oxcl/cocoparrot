@@ -85,8 +85,9 @@ interviewed }`. `priority`: 1 (last) to 5 (first), or null, which counts as 3. `
 **Job (full)** adds `source, language, visa, deadline, posting, reasons, foundBy, run: {id, purpose}|null, notes, research:
 {product, stack, news, funding, blog, github, contactsNote, researchedAt}|null, contacts: [{id, name, role, link, facts, matching}], cv, answers,
 followUpAt, nextStep` (one sentence), `items` (its open Today items; owner only), `activity` (newest 30; owner only).
-`cv`: `{ headline, intro, sections, entries: [{ id, heading, bullets: [Bullet], coursework? }], skillGroups: [{id, name, items}], photo: no|yes|missing, pdf: {hash, size}|null }`.
+`cv`: `{ headline, intro, sections, entries: [{ id, heading, bullets: [Bullet], coursework? }], skillGroups: [{id, name, items}], photo: no|yes|missing, letter, pdf: {hash, size}|null }`.
 `photo`: whether it is made with the owner's photo; `missing` when it should be and there is none yet.
+`letter`: the cover letter, for the owner with their name under it; "" for none, and for an agent also when material it rests on is gone.
 `pdf` is null while there is no file that is up to date. Of a job that was sent, `entries` show the profile as it is now;
 what was sent is the file.
 Answer: `{ id, question, text, author: ai|owner|basics, draft }`. **Note** `{ id, text, addedBy, waiting, createdAt, updatedAt }`
@@ -333,6 +334,10 @@ Form answers copied from Basics (`name, email, phone, location, visa, earliestSt
 follow the Basics until the job is sent. Any other text is a draft: a Rewrite item, which the owner may
 rewrite or accept as it is.
 
+Every application has a cover letter (`letter` of a result of Write), whether or not the posting asks for one: a form often does when the
+posting doesn't say so. It isn't a draft to be accepted and holds nothing up: the owner reads it on the Submit item, where it is copied from.
+Coco's own writer is refused a letter that is missing or names what the owner never said. A new round replaces it.
+
 A job is `ready` by itself when its CV has no `ai` bullet left, no `ai` answer, no open Answer item and no open Write
 work. Editing one of its bullets, intros, entries or basics before it is submitted makes the PDF anew. When
 something opens again (or its PDF can't be made any more) a `ready` job goes back to `preparing` by itself. All this is
@@ -352,7 +357,7 @@ one line, `why` the reason, `data` is everything required to do it:
 |---|---|---|
 | `rewrite` | `kind: bullet\|answer, draft, sources: [Material], entry?, question?` | `rewrite { text }`, `accept` (answers only), `drop` |
 | `answer` | `question, reason` | `answer { text }` → `{ ok, entryId }`, `dismiss` (not needed) |
-| `submit` | `url, pdf, answers: [{question, text}], deadline` | (`POST /jobs/:id/submitted`) |
+| `submit` | `url, details: [{name, text}] (name, this application's email, phone, location, links), pdf, letter, answers: [{question, text}], deadline` | (`POST /jobs/:id/submitted`) |
 | `message` | `contact: {name, role, link, facts, matching}` | `done`, `dismiss` |
 | `followup` | `submittedAt, contacts` | `done`, `dismiss` |
 | `prepare` | the job page is the brief | `done` |

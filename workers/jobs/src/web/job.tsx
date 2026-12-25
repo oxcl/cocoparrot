@@ -1,6 +1,6 @@
 // The page of a job: everything known about it, and everything the owner can do with it.
 import {
-	Act, Actions, addressOf, Area, Avatar, Away, backTo, Beside, Button, Callout, Card, Empty, Facts, Fold, Form, FormEnd, Group, hostOf, isWebAddress, Line, Marked, Menu, MenuLink, Options, PageHead, Pill, Pills, Prose, Row, Rows, Section, TabLinks, textOf, useRefused, View, type HeadProps, type Way,
+	Act, Actions, addressOf, Area, Avatar, Away, backTo, Beside, Button, Callout, Card, Copyable, Empty, Facts, Fold, Form, FormEnd, Group, hostOf, isWebAddress, Line, Marked, Menu, MenuLink, Options, PageHead, Pill, Pills, Prose, Row, Rows, Section, TabLinks, textOf, useRefused, View, type HeadProps, type Way,
 } from "@coco/web-ui/pages";
 import { useContext } from "hono/jsx";
 import { cvFile } from "../jobs/application";
@@ -78,6 +78,13 @@ function Resume({ job }: { job: Job }) {
 					{sent && <p class="muted">What was sent is the file. Below is your profile as it is now.</p>}
 				</Card>
 			</Section>
+			{cv.letter && (
+				<Section title="Cover letter">
+					<Card class="pad">
+						<Copyable text={cv.letter} />
+					</Card>
+				</Section>
+			)}
 			{cv.intro && (
 				<Section title="Introduction">
 					<Card class="pad">

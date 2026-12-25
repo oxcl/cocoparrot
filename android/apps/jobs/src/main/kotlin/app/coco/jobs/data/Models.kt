@@ -305,8 +305,14 @@ data class Cv(
   val skillGroups: List<SkillGroup> = emptyList(),
   /** Whether the owner's photo is on it: `no`, `yes`, or `missing` when it should be and there is none. */
   val photo: String = "no",
+  /** The cover letter; "" for none. */
+  val letter: String = "",
   val pdf: PdfInfo? = null,
 )
+
+/** Something about the owner that forms ask for, like their phone number. */
+@Serializable
+data class Detail(val name: String, val text: String)
 
 /** An answer to a question of the application form. */
 @Serializable
@@ -387,7 +393,10 @@ data class ItemData(
   val question: String? = null,
   val reason: String? = null,
   val url: String? = null,
+  val details: List<Detail> = emptyList(),
   val pdf: PdfInfo? = null,
+  /** submit: the cover letter; "" for none. */
+  val letter: String = "",
   val answers: List<FormAnswer> = emptyList(),
   val deadline: String? = null,
   val contact: Contact? = null,

@@ -22,7 +22,7 @@ const objects: Schema = { type: "array", items: object };
 const TYPES: Record<string, Schema> = {
 	...Object.fromEntries(["kinds", "countries", "languages", "skills", "sources", "companies", "avoid", "ids", "reasons", "sections"].map((name) => [name, texts])),
 	...Object.fromEntries(["links", "skipped", "contacts", "drafts", "answers", "questions", "entries", "skillGroups"].map((name) => [name, objects])),
-	...Object.fromEntries(["details", "data", "source", "cv"].map((name) => [name, object])),
+	...Object.fromEntries(["details", "data", "source", "cv", "letter"].map((name) => [name, object])),
 	...Object.fromEntries(["looked", "found", "priority"].map((name) => [name, whole])),
 	...Object.fromEntries(["sponsor", "enabled", "onCv"].map((name) => [name, yesNo])),
 	pay: { type: ["object", "null"] },

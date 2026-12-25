@@ -30,8 +30,11 @@ export async function getAnswers(env: AppEnv, caller: Caller, jobId: string): Pr
 	return (await env.DB.prepare(`SELECT id, question, text, author, draft FROM answers WHERE job_id = ? AND ${which} ORDER BY position, id`).bind(jobId).all<Answer>()).results;
 }
 
+/** SQL: all the material in this JSON list of ids is there. */
+export const allThere = (sources: string): string => `NOT EXISTS (SELECT 1 FROM json_each(${sources}) s WHERE NOT EXISTS (SELECT 1 FROM material WHERE material.id = s.value AND ${partExists("material")}))`;
+
 /** SQL: the answer is there, and so is all the material it rests on. */
-export const WELL_FOUNDED = `answers.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM json_each(answers.sources) s WHERE NOT EXISTS (SELECT 1 FROM material WHERE material.id = s.value AND ${partExists("material")}))`;
+export const WELL_FOUNDED = `answers.deleted_at IS NULL AND ${allThere("answers.sources")}`;
 
 const NOT_SENT = "(SELECT submitted_at FROM jobs WHERE id = answers.job_id) IS NULL";
 
