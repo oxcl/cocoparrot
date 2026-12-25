@@ -57,6 +57,7 @@ import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.PhoneSmsIndex
 import app.coco.messenger.cloud.canReadContacts
 import app.coco.messenger.cloud.contactSuggestions
+import app.coco.messenger.data.contactName
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -207,7 +208,8 @@ private fun SearchResultRow(hit: CocoItem, words: List<String>, line: String?, o
   val context = LocalContext.current
   val accent = MaterialTheme.colorScheme.primary
   val mark = MaterialTheme.colorScheme.primaryContainer
-  val title = remember(hit.key, words) { highlighted(hit.who, TextFold.highlights(hit.who, words), accent, mark) }
+  val name = contactName(hit.who)
+  val title = remember(hit.key, name, words) { highlighted(name, TextFold.highlights(name, words), accent, mark) }
   val prefix = if (hit.fromMe) "You: " else ""
   // An AI result shows the preview the search chose (no "You:" before words the AI wrote).
   val snippet = remember(hit.key, words, ai, accent) {
@@ -222,7 +224,7 @@ private fun SearchResultRow(hit: CocoItem, words: List<String>, line: String?, o
     time = formatTime(context, hit.date),
     onClick = onClick,
     labels = listOfNotNull(line),
-    start = { CocoAvatar(hit.who) },
+    start = { CocoAvatar(name) },
     snippet = snippet,
     snippetMaxLines = if (ai != null) 4 else 3,
     snippetIcon = Icons.Outlined.AutoAwesome.takeIf { ai?.written == true },

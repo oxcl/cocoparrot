@@ -15,6 +15,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Coco">
 
+        <!-- Coco Calendar rings for this app, with this icon (docs/SHARED.md §11). -->
+        <meta-data android:name="app.coco.notification_icon" android:resource="@drawable/ic_stat_birthday" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

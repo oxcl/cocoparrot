@@ -20,9 +20,9 @@ import app.coco.core.items.ItemAction
 import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoPeekActivity
 import app.coco.core.ui.PeekActions
-import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.ThreadResponse
+import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.notify.SmsRef
 import app.coco.messenger.ui.screens.Bubble
@@ -40,7 +40,7 @@ class PeekActivity : CocoPeekActivity() {
   override fun actions(item: CocoItem): List<ItemAction> =
     if (inCloud(SmsRef.of(this, item))) PeekActions.DEFAULT else PeekActions.DEFAULT - ItemAction.Archive
 
-  override fun canReply(item: CocoItem) = canReceive(item.who)
+  override fun canReply(item: CocoItem) = canReceive(SmsRef.of(this, item).address)
 
   @Composable
   override fun ColumnScope.Body(item: CocoItem) {

@@ -3,14 +3,14 @@ package app.coco.messenger.notify
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import app.coco.core.ai.PushTranslation
+import app.coco.core.ai.replyText
 import app.coco.core.items.CocoItem
 import app.coco.core.items.ItemAction
 import app.coco.core.items.ItemActions
 import app.coco.core.items.dataInt
 import app.coco.core.items.dataLong
 import app.coco.core.items.dataString
-import app.coco.core.ai.PushTranslation
-import app.coco.core.ai.replyText
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.ItemApp
 import app.coco.core.push.PushFollowUp
@@ -27,6 +27,7 @@ import app.coco.messenger.cloud.StateRequest
 import app.coco.messenger.cloud.addressKey
 import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.cloud.conversationId
+import app.coco.messenger.data.Contacts
 import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.sms.SmsSender
@@ -60,7 +61,7 @@ object MessengerItems {
         peek = PeekActivity::class.java,
         color = MessengerBrand.notificationColor,
         conversation = true,
-        canReply = { canReceive(it.who) },
+        canReply = { canReceive(it.dataString("address") ?: it.who) },
       ),
     )
     CocoNotifier.channel(context, CHANNEL_SYNC, context.getString(R.string.channel_sync), NotificationManager.IMPORTANCE_MIN)
@@ -70,7 +71,8 @@ object MessengerItems {
    * A new SMS: notified, its conversation fetched into the cache (so Peek opens instantly), screens refreshed. Its
    * translation, where a rule asks for one, follows without holding up the next message (core:push PushFollowUp).
    */
-  fun notify(context: Context, item: CocoItem) {
+  fun notify(context: Context, sms: CocoItem) {
+    val item = named(context, sms)
     CocoNotifier.show(context, item)
     Cloud.notifyChanged()
     val ref = SmsRef.of(context, item)
@@ -89,7 +91,22 @@ object MessengerItems {
     }
   }
 
-  /** An SMS that arrived on this phone, as the same item the server pushes for one that arrived on another phone. */
+  /** The conversation (its contact) that is on screen, if any. */
+  @Volatile var onScreen: String? = null
+
+  /** A text of the owner's that didn't go out: said in its conversation's notification, unless that is on screen. */
+  fun notSent(context: Context, msg: SmsMessage) {
+    if (onScreen == addressKey(msg.address)) return
+    CocoNotifier.show(context, named(context, fromSms(context, msg)), error = "Your message wasn't sent. Open the chat to try again.")
+  }
+
+  /** With the contact's name for its number, which stays in `data`. */
+  private fun named(context: Context, item: CocoItem): CocoItem {
+    val name = Contacts.nameOf(context, SmsRef.of(context, item).address)
+    return item.copy(who = name, title = name)
+  }
+
+  /** An SMS of this phone, as the same item the server pushes for one that arrived on another phone. */
   fun fromSms(context: Context, msg: SmsMessage): CocoItem {
     val config = CloudConfig(context)
     val deviceId = config.deviceId
@@ -105,6 +122,7 @@ object MessengerItems {
       title = msg.address,
       who = msg.address,
       snippet = msg.body,
+      fromMe = !msg.isIncoming,
       unread = true,
       data = buildJsonObject {
         put("lineId", lineId)
