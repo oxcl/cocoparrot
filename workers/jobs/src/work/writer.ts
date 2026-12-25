@@ -72,6 +72,7 @@ Keep to this:
 ${bullets([
 	...write.rules,
 	"A draft is one line of at most 25 words. It begins with a verb and says what the owner did and what came of it, with the numbers the material has. Use plain words, no praise and no marks like **.",
+	"The page comes first: a CV needn't show everything the posting asks for. When it is too long, leave out what matters least, a draft before a bullet of the owner, until it fits. What is on previousCv fitted.",
 	"Answers are only for questions the posting itself puts to applicants. Most postings have none: then the list is empty.",
 	"Most jobs need no draft or only one or two: something the posting asks for that the material says and no bullet of the owner does.",
 	"A draft claims nothing its sources don't say. That the posting asks for something is no sign that the owner did it. A tool, method or number that isn't in the owner's texts goes into a question, not into a draft.",
@@ -150,6 +151,8 @@ async function writeOne(env: AppEnv, ai: NonNullable<AppEnv["AI"]>, id: string):
 	/** Drafts of earlier rounds, which it may use again. */
 	const earlier = (claimed.profile as Profile).entries.flatMap((e) => ("bullets" in e ? e.bullets : [])).filter((b) => b.author === "ai").map((b) => ({ key: b.id, text: b.text }));
 	const over = new AbortController();
+	/** What was handed in had a mistake: that can be put right, so it is no reason to give up. */
+	let refused = false;
 	const handIn: AgentTool<Record<string, unknown>> = {
 		name: "hand_in",
 		description: "Hands in the whole application: cv, letter, drafts, answers, questions.",
@@ -171,7 +174,10 @@ async function writeOne(env: AppEnv, ai: NonNullable<AppEnv["AI"]>, id: string):
 				await completeWork(env, WRITER, id, { claim, ...result, questions: worthAsking(result.questions, claimed.asked as { question: string }[]) }, null);
 			} catch (e) {
 				if (!(e instanceof HttpError)) throw e;
-				if (e.status === 400) return `Refused: ${shorten(e.message)}`;
+				if (e.status === 400) {
+					refused = true;
+					return `Refused: ${shorten(e.message)}`;
+				}
 				// The job has moved on: nobody needs this any more.
 			}
 			over.abort();
@@ -182,7 +188,10 @@ async function writeOne(env: AppEnv, ai: NonNullable<AppEnv["AI"]>, id: string):
 		name: "give_up",
 		description: "Only when no application can be made at all: says why.",
 		parameters: { type: "object", properties: { problem: text }, required: ["problem"] },
-		parse: ({ problem }) => ({ ok: true, value: typeof problem === "string" ? problem.slice(0, 1000) : "" }),
+		parse: ({ problem }, { final }) =>
+			refused && !final
+				? { ok: false, error: "What was refused can be put right. Use only what fits and what the owner said, leave out the rest, and hand in the whole result again" }
+				: { ok: true, value: typeof problem === "string" ? problem.slice(0, 1000) : "" },
 	};
 	const result = await runAgent({
 		step: (req) => ai.step({ userId: 0, feature: "writing", ...req }),
@@ -190,7 +199,7 @@ async function writeOne(env: AppEnv, ai: NonNullable<AppEnv["AI"]>, id: string):
 		user: shorten(briefFor(claimed)),
 		tools: [handIn],
 		finish: giveUp,
-		maxSteps: 8,
+		maxSteps: 16,
 		maxTokens: 12_000,
 		totalTokens: 1_000_000,
 		timeoutMs: RUN_MS,

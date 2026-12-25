@@ -164,7 +164,7 @@ async function onOnePage(env: AppEnv, selection: Selection, drafts: readonly { i
 	const drawn = await renderCv(cvContent(selection, { ...source, basics, bullets }, { email: "someone@example.com", website: "https://example.com/some-page" }, at));
 	// What else keeps it from being drawn is the owner's to see to (jobs/settle.ts). A detail of an education isn't chosen here.
 	const tooMuch = "leftOut" in drawn ? drawn.leftOut.filter((l) => l.of !== "details") : [];
-	if (tooMuch.length) throw new HttpError(400, `The CV is longer than one page. There is no room for: ${tooMuch.map((l) => `${l.of === "skills" ? "the skills " : ""}"${l.text}"`).join("; ")}. Leave these out, or other things as long as they are`);
+	if (tooMuch.length) throw new HttpError(400, `The CV is longer than one page. There is no room for: ${tooMuch.map((l) => `${l.of === "skills" ? "the skills " : ""}"${l.text}"`).join("; ")}. Without exactly these it fits, so leave them out, or other things that are as long. A draft that is left out goes from drafts too`);
 }
 
 /** The address this application shows, which goes with its name from now on. */
