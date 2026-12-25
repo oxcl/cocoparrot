@@ -252,9 +252,9 @@ export async function msModify(env: Env, id: number, msgId: string, add: string[
 const MS_INLINE_MAX = 3_000_000;   // fileAttachment POST limit is ~3 MB; bigger files need an upload session
 const MS_CHUNK = 3_276_800;        // 10 x 320 KiB, as Graph requires for upload-session chunks
 
-export async function msSend(env: Env, id: number, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; inReplyTo?: string; attachments?: OutAttachment[] }) {
+export async function msSend(env: Env, id: number, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; html?: string; inReplyTo?: string; attachments?: OutAttachment[] }) {
   const all = recipients(b), graphed = (l: Address[]) => l.map((a) => ({ emailAddress: { address: a.address, ...(a.name ? { name: a.name } : {}) } }));
-  const message = { subject: b.subject, body: { contentType: "Text", content: b.text }, toRecipients: graphed(all.to), ccRecipients: graphed(all.cc), bccRecipients: graphed(all.bcc) };
+  const message = { subject: b.subject, body: b.html ? { contentType: "HTML", content: b.html } : { contentType: "Text", content: b.text }, toRecipients: graphed(all.to), ccRecipients: graphed(all.cc), bccRecipients: graphed(all.bcc) };
   let origId: string | undefined;
   if (b.inReplyTo) {
     const orig = await graph<{ value: { id: string }[] }>(env, id, `/me/messages?$filter=${encodeURIComponent(`internetMessageId eq '${b.inReplyTo.replace(/'/g, "''")}'`)}&$select=id&$top=1`);
@@ -277,12 +277,13 @@ export async function msSend(env: Env, id: number, b: { to: string; cc?: string;
 }
 
 async function attach(env: Env, id: number, mid: string, a: OutAttachment) {
+  const inline = a.cid ? { isInline: true, contentId: a.cid } : {};
   const size = Math.floor((a.data.length * 3) / 4) - (a.data.endsWith("==") ? 2 : a.data.endsWith("=") ? 1 : 0);
   if (size <= MS_INLINE_MAX) {
-    await graph(env, id, `/me/messages/${mid}/attachments`, { method: "POST", json: { "@odata.type": "#microsoft.graph.fileAttachment", name: a.filename, contentType: a.mimeType || "application/octet-stream", contentBytes: a.data } });
+    await graph(env, id, `/me/messages/${mid}/attachments`, { method: "POST", json: { "@odata.type": "#microsoft.graph.fileAttachment", name: a.filename, contentType: a.mimeType || "application/octet-stream", contentBytes: a.data, ...inline } });
     return;
   }
-  const s = await graph<{ uploadUrl: string }>(env, id, `/me/messages/${mid}/attachments/createUploadSession`, { method: "POST", json: { AttachmentItem: { attachmentType: "file", name: a.filename, size, contentType: a.mimeType || "application/octet-stream" } } });
+  const s = await graph<{ uploadUrl: string }>(env, id, `/me/messages/${mid}/attachments/createUploadSession`, { method: "POST", json: { AttachmentItem: { attachmentType: "file", name: a.filename, size, contentType: a.mimeType || "application/octet-stream", ...inline } } });
   const bytes = fromBase64(a.data);
   for (let off = 0; off < size; off += MS_CHUNK) {
     const chunk = bytes.subarray(off, Math.min(off + MS_CHUNK, size));

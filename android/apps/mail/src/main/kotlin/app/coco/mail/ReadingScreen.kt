@@ -313,7 +313,7 @@ private fun AttachmentRow(a: Attachment, onSave: () -> Unit) {
  * turned back, which keeps the text readable whatever colours the mail sets; WebView's own darkening is off.
  */
 fun wrapHtml(html: String, dark: Boolean = false): String {
-    val colors = if (dark) DARK_PAGE else "html{color-scheme:only light!important;background:#fff;color:#3c3836}"
+    val colors = if (dark) DARK_PAGE else "html{color-scheme:only light!important;background:#fff;color:#26241f}"
     val fit = "html{width:100%}html,body{overflow-x:hidden}*{box-sizing:border-box}table{width:100%!important;min-width:0!important}td,th,div{min-width:0!important;max-width:100%!important}td,th{word-break:break-word}pre{white-space:pre-wrap}"
     // As tall as what is in it, also a mail that says how tall its page is: it lies in a conversation that scrolls as a whole.
     val end = "html:root,html:root>body{height:auto!important;min-height:0!important}"
@@ -330,7 +330,7 @@ private val OWN_DARK_DESIGN = Regex("prefers-color-scheme\\s*:\\s*dark", RegexOp
  * brighter, so that grey text still stands out from it.
  */
 private const val DARK_PAGE =
-    "html{color-scheme:only light!important;background:#3c3836!important}" +
+    "html{color-scheme:only light!important;background:#2a2926!important}" +
         "body{color:#5c4f2e;filter:invert(1) hue-rotate(180deg) brightness(1.25)!important;mix-blend-mode:lighten!important}" +
         "img,video,canvas{filter:brightness(.8) invert(1) hue-rotate(180deg)}"
 

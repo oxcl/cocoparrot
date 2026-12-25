@@ -7,6 +7,7 @@ import { recipients } from "./addresses";
 import { announce } from "./hub";
 import { allowedAccount, type AppVars } from "./keys";
 import * as P from "./providers";
+import { cidOf, marksOf, outgoing, type Mark } from "./rich";
 import { notifyUser, principals } from "./push";
 import type { Env } from "./types";
 
@@ -23,6 +24,7 @@ const MAX_CONTENT = 1_300_000; // encrypted, a row of D1 holds 2 MB
 interface DraftFile { id: string; name: string; type: string; size: number; source?: { account: number; message: string; attachment: string } }
 interface Content {
   account: number | null; from: string | null; to: string; cc: string; bcc: string; subject: string; text: string;
+  marks?: Mark[]; // none when nothing is formatted
   inReplyTo: string | null; references: string | null; threadId: string | null; files: DraftFile[];
 }
 interface DraftRow { id: string; user_id: number; rev: number; state: "draft" | "queued" | "sending" | "sent" | "discarded"; content: string | null; send_at: number | null; error: string | null; updated_at: number }
@@ -42,13 +44,15 @@ function contentOf(b: any): Content | null {
   const text = (v: unknown) => (typeof v === "string" ? v : ""), maybe = (v: unknown) => (typeof v === "string" && v ? v : null);
   const files = Array.isArray(b.files) ? b.files : [];
   if (files.length > 100 || files.some((f: any) => !FILE_ID.test(f?.id ?? ""))) return null;
+  const words = text(b.text), listed: DraftFile[] = files.map((f: any) => ({
+    id: f.id, name: text(f.name).slice(0, 255) || "attachment", type: text(f.type).slice(0, 200) || "application/octet-stream", size: Number(f.size) || 0,
+    ...(f.source ? { source: { account: Number(f.source.account), message: text(f.source.message), attachment: text(f.source.attachment) } } : {}),
+  }));
+  const marks = marksOf(b.marks, words, listed);
   return {
-    account: Number.isInteger(b.account) ? b.account : null, from: maybe(b.from), to: text(b.to), cc: text(b.cc), bcc: text(b.bcc), subject: text(b.subject), text: text(b.text),
+    account: Number.isInteger(b.account) ? b.account : null, from: maybe(b.from), to: text(b.to), cc: text(b.cc), bcc: text(b.bcc), subject: text(b.subject), text: words, ...(marks.length ? { marks } : {}),
     inReplyTo: maybe(b.inReplyTo), references: maybe(b.references), threadId: maybe(b.threadId),
-    files: files.map((f: any) => ({
-      id: f.id, name: text(f.name).slice(0, 255) || "attachment", type: text(f.type).slice(0, 200) || "application/octet-stream", size: Number(f.size) || 0,
-      ...(f.source ? { source: { account: Number(f.source.account), message: text(f.source.message), attachment: text(f.source.attachment) } } : {}),
-    })),
+    files: listed,
   };
 }
 
@@ -129,6 +133,20 @@ draftsApi.put("/:id/files/:file", async (c) => {
   if (bytes.byteLength > MAX_FILES) return c.json(refused("Attachments can be 25 MB in total."), 413);
   await c.env.IMAGES.put(fileKey(id, file), bytes);
   return c.json({ ok: true });
+});
+
+/** A file of a draft back, for the images in its text. Only images are named as what they are: nothing here may run as a page. */
+draftsApi.get("/:id/files/:file", async (c) => {
+  const id = c.req.param("id"), file = c.req.param("file");
+  const row = await find(c.env, id, userOf(c));
+  const f = row?.content ? (await open(c.env, row)).files.find((x) => x.id === file) : undefined;
+  const o = f && (await c.env.IMAGES.get(fileKey(id, file)));
+  if (!f || !o) return c.json({ error: "not found" }, 404);
+  const shows = /^image\/(png|jpe?g|gif|webp|avif|bmp)$/i.test(f.type);
+  return new Response(o.body, { headers: {
+    "Content-Type": shows ? f.type : "application/octet-stream", "Content-Disposition": shows ? "inline" : "attachment", "Content-Security-Policy": "default-src 'none'; sandbox",
+    "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400",
+  } });
 });
 
 draftsApi.delete("/:id", async (c) => {
@@ -228,14 +246,15 @@ async function sendOne(env: Env, row: DraftRow): Promise<number> {
   if (!p || p === "skip" || !p.scopes.has("send") || d.account === null || !allowedAccount(p, d.account)) throw new Error("This login may no longer send from that account.");
   const acc = await env.DB.prepare("SELECT email FROM accounts WHERE id=?").bind(d.account).first<{ email: string }>();
   if (!acc) throw new Error("That account is no longer connected.");
+  const { text, html, inline } = outgoing(d.text, d.marks ?? [], d.files);
   const attachments = [];
   for (const f of d.files) {
     const o = await env.IMAGES.get(fileKey(row.id, f.id));
     if (!o) throw new Error(`"${f.name}" is missing. Remove it and attach it again.`);
-    attachments.push({ filename: f.name, mimeType: f.type, data: base64(new Uint8Array(await o.arrayBuffer())) });
+    attachments.push({ filename: f.name, mimeType: f.type, data: base64(new Uint8Array(await o.arrayBuffer())), ...(inline.has(f.id) ? { cid: cidOf(f.id) } : {}) });
   }
   await P.send(env, { id: d.account, email: acc.email }, {
-    from: d.from ?? undefined, to: d.to, cc: d.cc || undefined, bcc: d.bcc || undefined, subject: d.subject, text: d.text,
+    from: d.from ?? undefined, to: d.to, cc: d.cc || undefined, bcc: d.bcc || undefined, subject: d.subject, text, html,
     inReplyTo: d.inReplyTo ?? undefined, references: d.references ?? undefined, threadId: d.threadId ?? undefined, attachments: attachments.length ? attachments : undefined,
   });
   return d.account;

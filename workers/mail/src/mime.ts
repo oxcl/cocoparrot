@@ -43,7 +43,8 @@ export function extractBodies(root: Part) {
 const hdrSafe = (s: string) => s.replace(/[\r\n]+/g, " ");
 const encWord = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? hdrSafe(s) : `=?UTF-8?B?${base64(hdrSafe(s))}?=`);
 
-export interface OutAttachment { filename: string; mimeType: string; data: string /* base64 */ }
+/** With a `cid` it is an image inside the HTML. */
+export interface OutAttachment { filename: string; mimeType: string; data: string /* base64 */; cid?: string }
 /** An iTIP message (RFC 6047): sent as the other form of the text, which is how calendars recognise an answer. */
 export interface CalendarOut { method: "REPLY"; text: string }
 /** The same as a file, for where the parts of a message can't be chosen. */
@@ -51,7 +52,7 @@ export const calendarAttachment = (c: CalendarOut): OutAttachment => ({ filename
 const wrap76 = (s: string) => s.replace(/(.{76})/g, "$1\r\n");
 const fileName = (n: string) => `filename="${hdrSafe(n).replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(n)}`;
 
-export interface MimeIn { from: string; to: string; cc?: string; bcc?: string; subject: string; text: string; inReplyTo?: string; references?: string; attachments?: OutAttachment[]; messageId?: string; date?: string; calendar?: CalendarOut }
+export interface MimeIn { from: string; to: string; cc?: string; bcc?: string; subject: string; text: string; html?: string; inReplyTo?: string; references?: string; attachments?: OutAttachment[]; messageId?: string; date?: string; calendar?: CalendarOut }
 export function buildRaw(o: MimeIn): string { return base64url(buildMime(o)); }
 
 /** The mails before this one in its conversation, oldest first: what the answered mail named, then that mail. A long list keeps its start and its end. */
@@ -64,7 +65,7 @@ export function referencesOf(o: { inReplyTo?: string; references?: string }): st
 export function buildMime(o: MimeIn): string {
   const body = wrap76(base64(o.text));
   const boundary = "=_cocomail_" + crypto.randomUUID();
-  const hasAtt = !!o.attachments?.length;
+  const inline = o.html ? o.attachments?.filter((a) => a.cid) ?? [] : [], files = o.attachments?.filter((a) => !inline.includes(a)) ?? [];
   const head = [
     `From: ${headerAddresses(o.from)}`,
     ...(o.to ? [`To: ${headerAddresses(o.to)}`] : []),
@@ -77,16 +78,22 @@ export function buildMime(o: MimeIn): string {
     ...(o.inReplyTo ? [`In-Reply-To: ${hdrSafe(o.inReplyTo)}`, `References: ${hdrSafe(referencesOf(o))}`] : []),
   ];
   const plainPart = ['Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", body];
-  const alternative = "=_cocomail_" + crypto.randomUUID();
-  const textPart = o.calendar
+  const filePart = (a: OutAttachment) => [`Content-Type: ${hdrSafe(a.mimeType || "application/octet-stream")}`, "Content-Transfer-Encoding: base64",
+    ...(a.cid ? [`Content-ID: <${hdrSafe(a.cid)}>`] : []), `Content-Disposition: ${a.cid ? "inline" : "attachment"}; ${fileName(a.filename)}`, "", wrap76(a.data)];
+  const alternative = "=_cocomail_" + crypto.randomUUID(), related = "=_cocomail_" + crypto.randomUUID();
+  const htmlOnly = ['Content-Type: text/html; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", wrap76(base64(o.html ?? ""))];
+  const htmlPart = inline.length
+    ? [`Content-Type: multipart/related; type="text/html"; boundary="${related}"`, "", `--${related}`, ...htmlOnly, ...inline.flatMap((a) => ["", `--${related}`, ...filePart(a)]), "", `--${related}--`]
+    : htmlOnly;
+  const textPart = o.calendar || o.html
     ? [`Content-Type: multipart/alternative; boundary="${alternative}"`, "", `--${alternative}`, ...plainPart,
-       "", `--${alternative}`, `Content-Type: text/calendar; charset="UTF-8"; method=${o.calendar.method}`, "Content-Transfer-Encoding: base64", "", wrap76(base64(o.calendar.text)),
+       ...(o.html ? ["", `--${alternative}`, ...htmlPart] : []),
+       ...(o.calendar ? ["", `--${alternative}`, `Content-Type: text/calendar; charset="UTF-8"; method=${o.calendar.method}`, "Content-Transfer-Encoding: base64", "", wrap76(base64(o.calendar.text))] : []),
        "", `--${alternative}--`, ""]
     : plainPart;
-  const lines = hasAtt
+  const lines = files.length
     ? [...head, `Content-Type: multipart/mixed; boundary="${boundary}"`, "", `--${boundary}`, ...textPart,
-       ...o.attachments!.flatMap((a) => ["", `--${boundary}`, `Content-Type: ${hdrSafe(a.mimeType || "application/octet-stream")}`, "Content-Transfer-Encoding: base64",
-         `Content-Disposition: attachment; ${fileName(a.filename)}`, "", wrap76(a.data)]),
+       ...files.flatMap((a) => ["", `--${boundary}`, ...filePart(a)]),
        "", `--${boundary}--`, ""]
     : [...head, ...textPart];
   return lines.join("\r\n");

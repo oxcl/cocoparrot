@@ -1,6 +1,7 @@
-// Writing a message: a window over the page, the whole screen on a phone. Plain text, as the server sends it.
+// Writing a message: a window over the page, the whole screen on a phone.
 import { attempt } from "./api.js";
 import { DraftSaver, isOffline } from "./drafts.js";
+import { editor } from "./editor.js";
 import { accountById, st } from "./state.js";
 import { loadPeople, suggestPeople } from "./suggest.js";
 
@@ -12,13 +13,13 @@ let current = null; // the draft being written
 export const openDraftId = () => current?.id;
 
 /**
- * d: what is there to begin with: { account, from, to, cc, bcc, subject, text, threadId, inReplyTo, references, files }, all
+ * d: what is there to begin with: { account, from, to, cc, bcc, subject, text, marks, threadId, inReplyTo, references, files }, all
  * optional, and for a draft that was saved its { id, rev, error } too. A file is { id, name, type, size, source | blob }.
  */
 export function compose(d = {}) {
 	const open = document.querySelector("dialog.compose");
 	if (open) {
-		if (!d.id || d.id === openDraftId()) return open.querySelector("textarea").focus();
+		if (!d.id || d.id === openDraftId()) return open.querySelector(".writing").focus();
 		return coco.toast("Close the message you are writing first.");
 	}
 	if (["queued", "waiting"].includes(d.state)) return attempt(async () => compose({ ...(await new DraftSaver(d).cancel()), state: "draft" })); // opened to be changed
@@ -46,25 +47,40 @@ export function compose(d = {}) {
 	showLocal();
 
 	const list = h("div", { class: "files" });
+	// An image in the text is a file of the draft too, and shown there. Taken out of the text it is gone, but may come back by undoing.
+	const pictures = new Set((d.marks ?? []).flatMap((m) => m.file ?? []));
+	const attached = () => files.filter((f) => !pictures.has(f.id));
 	const drawFiles = () =>
 		list.replaceChildren(
-			...files.map((f, i) =>
+			...attached().map((f) =>
 				h(
 					"span",
 					{ class: "file" },
 					icon("file"),
 					h("span", { class: "wrap" }, h("b", {}, f.name), h("span", { class: "muted small" }, `${Math.max(1, Math.round(f.size / 1024))} KB`)),
-					h("button", { type: "button", class: "icon-btn", "aria-label": `Remove ${f.name}`, title: "Remove", onclick: () => { files.splice(i, 1); drawFiles(); changed(); } }, icon("close")),
+					h("button", { type: "button", class: "icon-btn", "aria-label": `Remove ${f.name}`, title: "Remove", onclick: () => { files.splice(files.indexOf(f), 1); drawFiles(); changed(); } }, icon("close")),
 				),
 			),
 		);
+	const fileOf = (blob, name) => ({ id: crypto.randomUUID(), name, type: blob.type || "application/octet-stream", size: blob.size, blob });
 	const add = (more) => {
-		files.push(...[...more].map((blob) => ({ id: crypto.randomUUID(), name: blob.name, type: blob.type || "application/octet-stream", size: blob.size, blob })));
+		files.push(...[...more].map((blob) => fileOf(blob, blob.name)));
 		drawFiles();
 		changed();
 	};
 	const pick = h("input", { type: "file", multiple: true, hidden: true, onchange: () => { add(pick.files); pick.value = ""; } });
-	const text = h("textarea", { class: "input", name: "text", "aria-label": "Message", placeholder: "Write your message", rows: 10, dir: "auto" }, d.text ?? "");
+	const writing = editor({
+		text: d.text,
+		marks: d.marks,
+		src: (id) => files.find((f) => f.id === id)?.url ?? `/api/drafts/${saver.id}/files/${id}`,
+		addImage: (blob, name) => {
+			const f = fileOf(blob, name);
+			pictures.add(f.id);
+			files.push(f);
+			return f.id;
+		},
+		addFiles: add,
+	});
 	const problem = h("p", { class: "error wrap", role: "alert", hidden: true });
 	const say = (message) => {
 		problem.textContent = message;
@@ -84,10 +100,12 @@ export function compose(d = {}) {
 		input("to", "To", address),
 		copies,
 		input("subject", "Subject"),
-		text,
+		writing.box,
 		list,
 		problem,
-		h("div", { class: "actions" }, sendButton, h("button", { type: "button", class: "icon-btn", "aria-label": "Attach files", title: "Attach files", onclick: () => pick.click() }, icon("attach")), saved, discard, pick),
+		h("div", { class: "foot" },
+		h("div", { class: "tools-row", role: "toolbar", "aria-label": "Formatting" }, writing.tools),
+		h("div", { class: "actions" }, sendButton, h("button", { type: "button", class: "icon-btn", "aria-label": "Attach files", title: "Attach files", onclick: () => pick.click() }, icon("attach")), saved, discard, pick)),
 	);
 	const field = (name) => form.elements.namedItem(name);
 	const more = h("button", { type: "button", class: "link", onclick: () => { for (const c of copies) c.hidden = false; more.remove(); field("cc").focus(); } }, "Cc Bcc");
@@ -98,17 +116,19 @@ export function compose(d = {}) {
 	drawFiles();
 
 	const content = () => {
-		const a = chosen(), here = a?.id === start;
+		const a = chosen(), here = a?.id === start, { text, marks } = writing.read();
+		const shown = new Set(marks.flatMap((m) => m.file ?? []));
 		return {
 			account: a?.id ?? null,
 			from: a?.provider === "domain" && local.value.trim() ? `${local.value.trim()}@${a.email}` : null,
 			...Object.fromEntries(FIELDS.map((name) => [name, field(name).value])),
-			text: text.value,
+			text,
+			...(marks.length ? { marks } : {}),
 			// A conversation belongs to its own mailbox; sent from another, the reply starts one there.
 			threadId: (here && d.threadId) || null,
 			inReplyTo: d.inReplyTo ?? null,
 			references: d.references ?? null,
-			files: files.map(({ id, name, type, size, source }) => ({ id, name, type, size, ...(source ? { source } : {}) })),
+			files: files.filter((f) => shown.has(f.id) || !pictures.has(f.id)).map(({ id, name, type, size, source }) => ({ id, name, type, size, ...(source ? { source } : {}) })),
 		};
 	};
 	// Saved from the first change on: a reply that was only opened leaves nothing behind.
@@ -124,7 +144,7 @@ export function compose(d = {}) {
 	form.addEventListener("input", changed);
 	form.addEventListener("change", changed);
 
-	const isEmpty = () => !files.length && FIELDS.every((name) => !field(name).value.trim()) && !text.value.trim();
+	const isEmpty = () => !content().files.length && FIELDS.every((name) => !field(name).value.trim()) && !writing.read().text.trim();
 	const window_ = coco.modal({
 		title: d.inReplyTo ? "Reply" : "New message",
 		cls: "compose sheet",
@@ -162,7 +182,7 @@ export function compose(d = {}) {
 		const mail = content();
 		if (!mail.to.trim() && !mail.cc.trim() && !mail.bcc.trim()) return say("Add someone to send it to.");
 		if (chosen()?.provider === "domain" && !mail.from) return say(`Which address @${chosen().email} should it come from?`);
-		if (files.reduce((n, f) => n + f.size, 0) > MAX_BYTES) return say("The attachments are over 25 MB in total.");
+		if (mail.files.reduce((n, f) => n + f.size, 0) > MAX_BYTES) return say("The attachments are over 25 MB in total.");
 		say("");
 		sendButton.disabled = true;
 		sendLabel.textContent = "Sending…";
@@ -193,8 +213,8 @@ export function compose(d = {}) {
 	window_.ondrop = (e) => {
 		if (!e.dataTransfer.files.length) return;
 		e.preventDefault();
-		add(e.dataTransfer.files);
+		writing.pictures(e.dataTransfer.files);
 	};
-	(d.to ? text : field("to")).focus();
-	if (d.to) text.setSelectionRange(0, 0); // over what is quoted
+	if (d.to) writing.toStart(); // over what is quoted
+	else field("to").focus();
 }

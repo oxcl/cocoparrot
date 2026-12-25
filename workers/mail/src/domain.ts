@@ -123,7 +123,7 @@ export async function domainFolderPage(env: Env, acct: number, label: string, cu
 
 /** Send from an address on this domain (a reply from the alias the mail came to, or any address you choose). Stored locally as Sent. */
 export async function domainSend(env: Env, acc: { id: number; email: string }, b: {
-  from?: string; to: string; cc?: string; bcc?: string; subject: string; text: string; threadId?: string; inReplyTo?: string; references?: string; attachments?: OutAttachment[]; calendar?: CalendarOut;
+  from?: string; to: string; cc?: string; bcc?: string; subject: string; text: string; html?: string; threadId?: string; inReplyTo?: string; references?: string; attachments?: OutAttachment[]; calendar?: CalendarOut;
 }) {
   if (!env.EMAIL) throw new Error("sending is not configured on this server (no EMAIL binding)");
   const from = String(b.from ?? "").trim().toLowerCase();
@@ -133,13 +133,13 @@ export async function domainSend(env: Env, acc: { id: number; email: string }, b
   const headers: Record<string, string> = {};
   if (b.inReplyTo) { headers["In-Reply-To"] = b.inReplyTo; headers["References"] = referencesOf(b); }
   const id = hex(), now = Date.now();
-  const mimeOf = (messageId?: string) => buildMime({ from, to: showAddresses(all.to), cc: showAddresses(all.cc) || undefined, subject: b.subject, text: b.text, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments, calendar: b.calendar, messageId, date: new Date(now).toUTCString() });
+  const mimeOf = (messageId?: string) => buildMime({ from, to: showAddresses(all.to), cc: showAddresses(all.cc) || undefined, subject: b.subject, text: b.text, html: b.html, inReplyTo: b.inReplyTo, references: b.references, attachments: b.attachments, calendar: b.calendar, messageId, date: new Date(now).toUTCString() });
   let r: { messageId?: string };
   try {
     // Only a finished MIME message can have a calendar part, and it goes to one recipient.
     r = b.calendar ? await env.EMAIL.send(new EmailMessage(from, to[0], mimeOf(`<${id}@${acc.email}>`))) : await env.EMAIL.send({
-      from, to, ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), subject: b.subject, text: b.text, headers,
-      ...(b.attachments?.length ? { attachments: b.attachments.map((a) => ({ content: a.data, filename: a.filename, type: a.mimeType, disposition: "attachment" })) } : {}),
+      from, to, ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), subject: b.subject, text: b.text, ...(b.html ? { html: b.html } : {}), headers,
+      ...(b.attachments?.length ? { attachments: b.attachments.map((a) => ({ content: a.data, filename: a.filename, type: a.mimeType, ...(a.cid ? { disposition: "inline" as const, contentId: a.cid } : { disposition: "attachment" as const }) })) } : {}),
     });
   } catch (e: any) { throw new Error(`${e?.code ? e.code + ": " : ""}${e?.message ?? e}`); }
   // keep our own copy so it appears in Sent (Bcc is not in the stored headers)

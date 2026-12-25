@@ -333,8 +333,9 @@ describe("search", () => {
 
 const dialog = () => $("dialog.compose");
 const type = (name, value) => {
-	const field = dialog().querySelector(`[name=${name}]`);
-	field.value = value;
+	const field = dialog().querySelector(name === "text" ? ".writing" : `[name=${name}]`);
+	if (name === "text") field.textContent = value;
+	else field.value = value;
 	field.dispatchEvent(new Event("input", { bubbles: true }));
 };
 const only = () => [...drafts.values()][0];
@@ -407,7 +408,7 @@ describe("Undo", () => {
 		await until(() => expect(button("Undo", $(".toast") ?? document.createElement("i"))).toBeDefined());
 		expect(dialog()).toBeNull();
 		button("Undo", $(".toast")).click();
-		await until(() => expect(dialog()?.querySelector("textarea").value).toBe("Hello"));
+		await until(() => expect(dialog()?.querySelector(".writing").textContent).toBe("Hello"));
 		expect(only().state).toBe("draft");
 	});
 });
@@ -433,6 +434,26 @@ describe("a draft", () => {
 		await until(() => expect(only().text).toBe("A whole thought"));
 		expect(drafts.size).toBe(1);
 		expect(localStorage).toHaveLength(0);
+	});
+
+	it("keeps its formatting and its images, and shows them again", async () => {
+		write("");
+		const file = { id: "pic", name: "p.png", type: "image/png", size: 3 }, marks = [{ type: "bold", start: 0, end: 2 }, { type: "image", start: 3, end: 4, file: "pic", width: 40 }];
+		leave();
+		await until(() => expect(only()?.rev).toBe(1));
+		Object.assign(only(), { text: "Hi\n\ufffc", marks, files: [file] });
+		showDrafts();
+		await until(() => expect($("[data-draft] .row-main")).not.toBeNull());
+		$("[data-draft] .row-main").click();
+		await until(() => expect(dialog()?.querySelector(".writing b").textContent).toBe("Hi"));
+		expect(dialog().querySelector(".writing img").getAttribute("src")).toBe(`/api/drafts/${only().id}/files/pic`);
+		expect(dialog().querySelector(".files").childElementCount).toBe(0);
+		type("subject", "New plans");
+		await until(() => expect(only()).toMatchObject({ subject: "New plans", marks, files: [file] }));
+		dialog().querySelector(".writing img").remove();
+		type("subject", "Plans");
+		leave();
+		await until(() => expect(only()).toMatchObject({ subject: "Plans", files: [] }));
 	});
 
 	it("that was never touched leaves nothing behind, and a discarded one is gone", async () => {

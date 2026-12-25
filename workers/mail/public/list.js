@@ -196,7 +196,7 @@ function draftRow(d) {
 			"button",
 			{ type: "button", class: "row-main", onclick: () => compose(d) },
 			h("span", { class: "row-top" }, h("b", { class: "one-line", dir: "auto" }, `To: ${names.join(", ") || "(no one yet)"}`), timeElement(d.updatedAt, rowTime(d.updatedAt))),
-			h("span", { class: "row-bottom" }, h("span", { class: "subject-line one-line", dir: "auto" }, d.subject || d.text.trim().slice(0, 120) || "(empty)"), state ? h("span", { class: `pill tint-${d.error ? 1 : 2}` }, state) : null),
+			h("span", { class: "row-bottom" }, h("span", { class: "subject-line one-line", dir: "auto" }, d.subject || d.text.replaceAll("\ufffc", " ").trim().slice(0, 120) || "(empty)"), state ? h("span", { class: `pill tint-${d.error ? 1 : 2}` }, state) : null),
 		),
 	);
 }

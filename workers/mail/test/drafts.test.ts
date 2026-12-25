@@ -60,6 +60,28 @@ describe("drafts", () => {
 		expect((await call("GET", "/api/drafts")).data.items[0].text).toBe("from the phone");
 	});
 
+	it("keep their formatting, give their images back to their writer only, and never as a page", async () => {
+		const id = crypto.randomUUID(), files = [{ id: "pic", name: "p.png", type: "image/png", size: 3 }, { id: "page", name: "x.html", type: "text/html", size: 3 }];
+		const marks = [{ type: "bold", start: 0, end: 2 }, { type: "image", start: 2, end: 3, file: "pic", width: 40 }];
+		await call("PUT", `/api/drafts/${id}`, draft({ text: "Hi\ufffc", marks: [...marks, { type: "link", start: 0, end: 1, href: "javascript:x" }], files }));
+		for (const f of files) await call("PUT", `/api/drafts/${id}/files/${f.id}`, new Uint8Array([1, 2, 3]));
+		expect((await call("GET", "/api/drafts")).data.items[0].marks).toEqual(marks);
+		const get = (file: string, auth = OWNER) => SELF.fetch(`${BASE}/api/drafts/${id}/files/${file}`, { headers: auth });
+		const pic = await get("pic"), page = await get("page");
+		expect(new Uint8Array(await pic.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+		expect(pic.headers.get("content-type")).toBe("image/png");
+		expect(page.headers.get("content-type")).toBe("application/octet-stream");
+		expect(page.headers.get("content-security-policy")).toContain("sandbox");
+		await page.arrayBuffer();
+		expect((await get("other")).status).toBe(404);
+		expect((await get("pic", {} as any)).status).toBe(401);
+
+		await call("POST", `/api/drafts/${id}/send`);
+		await passed();
+		expect(out[0]).toMatchObject({ text: "Hi[p.png]", attachments: [{ disposition: "inline", contentId: "pic@cocomail" }, { disposition: "attachment" }] });
+		expect(out[0].html).toContain('<b>Hi</b><img src="cid:pic@cocomail"');
+	});
+
 	it("take their files along into the copy a device keeps for itself", async () => {
 		const id = crypto.randomUUID(), copy = crypto.randomUUID(), files = [{ id: "f1", name: "a.txt", type: "text/plain", size: 1 }];
 		await call("PUT", `/api/drafts/${id}`, draft());
