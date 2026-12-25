@@ -1,5 +1,6 @@
 package app.coco.dialer.data
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.content.ContentProviderOperation
 import android.content.ContentProviderOperation.newDelete
@@ -229,18 +230,21 @@ class AndroidPhone(private val context: Context) : Phone {
   }
 
   /** The names of the SIMs, when there is more than one to tell apart. */
-  private fun sims(): Map<String, String> = runCatching {
+  private fun sims(): Map<String, String> = try {
     val telecom = context.getSystemService(TelecomManager::class.java)
     val accounts: List<PhoneAccountHandle> = telecom.callCapablePhoneAccounts
     if (accounts.size < 2) emptyMap()
     else accounts.associate { h -> "${h.componentName.let(ComponentName::flattenToString)}/${h.id}" to telecom.getPhoneAccount(h)?.label?.toString().orEmpty() }
-  }.getOrDefault(emptyMap())
+  } catch (_: SecurityException) {
+    emptyMap()
+  }
 
   override fun deleteCalls(ids: List<Long>) {
     ids.chunked(200).forEach { resolver.delete(CallLog.Calls.CONTENT_URI, "${CallLog.Calls._ID} IN (${it.joinToString()})", null) }
   }
 
   /** The phone's note about missed calls goes once they have been seen here. Only the default phone app may do that. */
+  @SuppressLint("MissingPermission") // The role is enough; lint only knows the permission.
   override fun markCallsSeen() {
     runCatching { context.getSystemService(TelecomManager::class.java).cancelMissedCallsNotification() }
   }
