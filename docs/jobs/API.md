@@ -299,7 +299,7 @@ what they refuse goes back to the model to fix.
 3. Every draft cites existing material of the same entry or general material. No source: refused.
 4. A draft becomes a Rewrite item. The PDF only ever holds bullets with author `owner`. The rewrite must differ from the draft by more than
    spaces.
-5. A question the material doesn't answer becomes an Answer item. The answer becomes new material (of an entry, or general).
+5. A question the material doesn't answer becomes an Answer item. The answer becomes new material of the entry it is about, or general: Coco AI decides which (`src/profile/filing.ts`), never the owner. When the AI can't say within 10 seconds, it is the entry the question named, or general.
    Its text is the question, an empty line and the answer. When a job's Answer items are all closed and at least one was
    answered since the last Write work was claimed, new Write work is made with them. The same question (however it is
    spelled) is never asked twice for a job.
@@ -332,7 +332,7 @@ one line, `why` the reason, `data` is everything required to do it:
 | type | data | actions (`POST /today/:id/…`) |
 |---|---|---|
 | `rewrite` | `kind: bullet\|answer, draft, sources: [Material], entry?, question?` | `rewrite { text }`, `accept` (answers only), `drop` |
-| `answer` | `question, reason, entryId?, entries: [{id, title}]` | `answer { text, entryId\|null, how }`, `dismiss` (not needed) |
+| `answer` | `question, reason` | `answer { text }` → `{ ok, entryId }`, `dismiss` (not needed) |
 | `submit` | `url, pdf, answers: [{question, text}], deadline` | (`POST /jobs/:id/submitted`) |
 | `message` | `contact: {name, role, link, facts, matching}` | `done`, `dismiss` |
 | `followup` | `submittedAt, contacts` | `done`, `dismiss` |
@@ -385,14 +385,18 @@ is a tool, named by `tool` in its Route; a call runs that endpoint with the agen
 
 ## CV PDF
 
+**One page, always** (the owner's rule). What doesn't fit is first set slightly tighter, then left out, the last things of the
+longest lists first (`LEAST_FIRST` in `src/cv/pdf.ts`); when even the least is too much there is no file. The website shows
+everything that is chosen. An agent's CV that is longer is refused with a list of what has no room, so that the agent
+chooses for the job.
+
 A4, one column, real text (selectable, in reading order), dates Gregorian, embedded font covering Latin with diacritics,
 Greek, Cyrillic and Armenian; a character the font lacks makes `ready` fail with a message naming it, and
 so do Basics without a name and a selection of which nothing may be on a CV any more. Header: name, headline, location,
 email (its own, "Names"), phone, links, and its page on the website or the homepage. Languages have their level in words
 too: "German (upper intermediate, B2)". Then the sections in the order of the selection ("Resumes"). An entry
 shows its title, dates, place (organization, what it is, location, weekly hours; school; note), links, summary or notes, coursework and bullets, a project that is in
-progress says so, an expected certificate too; never a project's `users`. More pages have a footer with name and page number; a heading
-or a single line is never left alone at the foot, and a last page of a few lines is avoided by setting it slightly tighter. The words
+progress says so, an expected certificate too; never a project's `users`. The words
 of the layout are English. Only entries with `onCv`, `owner` text, never `reference`, visa or
 earliest start.
 

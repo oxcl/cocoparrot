@@ -160,10 +160,10 @@ fun entryOptions(entries: List<Entry>): List<EntryOption> =
 
 /** What a text belongs to: an entry, or the owner in general (null). */
 @Composable
-fun BelongsTo(entryId: String?, entries: List<EntryOption>, enabled: Boolean = true, label: String = "About", onSelect: (String?) -> Unit) {
+fun BelongsTo(entryId: String?, entries: List<EntryOption>, onSelect: (String?) -> Unit) {
   val general = EntryOption("", IN_GENERAL, "")
   val chosen = if (entryId == null) general else entries.firstOrNull { it.id == entryId } ?: EntryOption(entryId, "An entry", "")
-  MenuField(listOf(general) + entries, chosen, { onSelect(it.id.ifEmpty { null }) }, { it.title }, label = label, enabled = enabled, about = { it.about.ifEmpty { null } })
+  MenuField(listOf(general) + entries, chosen, { onSelect(it.id.ifEmpty { null }) }, { it.title }, label = "About", about = { it.about.ifEmpty { null } })
 }
 
 const val IN_GENERAL = "You in general"

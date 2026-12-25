@@ -99,7 +99,7 @@ async function resumePage(c: Ctx): Promise<Response> {
 			},
 		},
 		<>
-			{now.entries.length > 0 && <FileLink href={`${path}/cv.pdf`} name="Open the PDF" about="Made from your profile as it is now" tone="red" away />}
+			{now.entries.length > 0 && <FileLink href={`${path}/cv.pdf`} name="Open the PDF" about="One page, made from your profile as it is now. What has no room there is only on the website" tone="red" away />}
 			{now.sections.map((name, i) => (
 				<Section title={SECTION_NAMES[name]} id={name} action={i > 0 ? <Up action={`${path}/up`} what={name} /> : undefined}>
 					{part(name)}

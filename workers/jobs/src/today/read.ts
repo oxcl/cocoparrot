@@ -69,8 +69,8 @@ const READ: Record<ItemType, Reader> = {
 		const entry = entries.find((e) => e.id === bullet.entryId);
 		return { title: `Write a line about ${entry!.title} in your words`, why: "Only your own words go on a CV", data: { kind, draft: bullet.text, sources, entry } };
 	},
-	async answer(env, owner, _item, _job, { question, reason, entryId }) {
-		return { title: question, why: reason, data: { question, reason, ...(entryId ? { entryId } : {}), entries: await entriesOf(env, owner) } };
+	async answer(_env, _owner, _item, _job, { question, reason }) {
+		return { title: question, why: reason, data: { question, reason } };
 	},
 	async submit(env, owner, _item, job) {
 		const [cv, answers] = await Promise.all([getCv(env, owner, job), getAnswers(env, owner, job.id)]);

@@ -55,8 +55,8 @@ class TodayRepositoryTest {
   @Test fun eachActionSendsWhatTheContractAsksFor() = runBlocking {
     val repo = data().today
     repo.refresh()
-    assertEquals(Change(listOf(1), entries = setOf("e1")), repo.answer(QUESTION, "About 200", "e1"))
-    assertEquals("""{"text":"About 200","entryId":"e1"}""", server.sent)
+    assertEquals(Change(listOf(1), entries = setOf("e1")), repo.answer(QUESTION, "About 200"))
+    assertEquals("""{"text":"About 200"}""", server.sent)
     repo.rewrite(REWRITE_LINE, "My words")
     assertEquals("""{"text":"My words"}""", server.sent)
     repo.act(WORK_FAILED, "retry")
@@ -67,11 +67,11 @@ class TodayRepositoryTest {
     assertEquals(listOf("t9"), repo.state.value.shown!!.updates.map { it.id })
   }
 
-  @Test fun anAnswerAboutTheOwnerInGeneralSaysSo() = runBlocking {
+  @Test fun anAnswerAboutTheOwnerInGeneralChangesNoEntry() = runBlocking {
     val repo = data().today
     repo.refresh()
-    repo.answer(QUESTION, "About 200", null)
-    assertEquals("""{"text":"About 200","entryId":null}""", server.sent)
+    server.answerKeptWith = null
+    assertEquals(Change(listOf(1)), repo.answer(QUESTION, "About 200"))
   }
 
   @Test fun whatWasDoneElsewhereStaysAwayAndIsToldInTheServersWords() = runBlocking {

@@ -357,6 +357,9 @@ data class Job(
 
 @Serializable data class TextBody(val text: String)
 
+/** [entryId]: the entry the answer is kept with; null: about the owner in general. */
+@Serializable data class Answered(val entryId: String? = null)
+
 @Serializable data class NewNote(val id: String, val text: String)
 
 // ---------------------------------------------------------------- Today
@@ -375,8 +378,6 @@ data class ItemData(
   val entry: EntryRef? = null,
   val question: String? = null,
   val reason: String? = null,
-  val entryId: String? = null,
-  val entries: List<EntryRef> = emptyList(),
   val url: String? = null,
   val pdf: PdfInfo? = null,
   val answers: List<FormAnswer> = emptyList(),

@@ -26,6 +26,8 @@ export interface Action {
 	/** The fields of its body. */
 	takes: readonly string[];
 	run(doing: Doing): Promise<D1PreparedStatement[]>;
+	/** What the app is told besides that it is done. */
+	gives?(env: AppEnv, itemId: string): Promise<Record<string, unknown>>;
 }
 
 /** Writes down what was done, for what leaves no other trace. */
@@ -71,11 +73,13 @@ export const ACTIONS = {
 	},
 	answer: {
 		for: ["answer"],
-		takes: ["text", "entryId"],
+		takes: ["text"],
 		async run({ env, owner, item, body, at }) {
-			const { id, statements } = await answering(env, owner, JSON.parse(item.data).question, body, item.job_id, at);
+			const { id, statements } = await answering(env, owner, JSON.parse(item.data), body, item.job_id, at);
 			return [...statements, env.DB.prepare("UPDATE items SET ref_id = ? WHERE id = ?").bind(id, item.id), startNextRound(env, "?", [item.job_id], at)];
 		},
+		// Where it is kept now, which the owner may have changed when this is asked again.
+		gives: async (env, id) => ({ entryId: await env.DB.prepare("SELECT material.entry_id FROM items JOIN material ON material.id = items.ref_id WHERE items.id = ?").bind(id).first<string | null>("entry_id") }),
 	},
 	dismiss: {
 		for: ["answer", "message", "followup"],
@@ -105,10 +109,10 @@ export const ACTIONS = {
 
 export type ActionName = keyof typeof ACTIONS;
 
-export function act(env: AppEnv, owner: Owner, id: string, name: ActionName, body: Fields): Promise<void> {
+export async function act(env: AppEnv, owner: Owner, id: string, name: ActionName, body: Fields): Promise<Record<string, unknown>> {
 	const action: Action = ACTIONS[name];
 	const doneWith = JSON.stringify({ action: name, ...body });
-	return again(async () => {
+	await again(async () => {
 		const item = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ?`).bind(id).first<ItemRow>();
 		if (!item) throw new HttpError(404, "No such item");
 		if (!action.for.includes(item.type)) throw new HttpError(400, `This isn't something to ${name}: the item is of the type ${item.type}`);
@@ -123,4 +127,5 @@ export function act(env: AppEnv, owner: Owner, id: string, name: ActionName, bod
 			...(await action.run({ env, owner, item, body, at })),
 		]);
 	});
+	return (await action.gives?.(env, id)) ?? {};
 }
