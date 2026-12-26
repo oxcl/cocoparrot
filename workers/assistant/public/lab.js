@@ -43,14 +43,14 @@ const set = {
 	pause: 600, // that ends a sentence for the models to compare
 	longest: 1200, // inside a sentence, for Live
 	called: "Jarvis",
-	scribe: {},
+	listening: {},
 	gate: "@cf/cloudflare/clef-2",
 	enough: 0.5,
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
-/** What Scribe v3 Live is told, unless changed: mostly what ElevenLabs uses itself. */
-const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, loudness: 0.4, minSpeech: 100, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, terms: "" };
-set.scribe = { ...SCRIBE, ...set.scribe };
+/** How Scribe v3 Live listens, unless changed: less to the background than ElevenLabs' own 0.4 and 100 ms. */
+const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, terms: "" };
+set.listening = { ...SCRIBE, ...set.listening };
 function change(changes) {
 	Object.assign(set, changes);
 	localStorage.setItem("ears", JSON.stringify(set));
@@ -156,7 +156,7 @@ async function compare() {
 		// The pause that ended it is part of the wait.
 		if (said) void hear(said, performance.now() - set.pause);
 		showSound(piece, sentences.hearing ? "Hearing you" : "Listening");
-	});
+	}, set.listening.boost);
 	return () => {
 		close();
 		// In the middle of a sentence, that ends it, without the pause.
@@ -179,13 +179,13 @@ async function live() {
 			stopListening?.();
 			problem("Nobody spoke for three minutes, so the microphone was turned off.");
 		}
-	});
+	}, set.listening.boost);
 	const sample = localStorage.getItem("voice");
 	session = new Live({
 		token,
 		language: set.language,
 		longest: set.longest,
-		scribe: set.scribe,
+		scribe: set.listening,
 		sample: sample && unpack(sample),
 		onSaid: (said) => showSaid(said, performance.now() - sentences.spoke),
 		onDraft: showDraft,
@@ -310,8 +310,8 @@ $("forget").addEventListener("click", () => {
 // ---------- Scribe's settings ----------
 
 function drawScribe() {
-	const now = set.scribe;
-	const save = (changes) => change({ scribe: { ...set.scribe, ...changes } });
+	const now = set.listening;
+	const save = (changes) => change({ listening: { ...set.listening, ...changes } });
 	const about = (name, text) => el("span", {}, name, el("small", {}, text));
 	const check = (key, name, text, also = {}) =>
 		el("label", { class: "check" }, el("input", { type: "checkbox", checked: now[key], onchange: (e) => {
@@ -322,7 +322,7 @@ function drawScribe() {
 		const value = el("output", {}, show(now[key]));
 		return el("label", { class: "knob" }, about(name, text), el("span", { class: "range" }, el("input", { type: "range", min, max, step, value: now[key], oninput: (e) => {
 			save({ [key]: Number(e.target.value) });
-			value.textContent = show(set.scribe[key]);
+			value.textContent = show(set.listening[key]);
 		} }), value));
 	};
 	const percent = (v) => `${Math.round(v * 100)}%`;
@@ -338,6 +338,7 @@ function drawScribe() {
 					range("shortPause", 100, 2500, 50, ms, "Pause that is enough if you seem finished", "For short answers like “yes”."),
 				]
 			: []),
+		check("boost", "Boost quiet sound", "Hears you from further away, and everyone else too."),
 		range("loudness", 0.1, 0.9, 0.05, percent, "Counts as speech from", "Higher ignores more noise, and quiet speech."),
 		range("minSpeech", 50, 2000, 50, ms, "Shortest speech", "Anything shorter is ignored."),
 		range("minSilence", 50, 2000, 50, ms, "Shortest silence", "Anything shorter isn't a pause."),
@@ -371,7 +372,7 @@ function drawVoice() {
 					pieces.push(piece);
 					left.textContent = `${Math.ceil(SAMPLE_SECONDS - pieces.length / 100)} s left`;
 					if (pieces.length >= SAMPLE_SECONDS * 100 && close) done(close());
-				}).then((c) => (close = c), failed);
+				}, set.listening.boost).then((c) => (close = c), failed);
 			});
 			const voiced = pieces.filter((p) => loud(p) > 150).length;
 			if (voiced < pieces.length / 4) throw new Error("There was hardly any voice in it. Try again, a little louder.");
