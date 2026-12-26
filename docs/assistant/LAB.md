@@ -4,7 +4,7 @@ A page to find out how the next Coco Assistant should work, one part at a time: 
 `assistant` in Coco Auth. The old phone app is gone; its code is in the git history before 26 December 2026. Deciding, answering and speaking
 were tried here too and are in the history (`3bf6be7e`).
 
-## Now: speech to text
+## Now: hearing, and knowing when it is spoken to
 
 The owner wants it fast first of all, in English, Persian, Armenian, German and Russian, perhaps more. The whole sentence right after it
 ends is enough; it needn't appear while speaking. The owner picks the models and judges them on the page.
@@ -14,6 +14,9 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
   sentence, or a pause. Every word comes with its speaker.
 - **"You"**: Live can't recognise a known voice (`use_speaker_library` is only for recordings, and its library has no API). So the page keeps
   a sample of the user's voice in the browser and plays it to Live first in every connection: whoever that is, is "You".
+- **For the assistant or not** (`src/gate.ts`, `POST /api/gate`): nothing bigger may run for talk that isn't meant for it. Clef 2 gets each
+  sentence with the conversation before it (who, how long ago, whether it was for the assistant) and says how sure it is. The owner may
+  move on to Jev. The name is Juno for now; "Wrong" corrects a decision, and the next ones build on that. Nothing answers yet.
 - **Compare models**: the page (`public/lab.js`) opens the microphone, cuts the sound into sentences at pauses (`public/sound.js`) and sends each one to
   `POST /api/hear` with the ticked models. Each writes it down, side by side, and the answer is a line of JSON as each gets there.
 - The models (`src/hear.ts`): Whisper Large v3 Turbo and Nova 3 on Workers AI, and every speech model of OpenRouter, from its own list. Scribe v3

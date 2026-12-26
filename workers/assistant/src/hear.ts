@@ -127,4 +127,4 @@ async function textOf(r: Response, why: (said: Said) => string | undefined): Pro
 	return said.text;
 }
 
-const run = <T>(env: AppEnv, model: string, input: object) => env.AI.run(model as keyof AiModels, input as never) as Promise<T>;
+export const run = <T>(env: AppEnv, model: string, input: object) => env.AI.run(model as keyof AiModels, input as never) as Promise<T>;

@@ -42,6 +42,9 @@ const set = {
 	language: "",
 	pause: 600, // that ends a sentence for the models to compare
 	longest: 1200, // inside a sentence, for Live
+	name: "Juno",
+	gate: "@cf/cloudflare/clef-2",
+	enough: 0.5,
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
 function change(changes) {
@@ -222,15 +225,67 @@ function showDraft(text) {
 	draft.firstChild.textContent = text;
 	if (!draft.isConnected) $("feed").prepend(draft);
 }
+/** What was said, oldest first: { said, at, forIt }. The gate looks back at it. */
+const conversation = [];
+const REMEMBERED_MS = 600_000;
+
 /** `said` changes later, as the speakers are found out: it gets a `redraw`. */
 function showSaid(said, waited) {
 	$("feed").querySelector(":scope > .nothing")?.remove();
+	const line = { said, at: Date.now() };
+	conversation.push(line);
 	const parts = el("div");
 	said.redraw = () =>
 		parts.replaceChildren(...said.parts().map(({ who, text }) => el("div", { class: `spoken${who === "You" ? " you" : ""}` }, who && el("small", {}, who), el("p", { dir: "auto" }, text))));
 	said.redraw();
-	$("feed").prepend(el("article", { class: "card" }, parts, el("small", {}, `${seconds(waited)} after the last word`)));
+	const verdict = el("div", { class: "head" }, el("p", {}, "…"));
+	const card = el("article", { class: "card" }, parts, verdict, el("small", {}, `Written down ${seconds(waited)} after the last word`));
+	$("feed").prepend(card);
+	void judge(line, card, verdict);
 }
+
+/** Asks whether it was for the assistant. */
+async function judge(line, card, verdict) {
+	await line.said.settled;
+	const { name, gate, enough } = set;
+	const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "The owner" : who, text, ago: (Date.now() - at) / 1000, forIt }));
+	const before = conversation.slice(0, conversation.indexOf(line)).filter((l) => Date.now() - l.at < REMEMBERED_MS);
+	const show = (why) => {
+		card.classList.toggle("for", line.forIt);
+		verdict.replaceChildren(el("p", {}, el("b", {}, line.forIt ? `For ${name}` : `Not for ${name}`), el("small", {}, why)), el("button", { type: "button", class: "button small", onclick: () => {
+			// The next sentences are judged by what it really was.
+			line.forIt = !line.forIt;
+			show("You corrected this");
+		} }, "Wrong"));
+	};
+	try {
+		const { sure, ms } = await (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, gate, before: before.flatMap(linesOf), now: linesOf(line) }) })).json();
+		line.forIt = sure >= enough;
+		show(`${Math.round(sure * 100)}% sure it is, decided in ${seconds(ms)}`);
+	} catch (e) {
+		verdict.replaceChildren(el("p", { class: "failed" }, `Couldn't decide: ${e.message}`));
+	}
+}
+
+$("name").value = set.name;
+$("name").addEventListener("change", (e) => {
+	change({ name: e.target.value.trim() || "Juno" });
+	e.target.value = set.name;
+});
+$("gate").append(...lab.gates.map(({ id, name }) => el("option", { value: id, selected: id === set.gate }, name)));
+$("gate").addEventListener("change", (e) => change({ gate: e.target.value }));
+const showEnough = () => ($("enoughs").textContent = `${Math.round(set.enough * 100)}%`);
+$("enough").value = set.enough;
+$("enough").addEventListener("input", (e) => {
+	change({ enough: Number(e.target.value) });
+	showEnough();
+});
+showEnough();
+$("forget").addEventListener("click", () => {
+	conversation.length = 0;
+	$("feed").replaceChildren();
+	draft = undefined;
+});
 
 // ---------- Your voice ----------
 
@@ -280,7 +335,7 @@ const modes = [...document.querySelectorAll("input[name=mode]")];
 function drawMode() {
 	const isLive = set.mode === "live";
 	for (const radio of modes) radio.checked = radio.value === set.mode;
-	$("voice").hidden = !isLive;
+	$("voice").hidden = $("assistant").hidden = !isLive;
 	$("list").hidden = isLive;
 	$("pausing").textContent = isLive ? "Longest pause in a sentence" : "Pause that ends a sentence";
 	const pause = $("pause");
@@ -292,7 +347,7 @@ function drawMode() {
 		intro.textContent = !isLive
 			? "Say something. Every model you ticked writes down the same sentence, and you see what each wrote and how long it took, the fastest first."
 			: lab.keys.includes("elevenlabs")
-				? "Press Start listening and talk. Scribe v3 Live writes while you speak and marks who said what. It costs $0.22 an hour for as long as the microphone is on, also while nobody speaks."
+				? "Press Start listening and talk. It writes down who said what, and decides whether each sentence was for the assistant. It costs $0.22 an hour for as long as the microphone is on, also while nobody speaks."
 				: "Live runs on ElevenLabs. Give your key under Keys first.";
 }
 for (const radio of modes)

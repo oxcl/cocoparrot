@@ -269,3 +269,20 @@
 .lab main:has(#list[hidden]) aside {
 	order: 1;
 }
+.lab #assistant {
+	display: grid;
+	gap: 1rem;
+	justify-items: start;
+}
+.lab #assistant h2 {
+	margin: 0;
+}
+.lab #assistant .knob {
+	width: 100%;
+}
+.lab .card.for {
+	border-color: var(--accent);
+}
+.lab .card.for b {
+	color: var(--accent);
+}

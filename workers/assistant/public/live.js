@@ -6,6 +6,8 @@ const LANGUAGES = ["en", "fa", "hy", "de", "ru"];
 const SILENCE_SECONDS = 2;
 const LEARNING_MS = 10_000;
 const LAST_WORDS_MS = 3000;
+/** Longer than this nobody waits to learn who spoke. */
+const SPEAKERS_MS = 500;
 
 export class Live {
 	/** Whether what is said now is written down. */
@@ -106,6 +108,7 @@ export class Live {
 			if (!said) return;
 			said.words = m.words;
 			said.redraw();
+			said.settle();
 			if (this.#finishing) this.#end();
 		} else if (m.message_type === "speakers_merged") {
 			this.#merged.set(m.from_speaker_id, m.to_speaker_id);
@@ -150,6 +153,10 @@ export class Live {
 			}
 			return parts.length ? parts : [{ text: said.text }];
 		};
+		said.settled = new Promise((settle) => {
+			said.settle = settle;
+			setTimeout(settle, SPEAKERS_MS);
+		});
 		this.#options.onSaid(said);
 		return said;
 	}

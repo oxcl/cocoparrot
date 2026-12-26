@@ -1,6 +1,7 @@
 // What the page's script asks for (public/lab.js). A sentence is answered by a stream of JSON lines, as each model gets there.
 import { HttpError } from "@coco/worker-kit";
 import { Hono } from "hono";
+import { GATES, isForIt, type Line } from "./gate";
 import { allModels, isKey, livePass, SERVICES, writeDown, type Service } from "./hear";
 import type { AppEnv, HonoEnv } from "./lib";
 
@@ -20,7 +21,7 @@ const serviceOf = (name: string): Service => {
 
 api.get("/lab", async (c) => {
 	const [models, keys] = await Promise.all([allModels(), mine(c).keys()]);
-	return c.json({ models, keys: Object.keys(keys), most: MAX_MODELS });
+	return c.json({ models, keys: Object.keys(keys), most: MAX_MODELS, gates: GATES });
 });
 
 /** A key goes in and is never given out again. */
@@ -50,6 +51,28 @@ api.post("/live", async (c) => {
 	});
 	return c.json({ token });
 });
+
+/** Is what was just said for the assistant? */
+api.post("/gate", async (c) => {
+	const asked = Object(await c.req.json().catch(() => null)) as Record<string, unknown>;
+	const name = short(asked.name, 40);
+	const now = lines(asked.now).map((l) => `${l.who}: ${l.text}`);
+	const gate = GATES.find((g) => g.id === asked.gate);
+	if (!name || !now.length || !gate) throw new HttpError(400, "Expected a name, a model and what was said");
+	const began = Date.now();
+	const sure = await isForIt(c.env, gate.id, name, lines(asked.before), now).catch((e: unknown): never => {
+		console.error("gate", e);
+		throw new HttpError(502, e instanceof Error ? e.message.slice(0, 300) : String(e));
+	});
+	return c.json({ sure, ms: Date.now() - began });
+});
+const short = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+/** The last lines of a conversation. */
+const lines = (v: unknown): Line[] =>
+	(Array.isArray(v) ? v : []).slice(-15).flatMap((l) => {
+		const text = short(l?.text, 500);
+		return text ? [{ who: short(l.who, 40) || "Someone", text, ago: Math.round(Number(l.ago) || 0), ...(typeof l.forIt === "boolean" && { forIt: l.forIt }) }] : [];
+	});
 
 api.post("/hear", async (c) => {
 	if (Number(c.req.header("content-length") ?? 0) > MAX_RECORDING + 100_000) throw new HttpError(413, "The recording is too long");

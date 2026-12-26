@@ -116,6 +116,27 @@ export const LabPage = () => (
 						<h2>Keys</h2>
 						<div id="keys" />
 					</section>
+					<section class="card" id="assistant">
+						<h2>Assistant</h2>
+						<label class="knob">
+							<span>Its name</span>
+							<input id="name" class="input" maxlength={40} autocomplete="off" />
+						</label>
+						<label class="knob">
+							<span>Who decides if it is spoken to</span>
+							<select id="gate" class="input" />
+						</label>
+						<label class="knob">
+							<span>Counts as spoken to from</span>
+							<span class="range">
+								<input id="enough" type="range" min="0.05" max="0.95" step="0.05" />
+								<output id="enoughs" />
+							</span>
+						</label>
+						<button id="forget" class="button small" type="button">
+							Start a new conversation
+						</button>
+					</section>
 					<section class="card" id="voice">
 						<h2>Your voice</h2>
 						<div id="teach" />
