@@ -22,11 +22,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.ai.TranslationSettingsSection
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.calendar.Calendar
-import app.coco.core.push.CocoNotifier
+import app.coco.core.onboarding.rememberAccess
 import app.coco.core.update.AboutSection
 import app.coco.core.ui.ConfirmDelete
 import app.coco.core.ui.SecondaryButton
@@ -66,7 +67,15 @@ fun SettingsScreen(vm: AppViewModel) {
         SettingsSection("Mail notifications") {
             val pushError by Mail.settings.pushError.collectAsStateWithLifecycle()
             pushError?.let { SettingsNote("Couldn't set up notifications: $it", error = true) }
-            if (!CocoNotifier.canPost(ctx)) SettingsNote("Notifications are blocked for this app in Android settings.", error = true)
+            var allowed by remember { mutableStateOf(ForNewMail.granted(ctx)) }
+            LifecycleResumeEffect(Unit) { // back from Android's question or its settings
+                allowed = ForNewMail.granted(ctx)
+                onPauseOrDispose {}
+            }
+            if (!allowed) {
+                SettingsNote("Android blocks notifications of this app, so you aren't told about new mail.", error = true)
+                SecondaryButton(rememberAccess(ForNewMail) { allowed = true }) { Text("Allow notifications") }
+            }
             SettingsNote("Each one can be answered with Reply, Mark read or Peek; a mail with a one-time code offers Copy code instead of Reply.")
             SettingsNote("Last push received: ${vm.settings.lastPush}")
         }

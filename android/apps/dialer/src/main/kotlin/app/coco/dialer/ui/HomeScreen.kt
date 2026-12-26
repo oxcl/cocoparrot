@@ -39,7 +39,6 @@ class Paths(
   val addToContact: (number: String) -> Unit,
   val account: () -> Unit,
   /** Asks to be the phone's phone app. */
-  val makePhoneApp: () -> Unit,
   val call: (number: String) -> Unit,
   val voicemail: () -> Unit,
 )

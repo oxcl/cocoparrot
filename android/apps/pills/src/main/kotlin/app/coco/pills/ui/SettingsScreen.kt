@@ -1,9 +1,5 @@
 package app.coco.pills.ui
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,11 +8,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.SyncRow
+import app.coco.core.onboarding.notificationPermission
+import app.coco.core.onboarding.rememberAccess
 import app.coco.core.push.CocoPush
 import app.coco.core.handover.openCalendar
 import app.coco.core.handover.CalendarBanner
@@ -62,6 +59,8 @@ fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
   }
 }
 
+private val ForTest = notificationPermission("To show the test notification on this phone. Your reminders don't need it: Coco Calendar rings them.")
+
 /** What there is to set only with an account: what reaches this phone from the others. */
 @Composable
 private fun SyncSettings() {
@@ -70,7 +69,8 @@ private fun SyncSettings() {
   var syncNote by remember { mutableStateOf<String?>(null) }
   var testNote by remember { mutableStateOf<String?>(null) }
   val choice by CocoPush.choice.collectAsStateWithLifecycle()
-  fun test() {
+  // Only this shows a notification of Pills' own, so only here Android's permission is asked for.
+  val test = rememberAccess(ForTest) {
     testNote = "Sending…"
     scope.launch {
       testNote = runCatching {
@@ -79,16 +79,8 @@ private fun SyncSettings() {
       }.getOrElse { it.message ?: "Couldn't reach the server" }
     }
   }
-  // Only this shows a notification of Pills' own, so only here Android's permission is asked for.
-  val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-    if (allowed) test() else testNote = "Android doesn't let Coco Pills show notifications. You can allow it in the phone's settings."
-  }
   if (choice != "none") SettingsSection("Test") {
-    SecondaryButton(onClick = {
-      if (NotificationManagerCompat.from(app).areNotificationsEnabled()) test()
-      else if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-      else testNote = "Notifications of Coco Pills are turned off in the phone's settings."
-    }) { Text("Send a test notification") }
+    SecondaryButton(onClick = test) { Text("Send a test notification") }
     testNote?.let { SettingsNote(it) }
   }
   SettingsSection("Sync") {

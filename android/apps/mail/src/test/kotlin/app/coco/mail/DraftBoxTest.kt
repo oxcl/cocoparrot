@@ -156,6 +156,17 @@ class DraftBoxTest {
     }
   }
 
+  @Test fun signingOutLosesOnlyWhatTheServerCannotGet() = runBlocking {
+    val box = box()
+    box.changed(draft)
+    assertFalse(box.hasUnsaved())
+    offline = true
+    box.changed(draft.copy(text = "Two"))
+    assertTrue(box.hasUnsaved())
+    box.discard(draft.id)
+    assertFalse(box.hasUnsaved())
+  }
+
   @Test fun undoTakesItBack_beforeAndAfterTheServerHasIt() = runBlocking {
     val box = box()
     offline = true

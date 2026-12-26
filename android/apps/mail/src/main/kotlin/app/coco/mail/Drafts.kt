@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
@@ -353,6 +354,12 @@ class DraftBox(private val dir: File, private val api: () -> MailApi, private va
     return next
   }
 
+  /** Whether something written is only on this phone, after trying to bring it to the server. */
+  suspend fun hasUnsaved(): Boolean {
+    withTimeoutOrNull(SYNC_MS) { sync() }
+    return kept.value.values.any { !it.discarded }
+  }
+
   /** Signed out by the person: nothing of the account stays on the phone. */
   fun clear() {
     kept.value = emptyMap()
@@ -384,6 +391,7 @@ class DraftBox(private val dir: File, private val api: () -> MailApi, private va
     const val SERVER = "server.json"
     const val OWNER = "owner"
     const val SAVE_MS = 1_000L
+    const val SYNC_MS = 5_000L
   }
 }
 
