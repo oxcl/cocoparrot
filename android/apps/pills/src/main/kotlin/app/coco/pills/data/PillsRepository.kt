@@ -31,6 +31,8 @@ data class Snapshot(
   val stock: Map<String, List<StockEntry>> = emptyMap(),
   /** The account this is synced with ([accountKey]); null: it belongs to nobody but this phone. */
   val owner: String? = null,
+  /** What [owner] is called, as of the last sync. */
+  val ownerName: String? = null,
 ) {
   fun pill(id: String) = pills.firstOrNull { it.id == id }
   fun records(pillId: String): Map<Long, Dose> = doses[pillId].orEmpty()
@@ -85,7 +87,7 @@ class PillsRepository(private val db: SqlDb, private val clock: () -> Long = Sys
     val stock = db.query("SELECT id, pill_id, kind, delta, at, note, updated_at, deleted FROM stock") {
       StockEntry(it.string(0)!!, it.string(1)!!, it.string(2)!!, it.string(3)!!.toDouble(), it.long(4), it.string(5)!!, it.long(6), it.long(7) != 0L)
     }.groupBy { it.pillId }
-    return Snapshot(pills, doses, stock, getKv(KEY_OWNER))
+    return Snapshot(pills, doses, stock, getKv(KEY_OWNER), getKv(KEY_OWNER_NAME))
   }
 
   // ---------- Writing rows ----------
@@ -275,6 +277,13 @@ class PillsRepository(private val db: SqlDb, private val clock: () -> Long = Sys
     reload()
   }
 
+  /** The account this is synced with is called [name]. */
+  fun nameOwner(name: String) = synchronized(lock) {
+    if (_state.value.ownerName == name) return@synchronized
+    setKv(KEY_OWNER_NAME, name)
+    reload()
+  }
+
   /**
    * Pills only this phone has that are the same as one the server [known]s: two would ring for one dose. The server's stays,
    * with its stock (it is the same box); what was answered here moves to it.
@@ -338,7 +347,7 @@ class PillsRepository(private val db: SqlDb, private val clock: () -> Long = Sys
 
   /** What is here belongs to nobody but this phone from now on; the next account to sign in gets it as new. */
   fun release() = synchronized(lock) {
-    db.exec("DELETE FROM kv WHERE key IN (?, ?)", KEY_OWNER, KEY_CURSOR)
+    db.exec("DELETE FROM kv WHERE key IN (?, ?, ?)", KEY_OWNER, KEY_OWNER_NAME, KEY_CURSOR)
     reload()
   }
 
@@ -367,6 +376,7 @@ class PillsRepository(private val db: SqlDb, private val clock: () -> Long = Sys
   companion object {
     private const val KEY_CURSOR = "cursor"
     private const val KEY_OWNER = "owner"
+    private const val KEY_OWNER_NAME = "ownerName"
 
     /** Calendar pills only need the recent past to work out what is due. */
     const val RECENT_MS = 35 * 86_400_000L

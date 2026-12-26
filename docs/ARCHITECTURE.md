@@ -25,6 +25,8 @@ Read it before changing anything that crosses a folder boundary.
 │   │   ├── reminders/       reminders in Coco Calendar for the other apps on the phone, offline
 │   │   ├── push/            how notifications arrive (transports, the choice, registration), dispatch, notification helpers
 │   │   ├── push-fcm/        transport: Google push, the only module with Google code
+│   │   ├── onboarding/      the first start of every app: slides, permissions, sync, notifications
+│   │   ├── push-unified/    transport: another app on the phone receives (UnifiedPush)
 │   │   └── push-socket/     transport: the app's own, always open WebSocket
 │   └── apps/
 │       ├── mail/            Coco Mail       (applicationId com.cocoparrot.cocomail, kept so installs update)
@@ -164,7 +166,7 @@ interface Identity {
 
 ### Implementation notes (Coco Auth as built)
 Details the contract above leaves open; the full reference is `docs/auth/API.md`.
-- **Apps.** The suite's app list is the `APPS` var of `coco-auth` (`"mail,messenger,birthday,pills,calendar,assistant,jobs,dialer"`); the owner's `apps` is that
+- **Apps.** The suite's app list is the `APPS` var of `coco-auth` (`"mail,messenger,birthday,pills,calendar,assistant,jobs,dialer,push"`); the owner's `apps` is that
   list. The pseudo-app `console` (the owner console served by `coco-auth` itself) is open to everyone who can sign in.
 - **Errors over RPC** are returned, not thrown: `AuthError = {error, message?, status, retryAfter?}`, so
   `createUser`/`updateUser`/`createApiKey`/`revokeApiKey`/`listApiKeys` return `T | AuthError` and `login`/`completeMfa`
@@ -227,7 +229,7 @@ Module guide, build commands and "add an app" steps: [`android/README.md`](../an
   resources, and the module starts Firebase by hand, so there is no google-services Gradle plugin and a missing file
   only turns Google push off.
 - Notifications: `core:push` holds no Google code. Each way of delivering is a `PushTransport` in its own module
-  (`core:push-fcm`, `core:push-socket`, docs/SHARED.md §5). Mail, Messenger, Jobs, Birthday, Pills and Coco Dialer have two flavors: `full` (Google push,
+  (`core:push-fcm`, `core:push-socket`, `core:push-unified`, docs/SHARED.md §5). Mail, Messenger, Jobs, Birthday, Pills and Coco Dialer have two flavors: `full` (Google push,
   the owner's servers as defaults) and `foss` (no Google code, no default servers, for F-Droid), and ask at first start
   how notifications should arrive; Birthday and Coco Dialer have no push and don't ask. The other apps use Google push only. Work that follows a notification (its
   translation) is `PushFollowUp`: it never holds up the next message.

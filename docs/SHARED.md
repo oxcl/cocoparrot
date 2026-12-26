@@ -130,9 +130,11 @@ and the server have (at first start, and in Settings); an app with only one uses
 |---|---|---|---|
 | `fcm` | Google push | `core:push-fcm`, only in builds with `coco.firebase` | a Firebase service account |
 | `socket` | the app keeps its own WebSocket open, in a foreground service | `core:push-socket` | always there |
+| `unified` | another app receives for this one: Coco Push, or any UnifiedPush distributor (ntfy…). The message is sealed for the app | `core:push-unified` | always there; `token` is `{"endpoint","p256dh","auth"}` as JSON |
 | `none` | nothing; the app checks now and then (Messenger, Pills) or when it is opened (Jobs) | `NoPush` | nothing |
 
-Messenger, Mail, Jobs and Pills have all three. The other apps have `fcm` only; Birthday has no push.
+Messenger, Mail, Jobs and Pills have all four. The other apps have `fcm` only; Birthday has no push. Coco Push itself has `fcm`
+and `socket` ([`docs/push/API.md`](push/API.md)). Apps are to end with `unified`, `socket` and `none` (docs/OPEN.md §6).
 
 - *Telling the server*: the body of `PUT /api/device/push` is `{ transport, token? }`. Messenger also takes it as `push` when
   the phone registers (`POST /api/device/register`); Mail has no register call and also takes `preview`; Jobs has one route
@@ -145,7 +147,7 @@ Messenger, Mail, Jobs and Pills have all three. The other apps have `fcm` only; 
   handled it; what isn't acknowledged comes again at the next connection, so the phone drops ids it has seen. The phone
   sends `ping` every 55 s and connects again when no `pong` comes within 20 s. Close `4000`: a newer connection replaced
   this one. `4001`: this phone is no longer registered, don't come back.
-- *A new one* (ntfy, Gotify, a helper app) is one `PushTransport` in the app and one sender in `packages/push`, with the same id.
+- *A new one* is one `PushTransport` in the app and one sender in `packages/push`, with the same id.
   Nothing else changes: not the payload, not the notifications, not the screens.
 
 **Push payload** (a map with string values), the same for every app and every transport:
@@ -229,7 +231,8 @@ days, lazily and bounded, in Gregorian or Shamsi months; `occurrences` puts the 
 (`Zones.toEpoch`/`toLocal`) are the one place where local time meets a zone: they need the platform's zone data (`Intl`,
 `java.time`), an unknown zone counts as UTC, so check names with `isTimeZone` where they come in.
 
-**iCalendar files** are for the workers only: `@coco/calendar/ics` has `parseIcs` (never throws; what it can't read is in
+**iCalendar files** are read and written by the workers and, without a server, by Coco Calendar on the phone (`IcsParse`,
+`IcsWrite`; both sides run `packages/calendar/fixtures/ics.json`): `@coco/calendar/ics` has `parseIcs` (never throws; what it can't read is in
 `notes`; bounded, as files come from strangers), `writeIcs` and `buildReply` (iMIP). Zones are always IANA names afterwards:
 Windows names, paths and the file's own VTIMEZONE are resolved while reading.
 

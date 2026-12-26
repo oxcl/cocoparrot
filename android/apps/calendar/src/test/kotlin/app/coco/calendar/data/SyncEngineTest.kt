@@ -58,7 +58,7 @@ class SyncEngineTest {
       answer(5, calendar, more = true),
       answer(9, events = """{"id":"e","calendarId":"own","uid":"u","title":"Dentist","allDay":false,"start":"2026-12-24T10:00","end":"2026-12-24T11:00","timeZone":"Europe/Berlin","response":"new-answer","somethingNew":1,"createdAt":1,"updatedAt":1},{"id":"broken","exdates":7},{"deleted":true}"""),
     )
-    SyncEngine(repo, { bad += it }) { api }.sync()
+    SyncEngine(repo, { Owner("me", "me") }, { bad += it }) { api }.sync()
     assertEquals(listOf("https://c.test/api/v1/sync"), calls.map { it.url }.distinct())
     assertEquals(listOf(0L, 5L), calls.map { it.json["cursor"]!!.jsonPrimitive.long })
     assertEquals(9L, repo.cursor())
@@ -71,10 +71,10 @@ class SyncEngineTest {
   }
 
   @Test fun sendsChangesWithTheirNullsAndTakesBackWhatWasRefused() = runTest {
-    SyncEngine(repo) { api(answer(1, calendar)) }.sync()
+    SyncEngine(repo, { Owner("me", "me") }) { api(answer(1, calendar)) }.sync()
     calls.clear()
     repo.createEvent(event("e", "2026-12-24T10:00"))
-    val engine = SyncEngine(repo) { api(answer(2, events = """{"id":"e","deleted":true,"updatedAt":1}""", rejected = """{"kind":"event","id":"e","error":"No room"}""")) }
+    val engine = SyncEngine(repo, { Owner("me", "me") }) { api(answer(2, events = """{"id":"e","deleted":true,"updatedAt":1}""", rejected = """{"kind":"event","id":"e","error":"No room"}""")) }
     engine.sync()
     assertEquals(1, calls.size)
     val sent = calls[0].json["events"]!!.jsonArray.single().jsonObject
@@ -96,23 +96,23 @@ class SyncEngineTest {
   @Test fun aCalendarThatCouldNotBeDeletedComesBackWithItsEvents() = runTest {
     val other = """{"id":"b","name":"B","kind":"own","isDefault":false,"updatedAt":1}"""
     val inB = """{"id":"e","calendarId":"b","uid":"e","title":"e","start":"2026-12-24","end":"2026-12-25","allDay":true,"updatedAt":1}"""
-    SyncEngine(repo) { api(answer(3, "$calendar,$other", inB)) }.sync()
+    SyncEngine(repo, { Owner("me", "me") }) { api(answer(3, "$calendar,$other", inB)) }.sync()
     calls.clear()
     repo.deleteCalendar("b")
     val api = api(
       answer(3, other.replace("\"isDefault\":false", "\"isDefault\":true"), rejected = """{"kind":"calendar","id":"b","error":"It is the default"}"""),
       answer(3, "$calendar,$other", inB),
     )
-    SyncEngine(repo) { api }.sync()
+    SyncEngine(repo, { Owner("me", "me") }) { api }.sync()
     assertEquals(listOf(3L, 0L), calls.map { it.json["cursor"]!!.jsonPrimitive.long })
     assertEquals(setOf("e"), repo.state.value.events.keys)
   }
 
   @Test fun aFailureKeepsTheChanges() = runTest {
-    SyncEngine(repo) { api(answer(1, calendar)) }.sync()
+    SyncEngine(repo, { Owner("me", "me") }) { api(answer(1, calendar)) }.sync()
     repo.createEvent(event("e", "2026-12-24T10:00"))
     try {
-      SyncEngine(repo) { api("""{"error":"Down"}""", status = HttpStatusCode.ServiceUnavailable) }.sync()
+      SyncEngine(repo, { Owner("me", "me") }) { api("""{"error":"Down"}""", status = HttpStatusCode.ServiceUnavailable) }.sync()
       fail()
     } catch (e: ApiException) {
       assertEquals("Down", e.message)
@@ -123,19 +123,13 @@ class SyncEngineTest {
   @Test fun theCallsThatNeedTheServer() = runTest {
     val api = api(
       "{}",
-      """{"method":"PUBLISH","events":[{"uid":"u","title":"T","allDay":true,"start":"2026-12-24","end":"2026-12-25","alerts":null}],"notes":["n"]}""",
-      """{"created":1,"updated":0,"removed":0,"eventIds":["a"],"notes":[]}""",
       """{"calendars":[{"id":"g","kind":"external","error":"Connect the account again in Coco Mail","updatedAt":1}]}""",
     )
     api.respond("a/b", Response.TENTATIVE)
-    assertEquals("T", api.parseIcs("BEGIN").events.single().title)
-    assertEquals(listOf("a"), api.importIcs("BEGIN", "own").eventIds)
     assertEquals("Connect the account again in Coco Mail", api.refresh().single().error)
     assertEquals(
       listOf(
         "https://c.test/api/v1/events/a%2Fb/respond" to """{"response":"tentative"}""",
-        "https://c.test/api/v1/ics/parse" to """{"ics":"BEGIN"}""",
-        "https://c.test/api/v1/ics/import" to """{"ics":"BEGIN","calendarId":"own"}""",
         "https://c.test/api/v1/refresh" to "{}",
       ),
       calls.map { it.url to it.body },

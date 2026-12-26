@@ -1,7 +1,9 @@
 package app.coco.dialer.ui
 
+import android.Manifest
 import android.app.Application
 import android.telecom.CallAudioState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -27,12 +29,14 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
 import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.SecureTokenStore
 import app.coco.core.auth.ServerUrls
 import app.coco.core.auth.TokenCipher
 import app.coco.core.common.MemoryKeyValueStore
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.breakable
 import app.coco.dialer.DialerBrand
@@ -67,6 +71,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -105,10 +110,21 @@ class ScreensTest {
     }
   }
 
-  private fun open(wanted: Wanted? = null) {
+  private fun open(wanted: Wanted? = null, mayCall: Boolean = true) {
+    if (mayCall) shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
     data.readPeople()
     data.readCalls()
     show { MainNavigation(wanted, call = { called += it }) }
+  }
+
+  private fun signedOutAccount() {
+    // The app makes this in Application.onCreate, which this test leaves out.
+    val cipher = object : TokenCipher {
+      override fun encrypt(plain: ByteArray) = plain
+      override fun decrypt(sealed: ByteArray) = sealed
+    }
+    val store = SecureTokenStore(MemoryKeyValueStore(), cipher, ServerUrls("https://auth.test", "https://d.test"))
+    CocoAuth::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(CocoAuth, CocoAccount(store, "dialer", "Test phone", engine = MockEngine { respond("{}") }))
   }
 
   private fun there(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -260,15 +276,31 @@ class ScreensTest {
     rule.onNodeWithText("Number or name").assertExists()
     press("2")
     rule.onNodeWithText("Number or name").assertDoesNotExist()
-    // The app makes this in Application.onCreate, which this test leaves out.
-    val cipher = object : TokenCipher {
-      override fun encrypt(plain: ByteArray) = plain
-      override fun decrypt(sealed: ByteArray) = sealed
-    }
-    val store = SecureTokenStore(MemoryKeyValueStore(), cipher, ServerUrls("https://auth.test", "https://d.test"))
-    CocoAuth::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(CocoAuth, CocoAccount(store, "dialer", "Test phone", engine = MockEngine { respond("{}") }))
+    signedOutAccount()
     click("Settings")
     waitFor("Off. Have your contacts on your other phones and in the browser.")
+  }
+
+  @Test fun theFirstStart_saysWhatItIs_thenAsksToBeThePhoneApp_thenForWhatItNeeds() {
+    signedOutAccount()
+    show { OnboardingGate(DialerOnboarding) { Text("The app") } }
+    waitFor("Calls and contacts together")
+    click("Skip")
+    waitFor("Your phone app")
+    click("Not now")
+    waitFor("What it needs from your phone")
+    listOf("Contacts", "List of calls", "Phone (optional)", "Notifications (optional)").forEach { assertTrue(it, there(it)) }
+    assertTrue(!there("The app"))
+  }
+
+  @Test fun callingWithoutThePermission_saysWhyFirst_andCallsNobody() {
+    open(mayCall = false)
+    waitFor("Anna Bakery")
+    listOf("2", "6").forEach(::press)
+    click("Call")
+    waitFor("Allow phone?")
+    assertEquals(emptyList<String>(), called)
+    rule.onNodeWithText("26").assertExists()
   }
 
   @Test fun theKeys_foldAway_byTheButtonAndByScrolling() {

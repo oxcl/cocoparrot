@@ -21,7 +21,7 @@ describe("setup", () => {
 		const again = await call("POST", "/v1/setup", { body: { setupToken: "test-setup-token", username: "second", password: "Another-long-pass-1" } });
 		expect(again.status).toBe(409);
 		expect(again.json.error).toBe("already_set_up");
-		expect(owner.user).toMatchObject({ username: OWNER.username, kind: "owner", apps: ["mail", "messenger", "birthday", "pills", "calendar", "assistant", "jobs", "dialer"], mfa: false, disabled: false });
+		expect(owner.user).toMatchObject({ username: OWNER.username, kind: "owner", apps: ["mail", "messenger", "birthday", "pills", "calendar", "assistant", "jobs", "dialer", "push"], mfa: false, disabled: false });
 	});
 });
 
@@ -397,7 +397,7 @@ describe("RPC AuthService", () => {
 	it("authenticate() takes access JWTs and ck_ keys", async () => {
 		const s = (await login(OWNER.username, OWNER.password, "mail")).json;
 		const id = await rpc().authenticate(s.accessToken);
-		expect(id).toMatchObject({ userId: owner.user.id, username: OWNER.username, kind: "owner", apps: ["mail", "messenger", "birthday", "pills", "calendar", "assistant", "jobs", "dialer"], via: "session", sessionId: s.session.id, clientName: "Pixel test", app: "mail" });
+		expect(id).toMatchObject({ userId: owner.user.id, username: OWNER.username, kind: "owner", apps: ["mail", "messenger", "birthday", "pills", "calendar", "assistant", "jobs", "dialer", "push"], via: "session", sessionId: s.session.id, clientName: "Pixel test", app: "mail" });
 		const key = (await call("POST", "/v1/keys", { token: owner.accessToken, body: { name: "rpc key" } })).json;
 		expect(await rpc().authenticate(key.key)).toMatchObject({ userId: owner.user.id, via: "key", keyId: key.id, clientName: "rpc key" });
 		expect(await rpc().authenticate("nonsense")).toBeNull();

@@ -50,6 +50,7 @@ dependencies {
   implementation(project(":core:update"))
   implementation(project(":core:push"))
   implementation(project(":core:push-socket"))
+  implementation(project(":core:push-unified"))
 
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)

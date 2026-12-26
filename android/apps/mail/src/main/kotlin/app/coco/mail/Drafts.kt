@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
@@ -124,6 +125,9 @@ class DraftBox(private val dir: File, private val api: () -> MailApi, private va
   /** Drafts that went on under another id, because theirs was changed or sent on another device. */
   private val moved = ConcurrentHashMap<String, String>()
   private val syncing = Mutex()
+  /** Files that were just added, until the draft that has them is kept. Changed, like the files' folders, holding [filing]. */
+  private val fresh = HashSet<String>()
+  private val filing = Any()
   private var soon: Job? = null
 
   private val _unsent = MutableSharedFlow<Unsent>(extraBufferCapacity = 8)
@@ -133,15 +137,23 @@ class DraftBox(private val dir: File, private val api: () -> MailApi, private va
   val drafts: StateFlow<List<Draft>> = combine(kept, server) { kept, server -> merged(kept, server) }.stateIn(scope, SharingStarted.Eagerly, merged(kept.value, server.value))
 
   init {
+    File(dir, "files").listFiles().orEmpty().filter { it.name !in kept.value }.forEach { it.deleteRecursively() }
     // One write after the other, the newest state of each draft.
     scope.launch {
       var written = kept.value
       kept.collect { next ->
-        (written.keys - next.keys).forEach { File(dir, "$it$JSON").delete(); files(it).deleteRecursively() }
+        (written.keys - next.keys).forEach { File(dir, "$it$JSON").delete(); tidy(it) }
         next.forEach { (id, k) -> if (written[id] != k) write(File(dir, "$id$JSON"), CocoJson.encodeToString(Kept.serializer(), k)) }
         written = next
       }
     }
+  }
+
+  /** The files of a draft that the server has now, or that is gone: all but those that were added to it since. */
+  private fun tidy(id: String) = synchronized(filing) {
+    val needed = fresh + kept.value[id]?.draft?.files.orEmpty().map { it.id }
+    files(id).listFiles().orEmpty().filter { it.name !in needed }.forEach { it.delete() }
+    files(id).delete() // only when nothing is left in it
   }
 
   private fun merged(kept: Map<String, Kept>, server: List<Draft>) =
@@ -168,6 +180,7 @@ class DraftBox(private val dir: File, private val api: () -> MailApi, private va
       val k = all[id] ?: Kept(d, server.value.firstOrNull { it.id == id }?.rev ?: 0)
       all + (id to k.copy(draft = d, send = send, refused = null))
     }
+    synchronized(filing) { fresh -= d.files.map { it.id }.toSet() }
   }
 
   /** To be sent: [sync] brings it to the server, which sends it a few seconds later. */
@@ -204,19 +217,34 @@ class DraftBox(private val dir: File, private val api: () -> MailApi, private va
   /** Keeps a copy of a picked or shared file for [draft]; null when that would be more than a mail can carry. */
   fun addFile(draft: Draft, name: String, type: String, content: InputStream): DraftFile? {
     val f = DraftFile(UUID.randomUUID().toString(), name, type, 0)
-    val file = File(files(idOf(draft.id)), f.id)
-    file.parentFile?.mkdirs()
     val room = MAX_FILES_BYTES - draft.files.sumOf { it.size }
     var size = 0L
-    file.outputStream().use { out ->
-      val buffer = ByteArray(64 * 1024)
-      while (size <= room) {
-        val n = content.read(buffer).takeIf { it >= 0 } ?: break
-        out.write(buffer, 0, n)
-        size += n
+    val (file, stream) = synchronized(filing) {
+      fresh += f.id
+      val file = File(files(idOf(draft.id)), f.id)
+      file.parentFile?.mkdirs()
+      file to file.outputStream()
+    }
+    var whole = false
+    try {
+      stream.use { out ->
+        val buffer = ByteArray(64 * 1024)
+        while (size <= room) {
+          val n = content.read(buffer).takeIf { it >= 0 } ?: break
+          out.write(buffer, 0, n)
+          size += n
+        }
+      }
+      whole = size <= room
+    } finally {
+      synchronized(filing) {
+        // The draft may have gone on under another id meanwhile.
+        val at = File(files(idOf(draft.id)), f.id)
+        if (!whole) { fresh -= f.id; file.delete(); at.delete() }
+        else if (at != file) { at.parentFile?.mkdirs(); file.copyTo(at, overwrite = true); file.delete() }
       }
     }
-    if (size > room) { file.delete(); return null }
+    if (!whole) return null
     return f.copy(size = size)
   }
 
@@ -315,13 +343,21 @@ class DraftBox(private val dir: File, private val api: () -> MailApi, private va
   /** Changed, sent or discarded on another device: what was written here goes on as a draft of its own. */
   private fun fork(id: String): String {
     val next = UUID.randomUUID().toString()
-    files(id).takeIf { it.exists() }?.copyRecursively(files(next), overwrite = true)
-    moved[id] = next
+    synchronized(filing) {
+      files(id).takeIf { it.exists() }?.copyRecursively(files(next), overwrite = true)
+      moved[id] = next
+    }
     kept.update { all ->
       val k = all[id] ?: return@update all
       all - id + (next to k.copy(draft = k.draft.copy(id = next), rev = 0, unsure = null, uploaded = emptySet(), copyOf = id))
     }
     return next
+  }
+
+  /** Whether something written is only on this phone, after trying to bring it to the server. */
+  suspend fun hasUnsaved(): Boolean {
+    withTimeoutOrNull(SYNC_MS) { sync() }
+    return kept.value.values.any { !it.discarded }
   }
 
   /** Signed out by the person: nothing of the account stays on the phone. */
@@ -355,6 +391,7 @@ class DraftBox(private val dir: File, private val api: () -> MailApi, private va
     const val SERVER = "server.json"
     const val OWNER = "owner"
     const val SAVE_MS = 1_000L
+    const val SYNC_MS = 5_000L
   }
 }
 

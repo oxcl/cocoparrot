@@ -14,6 +14,7 @@ const MAX_BODY_BYTES = 256 * 1024;
 const answer = (c: Context<AiEnv>, result: TranslateResult | TranslateDocumentResult | AiError) => {
 	if (!isAiError(result)) return c.json(result);
 	if (result.error === "ai_unavailable") return c.json({ error: result.error }, result.status);
+	if (result.error === "ai_off") return c.json({ error: result.error, message: result.message }, result.status);
 	return c.json({ error: result.message ?? result.error }, result.status);
 };
 

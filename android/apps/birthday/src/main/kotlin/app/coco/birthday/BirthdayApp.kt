@@ -65,6 +65,12 @@ class BirthdayApp : Application() {
     CalendarReminders.publish()
   }
 
+  /** Signed in to the wrong account: out again, and what is on the phone stays the other account's. */
+  suspend fun cancelSignIn() {
+    CocoAuth.account.signOut()
+    CloudSync.shared.forget()
+  }
+
   override fun attachBaseContext(base: Context) {
     super.attachBaseContext(base)
     // First, so even startup crashes are recorded.

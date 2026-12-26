@@ -15,7 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.coco.calendar.core.Event
-import app.coco.calendar.data.ParsedIcs
+import app.coco.calendar.ics.IcsParse
+import app.coco.calendar.ics.ParsedIcs
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.Calendar
 import app.coco.core.calendar.Occurrences
@@ -25,47 +26,39 @@ import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsScaffold
+import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What is in an .ics file, and where to put it. Nothing is stored until Add is tapped. */
 @Composable
 fun ImportScreen(ics: String, onClose: () -> Unit) {
   val agenda = rememberAgenda()
   val context = LocalContext.current
-  val app = app(context)
+  val repo = rememberRepo()
   val scope = rememberCoroutineScope()
   var parsed by remember { mutableStateOf<ParsedIcs?>(null) }
-  var problem by remember { mutableStateOf<String?>(null) }
-  var attempt by remember { mutableStateOf(0) }
   var chosen by rememberSaveable { mutableStateOf<String?>(null) }
   var adding by remember { mutableStateOf(false) }
-  LaunchedEffect(ics, attempt) {
-    problem = null
-    runCatching { app.api.parseIcs(ics) }.onSuccess { parsed = it }.onFailure { problem = it.message ?: "Couldn't reach the server" }
-  }
+  LaunchedEffect(ics) { parsed = withContext(Dispatchers.Default) { IcsParse.parse(ics, ZoneId.systemDefault().id) } }
   val own = agenda?.snapshot?.calendars?.filter { it.isOwn }.orEmpty()
   val calendar = own.firstOrNull { it.id == chosen } ?: agenda?.snapshot?.defaultCalendar
 
   SettingsScaffold(onBack = onClose, title = "Import") {
     val file = parsed
     if (file == null) {
-      val failed = problem
-      if (failed == null) {
-        CenteredProgress(Modifier.padding(32.dp))
-      } else {
-        Text(failed, color = MaterialTheme.colorScheme.error)
-        PrimaryButton(onClick = { attempt++ }) { Text("Try again") }
-      }
+      CenteredProgress(Modifier.padding(32.dp))
       return@SettingsScaffold
     }
-    // A cancellation takes events away (the server does it by their UIDs, wherever they are).
+    // A cancellation takes events away (found by their UIDs, wherever they are).
     val cancels = file.method == "CANCEL"
     if (file.events.isEmpty()) Text("There is no event in this file")
     else if (cancels) Text(if (file.events.size == 1) "This file cancels this event:" else "This file cancels these events:", style = MaterialTheme.typography.titleMedium)
     for (event in file.events.take(50)) {
       PaddedCard {
         Text(event.title.ifBlank { "(No title)" }, style = MaterialTheme.typography.titleMedium)
-        Text(whenText(event, agenda?.zone ?: java.time.ZoneId.systemDefault().id, use24Hour()))
+        Text(whenText(event, agenda?.zone ?: ZoneId.systemDefault().id, use24Hour()))
         event.rrule?.let { Text(repeatText(it, event.start, event.timeZone.takeUnless { event.allDay })) }
         if (event.location.isNotBlank()) Text(event.location, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
@@ -77,14 +70,12 @@ fun ImportScreen(ics: String, onClose: () -> Unit) {
     PrimaryButton(enabled = !adding, onClick = {
       adding = true
       scope.launch {
-        runCatching {
-          val result = app.api.importIcs(ics, calendar?.id.takeUnless { cancels })
-          app.sync.sync()
-          result
-        }.onSuccess {
-          context.say("Added ${it.created}, updated ${it.updated}, removed ${it.removed}")
+        val done = repo.importIcs(file, calendar?.id)
+        if (done != null) {
+          // What the page above already says isn't said again.
+          context.say((listOf("Added ${done.created}, updated ${done.updated}, removed ${done.remove.size}") + (done.notes - file.notes.toSet())).joinToString("\n"))
           onClose()
-        }.onFailure { context.say("Couldn't ${if (cancels) "remove" else "add"}: ${it.message ?: "no connection"}") }
+        }
         adding = false
       }
     }) { Text(if (cancels) removeLabel(file.events.size) else "Add") }

@@ -1,6 +1,7 @@
 package app.coco.core.ui
 
 import android.content.ActivityNotFoundException
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,10 +12,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +44,12 @@ fun NotificationSetupScreen(text: String, onDone: () -> Unit) {
   val context = LocalContext.current
   // The server may say what it can do only after this has opened.
   val server by CocoPush.registrar.server.collectAsStateWithLifecycle()
-  val options = remember(server) { CocoPush.options(context) }
+  var visits by remember { mutableIntStateOf(0) } // back from installing Coco Push: look again
+  LifecycleResumeEffect(Unit) {
+    visits++
+    onPauseOrDispose {}
+  }
+  val options = remember(server, visits) { CocoPush.options(context) }
   var tapped by rememberSaveable { mutableStateOf<String?>(null) }
   val picked = (options.firstOrNull { it.isAvailable && it.transport.id == tapped } ?: options.firstOrNull { it.isAvailable })?.transport?.id
   var request by remember { mutableStateOf<PushRequest?>(null) }
@@ -69,15 +75,15 @@ fun NotificationSetupScreen(text: String, onDone: () -> Unit) {
       modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
     ) { Text("Continue") }
   }
-  request?.let { RequestDialog(it, onClose = { request = null; onDone() }) }
+  request?.let { RequestSheet(it, onClose = { request = null; onDone() }) }
 }
 
 /**
  * "Notifications" in Settings: the same choice (kept as it is tapped), what the chosen way is doing now, and what to do
- * when the server can't deliver it.
+ * when the server can't deliver it. [summaries]: this app's own words for a way, by its id.
  */
 @Composable
-fun NotificationSettingsSection(text: String) {
+fun NotificationSettingsSection(text: String, summaries: Map<String, String> = emptyMap()) {
   val context = LocalContext.current
   val choice by CocoPush.choice.collectAsStateWithLifecycle()
   val server by CocoPush.registrar.server.collectAsStateWithLifecycle()
@@ -99,7 +105,7 @@ fun NotificationSettingsSection(text: String) {
 
   SettingsSection("Notifications") {
     SettingsNote(text)
-    TransportCards(options, choice, onPick = ::choose)
+    TransportCards(options, choice, onPick = ::choose, summaries)
     val current = options.firstOrNull { it.transport.id == choice }
     if (current != null && !current.isAvailable) {
       val other = options.firstOrNull { it.isAvailable }
@@ -114,7 +120,7 @@ fun NotificationSettingsSection(text: String) {
       SecondaryButton(onClick = { request = pending }) { Text(pending.button) }
     }
   }
-  request?.let { RequestDialog(it, onClose = { request = null }) }
+  request?.let { RequestSheet(it, onClose = { request = null }) }
 }
 
 /**
@@ -127,44 +133,47 @@ fun PushRequestPrompt() {
   val choice by CocoPush.choice.collectAsStateWithLifecycle()
   var request by remember { mutableStateOf<PushRequest?>(null) }
   LaunchedEffect(choice) { request = CocoPush.request(context, onlyOnce = true) }
-  request?.let { RequestDialog(it, onClose = { request = null }) }
+  request?.let { RequestSheet(it, onClose = { request = null }) }
 }
 
 /** One card per way, best first; one that can't be used here says why and can't be picked. */
 @Composable
-private fun TransportCards(options: List<PushOption>, picked: String?, onPick: (String) -> Unit) {
+private fun TransportCards(options: List<PushOption>, picked: String?, onPick: (String) -> Unit, summaries: Map<String, String> = emptyMap()) {
+  val context = LocalContext.current
   Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     options.forEach {
+      val missing = it.availability as? PushAvailability.Unavailable
       ChoiceCard(
-        it.transport.title, it.transport.summary, selected = it.transport.id == picked, onClick = { onPick(it.transport.id) },
-        unavailable = (it.availability as? PushAvailability.Unavailable)?.reason,
+        it.transport.title, summaries[it.transport.id] ?: it.transport.summary, selected = it.transport.id == picked, onClick = { onPick(it.transport.id) },
+        unavailable = missing?.reason,
       )
+      missing?.remedy?.let { (button, intent) ->
+        SecondaryButton({
+          try {
+            context.startActivity(intent)
+          } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "This phone has no browser.", Toast.LENGTH_LONG).show()
+          }
+        }) { Text(button) }
+      }
     }
   }
 }
 
 /** The explanation before Android's own question. */
 @Composable
-private fun RequestDialog(request: PushRequest, onClose: () -> Unit) {
+private fun RequestSheet(request: PushRequest, onClose: () -> Unit) {
   val context = LocalContext.current
   fun close() {
     CocoPush.asked()
     onClose()
   }
-  AlertDialog(
-    onDismissRequest = ::close,
-    title = { Text(request.title) },
-    text = { Text(request.text) },
-    confirmButton = {
-      TextButton(onClick = {
-        try {
-          context.startActivity(request.intent)
-        } catch (_: ActivityNotFoundException) {
-          // A phone without this screen: nothing to allow.
-        }
-        close()
-      }) { Text(request.button) }
-    },
-    dismissButton = { TextButton(onClick = ::close) { Text("Not now") } },
-  )
+  AccessSheet(Icons.Outlined.Notifications, request.title, request.text, request.button, onAllow = {
+    try {
+      context.startActivity(request.intent)
+    } catch (_: ActivityNotFoundException) {
+      // A phone without this screen: nothing to allow.
+    }
+    close()
+  }, onDismiss = ::close)
 }

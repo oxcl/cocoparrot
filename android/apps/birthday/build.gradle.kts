@@ -48,6 +48,7 @@ dependencies {
   implementation(project(":core:alarm"))
   implementation(project(":core:handover"))
   implementation(project(":core:store"))
+  implementation(project(":core:onboarding"))
   implementation(project(":core:ui"))
   implementation(project(":core:update"))
 

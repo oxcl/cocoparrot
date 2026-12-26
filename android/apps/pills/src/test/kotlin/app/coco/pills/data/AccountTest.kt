@@ -57,8 +57,9 @@ class AccountTest {
   private inner class Phone {
     val repo = PillsRepository(JdbcSqlDb(LocalDb.SCHEMA)) { now }
     var account: String? = null
+    var name = "mia"
     var server: Server? = null
-    val engine = SyncEngine(repo, { account }) {
+    val engine = SyncEngine(repo, { account?.let { Owner(it, name) } }) {
       PillsApi({ "https://p.test/" }, object : BearerTokenProvider {
         override suspend fun accessToken() = "tok"
         override suspend fun refreshAfterRejected(rejected: String): String? = null
@@ -173,13 +174,16 @@ class AccountTest {
     val phone = Phone().apply { add("a", "Iron") }.signIn(first)
     Phone().apply { add("z", "Zinc") }.signIn(second)
     // The first user of another server, with the same number.
+    phone.name = "tom"
     phone.signIn(second, "1@https://b.test")
     assertEquals(listOf("Iron"), phone.names)
     assertEquals(setOf("z"), second.pills.keys)
     assertTrue(phone.repo.state.value.isOfAnotherThan("1@https://b.test"))
+    assertEquals("mia", phone.repo.state.value.ownerName)
 
     phone.repo.release()
     phone.sync()
+    assertEquals("tom", phone.repo.state.value.ownerName)
     assertEquals(listOf("Iron", "Zinc"), phone.names)
     assertEquals(setOf("z", "a"), second.pills.keys)
   }

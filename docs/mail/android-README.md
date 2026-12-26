@@ -5,6 +5,8 @@ in [`android/README.md`](../../android/README.md).
 
 ## What it does
 
+- The first start is the shared one (`FirstStart.kt`, docs/OPEN.md §5). Without a server the app opens to why it needs one:
+  it can't set one up itself yet.
 - Sign in with the Coco account (app `mail`); the servers can be changed on the sign-in screen.
 - Smart views across accounts, and each account's own folders, from the drawer. Lists, bodies and search hits are kept
   on the phone, so they open at once and offline.
@@ -25,7 +27,7 @@ in [`android/README.md`](../../android/README.md).
 
 ## Notifications
 
-Chosen at the first start, before sign-in, and in Settings (docs/SHARED.md §5):
+Chosen after the first sign-in, and on the account page in Settings (docs/SHARED.md §5):
 
 | Choice | How |
 |---|---|

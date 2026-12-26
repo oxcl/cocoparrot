@@ -16,11 +16,13 @@ import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.ItemApp
+import app.coco.core.push.NoItemActions
 import app.coco.core.push.NoPush
 import app.coco.core.push.socket.SocketTransport
 import app.coco.core.handover.CalendarReminders
 import app.coco.pills.data.KeepUpWorker
 import app.coco.pills.data.LocalDb
+import app.coco.pills.data.Owner
 import app.coco.pills.data.PillReminders
 import app.coco.pills.data.PillsApi
 import app.coco.pills.data.PillsRepository
@@ -36,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The app id of Coco Auth sessions and of push payloads. */
@@ -55,7 +58,7 @@ class PillsApp : Application() {
   /** Everything the screens and the reminders read: pills, doses, stock, on this phone. */
   val repo: PillsRepository by lazy { PillsRepository(db) }
   val registration: Registration by lazy { Registration(this, { api }, kv, { InstallationId.of(this) }, { CocoAuth.account.isSignedIn }) }
-  val sync: SyncEngine by lazy { SyncEngine(repo, { CocoAuth.account.user?.let(::keyOf) }) { api } }
+  val sync: SyncEngine by lazy { SyncEngine(repo, { CocoAuth.account.user?.let { Owner(keyOf(it), it.username) } }) { api } }
 
   override fun attachBaseContext(base: Context) {
     super.attachBaseContext(base)
@@ -121,6 +124,9 @@ class PillsApp : Application() {
 
   /** Whose the data of [user] is, on this server. */
   fun keyOf(user: AuthUser) = accountKey(CocoAuth.account.servers.authUrl, user.id)
+
+  /** Whether something changed here that the server hasn't heard of. */
+  suspend fun unsent(): Boolean = withContext(Dispatchers.IO) { !repo.dirty(1).isEmpty }
 
   /**
    * Signs out. [keep]: the pills stay, as this phone's own; false: they go; null: they stay whose they are (of another

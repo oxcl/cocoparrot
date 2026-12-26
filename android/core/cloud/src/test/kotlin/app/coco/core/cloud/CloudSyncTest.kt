@@ -9,6 +9,7 @@ import app.coco.core.auth.TokenCipher
 import app.coco.core.common.MemoryKeyValueStore
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -44,13 +45,23 @@ class CloudSyncTest {
   private val account = CocoAccount(SecureTokenStore(MemoryKeyValueStore(), Open, ServerUrls("", "")), "birthday", "Pixel", engine = auth)
   private val good = "t".repeat(40)
 
+  /** An AI service that knows one key and one model. */
+  private val ai = MockEngine { req ->
+    asked += req.url.toString()
+    when {
+      req.headers[HttpHeaders.Authorization] != "Bearer right" -> respond("{}", HttpStatusCode.Unauthorized)
+      "\"model\":\"m\"" !in req.body.toByteArray().decodeToString() -> respond("{}", HttpStatusCode.NotFound)
+      else -> respond("""{"choices":[{"message":{"content":"hi"}}]}""")
+    }
+  }
+
   /** Waits for what was started (the calls run on threads of their own). */
   private suspend fun CoroutineScope.done() {
     while (coroutineContext.job.children.any()) coroutineContext.job.children.toList().joinAll()
   }
 
   private fun CoroutineScope.sync(version: Long = 2) =
-    CloudSync(account, "birthday", "Pixel", cloudflare.files(version), SealedStore(kv, Open), this, { token -> CloudflareApi({ token }, cloudflare.engine) }) { true }
+    CloudSync(account, "birthday", "Pixel", cloudflare.files(version), SealedStore(kv, Open), this, { token -> CloudflareApi({ token }, cloudflare.engine) }, answers = { true }, checkAi = { own, key -> checkAi(own, key, ai) })
 
   @Test fun aPastedToken_setsUpTheServer_andSignsIn() = runTest {
     val sync = sync()
@@ -110,6 +121,23 @@ class CloudSyncTest {
     done()
     assertEquals(setOf("coco-auth", "coco-birthday"), cloudflare.uploads.keys)
     assertFalse(sync.state.value.outdated)
+  }
+
+  @Test fun anAiServiceIsAskedFirst_andOnlyThenKept() = runTest {
+    val sync = sync()
+    sync.connect(good) {}
+    done()
+    for ((own, key, says) in listOf(
+      Triple(AiChoice.Own("http://ai.example/v1", "m"), "right", "https://"),
+      Triple(AiChoice.Own("https://ai.example/v1", "m"), "wrong", "doesn't accept this key"),
+      Triple(AiChoice.Own("https://ai.example/v1", "x"), "right", "model"),
+    )) {
+      sync.setAi(own, key)
+      done()
+      assertTrue(sync.state.value.error, says in sync.state.value.error!!)
+      assertNull(sync.state.value.ai)
+    }
+    assertFalse("coco-ai" in cloudflare.settings)
   }
 
   @Test fun theTokenPage_asksForWhatTheServerNeeds() = runTest {

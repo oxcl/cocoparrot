@@ -16,7 +16,7 @@ import { parseArgs } from "node:util";
 const root = fileURLToPath(new URL("..", import.meta.url));
 
 /** Secrets the app makes up itself when it sets the worker up. */
-const GENERATED_SECRETS = { auth: ["AUTH_SIGNING_KEYS", "PASSWORD_PEPPER"] };
+const GENERATED_SECRETS = { auth: ["AUTH_SIGNING_KEYS", "PASSWORD_PEPPER"], push: ["SEALING_KEY"] };
 
 const CONTENT_TYPES = {
 	".html": "text/html; charset=utf-8",
@@ -47,7 +47,7 @@ for (const worker of workers) bundle(worker);
 function bundle(worker) {
 	const dir = join(root, "workers", worker);
 	const config = readJsonc(join(dir, "wrangler.jsonc"));
-	for (const key of ["queues", "send_email", "kv_namespaces", "ai", "vectorize"]) {
+	for (const key of ["queues", "send_email", "kv_namespaces", "vectorize"]) {
 		if (config[key]) throw new Error(`${worker}: the app can't set up "${key}" yet (android/core/cloud).`);
 	}
 	const out = join(options.out, worker);
@@ -95,6 +95,9 @@ function bundle(worker) {
 					.filter((name) => name.endsWith(".sql"))
 					.map((name) => ({ name, file: add(readFileSync(join(dir, "migrations", name))) })),
 			},
+			ai: config.ai?.binding,
+			// Without an address it is only called by the other workers.
+			public: config.workers_dev !== false || Boolean(config.routes),
 			assets: config.assets && assets(join(dir, config.assets.directory), config.assets, add),
 		};
 		const hash = createHash("sha256").update(JSON.stringify(manifest));

@@ -12,13 +12,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.SyncRow
+import app.coco.core.onboarding.notificationPermission
+import app.coco.core.onboarding.rememberAccess
 import app.coco.core.push.CocoPush
 import app.coco.core.handover.openCalendar
 import app.coco.core.handover.CalendarBanner
 import app.coco.core.handover.CalendarReminders
 import app.coco.core.handover.CalendarState
 import app.coco.core.update.AboutSection
-import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
@@ -41,11 +42,7 @@ fun testText(r: TestPushResult): String {
   }
 }
 
-/** What the choice of notifications is about here, in the first-start screen and in Settings. */
-const val NOTIFICATIONS_ABOUT = "Coco Calendar rings your pill reminders on this phone whichever you choose. This only brings what you " +
-  "changed on your other devices and the web, so a dose you answered there stops ringing here."
-
-/** The Settings tab. [onAccount] opens the Coco account's page, or the way to one while there is none. */
+/** The Settings tab. [onAccount] opens the page about the account and sync. */
 @Composable
 fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
   val context = LocalContext.current
@@ -62,6 +59,8 @@ fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
   }
 }
 
+private val ForTest = notificationPermission("To show the test notification on this phone. Your reminders don't need it: Coco Calendar rings them.")
+
 /** What there is to set only with an account: what reaches this phone from the others. */
 @Composable
 private fun SyncSettings() {
@@ -70,18 +69,18 @@ private fun SyncSettings() {
   var syncNote by remember { mutableStateOf<String?>(null) }
   var testNote by remember { mutableStateOf<String?>(null) }
   val choice by CocoPush.choice.collectAsStateWithLifecycle()
-  NotificationSettingsSection(NOTIFICATIONS_ABOUT)
+  // Only this shows a notification of Pills' own, so only here Android's permission is asked for.
+  val test = rememberAccess(ForTest) {
+    testNote = "Sending…"
+    scope.launch {
+      testNote = runCatching {
+        app.registration.register()
+        testText(app.api.testPush())
+      }.getOrElse { it.message ?: "Couldn't reach the server" }
+    }
+  }
   if (choice != "none") SettingsSection("Test") {
-    SecondaryButton(onClick = {
-      testNote = "Sending…"
-      scope.launch {
-        testNote = runCatching {
-          app.registration.register()
-          val r = app.api.testPush()
-          testText(r)
-        }.getOrElse { it.message ?: "Couldn't reach the server" }
-      }
-    }) { Text("Send a test notification") }
+    SecondaryButton(onClick = test) { Text("Send a test notification") }
     testNote?.let { SettingsNote(it) }
   }
   SettingsSection("Sync") {

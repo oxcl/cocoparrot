@@ -327,13 +327,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   init {
     if (signedIn) startSession()
     viewModelScope.launch { box.unsent.collect { say(it.message, problem = true) } }
-    // Signed out anywhere (here, by the server, or the session was revoked): back to the sign-in screen.
+    // Signed in or out anywhere (here, by the server, or the session was revoked): the app follows.
     viewModelScope.launch {
       account.state.collect { s ->
         if (s is AccountState.SignedOut && signedIn) {
           clearSignedInState()
           s.ended?.let { error = it.reason }
-        }
+        } else if (s is AccountState.SignedIn && !signedIn) onSignedIn()
       }
     }
   }
@@ -350,8 +350,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     error = if (e is java.io.IOException) NO_CONNECTION else e.message ?: e.toString()
   }
 
-  /** Called by the shared sign-in screen once Coco Auth has a session: a fresh start, and push is registered now. */
-  fun onSignedIn() {
+  /** There is a session: a fresh start, and push is registered now. */
+  private fun onSignedIn() {
     signedIn = true; error = null
     resetStack(); startSession()
     asked?.let { asked = null; write(it) }
@@ -370,7 +370,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   /** Tells the server to stop reaching this phone (best effort), then signs out of Coco Auth (best effort logout, then wipe). */
   suspend fun logout() {
     stopLive()
-    withTimeoutOrNull(5_000) { box.sync() } // what was written goes to the server; it doesn't stay here
+    box.hasUnsaved() // what was written goes to the server; it doesn't stay here
     MailDelivery.letGo(getApplication(), api)
     account.signOut()
     box.clear()

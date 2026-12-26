@@ -1,5 +1,7 @@
 # Coco Assistant
 
+> **Deprecated** and considered for deletion. Nobody works on it (CLAUDE.md).
+
 An assistant for the phone, to talk with and to write with. Choose it as the phone's digital assistant and the assistant gesture
 or button opens a card that listens at once. It listens while it thinks and speaks, so it can be interrupted. The app
 itself is a chat, with every earlier conversation in the sidebar, spoken ones too. Coco remembers them ("Conversations and memory").

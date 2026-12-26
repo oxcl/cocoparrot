@@ -26,8 +26,8 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Push through Google (Firebase Cloud Messaging). Firebase is started by hand, only when this transport is used, from
- * the settings the app's build put into this module's resources (coco.firebase; no google-services plugin).
+ * Push through Google (Firebase Cloud Messaging). Firebase is started by hand, only when this transport is used, with
+ * [FirebaseSettings] (no google-services plugin).
  */
 class FcmTransport : PushTransport {
   override val id = "fcm"
@@ -43,10 +43,7 @@ class FcmTransport : PushTransport {
   private val lock = Mutex()
 
   override fun availability(context: Context): PushAvailability = when {
-    context.getString(R.string.coco_fcm_app_id).isEmpty() ||
-      context.getString(R.string.coco_fcm_api_key).isEmpty() ||
-      context.getString(R.string.coco_fcm_project_id).isEmpty() ->
-      PushAvailability.Unavailable("This build has no Firebase settings.")
+    FirebaseSettings.of(context) == null -> PushAvailability.Unavailable("There is no Firebase project for it yet.")
     GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) != ConnectionResult.SUCCESS ->
       PushAvailability.Unavailable("This phone has no working Google Play services.")
     else -> PushAvailability.Available
@@ -82,17 +79,14 @@ class FcmTransport : PushTransport {
   }
 
   private fun firebase(context: Context): Boolean = runCatching {
-    if (FirebaseApp.getApps(context).isNotEmpty()) return true
-    val appId = context.getString(R.string.coco_fcm_app_id)
-    if (appId.isEmpty()) return false
+    val settings = FirebaseSettings.of(context) ?: return false
+    FirebaseApp.getApps(context).firstOrNull()?.let {
+      if (it.options.applicationId == settings.appId) return true
+      it.delete() // the person changed to another project
+    }
     FirebaseApp.initializeApp(
       context,
-      FirebaseOptions.Builder()
-        .setApplicationId(appId)
-        .setApiKey(context.getString(R.string.coco_fcm_api_key))
-        .setProjectId(context.getString(R.string.coco_fcm_project_id))
-        .setGcmSenderId(context.getString(R.string.coco_fcm_sender_id))
-        .build(),
+      FirebaseOptions.Builder().setApplicationId(settings.appId).setApiKey(settings.apiKey).setProjectId(settings.projectId).setGcmSenderId(settings.senderId).build(),
     )
     true
   }.onFailure { Log.e(TAG, "Firebase init failed", it) }.getOrDefault(false)

@@ -4,9 +4,10 @@ import type { BirthdayServiceMethods, MailAccountsMethods, PillsServiceMethods }
 /** Bindings: wrangler.jsonc (worker-configuration.d.ts) with the RPC bindings typed, plus the secret. */
 export type AppEnv = Omit<Env, "AUTH" | "MAIL" | "BIRTHDAY" | "PILLS"> & {
 	AUTH: AuthBinding;
-	MAIL: MailAccountsMethods;
-	BIRTHDAY: BirthdayServiceMethods;
-	PILLS: PillsServiceMethods;
+	// The other apps' workers: a server that an app set up itself (docs/OPEN.md) has only those the person uses.
+	MAIL?: MailAccountsMethods;
+	BIRTHDAY?: BirthdayServiceMethods;
+	PILLS?: PillsServiceMethods;
 	/** Firebase service-account JSON; unset = no phone is told to sync. */
 	FCM_SERVICE_ACCOUNT?: string;
 };

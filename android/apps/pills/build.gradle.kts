@@ -44,10 +44,12 @@ dependencies {
   implementation(project(":core:store"))
   implementation(project(":core:network"))
   implementation(project(":core:auth"))
+  implementation(project(":core:onboarding"))
   implementation(project(":core:ui"))
   implementation(project(":core:update"))
   implementation(project(":core:push"))
   implementation(project(":core:push-socket"))
+  implementation(project(":core:push-unified"))
 
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)

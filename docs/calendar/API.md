@@ -10,7 +10,8 @@ Birthday.
 - **Our own calendars are the main ones**: they live here and are fully editable. **External** calendars are copies of
   Google and Outlook calendars, refreshed by polling: read only, apart from answering an invitation and setting your own
   alerts. The **Birthdays** calendar is read only and comes from Coco Birthday.
-- The phone keeps a full copy and schedules every alert itself, so everything works without a connection.
+- The phone keeps everything itself and rings every alert, so it works without a connection and **without an account**
+  (`docs/OPEN.md`). Only Google and Outlook calendars, birthdays, pills in the views and other devices need the server.
 
 ## Data
 
@@ -232,6 +233,22 @@ suits what. The tools' `annotations` say which only read and which can lose some
 
 What it writes reaches the phones with a push; the phone sets the alarm itself.
 
+## A phone without an account
+
+- **First start**: the phone makes the first calendar itself, as `ensureUser` does on the server. Every row waits to be sent.
+- **First sign-in** (`SyncEngine`, `CalendarRepository.join`): first everything the server has is read and nothing is sent. Then
+  the two default calendars become one, the server's, when they have the same name or one of them is empty; else the
+  phone's stays as a further calendar. Moved events keep ringing as they did. Then all of it is sent. An account that is
+  already in use keeps its own calendar and settings as they are.
+- **Whose the data is** is kept with it (user id and Coco Auth server). Signed in to another account, nothing is synced until
+  the person chose whether they are kept or removed.
+- **Signing out** asks: keep the own calendars on this phone (they go to the next account as new) or remove everything.
+  A session the server ended changes nothing.
+- **Sync in Settings** sets up a server on the person's own Cloudflare account (Coco Auth and this worker are packed into the app,
+  `docs/OPEN.md` §2) or signs in to one they have. Such a server has no Coco Mail, Birthday or Pills until those are set up
+  too: the worker does without them, and then there are just no such calendars.
+- **.ics files** are read, imported and written on the phone, with or without an account (`app.coco.calendar.ics`).
+
 ## Reminders from other apps on the phone
 
 An app for quickly taking down reminders or tasks keeps none itself: it hands them to the Coco Calendar app on the same phone,
@@ -240,7 +257,7 @@ without internet. Calendar stores and rings them, and syncs when it can. The app
 ```kotlin
 when (val r = CalendarReminders(context).add(NewReminder("Turn off the stove", at = "2026-12-24T17:00", alerts = listOf(ReminderAlert(0, ReminderStyle.ALARM))))) {
   is ReminderResult.Saved -> r.id       // for setDone(id, done) and delete(id)
-  is ReminderResult.Refused -> r.reason // to show: Calendar isn't installed, isn't signed in…
+  is ReminderResult.Refused -> r.reason // to show: Calendar isn't installed, the rule can't be read…
 }
 ```
 

@@ -17,7 +17,7 @@ export const pills: Product = {
 	color: "#0f8b8d",
 	readAt: "pills_at",
 	async events(env, userId, calendarId, at) {
-		const found = await env.PILLS.doses(userId, at - BACK, at + AHEAD);
+		const found = await env.PILLS?.doses(userId, at - BACK, at + AHEAD);
 		if (!found) return null;
 		// A dose is known by its pill, its day and which one of that day it is: one that moves keeps its row.
 		const nth = new Map<string, number>();

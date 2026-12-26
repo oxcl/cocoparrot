@@ -31,7 +31,7 @@ private const val SETTINGS = 2
 
 /** The three tabs: everyone, the starred people, the settings. A selection in a list puts its actions where the tabs are. */
 @Composable
-fun HomeScreen(onOpen: (PersonDto) -> Unit, onAdd: (starred: Boolean) -> Unit, onAccount: () -> Unit, onSync: () -> Unit) {
+fun HomeScreen(onOpen: (PersonDto) -> Unit, onAdd: (starred: Boolean) -> Unit, onAccount: () -> Unit) {
   val data = LocalData.current
   val scope = rememberCoroutineScope()
   val everyone by data.birthdays.people.collectAsStateWithLifecycle()
@@ -91,7 +91,7 @@ fun HomeScreen(onOpen: (PersonDto) -> Unit, onAdd: (starred: Boolean) -> Unit, o
     BottomTab("Settings", Icons.Outlined.Tune),
   )
   TabbedHome(tabs, tab, { tab = it; selection.clear() }, actions) { shown ->
-    if (shown == SETTINGS) SettingsScreen(onAccount, onSync)
+    if (shown == SETTINGS) SettingsScreen(onAccount)
     else PeopleTab(
       dates = if (everyone == null) null else if (shown == STARRED) foundStarred else foundUpcoming,
       nobody = (if (shown == STARRED) starred else everyone).isNullOrEmpty(),

@@ -26,7 +26,7 @@ const DONE: Record<string, string> = {
 };
 /** How a phone gets its pushes, and whether they can't arrive because this server lost that way. */
 function pushFact(env: AppEnv, push: PushTransport): string {
-	const name = { fcm: "Google push", socket: "Always connected", none: "Checks now and then" }[push];
+	const name = { fcm: "Google push", unified: "Coco Push", socket: "Always connected", none: "Checks now and then" }[push];
 	return isSupported(env, push) ? name : `${name} (this server can't send it)`;
 }
 

@@ -228,7 +228,7 @@ class ScreensTest {
     // It may have been scrolled to where the tabs float over it.
     rule.onNodeWithText(row).performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
     waitFor("Signed-in devices")
-    listOf("Coco account", "$row (owner)", "Two-step verification is on.", "Server: https://auth.test", "Change password", "Pixel 9 (this device)", "Old tablet").forEach(::waitFor)
+    listOf("Account and sync", "$row (owner)", "Two-step verification is on.", "Server: https://auth.test", "Change password", "Pixel 9 (this device)", "Old tablet").forEach(::waitFor)
     rule.onNodeWithContentDescription("Back").performClick()
     waitFor("Reminders")
     // Still on the Settings tab, scrolled to where it was.

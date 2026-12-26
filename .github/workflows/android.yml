@@ -55,7 +55,7 @@ jobs:
           key: robolectric-${{ hashFiles('android/gradle/libs.versions.toml') }}
           restore-keys: robolectric-
       - working-directory: android
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testDebugUnitTest lintDebug # lint: calls that need a newer Android, in the shared modules
 
   # Only where the release key is: never in a fork.
   build:

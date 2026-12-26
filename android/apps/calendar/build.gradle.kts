@@ -1,6 +1,7 @@
 plugins {
   alias(libs.plugins.coco.android.application)
   alias(libs.plugins.coco.android.compose)
+  alias(libs.plugins.coco.server)
 }
 
 android {
@@ -27,6 +28,7 @@ dependencies {
   implementation(project(":core:auth"))
   implementation(project(":core:ui"))
   implementation(project(":core:update"))
+  implementation(project(":core:onboarding"))
   implementation(project(":core:push"))
   implementation(project(":core:reminders"))
   implementation(project(":core:handover"))
@@ -51,3 +53,7 @@ dependencies {
 
 android.testOptions.unitTests.isIncludeAndroidResources = true
 
+// The .ics files and what is in them, shared with the server's side (docs/SHARED.md §7).
+tasks.withType<Test>().configureEach {
+  systemProperty("coco.fixtures", rootProject.file("../packages/calendar/fixtures").absolutePath)
+}

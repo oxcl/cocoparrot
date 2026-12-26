@@ -37,7 +37,6 @@ import androidx.core.content.FileProvider
 import app.coco.calendar.core.Agenda
 import app.coco.calendar.core.AlertText
 import app.coco.calendar.core.CalendarKind
-import app.coco.core.handover.AppLink
 import app.coco.calendar.core.Draft
 import app.coco.calendar.core.Event
 import app.coco.calendar.core.EventStatus
@@ -47,9 +46,11 @@ import app.coco.calendar.core.Occurrence
 import app.coco.calendar.core.Response
 import app.coco.calendar.core.Scope
 import app.coco.calendar.core.dateCalendar
+import app.coco.calendar.data.CalendarRepository
 import app.coco.calendar.data.Saved
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.Calendar
+import app.coco.core.handover.AppLink
 import app.coco.core.ui.ActionBar
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.ChoiceChip
@@ -151,10 +152,11 @@ private fun Details(o: Occurrence, agenda: Agenda, onDuplicate: (Occurrence) -> 
     MarkField(o.mark, e.title) { icon, label -> scope.launch { repo.setMark(e, icon, label) } }
   }
   if (o.calendar.isOwn) {
+    val repo = rememberRepo()
     val scope = rememberCoroutineScope()
     ChipRow {
       SecondaryButton(onClick = { onDuplicate(o) }) { Text("Duplicate") }
-      SecondaryButton(onClick = { scope.launch { share(context, o) } }) { Text("Share as .ics") }
+      SecondaryButton(onClick = { scope.launch { share(context, repo, o) } }) { Text("Share as .ics") }
     }
   } else if (o.calendar.kind == CalendarKind.PILLS) {
     remember { AppLink.find(context, AppLink.APP).firstNotNullOfOrNull { app -> app.packageName.takeIf { "pills" in it }?.let(context.packageManager::getLaunchIntentForPackage) } }
@@ -274,14 +276,11 @@ private fun OwnActions(o: Occurrence, onBack: () -> Unit, onEdit: (Occurrence) -
   }
 }
 
-/** The server writes the file, so it has to have the event first. */
-private suspend fun share(context: Context, o: Occurrence) {
-  val app = app(context)
+private suspend fun share(context: Context, repo: CalendarRepository, o: Occurrence) {
   val file = runCatching {
-    app.sync.sync()
-    val ics = app.api.eventIcs(o.eventId)
+    val ics = repo.icsOf(o.eventId) ?: return
     withContext(Dispatchers.IO) { File(context.cacheDir, "ics").apply { mkdirs() }.resolve("event.ics").apply { writeText(ics) } }
-  }.getOrElse { return context.say("Couldn't make the file: ${it.message ?: "no connection"}") }
+  }.getOrElse { return context.say("Couldn't make the file: ${it.message}") }
   val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
   val send = Intent(Intent.ACTION_SEND).setType("text/calendar").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   context.startActivity(Intent.createChooser(send, "Share event"))

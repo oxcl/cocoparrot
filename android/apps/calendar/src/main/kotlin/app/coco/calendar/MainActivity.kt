@@ -16,16 +16,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.coco.calendar.ui.CalendarOnboarding
 import app.coco.calendar.ui.LocalRefresh
 import app.coco.calendar.ui.LocalRepository
-import app.coco.core.alarm.AskAlarmPermissions
+import app.coco.calendar.ui.OtherAccountsEvents
 import app.coco.core.alarm.CocoAlarms
-import app.coco.core.auth.AccountState
-import app.coco.core.auth.CocoAuth
-import app.coco.core.auth.CocoSignInScreen
 import app.coco.core.common.CrashReporter
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CrashDialog
 import app.coco.core.update.NewVersionDialog
@@ -45,11 +43,9 @@ class MainActivity : ComponentActivity() {
           // A crash from last time is shown on its own first: if the app itself crashes while opening, this still comes up.
           var crash by remember { mutableStateOf(CrashReporter.takeUnseen(this@MainActivity)) }
           if (crash == null) NewVersionDialog(CalendarBrand.appName)
-          val state by CocoAuth.account.state.collectAsStateWithLifecycle()
           if (crash != null) {
             CrashDialog(crash!!, CalendarBrand.appName, onDismiss = { crash = null })
-          } else if (state is AccountState.SignedIn) {
-            AskAlarmPermissions()
+          } else {
             // Coming back to the app: catch up with the server, and look at the alarms again (permissions, time zone).
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
               lifecycleScope.launch {
@@ -57,9 +53,10 @@ class MainActivity : ComponentActivity() {
                 runCatching { app.sync.sync() }
               }
             }
-            CompositionLocalProvider(LocalRepository provides app.repo, LocalRefresh provides app::refresh) { MainNavigation(app.incoming) }
-          } else {
-            CocoSignInScreen(CocoAuth.account, CalendarBrand.appName, onSignedIn = {})
+            OnboardingGate(CalendarOnboarding) {
+              CompositionLocalProvider(LocalRepository provides app.repo, LocalRefresh provides app::refresh) { MainNavigation(app.incoming) }
+              OtherAccountsEvents(app)
+            }
           }
         }
       }

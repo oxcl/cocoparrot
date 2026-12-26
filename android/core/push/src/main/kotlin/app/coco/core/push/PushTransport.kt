@@ -13,8 +13,8 @@ data class PushRegistration(val transport: String, val token: String? = null)
 /** Whether a transport can be used on this phone, in this build. */
 sealed interface PushAvailability {
   data object Available : PushAvailability
-  /** [reason] is a whole sentence, shown to the person. */
-  data class Unavailable(val reason: String) : PushAvailability
+  /** [reason] is a whole sentence, shown to the person. [remedy]: what they can do about it, and its button. */
+  data class Unavailable(val reason: String, val remedy: Pair<String, Intent>? = null) : PushAvailability
 }
 
 /** What a transport is doing now. [ok] is false when notifications don't arrive at the moment. */
@@ -26,11 +26,11 @@ data class PushRequest(val title: String, val text: String, val button: String, 
 /**
  * One way messages from the server reach this phone. Everything around it (the choice, telling the server, reading a
  * message, showing the notification) is shared: [CocoPush] holds it, and a transport hands each message to
- * [CocoPush.dispatch]. A new way (ntfy, Gotify, a helper app) is one more implementation here and one more sender in
+ * [CocoPush.dispatch]. A new way is one more implementation here and one more sender in
  * `packages/push` on the server, under the same [id].
  */
 interface PushTransport {
-  /** What the server calls it: "fcm", "socket", "none". */
+  /** What the server calls it: "fcm", "unified", "socket", "none". */
   val id: String
 
   val title: String
@@ -65,7 +65,7 @@ interface PushTransport {
 
   companion object {
     /**
-     * The transports that come with the build as their own module (core:push-fcm). They are found, not named: a build
+     * The transports that come with the build as their own module (core:push-fcm, core:push-unified). They are found, not named: a build
      * without the module simply doesn't have the option.
      */
     fun discover(): List<PushTransport> =

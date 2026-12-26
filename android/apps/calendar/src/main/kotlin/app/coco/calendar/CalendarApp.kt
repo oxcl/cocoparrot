@@ -8,6 +8,7 @@ import app.coco.calendar.alarm.calendarAlarms
 import app.coco.calendar.data.CalendarApi
 import app.coco.calendar.data.CalendarRepository
 import app.coco.calendar.data.LocalDb
+import app.coco.calendar.data.Owner
 import app.coco.calendar.data.Registration
 import app.coco.calendar.data.SyncEngine
 import app.coco.calendar.data.SyncWorker
@@ -17,6 +18,7 @@ import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
+import app.coco.core.cloud.CloudSync
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.InstallationId
 import app.coco.core.common.KeyValueStore
@@ -24,6 +26,7 @@ import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.ItemApp
+import app.coco.core.push.NoItemActions
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,9 +36,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The app id of Coco Auth sessions and of push payloads. */
 const val APP_ID = "calendar"
+
+/** How long signing out waits for what is still to be sent. */
+private const val SEND_MS = 15_000L
 
 class CalendarApp : Application() {
   /** Background work. A failure in it is recorded (the next launch shows it) instead of taking the app down. */
@@ -50,10 +57,42 @@ class CalendarApp : Application() {
 
   /** Everything the screens and the alarms read, on this phone. */
   val repo: CalendarRepository by lazy { CalendarRepository(db) }
-  val sync: SyncEngine by lazy { SyncEngine(repo, onBadRow = { CrashReporter.record(this, it) }) { api } }
+  val sync: SyncEngine by lazy { SyncEngine(repo, ::owner, onBadRow = { CrashReporter.record(this, it) }) { api } }
 
-  /** [refreshAll], which goes on when the screen that asked is left. */
-  suspend fun refresh(): String? = scope.async { refreshAll(api::refresh, sync::sync) }.await()
+  /** Who is signed in, and where: every server counts its accounts from 1. */
+  private fun owner(): Owner? = CocoAuth.account.user?.let { Owner("${it.id}@${CocoAuth.account.servers.authUrl}", it.username) }
+
+  /** Somebody is signed in, and the data here is another's. */
+  fun isAnothers(theirs: Owner?): Boolean = theirs != null && owner().let { it != null && it.key != theirs.key }
+
+  /** [refreshAll], which goes on when the screen that asked is left. Without an account everything is here. */
+  suspend fun refresh(): String? = if (!CocoAuth.account.isSignedIn) null else scope.async { refreshAll(api::refresh, sync::sync) }.await()
+
+  private suspend fun leave(keep: Boolean) {
+    sync.leave(keep)
+    if (!keep) NotificationManagerCompat.from(this).cancelAll()
+  }
+
+  /** The person signs out, and their data stays on this phone or goes from it. Leaving the screen doesn't stop it halfway. */
+  suspend fun signOut(remove: Boolean) = scope.launch {
+    // What wasn't sent yet, if there is a connection.
+    withTimeoutOrNull(SEND_MS) { runCatching { sync.sync() } }
+    registration.signOut { CocoAuth.account.signOut() }
+    CloudSync.shared.forget()
+    leave(keep = !remove)
+  }.join()
+
+  /** The data of the account before is added to the one that is signed in now, or goes. */
+  suspend fun takeOver(keep: Boolean) = scope.launch {
+    leave(keep)
+    SyncWorker.request(this@CalendarApp)
+  }.join()
+
+  /** Signed in to the wrong account: out again, and what is on the phone stays the other account's. */
+  suspend fun cancelSignIn() = scope.launch {
+    registration.signOut { CocoAuth.account.signOut() }
+    CloudSync.shared.forget()
+  }.join()
 
   /** What other Coco apps want rung. */
   val appReminders: AppReminders by lazy { AppReminders(this) }
@@ -102,23 +141,19 @@ class CalendarApp : Application() {
     CocoPush.init(this, CalendarPush, safeMode = safeMode)
     SyncWorker.schedulePeriodic(this)
 
+    CloudSync.init(this, account, APP_ID).check()
     scope.launch {
+      repo.begin()
       account.state.collect {
         when (it) {
-          is AccountState.SignedOut -> {
-            repo.clear()
-            registration.forget()
-            NotificationManagerCompat.from(this@CalendarApp).cancelAll()
-            CocoAlarms.refresh()
-          }
+          // At every start without an account too: the data stays (only signing out can remove it, [signOut]).
+          is AccountState.SignedOut -> registration.forget()
           // Every start (and every sign-in): the server gets this phone's push token and zone, and the data is synced.
           is AccountState.SignedIn -> {
-            repo.load()
             runCatching { registration.register() }
             runCatching { sync.sync() }
             runCatching { registration.sendWake() }
           }
-          else -> Unit
         }
       }
     }
@@ -126,7 +161,7 @@ class CalendarApp : Application() {
     scope.launch {
       repo.state.debounce(300).collect {
         CocoAlarms.refresh()
-        if (account.isSignedIn && !repo.dirty(1).isEmpty) SyncWorker.request(this@CalendarApp)
+        if (account.isSignedIn && repo.hasUnsent()) SyncWorker.request(this@CalendarApp)
       }
     }
   }

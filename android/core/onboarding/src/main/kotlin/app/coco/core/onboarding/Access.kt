@@ -1,0 +1,115 @@
+package app.coco.core.onboarding
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.coco.core.ui.AccessSheet
+
+/**
+ * For what the person just touched and [permission] is needed for, any time after the first start. The returned function runs
+ * [onGranted] at once when it is allowed. Else a sheet says [why]; after OK comes Android's question or its settings, and once it
+ * is allowed [onGranted] goes on by itself. Declined, nothing happens until they touch it again.
+ */
+@Composable
+fun rememberAccess(permission: AppPermission, why: String = permission.why, onGranted: () -> Unit = {}): () -> Unit {
+  val context = LocalContext.current
+  val go by rememberUpdatedState(onGranted)
+  var asking by rememberSaveable { mutableStateOf(false) }
+  if (asking) AskAccess(permission, why) { allowed ->
+    asking = false
+    if (allowed) go()
+  }
+  return { if (permission.granted(context)) go() else asking = true }
+}
+
+/** Notifications, the same in every app: Android asks for them from version 13 on, before that they are a switch in its settings. */
+fun notificationPermission(why: String, required: Boolean = false) = AppPermission(
+  Icons.Outlined.Notifications, "Notifications", why,
+  names = if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList(),
+  required = required,
+  page = if (Build.VERSION.SDK_INT >= 33) null else ::notificationSettings,
+  granted = { NotificationManagerCompat.from(it).areNotificationsEnabled() },
+)
+
+/** The sheet and what follows it. [onClose] hears once whether it is allowed now. */
+@Composable
+internal fun AskAccess(permission: AppPermission, why: String = permission.why, onClose: (allowed: Boolean) -> Unit) {
+  val context = LocalContext.current
+  val activity = LocalActivity.current
+  var closed by remember { mutableStateOf(false) }
+  fun close(allowed: Boolean) {
+    if (closed) return // the answer and the return to the app both tell
+    closed = true
+    onClose(allowed)
+  }
+  // Android asks twice at most, and then answers "no" by itself.
+  var silent by rememberSaveable { mutableStateOf(false) }
+  // Whether they said no once: Android tells only this, not whether it will ask.
+  fun refusedOnce() = permission.names.any { activity?.shouldShowRequestPermissionRationale(it) == true }
+  var before by rememberSaveable { mutableStateOf(false) }
+  val question = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    when {
+      permission.granted(context) -> close(true)
+      before || refusedOnce() -> close(false) // they were asked, and said no
+      else -> silent = true
+    }
+  }
+  // For a result, as the question for a role (the phone app, the SMS app) works only so.
+  val page = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+  // Back from a page: allowed there, or the sheet stays to try again.
+  LifecycleResumeEffect(Unit) {
+    if (permission.granted(context)) close(true)
+    onPauseOrDispose {}
+  }
+
+  val asks = permission.names.isNotEmpty() && !silent
+  AccessSheet(
+    permission.icon,
+    "Allow ${permission.title.replaceFirstChar(Char::lowercase)}?",
+    if (silent) "$why\n\nAndroid doesn't ask for this any more. Open its settings for this app and allow it there${if (permission.isNotifications) "" else ", under Permissions"}." else why,
+    if (silent || (!asks && permission.page == null)) "Open settings" else "OK",
+    onAllow = {
+      if (asks) {
+        before = refusedOnce()
+        question.launch(permission.names.toTypedArray())
+      } else {
+        try {
+          page.launch(permission.page?.invoke(context) ?: permission.settings(context))
+        } catch (_: ActivityNotFoundException) {
+          page.launch(appSettings(context)) // a phone without this page
+        }
+      }
+    },
+    onDismiss = { close(false) },
+  )
+}
+
+/** What tells whether this was asked before; one that asks for more than it did is new. */
+internal val AppPermission.id get() = names.ifEmpty { listOf(title) }.joinToString(",")
+
+private val AppPermission.isNotifications get() = names == listOf(Manifest.permission.POST_NOTIFICATIONS)
+
+private fun AppPermission.settings(context: Context) = if (isNotifications) notificationSettings(context) else appSettings(context)
+
+internal fun appSettings(context: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+
+private fun notificationSettings(context: Context) = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)

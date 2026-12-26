@@ -205,7 +205,7 @@ async function refreshAccounts(env: AppEnv, budget: Budget, userId: number): Pro
 		const [user] = await env.AUTH.getUsers([userId]);
 		// Without the app there is nobody to keep copies for.
 		const allowed = !!user && !user.disabled && user.apps.includes(APP);
-		const accounts = allowed ? await env.MAIL.calendarAccounts(userId) : [];
+		const accounts = allowed && env.MAIL ? await env.MAIL.calendarAccounts(userId) : [];
 		const ids = JSON.stringify(accounts.map((a) => a.id));
 		const changes = new Changes(env, userId);
 		removeCalendars(changes, at, "account_id NOT IN (SELECT value FROM json_each(?3))", ids);

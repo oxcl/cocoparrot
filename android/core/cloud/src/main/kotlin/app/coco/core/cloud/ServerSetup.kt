@@ -43,12 +43,15 @@ class ServerSetup(
   private val answers: suspend (String) -> Boolean,
 ) {
   /** Sets up or updates Coco Auth and [worker]. */
-  suspend fun setUp(worker: String, progress: SetupProgress = SetupProgress {}): ServerAddresses {
-    val bundles = listOf(files.bundle(AUTH), files.bundle(worker))
+  suspend fun setUp(worker: String, progress: SetupProgress = SetupProgress {}): ServerAddresses = setUp(worker, withAi = false, progress)
+
+  /** [withAi]: Coco AI too when it isn't there yet. One that is there is kept up to date by the apps that bring it. */
+  private suspend fun setUp(worker: String, withAi: Boolean, progress: SetupProgress): ServerAddresses {
     progress.now("Looking at your Cloudflare account")
     val subdomain = api.subdomain(account) ?: "coco-${ServerKeys.bytes(4).hex()}".also { api.createSubdomain(account, it) }
     fun address(name: String) = "https://$name.$subdomain.workers.dev"
     val existing = api.workers(account).toMutableMap()
+    val bundles = listOfNotNull(files.bundle(AUTH), files.bundle(worker), aiBundle(worker)?.takeIf { withAi || it.name in existing })
     // All of them are looked at before anything is changed.
     val states = bundles.associate { it.name to if (it.name in existing) state(it.name) else null }
 
@@ -56,7 +59,11 @@ class ServerSetup(
     for (bundle in bundles) {
       val now = states[bundle.name]
       if (now != null && (now.hash == bundle.hash || now.version > bundle.version)) continue
-      val what = if (bundle.worker == AUTH) "sign-in" else "your data"
+      val what = when (bundle.worker) {
+        AUTH -> "sign-in"
+        AI -> "AI"
+        else -> "your data"
+      }
       progress.now(if (now == null) "Setting up the server for $what" else "Updating the server for $what")
       deploy(bundle, existing, fresh = now == null, auth = auth, self = address(bundle.name))
       existing[bundle.name] = bundle.durableObjectMigrations.lastOrNull()?.tag
@@ -64,18 +71,46 @@ class ServerSetup(
     progress.now("Connecting the servers")
     connect(existing.keys)
     progress.now("Waiting for the servers to answer")
-    for (bundle in bundles) awaitAnswer(address(bundle.name))
+    for (bundle in bundles.filter { it.public }) awaitAnswer(address(bundle.name))
     return ServerAddresses(auth, address(bundles[1].name))
   }
 
   /** Whether the servers are older than the ones this app brings. Null: they aren't there, or were set up by hand. */
   suspend fun isOutdated(worker: String): Boolean? {
     val existing = api.workers(account).keys
-    return listOf(AUTH, worker).map { files.bundle(it) }.map { bundle ->
+    return listOfNotNull(files.bundle(AUTH), files.bundle(worker), aiBundle(worker)?.takeIf { it.name in existing }).map { bundle ->
       if (bundle.name !in existing) return null
       val now = mark(api.bindings(account, bundle.name)) ?: return null
       now.hash != bundle.hash && now.version <= bundle.version
     }.any { it }
+  }
+
+  /** Coco AI, when the app brings it: when its own worker calls it. */
+  private fun aiBundle(worker: String): ServerBundle? = if (files.bundle(worker).services.any { it.service == AI_NAME }) files.bundle(AI) else null
+
+  /** What answers the apps' AI features. Null: nobody has chosen yet, on any phone. */
+  suspend fun ai(): AiChoice? {
+    if (AI_NAME !in api.workers(account)) return null
+    val vars = api.bindings(account, AI_NAME).associate { it.text("name") to it.text("text") }
+    return when (val url = vars[AI_URL]) {
+      null -> AiChoice.Cloudflare
+      OFF -> AiChoice.Off
+      else -> AiChoice.Own(url, vars[AI_MODEL].orEmpty())
+    }
+  }
+
+  /** Sets up Coco AI if it isn't there and tells it whom to ask; [key] is for [AiChoice.Own]. */
+  suspend fun setAi(worker: String, choice: AiChoice, key: String, progress: SetupProgress) {
+    setUp(worker, withAi = true, progress)
+    progress.now("Setting up AI")
+    val new = when (choice) {
+      AiChoice.Off -> listOf(text(AI_URL, OFF))
+      AiChoice.Cloudflare -> emptyList()
+      is AiChoice.Own -> listOf(text(AI_URL, choice.url), text(AI_MODEL, choice.model), buildJsonObject { put("type", "secret_text"); put("name", AI_KEY); put("text", key) })
+    }
+    // What isn't named any more is gone, an old key too.
+    val kept = api.bindings(account, AI_NAME).mapNotNull { it.text("name") } - setOf(AI_URL, AI_MODEL, AI_KEY)
+    api.changeBindings(account, AI_NAME, kept.map(::inherit) + new)
   }
 
   /**
@@ -134,7 +169,7 @@ class ServerSetup(
       throw e
     }
     api.schedule(account, bundle.name, bundle.crons)
-    api.publish(account, bundle.name)
+    if (bundle.public) api.publish(account, bundle.name)
   }
 
   /** The same bookkeeping as Wrangler's, so that the person may go on by hand. */
@@ -157,7 +192,7 @@ class ServerSetup(
       put("compatibility_date", bundle.compatibilityDate)
       put("compatibility_flags", JsonArray(bundle.compatibilityFlags.map(::JsonPrimitive)))
       put("observability", buildJsonObject { put("enabled", true) })
-      if (!fresh) put("keep_bindings", JsonArray(listOf(JsonPrimitive("secret_text"))))
+      if (!fresh) put("keep_bindings", JsonArray(listOf("secret_text", "plain_text").map(::JsonPrimitive)))
       put("bindings", buildJsonArray {
         bundle.vars.forEach { (name, value) -> add(text(name, value.replace("{auth}", auth).replace("{self}", self))) }
         add(text(MARK, "${bundle.version} ${bundle.hash}"))
@@ -167,6 +202,7 @@ class ServerSetup(
         bundle.durableObjects.forEach { add(buildJsonObject { put("type", "durable_object_namespace"); put("name", it.binding); put("class_name", it.className) }) }
         bundle.buckets.forEach { add(buildJsonObject { put("type", "r2_bucket"); put("name", it.binding); put("bucket_name", it.name) }) }
         database?.let { add(buildJsonObject { put("type", "d1"); put("name", bundle.database!!.binding); put("id", it) }) }
+        bundle.ai?.let { add(buildJsonObject { put("type", "ai"); put("name", it) }) }
         assets?.binding?.let { add(buildJsonObject { put("type", "assets"); put("name", it) }) }
       })
       if (assets != null) put("assets", buildJsonObject { put("jwt", ticket); put("config", assets.config) })
@@ -230,7 +266,7 @@ class ServerSetup(
       val wanted = CocoJson.decodeFromString<List<ServerBundle.Service>>(bindings.first { it.text("name") == WANTS }.text("text") ?: "[]")
       val new = wanted.filter { it.service in existing && it.binding !in names }
       if (new.isEmpty()) continue
-      api.changeBindings(account, worker, names.map { buildJsonObject { put("type", "inherit"); put("name", it) } } + new.map(::service))
+      api.changeBindings(account, worker, names.map(::inherit) + new.map(::service))
     }
   }
 
@@ -241,6 +277,8 @@ class ServerSetup(
     }
     throw SetupException("The new server is there but doesn't answer yet. New addresses can take a few minutes: try again shortly.")
   }
+
+  private fun inherit(name: String) = buildJsonObject { put("type", "inherit"); put("name", name) }
 
   private fun text(name: String, value: String) = buildJsonObject { put("type", "plain_text"); put("name", name); put("text", value) }
 
@@ -257,6 +295,14 @@ class ServerSetup(
 
   private companion object {
     const val AUTH = "auth"
+    const val AI = "ai"
+    const val AI_NAME = "coco-ai"
+
+    // What Coco AI reads (workers/ai/src/llm.ts).
+    const val AI_URL = "AI_URL"
+    const val AI_MODEL = "AI_MODEL"
+    const val AI_KEY = "AI_KEY"
+    const val OFF = "off"
     /** "<version> <hash>" of the bundle a worker was made from. */
     const val MARK = "COCO_BUNDLE"
     const val WANTS = "COCO_WANTS"

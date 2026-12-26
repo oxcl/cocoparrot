@@ -13,8 +13,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -135,6 +138,33 @@ class DraftBoxTest {
     assertEquals(listOf("${draft.id}/${f.id}=abc"), files)
     assertEquals(listOf(f), there.values.single().files)
     assertNull(box.addFile(draft.copy(files = listOf(f.copy(size = MAX_FILES_BYTES))), "b", "x/y", "b".byteInputStream()))
+  }
+
+  @Test fun aFileAddedWhileTheDraftIsSavedStays() = runBlocking {
+    val box = box()
+    repeat(30) { round ->
+      val id = "$round"
+      val first = box.addFile(draft.copy(id = id), "a", "text/plain", "a".byteInputStream())!!
+      box.changed(draft.copy(id = id, files = listOf(first)))
+      val saving = launch(Dispatchers.IO) { box.sync() }
+      val second = withContext(Dispatchers.IO) { box.addFile(draft.copy(id = id), "b", "text/plain", "b$round".byteInputStream())!! }
+      saving.join()
+      delay(5) // what the server has is cleared away
+      box.changed(draft.copy(id = id, files = listOf(first, second)))
+      assertTrue(box.sync())
+      assertTrue("$round", "$id/${second.id}=b$round" in files)
+    }
+  }
+
+  @Test fun signingOutLosesOnlyWhatTheServerCannotGet() = runBlocking {
+    val box = box()
+    box.changed(draft)
+    assertFalse(box.hasUnsaved())
+    offline = true
+    box.changed(draft.copy(text = "Two"))
+    assertTrue(box.hasUnsaved())
+    box.discard(draft.id)
+    assertFalse(box.hasUnsaved())
   }
 
   @Test fun undoTakesItBack_beforeAndAfterTheServerHasIt() = runBlocking {

@@ -67,6 +67,8 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | Top of a tab | `CocoTopBar(title)` without a way back, which makes the title large; `SidebarTopBar` (menu button) with a `ListHeading` as the list's first row when there is a sidebar |
 | Top of any other screen | `CocoTopBar(title, onBack, subtitle, avatar)` |
 | The app's icon and name | `BrandName`, in the drawer, at sign-in and in a question over other apps |
+| The first start | `OnboardingGate` with an `Onboarding` (core:onboarding); never a page of the app's own |
+| A permission or a setting of the phone, after the first start | `rememberAccess(permission) { … }` (core:onboarding) around what needs it; `AccessSheet` for a setting that isn't a permission. The sheet says why, and only OK brings up Android's question or settings: never one without the other, never a launcher of the app's own |
 | Drawer | `ServerDrawer`: a quiet field for what is open, counts at the right, a coloured dot for a line or an importance |
 | List | `CocoPagedList(group = …)` with `CocoListRow`, or `rowGroups` inside a list of your own, `RowCard` on a page that isn't a list; `CocoListRow(end = …, below = …)` for a label or a button on the row; `EmptyState` when there is nothing, `AllDone` when everything is done |
 | The open item | `ListSheet`: a card-coloured panel under the top bar |
@@ -86,7 +88,7 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | What to do with a form or a page of facts | `ActionBar` at the bottom |
 | A card of its own | `CocoCard`; `ChoiceCard` for one of a few options (`unavailable` says why one can't be chosen) |
 | Settings and forms | `FormScaffold` with `SettingsSection`s |
-| The Coco account | In Settings only `CocoAccountRow` ("Signed in as …", `core/auth`); it opens `CocoAccountScreen`, a page with everything else |
+| The Coco account | In Settings only `SyncRow` ("Sync" or "Signed in as …", `core/cloud`); it opens `AccountPage` (`core/onboarding`), a page with the account, the server, AI and notifications |
 | "Done", with undo | `CocoSnackbarHost`, `showUndo` |
 
 ### Destructive buttons

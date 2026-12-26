@@ -1,6 +1,6 @@
 /**
- * One sender per push transport. A new way of reaching phones (ntfy, Gotify, a helper app) is one more {@link SENDERS}
- * entry here and one more `PushTransport` in the app's `core:push`; nothing else on the server changes.
+ * One sender per push transport. A new way of reaching phones is one more {@link SENDERS} entry here and one more
+ * `PushTransport` in the app's `core:push`; nothing else on the server changes.
  *
  * Who is notified, about what, and whether the phone may still be told stays in the product: it calls {@link deliver}
  * with the phones it has just checked.
@@ -8,6 +8,7 @@
 import { createFcm, parseServiceAccount } from "@coco/worker-kit";
 import { hubFor, type PushHubEnv } from "./hub";
 import type { PushTransport } from "./registration";
+import { parseWebPushAddress, sendWebPush } from "./webpush";
 
 /** What a worker that pushes needs: the hub binding, and the Firebase key if it offers Google's push. */
 export interface PushEnv extends PushHubEnv {
@@ -72,7 +73,18 @@ const socket: PushSender = {
 	keepContainers: (env, deviceId, containers) => hubFor(env, deviceId).keepContainers(containers),
 };
 
-export const SENDERS = { socket, fcm } satisfies Record<string, PushSender>;
+/** UnifiedPush: another app on the phone (Coco Push, ntfy) receives for all of them. The token is a {@link WebPushAddress}. */
+const unified: PushSender = {
+	available: () => true,
+	validToken: (token) => parseWebPushAddress(token) !== null,
+	async send(_env, to, data) {
+		const res = await sendWebPush(parseWebPushAddress(to.token!)!, data);
+		await res.body?.cancel();
+		return res.ok ? { ok: true } : { ok: false, gone: res.status === 404 || res.status === 410, error: `the push service answered ${res.status}` };
+	},
+};
+
+export const SENDERS = { socket, unified, fcm } satisfies Record<string, PushSender>;
 export type SendingTransport = keyof typeof SENDERS;
 
 async function sendOne(env: PushEnv, target: PushTarget, transport: SendingTransport, data: Record<string, string>): Promise<PushResult> {

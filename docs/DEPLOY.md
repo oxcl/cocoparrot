@@ -308,7 +308,23 @@ cd ../..
 
 Then give users the app in the console (the owner has it already).
 
-## 10. Check
+## 10. Coco Push
+
+After `coco-auth` (its `APPS` has `push`), before the products that send to it.
+
+```sh
+cd workers/push
+npx wrangler d1 create coco-push             # done for this account (id in wrangler.jsonc)
+npx wrangler d1 migrations apply coco-push --remote
+npx wrangler deploy
+openssl rand -base64 32 | npx wrangler secret put SEALING_KEY   # once; a new one makes the stored Firebase keys unreadable
+cd ../..
+```
+
+A worker that sends to it needs `global_fetch_strictly_public` among its compatibility flags: without it Cloudflare refuses
+a call to another worker of the same account by its public address.
+
+## 11. Check
 
 ```sh
 curl -s -X POST https://auth.cocoparrot.com/v1/login -H 'Content-Type: application/json' \
@@ -321,7 +337,7 @@ curl -s https://messenger.cocoparrot.com/api/v1/me -H "Authorization: Bearer <ac
 `POST /v1/login/mfa {"mfaToken":"…","code":"123456"}`.) Then sign in to https://mail.cocoparrot.com and
 https://messenger.cocoparrot.com with the same account: the mail accounts and the SMS history are there.
 
-## 10. Phones
+## 12. Phones
 
 - **Mail**: install the new build and sign in with the Coco account. The app registers its push token again.
 - **Messenger**: install the new build and sign in under Settings. The phone registers as a device by its

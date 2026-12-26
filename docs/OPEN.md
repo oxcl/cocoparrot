@@ -20,14 +20,18 @@ An app opens to its content. No sign-in wall, no question about servers, no empt
   So `account.state` never triggers a deletion (it says `SignedOut` at every start of an app without an account).
 - **Signing out asks**: "Keep on this phone" (what is there becomes data without an account) or "Remove from this phone".
 - **Signing in brings it along.** Data without an account is sent up as new. Data of *another* account isn't: when the
-  user id differs from the one the data belongs to, the app asks as above first.
+  server address or the user id differs from the one the data belongs to, the app asks as above first (the first user of every
+  self-made server is id 1, so the id alone says nothing).
+- **The first sync pulls everything before it sends anything.** The same thing entered by hand on two phones has two ids: join
+  what is plainly the same (Pills does), or it is there twice.
+- What has to run without a connection, such as handing reminders to Calendar, can't be in a worker that waits for one.
 - **A database that holds the only copy is never dropped**: `AndroidSqlDb(…, upgrades = mapOf(2 to listOf("ALTER …")))`. Without
   `upgrades` it is a cache.
 - What needs a server says so where it is used, in one sentence, and offers to set it up. Settings has one row, **Sync**,
   in place of the account row while there is no account.
 
-What can't be done without a server: Mail (it works on the mailboxes for you), Assistant (it needs a model) and the agents
-and CVs of Jobs. These apps open to a short explanation and the set-up.
+What can't be done without a server: Mail (it works on the mailboxes for you), and the agents and CVs of Jobs. These apps
+open to a short explanation and the set-up.
 
 ## 2. Your own server, set up by the app
 
@@ -69,7 +73,40 @@ The apps hold no push code of Google's and no connection of their own. They spea
   **own** Firebase project, whose settings it reads from the file they pick, while running. No one has to build an app.
 - Alarms and reminders need none of this: they ring from the phone.
 
-## 5. One build
+## 5. The first start
+
+Every app starts the same way: `core:onboarding`. An app says what is its own (`Onboarding`) and puts its content into
+`OnboardingGate`; Birthday is the example (`ui/FirstStart.kt`).
+
+1. **Slides**: what the app is for, two to four pages with a picture that moves (`SlidePicture`, or a picture made of the app's
+   own components), then **Get started**.
+2. **The app's own steps** (`OwnStep`), such as becoming the phone's app for SMS.
+3. **Permissions** on one page, each with its reason. Only what the app can't do without is `required`.
+4. **As in another app?** What the person settled in one Coco app is offered here with one tap: their Cloudflare account, or the
+   Coco account, and how notifications arrive (`PhoneSettings`: between apps with our signature only). Then a second app only
+   asks for its own permissions.
+5. **Sync**, with "Not now". A server of one's own, by Cloudflare for now; another provider would be another choice there.
+6. **AI**, in apps that use it (`Onboarding.ai` says for what): Cloudflare's own models, any service that speaks OpenAI's protocol
+   with one's own key, or none. The app sets up Coco AI on the person's account and tells it whom to ask, so all apps on that
+   server have the same and only the first one asks (`CloudSync.setAi`; [`docs/ai/API.md`](ai/API.md), "Provider"). `coco.server`
+   packs Coco AI by itself when the app's worker calls it.
+7. **Notifications**, once there is a server they come from: Coco Push (with a button to get it; its `full` build also does
+   one's own Firebase), another UnifiedPush app, a connection of the app's own, or none.
+
+There is no app for accounts: Android lets no app install another without asking, so this is shared code in every app. All of it can
+be changed on one page, `AccountPage(onboarding, …)`, the same in every app and opened from `SyncRow` in Settings: the account, the
+server and its updates, AI, notifications. An app that was only updated doesn't greet; it goes on as before.
+
+**Permissions after the first start.** Each is one `AppPermission`, kept as a value and used in both places
+(`notificationPermission(why)` is the shared one for notifications):
+
+- *Declined, and needed now*: `val import = rememberAccess(ForContacts) { … }`, called by the button. A sheet from below says why; OK
+  brings Android's question, or its settings when Android no longer asks (after two refusals) or has only a page for it. Allowed,
+  what was touched goes on by itself. Declined, nothing more happens until it is touched again.
+- *New with an update*: add it to `Onboarding.permissions`. `OnboardingGate` asks for it once with the same sheet, one at a start.
+- *Required and taken away*: `OnboardingGate` shows the page of the first start in front of the app until it is back.
+
+## 6. One build
 
 The flavors `full` and `foss` go away: one APK, without Google code and without the owner's addresses, for GitHub, F-Droid and
 Google Play. Only Coco Push has a second one, with Google's push.
@@ -89,9 +126,13 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | Setting up and updating a server (core:cloud) | done |
 | Screens: Sync, set-up, server update | done, with the token page; "Sign in with Cloudflare" waits for its registration |
 | The app says when there is a newer one (core:update) | done |
-| Local first: Pills, Dialer, Messenger | done; Messenger still opens the sign-in screen from "Sync", not the set-up |
-| Local first: Calendar | its session |
+| Local first: Pills, Dialer, Calendar, Messenger | done |
 | Local first, set-up, reminders without an account: Birthday | done, the example to follow |
-| Coco Push, UnifiedPush | Master Chief |
-| Jobs, Mail, Assistant: open without a wall | their sessions, after the set-up screens |
+| Coco Push, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)); Calendar still needs the `unified` transport |
+| Open without a wall: Mail | done |
+| Open without a wall: Jobs | its session, after the set-up screens |
+| First start and account page (`core:onboarding`): Birthday, Pills | done |
+| First start: Mail | done; setting up its server waits for core:cloud |
+| First start: the others | their sessions |
+| AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |
 | One build, reproducible, F-Droid | last |

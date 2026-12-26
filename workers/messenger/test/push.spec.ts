@@ -181,13 +181,13 @@ describe("choosing how pushes arrive", () => {
 	it("register and PUT /push say what this server can deliver", async () => {
 		const token = signIn();
 		const r = await register(token, { installationId: installationId(), name: "Phone", push: { transport: "socket" } });
-		expect(await r.json()).toMatchObject({ pushTransports: ["socket"] });
+		expect(await r.json()).toMatchObject({ pushTransports: ["socket", "unified"] });
 		const id = await deviceId(token);
 		expect(await pushOf(id)).toEqual({ transport: "socket", token: null });
-		expect(await (await setPush(token, { transport: "none" })).json()).toEqual({ ok: true, pushTransports: ["socket"] });
+		expect(await (await setPush(token, { transport: "none" })).json()).toEqual({ ok: true, pushTransports: ["socket", "unified"] });
 		expect(await pushOf(id)).toEqual(NONE);
 		await capturePushes(async () => {
-			expect(await (await setPush(token, { transport: "fcm", token: "firebase-token" })).json()).toEqual({ ok: true, pushTransports: ["socket", "fcm"] });
+			expect(await (await setPush(token, { transport: "fcm", token: "firebase-token" })).json()).toEqual({ ok: true, pushTransports: ["socket", "unified", "fcm"] });
 			expect(await pushOf(id)).toEqual({ transport: "fcm", token: "firebase-token" });
 		});
 	});
@@ -198,7 +198,7 @@ describe("choosing how pushes arrive", () => {
 		await setPush(token, { transport: "socket" });
 		const refused = await setPush(token, { transport: "fcm", token: "firebase-token" });
 		expect(refused.status).toBe(409);
-		expect(await refused.json()).toMatchObject({ error: "push_unsupported", pushTransports: ["socket"] });
+		expect(await refused.json()).toMatchObject({ error: "push_unsupported", pushTransports: ["socket", "unified"] });
 		expect(await pushOf(id)).toEqual({ transport: "socket", token: null });
 		const fresh = signIn();
 		const r = await register(fresh, { installationId: installationId(), name: "Phone", push: { transport: "fcm", token: "firebase-token" } });

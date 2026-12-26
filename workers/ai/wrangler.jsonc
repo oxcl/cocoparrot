@@ -15,6 +15,9 @@
 			"migrations_dir": "migrations",
 		},
 	],
+	// Workers AI: used when nothing else is set (src/llm.ts, providerOf).
+	"ai": { "binding": "AI" },
 	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
-	//   OPENCODE_API_KEY  OpenCode Go API key (also accepted by the OpenCode Zen free endpoint). Without it every call fails with ai_unavailable.
+	//   OPENCODE_API_KEY  OpenCode Go API key (also accepted by the OpenCode Zen free endpoint).
+	//   AI_URL, AI_MODEL, AI_KEY  another service instead; the app sets them (docs/OPEN.md)
 }

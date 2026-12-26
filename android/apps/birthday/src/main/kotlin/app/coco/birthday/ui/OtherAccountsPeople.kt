@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,7 +21,8 @@ fun OtherAccountsPeople(app: BirthdayApp) {
   var whose by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(state) { whose = app.accountKey()?.let { app.birthdays.belongsToAnother(it) } }
   val owner = whose ?: return
-  OtherAccountsData("birthdays", owner, CocoAuth.account.user?.username.orEmpty()) { keep ->
+  val unsent by produceState(false, owner) { value = app.birthdays.unsent() }
+  OtherAccountsData("birthdays", owner, CocoAuth.account.user?.username.orEmpty(), unsent, onCancel = { app.scope.launch { app.cancelSignIn() } }) { keep ->
     whose = null
     app.scope.launch {
       if (keep) app.birthdays.detach() else app.birthdays.clear()

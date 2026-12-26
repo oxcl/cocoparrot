@@ -41,11 +41,11 @@ export async function step(env: LlmEnv, req: StepRequest): Promise<StepResult | 
 		messages: req.messages.map(wire),
 		...(req.tools.length
 			? {
-					tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })),
-					tool_choice: typeof choice === "string" ? choice : { type: "function", function: { name: choice.name } },
+					tools: req.tools.map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.parameters } })),
+					tool_choice: typeof choice === "string" ? choice : { type: "function" as const, function: { name: choice.name } },
 				}
 			: {}),
-		max_tokens: Math.min(maxTokens, Math.floor(req.maxTokens)),
+		maxTokens: Math.min(maxTokens, Math.floor(req.maxTokens)),
 	};
 	try {
 		const session = await sessionId(req.feature, req.userId);

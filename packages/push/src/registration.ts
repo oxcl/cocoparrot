@@ -9,7 +9,7 @@ export type PushTransport = SendingTransport | "none";
 
 export interface PushRegistration {
 	transport: PushTransport;
-	/** Where to send, for a transport that needs an address (FCM's registration token). */
+	/** Where to send, for a transport that needs an address (FCM's registration token, a Web Push address). */
 	token: string | null;
 }
 

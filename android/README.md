@@ -23,6 +23,8 @@ android/
 │   ├── reminders/ app.coco.core.reminders  reminders in Coco Calendar for the other apps on the phone, offline
 │   ├── push/        app.coco.core.push         how notifications arrive (transports), dispatch, notification helpers
 │   ├── push-fcm/    app.coco.core.push.fcm     transport: Google push. The only module with Google code
+│   ├── push-unified/ app.coco.core.push.unified transport: another app receives (Coco Push, ntfy…)
+│   ├── onboarding/  app.coco.core.onboarding   the first start of every app (docs/OPEN.md §5)
 │   └── push-socket/ app.coco.core.push.socket  transport: the app's own, always open connection
 └── apps/
     ├── mail/        Coco Mail       namespace app.coco.mail, applicationId com.cocoparrot.cocomail, minSdk 28
@@ -57,7 +59,7 @@ Toolchain: AGP 9.5 (built-in Kotlin), Kotlin 2.5, Gradle 9.9, compile/target SDK
 | `core:auth` | `AuthApi`, `CocoAccount` (state, 2-step sign-in, refresh, sign-out), `SecureTokenStore` + `KeystoreTokenCipher`, `ServerUrlRule`, `PhoneSignIn` (one tap when another Coco app is signed in), `CocoSignInScreen` (with the server row and form; `ServerCheck` asks both servers for `/health` before they are kept), `CocoAccountRow` and `CocoAccountScreen` (who is signed in, and the account's own page), backup and network-security rules | Product endpoints |
 | `core:ui` | `CocoTheme(brand)`, `CocoIcons`, list rows (`CocoListRow`), paged lists, form parts (chips, stepper, step progress, time picker), notices, search bars, swipe actions, server drawer + `SidebarController` (selected view, offline copy, refresh), settings scaffolds, `NotificationSetupScreen`, `NotificationSettingsSection` + `PushRequestPrompt` (how notifications arrive), crash dialog, `CocoPeekActivity` (the one Peek card: header, reply, action bar), prompt screen | Strings or behaviour of one app |
 | `core:push` | `CocoPush` (the transports of this build, the person's choice, `init`/`sync`/`start`/`signedOut`), `PushTransport`, `NoPush`, `PushRegistrar` (what the server was told), `PushPayload` (kind=item/sync/notice), `PushHandler`, `PushFollowUp` (what follows a notification), `CocoNotifier` (one notification per thread, buttons), `CocoActions` + `CocoActionReceiver` (every action of notifications and Peek) | What an action does on the server: that is the app's `ItemActions`. Any Google code |
-| `core:push-fcm`, `core:push-socket` | One `PushTransport` each, with its manifest entries | Anything about a message's meaning |
+| `core:push-fcm`, `core:push-socket`, `core:push-unified` | One `PushTransport` each, with its manifest entries | Anything about a message's meaning |
 | `apps/<app>` | Its brand (`CocoBrand`), endpoints (`XxxApi`), screens, push meaning, settings rows, manifest components | Copies of anything above |
 
 Rule of thumb: when a second app needs something an app has, move it to `core` and parameterise it. Do not copy it.
@@ -126,8 +128,8 @@ Example: Coco Docs.
    - `DocsApi(serverUrl = { CocoAuth.account.servers.serverUrl }, auth = CocoAuth.account)` built on
      `CocoHttp.client(...)`. Every call then carries a fresh token.
    - `MainActivity`: `CocoTheme(DocsBrand) { if signed out CocoSignInScreen(...) else NavDisplay(...) }`. Settings is
-     a `SettingsScaffold` with your sections + `CocoAccountRow` + `AboutSection`; the row opens a destination with
-     `CocoAccountScreen`, whose `onSignOut` does the app's cleanup and then calls `CocoAuth.account.signOut()`.
+     a `SettingsScaffold` with your sections + `SyncRow` + `AboutSection`; the row opens a destination with
+     `AccountPage` (core:onboarding), whose `onSignOut` does the app's cleanup and then calls `CocoAuth.account.signOut()`.
    - Manifest: `android:name=".DocsApp"`, `android:theme="@style/Theme.Coco"`. INTERNET, notifications, the
      messaging service, backup exclusions and network security come from `core`.
 6. Server side: Coco Auth must know the app id (`docs`) and grant it to users. See ARCHITECTURE.md §3/§4.
@@ -140,7 +142,7 @@ Example: Coco Docs.
   are AES-256-GCM encrypted with an Android Keystore key and excluded from backups and device transfer.
 - **Firebase.** One Firebase project for every app. `coco.firebase` adds `core:push-fcm` and writes `google-services.json`
   into its string resources; that module starts Firebase by hand (no google-services Gradle plugin).
-- **A new way to deliver notifications** (ntfy, Gotify, a helper app): a module `core/push-<name>` with one
+- **A new way to deliver notifications**: a module `core/push-<name>` with one
   `PushTransport` (its `id`, texts, `registration()` = the address to tell the server, `start`/`stop`, and
   `CocoPush.dispatch` for each message), and one sender with the same id in `packages/push`. The setup screen, settings,
   registration and notifications then have it without a change. See docs/SHARED.md §5.

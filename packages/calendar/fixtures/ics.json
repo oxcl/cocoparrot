@@ -1,0 +1,2555 @@
+{
+	"parse": [
+		{
+			"name": "answering an invitation > names the event and only the one who answers",
+			"text": "BEGIN:VCALENDAR\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\nVERSION:2.0\nCALSCALE:GREGORIAN\nMETHOD:REQUEST\nBEGIN:VTIMEZONE\nTZID:Europe/Berlin\nX-LIC-LOCATION:Europe/Berlin\nBEGIN:DAYLIGHT\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\nTZNAME:CEST\nDTSTART:19700329T020000\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\nEND:DAYLIGHT\nBEGIN:STANDARD\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nTZNAME:CET\nDTSTART:19701025T030000\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\nEND:STANDARD\nEND:VTIMEZONE\nBEGIN:VEVENT\nDTSTART;TZID=Europe/Berlin:20270111T100000\nDTEND;TZID=Europe/Berlin:20270111T104500\nRRULE:FREQ=WEEKLY;UNTIL=20270329T215959Z;BYDAY=MO\nEXDATE;TZID=Europe/Berlin:20270125T100000\nDTSTAMP:20261220T101500Z\nORGANIZER;CN=Ada Example:mailto:ada@example.com\nUID:4f3k2example@google.com\nATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;RSVP=TRUE\n ;CN=Ada Example;X-NUM-GUESTS=0:mailto:ada@example.com\nATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=\n TRUE;CN=bo@example.com;X-NUM-GUESTS=0:mailto:bo@example.com\nX-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij\nCREATED:20261220T101400Z\nDESCRIPTION:Agenda:\\n1. Plans\\, dates\\n2. Rest\\n\\nJoin: https://meet.googl\n e.com/abc-defg-hij\nLAST-MODIFIED:20261220T101459Z\nLOCATION:Kaffeehaus\\, Hauptstraße 1\nSEQUENCE:2\nSTATUS:CONFIRMED\nSUMMARY:Wöchentliches Treffen ☕\nTRANSP:OPAQUE\nBEGIN:VALARM\nACTION:DISPLAY\nDESCRIPTION:This is an event reminder\nTRIGGER:-P0DT0H30M0S\nEND:VALARM\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART;TZID=Europe/Berlin:20270202T143000\nDTEND;TZID=Europe/Berlin:20270202T151500\nDTSTAMP:20261220T101500Z\nUID:4f3k2example@google.com\nRECURRENCE-ID;TZID=Europe/Berlin:20270201T100000\nSEQUENCE:3\nSUMMARY:Wöchentliches Treffen (verschoben)\nEND:VEVENT\nEND:VCALENDAR\n",
+			"method": "REQUEST",
+			"events": [
+				{
+					"uid": "4f3k2example@google.com",
+					"title": "Wöchentliches Treffen ☕",
+					"location": "Kaffeehaus, Hauptstraße 1",
+					"notes": "Agenda:\n1. Plans, dates\n2. Rest\n\nJoin: https://meet.google.com/abc-defg-hij",
+					"url": "https://meet.google.com/abc-defg-hij",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:45",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=WEEKLY;UNTIL=20270329T235900;BYDAY=MO",
+					"exdates": [
+						"2027-01-25T10:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 30,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": {
+						"name": "Ada Example",
+						"email": "ada@example.com"
+					},
+					"attendees": [
+						{
+							"name": "Ada Example",
+							"email": "ada@example.com",
+							"status": "accepted",
+							"self": false
+						},
+						{
+							"name": "",
+							"email": "bo@example.com",
+							"status": "needs-action",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 2
+				},
+				{
+					"uid": "4f3k2example@google.com",
+					"title": "Wöchentliches Treffen (verschoben)",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-02-02T14:30",
+					"end": "2027-02-02T15:15",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": "2027-02-01T10:00",
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 3
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"text": "BEGIN:VCALENDAR\nMETHOD:REQUEST\nPRODID:Microsoft Exchange Server 2010\nVERSION:2.0\nBEGIN:VTIMEZONE\nTZID:W. Europe Standard Time\nBEGIN:STANDARD\nDTSTART:16010101T030000\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\nEND:STANDARD\nBEGIN:DAYLIGHT\nDTSTART:16010101T020000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\nEND:DAYLIGHT\nEND:VTIMEZONE\nBEGIN:VEVENT\nORGANIZER;CN=\"Example, Cleo\":MAILTO:Cleo.Example@example.com\nATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=\"Dee: the\n  second\":MAILTO:dee@example.com\nATTENDEE;ROLE=OPT-PARTICIPANT;PARTSTAT=TENTATIVE;RSVP=FALSE;CN=Eli:MAILTO:eli@example.com\nDESCRIPTION;LANGUAGE=en-US:Line one\\nLine two\\n\nUID:040000008200E00074C5B7101A82E00800000000EXAMPLE\nSUMMARY;LANGUAGE=en-US:Budget; quarter 1\nDTSTART;TZID=W. Europe Standard Time:20270707T140000\nDTEND;TZID=W. Europe Standard Time:20270707T150000\nCLASS:PUBLIC\nPRIORITY:5\nDTSTAMP:20261221T081500Z\nTRANSP:OPAQUE\nSTATUS:CONFIRMED\nSEQUENCE:0\nLOCATION;LANGUAGE=en-US:Room 4\\; second floor\nX-MICROSOFT-CDO-APPT-SEQUENCE:0\nX-MICROSOFT-CDO-BUSYSTATUS:TENTATIVE\nX-MICROSOFT-CDO-ALLDAYEVENT:FALSE\nX-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.microsoft.com/l/meetup-join/example\nBEGIN:VALARM\nDESCRIPTION:REMINDER\nTRIGGER;RELATED=START:-PT15M\nACTION:DISPLAY\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n",
+			"method": "REQUEST",
+			"events": [
+				{
+					"uid": "040000008200E00074C5B7101A82E00800000000EXAMPLE",
+					"title": "Budget; quarter 1",
+					"location": "Room 4; second floor",
+					"notes": "Line one\nLine two",
+					"url": "https://teams.microsoft.com/l/meetup-join/example",
+					"allDay": false,
+					"start": "2027-07-07T14:00",
+					"end": "2027-07-07T15:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 15,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": {
+						"name": "Example, Cleo",
+						"email": "Cleo.Example@example.com"
+					},
+					"attendees": [
+						{
+							"name": "Dee: the second",
+							"email": "dee@example.com",
+							"status": "needs-action",
+							"self": false
+						},
+						{
+							"name": "Eli",
+							"email": "eli@example.com",
+							"status": "tentative",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"text": "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Apple Inc.//macOS 15.1//EN\nCALSCALE:GREGORIAN\nX-WR-CALNAME:Home\nBEGIN:VEVENT\nCREATED:20261201T080000Z\nUID:0F6F1C9A-0000-4000-8000-EXAMPLE00001\nDTEND;VALUE=DATE:20270816\nTRANSP:TRANSPARENT\nX-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC\nSUMMARY:Holiday\nDTSTART;VALUE=DATE:20270801\nDTSTAMP:20261201T080100Z\nSEQUENCE:0\nBEGIN:VALARM\nX-WR-ALARMUID:EXAMPLE\nUID:EXAMPLE\nTRIGGER:-PT15H\nATTACH;VALUE=URI:Chord\nACTION:AUDIO\nEND:VALARM\nEND:VEVENT\nBEGIN:VEVENT\nUID:0F6F1C9A-0000-4000-8000-EXAMPLE00002\nDTSTART;TZID=America/New_York:20270301T180000\nDURATION:PT1H30M\nSUMMARY:Flight home\nDTSTAMP:20261201T080100Z\nRRULE:FREQ=YEARLY;INTERVAL=1;COUNT=3\nBEGIN:VALARM\nTRIGGER;VALUE=DATE-TIME:19760401T005545Z\nACTION:NONE\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "0F6F1C9A-0000-4000-8000-EXAMPLE00001",
+					"title": "Holiday",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-08-01",
+					"end": "2027-08-16",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 900,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": false,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "0F6F1C9A-0000-4000-8000-EXAMPLE00002",
+					"title": "Flight home",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-03-01T18:00",
+					"end": "2027-03-01T19:30",
+					"timeZone": "America/New_York",
+					"color": null,
+					"rrule": "FREQ=YEARLY;COUNT=3",
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"text": "BEGIN:VCALENDAR\nPRODID:-//Mozilla.org/NONSGML Mozilla Calendar V1.1//EN\nVERSION:2.0\nBEGIN:VTIMEZONE\nTZID:/freeassociation.sourceforge.net/Tzfile/Europe/Berlin\nBEGIN:STANDARD\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nTZNAME:CET\nDTSTART:19961027T030000\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\nEND:STANDARD\nEND:VTIMEZONE\nBEGIN:VTODO\nUID:todo@example.com\nSUMMARY:Buy milk\nBEGIN:VALARM\nACTION:DISPLAY\nTRIGGER:PT0S\nEND:VALARM\nEND:VTODO\nBEGIN:VEVENT\nCREATED:20261210T120000Z\nLAST-MODIFIED:20261210T120100Z\nDTSTAMP:20261210T120100Z\nUID:9a1c-example\nSUMMARY:Choir\nSTATUS:TENTATIVE\nRRULE:FREQ=MONTHLY;BYDAY=2TU\nRDATE;TZID=/freeassociation.sourceforge.net/Tzfile/Europe/Berlin:20270119T190000\nEXDATE:20270209T180000Z\nDTSTART;TZID=/freeassociation.sourceforge.net/Tzfile/Europe/Berlin:20270112T190000\nDTEND;TZID=/freeassociation.sourceforge.net/Tzfile/Europe/Berlin:20270112T210000\nBEGIN:VALARM\nACTION:EMAIL\nTRIGGER:-PT1H\nEND:VALARM\nBEGIN:VALARM\nACTION:DISPLAY\nTRIGGER;RELATED=END:PT0S\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "9a1c-example",
+					"title": "Choir",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-12T19:00",
+					"end": "2027-01-12T21:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=MONTHLY;BYDAY=2TU",
+					"exdates": [
+						"2027-02-09T19:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "tentative",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": [
+				"\"Choir\" has extra dates (RDATE), which are not supported; they are left out",
+				"\"Choir\" has a reminder of the kind EMAIL that is left out",
+				"\"Choir\" has a reminder that is not counted from the start, or too far from it; it is left out",
+				"1 task left out: only events are read"
+			]
+		},
+		{
+			"name": "times > UTC, floating and named times",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART:20270111T090000Z\r\nDTEND:20270111T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T09:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > UTC, floating and named times",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART:20270111T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"options": {
+				"timeZone": "Asia/Tehran"
+			},
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T09:00",
+					"end": "2027-01-11T09:00",
+					"timeZone": "Asia/Tehran",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > UTC, floating and named times",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-TIMEZONE:Europe/Berlin\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20270711T090000Z\r\nDTEND:20270711T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "a",
+					"title": "",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-07-11T11:00",
+					"end": "2027-07-11T12:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > UTC, floating and named times",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=europe/berlin:20270111T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T09:00",
+					"end": "2027-01-11T09:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > UTC, floating and named times",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=\"Eastern Standard Time\":20270111T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T09:00",
+					"end": "2027-01-11T09:00",
+					"timeZone": "America/New_York",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > UTC, floating and named times",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=/mozilla.org/20050126_1/America/Argentina/Buenos_Aires:20270111T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T09:00",
+					"end": "2027-01-11T09:00",
+					"timeZone": "America/Argentina/Buenos_Aires",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > UTC, floating and named times",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=\"tzone://Microsoft/Utc\":20270111T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T09:00",
+					"end": "2027-01-11T09:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > UTC, floating and named times",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=GMT+0100:20270111T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T09:00",
+					"end": "2027-01-11T09:00",
+					"timeZone": "Etc/GMT-1",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > an end in another zone (a flight) is told in the start's",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=Europe/Berlin:20270111T100000\r\nDTEND;TZID=America/New_York:20270111T130000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T19:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > missing, wrong and strange ends",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;VALUE=DATE:20270111\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-01-11",
+					"end": "2027-01-12",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > missing, wrong and strange ends",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART:20270111\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-01-11",
+					"end": "2027-01-12",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > missing, wrong and strange ends",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;VALUE=DATE:20270111\r\nDTEND;VALUE=DATE:20270111\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-01-11",
+					"end": "2027-01-12",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > missing, wrong and strange ends",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;VALUE=DATE:20270111\r\nDURATION:P3D\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-01-11",
+					"end": "2027-01-14",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > missing, wrong and strange ends",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART:20270111T100000Z\r\nDTEND:20270111T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > missing, wrong and strange ends",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART:20270111T000000\r\nDTEND:20270112T000000\r\nX-MICROSOFT-CDO-ALLDAYEVENT:TRUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-01-11",
+					"end": "2027-01-12",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > an unknown name is found by its VTIMEZONE's offsets",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=Customized Time Zone:20270711T090000\r\nEND:VEVENT\r\nBEGIN:VTIMEZONE\r\nTZID:Customized Time Zone\r\nBEGIN:STANDARD\r\nDTSTART:16010101T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-07-11T09:00",
+					"end": "2027-07-11T09:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > an unknown name is found by its VTIMEZONE's offsets",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:My Office\r\nBEGIN:STANDARD\r\nDTSTART:20071104T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20070311T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=My Office:20270711T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-07-11T09:00",
+					"end": "2027-07-11T09:00",
+					"timeZone": "America/New_York",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > an unknown name is found by its VTIMEZONE's offsets",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Somewhere\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0330\r\nTZOFFSETTO:+0330\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=Somewhere:20270711T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-07-11T09:00",
+					"end": "2027-07-11T09:00",
+					"timeZone": "Asia/Tehran",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > an unknown name is found by its VTIMEZONE's offsets",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:X1\r\nX-LIC-LOCATION:Asia/Tokyo\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0900\r\nTZOFFSETTO:+0900\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=X1:20270711T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-07-11T09:00",
+					"end": "2027-07-11T09:00",
+					"timeZone": "Asia/Tokyo",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > a VTIMEZONE with outdated rules gives a zone with the same summer time, but never the wrong moment",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Old Eastern\r\nBEGIN:STANDARD\r\nDTSTART:19671029T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:19870405T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=4\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=Old Eastern:20270711T090000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:u2\r\nSUMMARY:Test\r\nDTSTART;TZID=Old Eastern:20270320T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-07-11T09:00",
+					"end": "2027-07-11T09:00",
+					"timeZone": "America/New_York",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "u2",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-03-20T09:00",
+					"end": "2027-03-20T09:00",
+					"timeZone": "Etc/GMT+5",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > offsets no zone has still give the right moment",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Odd\r\nBEGIN:STANDARD\r\nDTSTART:20200101T000000\r\nTZOFFSETFROM:+0115\r\nTZOFFSETTO:+0115\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=Odd:20270711T090000\r\nDTEND;TZID=Odd:20270711T100000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-07-11T07:45",
+					"end": "2027-07-11T08:45",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > offsets no zone has still give the right moment",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Winter\r\nBEGIN:DAYLIGHT\r\nDTSTART:20200101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20200201T000000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=1\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=Winter:20270111T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T09:00",
+					"end": "2027-01-11T09:00",
+					"timeZone": "Etc/GMT-2",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > offsets no zone has still give the right moment",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Winter\r\nBEGIN:DAYLIGHT\r\nDTSTART:20200101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20200201T000000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=1\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=Winter:20270711T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-07-11T09:00",
+					"end": "2027-07-11T09:00",
+					"timeZone": "Etc/GMT-1",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "times > a zone nobody knows is read as the user's, with a note",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;TZID=Atlantis:20270111T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"options": {
+				"timeZone": "Europe/Berlin"
+			},
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T09:00",
+					"end": "2027-01-11T09:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": [
+				"The time zone \"Atlantis\" is unknown; its times are read as Europe/Berlin"
+			]
+		},
+		{
+			"name": "repeating events > exceptions take the form of their series",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nDTSTART;TZID=Europe/Berlin:20270111T100000\r\nRRULE:FREQ=DAILY\r\nEXDATE;VALUE=DATE:20270112,20270113\r\nEXDATE:20270114T090000Z\r\nEXDATE;TZID=Europe/Berlin:20270115T100000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:u1\r\nRECURRENCE-ID:20270115T090000Z\r\nDTSTART:20270115T120000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=DAILY",
+					"exdates": [
+						"2027-01-12T10:00",
+						"2027-01-13T10:00",
+						"2027-01-14T10:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "u1",
+					"title": "",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-15T12:00",
+					"end": "2027-01-15T12:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": "2027-01-15T10:00",
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "repeating events > one occurrence without its series, and one of an all-day series",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nRECURRENCE-ID:20270115T090000Z\r\nDTSTART;TZID=Europe/Berlin:20270115T120000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-15T12:00",
+					"end": "2027-01-15T12:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": "2027-01-15T10:00",
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "repeating events > one occurrence without its series, and one of an all-day series",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;VALUE=DATE:20270112\r\nDTSTART:20270112T100000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20270111\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "a",
+					"title": "",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-12T10:00",
+					"end": "2027-01-12T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": "2027-01-12",
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "a",
+					"title": "",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-01-11",
+					"end": "2027-01-12",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": "FREQ=DAILY",
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "repeating events > a rule that is not supported gives the first occurrence and a note",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART:20270111T100000Z\r\nRRULE:FREQ=DAILY;BYHOUR=10,12\r\nEXDATE:20270112T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": [
+				"\"Test\" repeats in a way that is not supported (BYHOUR is not supported); only the first time is read"
+			]
+		},
+		{
+			"name": "repeating events > Shamsi rules",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;VALUE=DATE:20270321\r\nRRULE:RSCALE=PERSIAN;FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-03-21",
+					"end": "2027-03-22",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": "RSCALE=PERSIAN;FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1",
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "repeating events > the newest of several versions",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\nSEQUENCE:1\r\nSUMMARY:v1\r\nDTSTART:20270111T100000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nSEQUENCE:3\r\nSUMMARY:v3\r\nDTSTART:20270111T100000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nSEQUENCE:2\r\nSUMMARY:v2\r\nDTSTART:20270111T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "a",
+					"title": "v3",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 3
+				}
+			],
+			"notes": [
+				"2 older versions of events in the file left out"
+			]
+		},
+		{
+			"name": "other properties > CANCEL, TRANSP, STATUS and several calendars in one file",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20270111T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\nBEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART:20270111T100000Z\r\nTRANSP:TRANSPARENT\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR\r\nBEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART:20270111T100000Z\r\nSEQUENCE:1\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "CANCEL",
+			"events": [
+				{
+					"uid": "a",
+					"title": "",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "cancelled",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 1
+				}
+			],
+			"notes": [
+				"1 older version of events in the file left out"
+			]
+		},
+		{
+			"name": "other properties > only web links, and people with an address",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART:20270111T100000Z\r\nURL:javascript:alert(1)\r\nORGANIZER;CN=Nobody:invalid:nomail\r\nATTENDEE;CN=Fay;EMAIL=fay@example.com:urn:uuid:1\r\nATTENDEE;PARTSTAT=declined;CN=Gus: G:mailto:gus%2Bx@example.com\r\nATTENDEE:mailto:GUS+x@example.com\r\nATTENDEE:nobody\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [
+						{
+							"name": "Fay",
+							"email": "fay@example.com",
+							"status": "needs-action",
+							"self": false
+						},
+						{
+							"name": "Gus",
+							"email": "gus+x@example.com",
+							"status": "declined",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "other properties > reminders: before, at and after the start, each once",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Test\r\nDTSTART;VALUE=DATE:20270111\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0S\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-P1W\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=START:-P7D\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-P1DT6H\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-01-11",
+					"end": "2027-01-12",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": -540,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						},
+						{
+							"before": 0,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						},
+						{
+							"before": 10080,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						},
+						{
+							"before": 1800,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "other properties > an event without a UID gets the same one each time",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nSUMMARY:x\r\nDTSTART:20270111T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "7eba45d131132bac@ics.coco",
+					"title": "x",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "other properties > an event without a UID gets the same one each time",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nSUMMARY:y\r\nDTSTART:20270111T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "44b7abec6b15c591@ics.coco",
+					"title": "y",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "hostile and broken input > is no calendar, or too big",
+			"text": "",
+			"method": "PUBLISH",
+			"events": [],
+			"notes": [
+				"This is not a calendar file"
+			]
+		},
+		{
+			"name": "hostile and broken input > is no calendar, or too big",
+			"text": "hello",
+			"method": "PUBLISH",
+			"events": [],
+			"notes": [
+				"This is not a calendar file"
+			]
+		},
+		{
+			"name": "hostile and broken input > is no calendar, or too big",
+			"text": "BEGIN:VEVENT\nDTSTART:20270111\nEND:VEVENT",
+			"method": "PUBLISH",
+			"events": [],
+			"notes": [
+				"This is not a calendar file"
+			]
+		},
+		{
+			"name": "hostile and broken input > is no calendar, or too big",
+			"text": "\u0000\u0000",
+			"method": "PUBLISH",
+			"events": [],
+			"notes": [
+				"This is not a calendar file"
+			]
+		},
+		{
+			"name": "hostile and broken input > is no calendar, or too big",
+			"text": ":::;;;===",
+			"method": "PUBLISH",
+			"events": [],
+			"notes": [
+				"This is not a calendar file"
+			]
+		},
+		{
+			"name": "hostile and broken input > is no calendar, or too big",
+			"text": "\"",
+			"method": "PUBLISH",
+			"events": [],
+			"notes": [
+				"This is not a calendar file"
+			]
+		},
+		{
+			"name": "hostile and broken input > events that can't be read are left out, the others stay",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nSUMMARY:No start\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:Bad\r\nDTSTART:20270230T100000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:ok\r\nDTSTART:20270111T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "ok",
+					"title": "",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": [
+				"\"No start\" has no start that can be read; it is left out",
+				"\"Bad\" has no start that can be read; it is left out"
+			]
+		},
+		{
+			"name": "hostile and broken input > missing ENDs and a file cut short",
+			"text": "BEGIN:VCALENDAR\nBEGIN:VTODO\nSUMMARY:x\nBEGIN:VEVENT\nUID:a\nDTSTART:20270111T100000Z\nBEGIN:VALARM\nBEGIN:VEVENT\nUID:b\nDTSTART:20270111T100000Z\nSUMM",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "a",
+					"title": "",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "b",
+					"title": "",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": [
+				"\"(no title)\" has a reminder of the kind (none) that is left out",
+				"1 task left out: only events are read",
+				"The file ends in the middle; something may be missing"
+			]
+		},
+		{
+			"name": "writing > comes back the same",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VTIMEZONE\r\nTZID:America/New_York\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0500\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270314T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271107T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\\;b\\,c\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:4\r\nDTSTART;TZID=Europe/Berlin:20270111T100000\r\nDTEND;TZID=Europe/Berlin:20270111T110000\r\nRRULE:FREQ=WEEKLY;UNTIL=20270329T080000Z;BYDAY=MO\r\nEXDATE;TZID=Europe/Berlin:20270118T100000,20270125T100000\r\nSUMMARY:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ \r\n 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Gr\r\n öße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nLOCATION:Zeile 1\\nZeile 2\r\nDESCRIPTION:متن فارسی برای آزمایش تا شدن خط‌ها\r\n  در فایل تقویم متن فارسی برای آزمایش تا ش\r\n دن خط‌ها در فایل تقویم متن فارسی برای آز\r\n مایش تا شدن خط‌ها در فایل تقویم متن فارس\r\n ی برای آزمایش تا شدن خط‌ها در فایل تقویم \r\n متن فارسی برای آزمایش تا شدن خط‌ها در فا\r\n یل تقویم\r\nURL:https://example.com/?a=1,2;3\r\nSTATUS:TENTATIVE\r\nTRANSP:TRANSPARENT\r\nORGANIZER;CN=\"Ada ^'the, first^': E^^x\":mailto:ada@example.com\r\nATTENDEE;PARTSTAT=DECLINED;CN=Bo:mailto:bo@example.com\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:cy@example.com\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nDESCRIPTION:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“\r\n  🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉G\r\n röße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0M\r\nDESCRIPTION:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“\r\n  🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉G\r\n röße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT30M\r\nDESCRIPTION:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“\r\n  🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉G\r\n röße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\\;b\\,c\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:0\r\nRECURRENCE-ID;TZID=Europe/Berlin:20270201T100000\r\nDTSTART;TZID=America/New_York:20270201T200000\r\nDTEND;TZID=America/New_York:20270201T210000\r\nSUMMARY:Test\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:d\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:0\r\nDTSTART;VALUE=DATE:20270321\r\nDTEND;VALUE=DATE:20270322\r\nRRULE:RSCALE=PERSIAN;FREQ=YEARLY;SKIP=BACKWARD;UNTIL=20400101;BYMONTH=1;BYM\r\n ONTHDAY=1\r\nEXDATE;VALUE=DATE:20280320\r\nSUMMARY:Test\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT540M\r\nDESCRIPTION:Test\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:e\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:0\r\nDTSTART:20270111T100000Z\r\nDTEND:20270111T110000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nSUMMARY:Test\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "PUBLISH",
+			"events": [
+				{
+					"uid": "a;b,c",
+					"title": "Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉",
+					"location": "Zeile 1\nZeile 2",
+					"notes": "متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم",
+					"url": "https://example.com/?a=1,2;3",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T11:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=WEEKLY;UNTIL=20270329T100000;BYDAY=MO",
+					"exdates": [
+						"2027-01-18T10:00",
+						"2027-01-25T10:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 10,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						},
+						{
+							"before": 0,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						},
+						{
+							"before": -30,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "tentative",
+					"busy": false,
+					"organizer": {
+						"name": "Ada \"the, first\": E^x",
+						"email": "ada@example.com"
+					},
+					"attendees": [
+						{
+							"name": "Bo",
+							"email": "bo@example.com",
+							"status": "declined",
+							"self": false
+						},
+						{
+							"name": "",
+							"email": "cy@example.com",
+							"status": "accepted",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 4
+				},
+				{
+					"uid": "a;b,c",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-02-01T20:00",
+					"end": "2027-02-01T21:00",
+					"timeZone": "America/New_York",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": "2027-02-01T10:00",
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "d",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-03-21",
+					"end": "2027-03-22",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": "RSCALE=PERSIAN;FREQ=YEARLY;SKIP=BACKWARD;UNTIL=20400101;BYMONTH=1;BYMONTHDAY=1",
+					"exdates": [
+						"2028-03-20"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": -540,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "e",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T11:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": "FREQ=DAILY;COUNT=3",
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:4f3k2example@google.com\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:2\r\nDTSTART;TZID=Europe/Berlin:20270111T100000\r\nDTEND;TZID=Europe/Berlin:20270111T104500\r\nRRULE:FREQ=WEEKLY;UNTIL=20270329T215900Z;BYDAY=MO\r\nEXDATE;TZID=Europe/Berlin:20270125T100000\r\nSUMMARY:Wöchentliches Treffen ☕\r\nLOCATION:Kaffeehaus\\, Hauptstraße 1\r\nDESCRIPTION:Agenda:\\n1. Plans\\, dates\\n2. Rest\\n\\nJoin: https://meet.google\r\n .com/abc-defg-hij\r\nURL:https://meet.google.com/abc-defg-hij\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Ada Example:mailto:ada@example.com\r\nATTENDEE;PARTSTAT=ACCEPTED;CN=Ada Example:mailto:ada@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:bo@example.com\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT30M\r\nDESCRIPTION:Wöchentliches Treffen ☕\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:4f3k2example@google.com\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:3\r\nRECURRENCE-ID;TZID=Europe/Berlin:20270201T100000\r\nDTSTART;TZID=Europe/Berlin:20270202T143000\r\nDTEND;TZID=Europe/Berlin:20270202T151500\r\nSUMMARY:Wöchentliches Treffen (verschoben)\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "REQUEST",
+			"events": [
+				{
+					"uid": "4f3k2example@google.com",
+					"title": "Wöchentliches Treffen ☕",
+					"location": "Kaffeehaus, Hauptstraße 1",
+					"notes": "Agenda:\n1. Plans, dates\n2. Rest\n\nJoin: https://meet.google.com/abc-defg-hij",
+					"url": "https://meet.google.com/abc-defg-hij",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:45",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=WEEKLY;UNTIL=20270329T235900;BYDAY=MO",
+					"exdates": [
+						"2027-01-25T10:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 30,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": {
+						"name": "Ada Example",
+						"email": "ada@example.com"
+					},
+					"attendees": [
+						{
+							"name": "Ada Example",
+							"email": "ada@example.com",
+							"status": "accepted",
+							"self": false
+						},
+						{
+							"name": "",
+							"email": "bo@example.com",
+							"status": "needs-action",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 2
+				},
+				{
+					"uid": "4f3k2example@google.com",
+					"title": "Wöchentliches Treffen (verschoben)",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-02-02T14:30",
+					"end": "2027-02-02T15:15",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": "2027-02-01T10:00",
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 3
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:040000008200E00074C5B7101A82E00800000000EXAMPLE\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:0\r\nDTSTART;TZID=Europe/Berlin:20270707T140000\r\nDTEND;TZID=Europe/Berlin:20270707T150000\r\nSUMMARY:Budget\\; quarter 1\r\nLOCATION:Room 4\\; second floor\r\nDESCRIPTION:Line one\\nLine two\r\nURL:https://teams.microsoft.com/l/meetup-join/example\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=\"Example, Cleo\":mailto:Cleo.Example@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;CN=\"Dee: the second\":mailto:dee@example.com\r\nATTENDEE;PARTSTAT=TENTATIVE;CN=Eli:mailto:eli@example.com\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Budget\\; quarter 1\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "REQUEST",
+			"events": [
+				{
+					"uid": "040000008200E00074C5B7101A82E00800000000EXAMPLE",
+					"title": "Budget; quarter 1",
+					"location": "Room 4; second floor",
+					"notes": "Line one\nLine two",
+					"url": "https://teams.microsoft.com/l/meetup-join/example",
+					"allDay": false,
+					"start": "2027-07-07T14:00",
+					"end": "2027-07-07T15:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 15,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": {
+						"name": "Example, Cleo",
+						"email": "Cleo.Example@example.com"
+					},
+					"attendees": [
+						{
+							"name": "Dee: the second",
+							"email": "dee@example.com",
+							"status": "needs-action",
+							"self": false
+						},
+						{
+							"name": "Eli",
+							"email": "eli@example.com",
+							"status": "tentative",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:America/New_York\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0500\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270314T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271107T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:0F6F1C9A-0000-4000-8000-EXAMPLE00001\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:0\r\nDTSTART;VALUE=DATE:20270801\r\nDTEND;VALUE=DATE:20270816\r\nSUMMARY:Holiday\r\nSTATUS:CONFIRMED\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT900M\r\nDESCRIPTION:Holiday\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:0F6F1C9A-0000-4000-8000-EXAMPLE00002\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:0\r\nDTSTART;TZID=America/New_York:20270301T180000\r\nDTEND;TZID=America/New_York:20270301T193000\r\nRRULE:FREQ=YEARLY;COUNT=3\r\nSUMMARY:Flight home\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "REQUEST",
+			"events": [
+				{
+					"uid": "0F6F1C9A-0000-4000-8000-EXAMPLE00001",
+					"title": "Holiday",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-08-01",
+					"end": "2027-08-16",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 900,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": false,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "0F6F1C9A-0000-4000-8000-EXAMPLE00002",
+					"title": "Flight home",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-03-01T18:00",
+					"end": "2027-03-01T19:30",
+					"timeZone": "America/New_York",
+					"color": null,
+					"rrule": "FREQ=YEARLY;COUNT=3",
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:9a1c-example\r\nDTSTAMP:20261225T214700Z\r\nSEQUENCE:0\r\nDTSTART;TZID=Europe/Berlin:20270112T190000\r\nDTEND;TZID=Europe/Berlin:20270112T210000\r\nRRULE:FREQ=MONTHLY;BYDAY=2TU\r\nEXDATE;TZID=Europe/Berlin:20270209T190000\r\nSUMMARY:Choir\r\nSTATUS:TENTATIVE\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+			"method": "REQUEST",
+			"events": [
+				{
+					"uid": "9a1c-example",
+					"title": "Choir",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-12T19:00",
+					"end": "2027-01-12T21:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=MONTHLY;BYDAY=2TU",
+					"exdates": [
+						"2027-02-09T19:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "tentative",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"notes": []
+		}
+	],
+	"write": [
+		{
+			"name": "writing > comes back the same",
+			"events": [
+				{
+					"uid": "a;b,c",
+					"title": "Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉",
+					"location": "Zeile 1\nZeile 2",
+					"notes": "متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم",
+					"url": "https://example.com/?a=1,2;3",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T11:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=WEEKLY;UNTIL=20270329T100000;BYDAY=MO",
+					"exdates": [
+						"2027-01-18T10:00",
+						"2027-01-25T10:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 10,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						},
+						{
+							"before": 0,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						},
+						{
+							"before": -30,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "tentative",
+					"busy": false,
+					"organizer": {
+						"name": "Ada \"the, first\": E^x",
+						"email": "ada@example.com"
+					},
+					"attendees": [
+						{
+							"name": "Bo",
+							"email": "bo@example.com",
+							"status": "declined",
+							"self": false
+						},
+						{
+							"name": "",
+							"email": "cy@example.com",
+							"status": "accepted",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 4
+				},
+				{
+					"uid": "a;b,c",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-02-01T20:00",
+					"end": "2027-02-01T21:00",
+					"timeZone": "America/New_York",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": "2027-02-01T10:00",
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "d",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-03-21",
+					"end": "2027-03-22",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": "RSCALE=PERSIAN;FREQ=YEARLY;SKIP=BACKWARD;UNTIL=20400101;BYMONTH=1;BYMONTHDAY=1",
+					"exdates": [
+						"2028-03-20"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": -540,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "e",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T11:00",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": "FREQ=DAILY;COUNT=3",
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"options": {
+				"now": 1766476800000
+			},
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VTIMEZONE\r\nTZID:America/New_York\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0500\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270314T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271107T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\\;b\\,c\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:4\r\nDTSTART;TZID=Europe/Berlin:20270111T100000\r\nDTEND;TZID=Europe/Berlin:20270111T110000\r\nRRULE:FREQ=WEEKLY;UNTIL=20270329T080000Z;BYDAY=MO\r\nEXDATE;TZID=Europe/Berlin:20270118T100000,20270125T100000\r\nSUMMARY:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ \r\n 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Gr\r\n öße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nLOCATION:Zeile 1\\nZeile 2\r\nDESCRIPTION:متن فارسی برای آزمایش تا شدن خط‌ها\r\n  در فایل تقویم متن فارسی برای آزمایش تا ش\r\n دن خط‌ها در فایل تقویم متن فارسی برای آز\r\n مایش تا شدن خط‌ها در فایل تقویم متن فارس\r\n ی برای آزمایش تا شدن خط‌ها در فایل تقویم \r\n متن فارسی برای آزمایش تا شدن خط‌ها در فا\r\n یل تقویم\r\nURL:https://example.com/?a=1,2;3\r\nSTATUS:TENTATIVE\r\nTRANSP:TRANSPARENT\r\nORGANIZER;CN=\"Ada ^'the, first^': E^^x\":mailto:ada@example.com\r\nATTENDEE;PARTSTAT=DECLINED;CN=Bo:mailto:bo@example.com\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:cy@example.com\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nDESCRIPTION:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“\r\n  🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉G\r\n röße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0M\r\nDESCRIPTION:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“\r\n  🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉G\r\n röße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT30M\r\nDESCRIPTION:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“\r\n  🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉G\r\n röße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\\;b\\,c\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:0\r\nRECURRENCE-ID;TZID=Europe/Berlin:20270201T100000\r\nDTSTART;TZID=America/New_York:20270201T200000\r\nDTEND;TZID=America/New_York:20270201T210000\r\nSUMMARY:Test\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:d\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:0\r\nDTSTART;VALUE=DATE:20270321\r\nDTEND;VALUE=DATE:20270322\r\nRRULE:RSCALE=PERSIAN;FREQ=YEARLY;SKIP=BACKWARD;UNTIL=20400101;BYMONTH=1;BYM\r\n ONTHDAY=1\r\nEXDATE;VALUE=DATE:20280320\r\nSUMMARY:Test\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT540M\r\nDESCRIPTION:Test\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:e\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:0\r\nDTSTART:20270111T100000Z\r\nDTEND:20270111T110000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nSUMMARY:Test\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"events": [
+				{
+					"uid": "4f3k2example@google.com",
+					"title": "Wöchentliches Treffen ☕",
+					"location": "Kaffeehaus, Hauptstraße 1",
+					"notes": "Agenda:\n1. Plans, dates\n2. Rest\n\nJoin: https://meet.google.com/abc-defg-hij",
+					"url": "https://meet.google.com/abc-defg-hij",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T10:45",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=WEEKLY;UNTIL=20270329T235900;BYDAY=MO",
+					"exdates": [
+						"2027-01-25T10:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 30,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": {
+						"name": "Ada Example",
+						"email": "ada@example.com"
+					},
+					"attendees": [
+						{
+							"name": "Ada Example",
+							"email": "ada@example.com",
+							"status": "accepted",
+							"self": false
+						},
+						{
+							"name": "",
+							"email": "bo@example.com",
+							"status": "needs-action",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 2
+				},
+				{
+					"uid": "4f3k2example@google.com",
+					"title": "Wöchentliches Treffen (verschoben)",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-02-02T14:30",
+					"end": "2027-02-02T15:15",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": "2027-02-01T10:00",
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 3
+				}
+			],
+			"options": {
+				"now": 1766476800000,
+				"method": "REQUEST"
+			},
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:4f3k2example@google.com\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:2\r\nDTSTART;TZID=Europe/Berlin:20270111T100000\r\nDTEND;TZID=Europe/Berlin:20270111T104500\r\nRRULE:FREQ=WEEKLY;UNTIL=20270329T215900Z;BYDAY=MO\r\nEXDATE;TZID=Europe/Berlin:20270125T100000\r\nSUMMARY:Wöchentliches Treffen ☕\r\nLOCATION:Kaffeehaus\\, Hauptstraße 1\r\nDESCRIPTION:Agenda:\\n1. Plans\\, dates\\n2. Rest\\n\\nJoin: https://meet.google\r\n .com/abc-defg-hij\r\nURL:https://meet.google.com/abc-defg-hij\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Ada Example:mailto:ada@example.com\r\nATTENDEE;PARTSTAT=ACCEPTED;CN=Ada Example:mailto:ada@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:bo@example.com\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT30M\r\nDESCRIPTION:Wöchentliches Treffen ☕\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:4f3k2example@google.com\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:3\r\nRECURRENCE-ID;TZID=Europe/Berlin:20270201T100000\r\nDTSTART;TZID=Europe/Berlin:20270202T143000\r\nDTEND;TZID=Europe/Berlin:20270202T151500\r\nSUMMARY:Wöchentliches Treffen (verschoben)\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"events": [
+				{
+					"uid": "040000008200E00074C5B7101A82E00800000000EXAMPLE",
+					"title": "Budget; quarter 1",
+					"location": "Room 4; second floor",
+					"notes": "Line one\nLine two",
+					"url": "https://teams.microsoft.com/l/meetup-join/example",
+					"allDay": false,
+					"start": "2027-07-07T14:00",
+					"end": "2027-07-07T15:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 15,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": {
+						"name": "Example, Cleo",
+						"email": "Cleo.Example@example.com"
+					},
+					"attendees": [
+						{
+							"name": "Dee: the second",
+							"email": "dee@example.com",
+							"status": "needs-action",
+							"self": false
+						},
+						{
+							"name": "Eli",
+							"email": "eli@example.com",
+							"status": "tentative",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"options": {
+				"now": 1766476800000,
+				"method": "REQUEST"
+			},
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:040000008200E00074C5B7101A82E00800000000EXAMPLE\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:0\r\nDTSTART;TZID=Europe/Berlin:20270707T140000\r\nDTEND;TZID=Europe/Berlin:20270707T150000\r\nSUMMARY:Budget\\; quarter 1\r\nLOCATION:Room 4\\; second floor\r\nDESCRIPTION:Line one\\nLine two\r\nURL:https://teams.microsoft.com/l/meetup-join/example\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=\"Example, Cleo\":mailto:Cleo.Example@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;CN=\"Dee: the second\":mailto:dee@example.com\r\nATTENDEE;PARTSTAT=TENTATIVE;CN=Eli:mailto:eli@example.com\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Budget\\; quarter 1\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"events": [
+				{
+					"uid": "0F6F1C9A-0000-4000-8000-EXAMPLE00001",
+					"title": "Holiday",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": true,
+					"start": "2027-08-01",
+					"end": "2027-08-16",
+					"timeZone": "UTC",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 900,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "confirmed",
+					"busy": false,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				},
+				{
+					"uid": "0F6F1C9A-0000-4000-8000-EXAMPLE00002",
+					"title": "Flight home",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-03-01T18:00",
+					"end": "2027-03-01T19:30",
+					"timeZone": "America/New_York",
+					"color": null,
+					"rrule": "FREQ=YEARLY;COUNT=3",
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"options": {
+				"now": 1766476800000,
+				"method": "REQUEST"
+			},
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:America/New_York\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0500\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270314T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271107T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:0F6F1C9A-0000-4000-8000-EXAMPLE00001\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:0\r\nDTSTART;VALUE=DATE:20270801\r\nDTEND;VALUE=DATE:20270816\r\nSUMMARY:Holiday\r\nSTATUS:CONFIRMED\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT900M\r\nDESCRIPTION:Holiday\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:0F6F1C9A-0000-4000-8000-EXAMPLE00002\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:0\r\nDTSTART;TZID=America/New_York:20270301T180000\r\nDTEND;TZID=America/New_York:20270301T193000\r\nRRULE:FREQ=YEARLY;COUNT=3\r\nSUMMARY:Flight home\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		},
+		{
+			"name": "writing > what the samples hold comes back the same",
+			"events": [
+				{
+					"uid": "9a1c-example",
+					"title": "Choir",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-12T19:00",
+					"end": "2027-01-12T21:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=MONTHLY;BYDAY=2TU",
+					"exdates": [
+						"2027-02-09T19:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "tentative",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"options": {
+				"now": 1766476800000,
+				"method": "REQUEST"
+			},
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:9a1c-example\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:0\r\nDTSTART;TZID=Europe/Berlin:20270112T190000\r\nDTEND;TZID=Europe/Berlin:20270112T210000\r\nRRULE:FREQ=MONTHLY;BYDAY=2TU\r\nEXDATE;TZID=Europe/Berlin:20270209T190000\r\nSUMMARY:Choir\r\nSTATUS:TENTATIVE\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		},
+		{
+			"name": "writing > folds at 75 octets, ends lines with CRLF and never cuts a character",
+			"events": [
+				{
+					"uid": "a;b,c",
+					"title": "Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉Größe, 100 %; \\ „ok“ 🎉",
+					"location": "Zeile 1\nZeile 2",
+					"notes": "متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم متن فارسی برای آزمایش تا شدن خط‌ها در فایل تقویم",
+					"url": "https://example.com/?a=1,2;3",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T11:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=WEEKLY;UNTIL=20270329T100000;BYDAY=MO",
+					"exdates": [
+						"2027-01-18T10:00",
+						"2027-01-25T10:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 10,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						},
+						{
+							"before": 0,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						},
+						{
+							"before": -30,
+							"style": "notification",
+							"snoozeMin": 10,
+							"nagEveryMin": 10,
+							"nagMax": 6
+						}
+					],
+					"status": "tentative",
+					"busy": false,
+					"organizer": {
+						"name": "Ada \"the, first\": E^x",
+						"email": "ada@example.com"
+					},
+					"attendees": [
+						{
+							"name": "Bo",
+							"email": "bo@example.com",
+							"status": "declined",
+							"self": false
+						},
+						{
+							"name": "",
+							"email": "cy@example.com",
+							"status": "accepted",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 4
+				}
+			],
+			"options": {
+				"now": 1766476800000
+			},
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\\;b\\,c\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:4\r\nDTSTART;TZID=Europe/Berlin:20270111T100000\r\nDTEND;TZID=Europe/Berlin:20270111T110000\r\nRRULE:FREQ=WEEKLY;UNTIL=20270329T080000Z;BYDAY=MO\r\nEXDATE;TZID=Europe/Berlin:20270118T100000,20270125T100000\r\nSUMMARY:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ \r\n 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Gr\r\n öße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nLOCATION:Zeile 1\\nZeile 2\r\nDESCRIPTION:متن فارسی برای آزمایش تا شدن خط‌ها\r\n  در فایل تقویم متن فارسی برای آزمایش تا ش\r\n دن خط‌ها در فایل تقویم متن فارسی برای آز\r\n مایش تا شدن خط‌ها در فایل تقویم متن فارس\r\n ی برای آزمایش تا شدن خط‌ها در فایل تقویم \r\n متن فارسی برای آزمایش تا شدن خط‌ها در فا\r\n یل تقویم\r\nURL:https://example.com/?a=1,2;3\r\nSTATUS:TENTATIVE\r\nTRANSP:TRANSPARENT\r\nORGANIZER;CN=\"Ada ^'the, first^': E^^x\":mailto:ada@example.com\r\nATTENDEE;PARTSTAT=DECLINED;CN=Bo:mailto:bo@example.com\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:cy@example.com\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nDESCRIPTION:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“\r\n  🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉G\r\n röße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0M\r\nDESCRIPTION:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“\r\n  🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉G\r\n röße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT30M\r\nDESCRIPTION:Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“\r\n  🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉G\r\n röße\\, 100 %\\; \\\\ „ok“ 🎉Größe\\, 100 %\\; \\\\ „ok“ 🎉\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		},
+		{
+			"name": "writing > writes what others expect",
+			"events": [
+				{
+					"uid": "u1",
+					"title": "Test",
+					"location": "",
+					"notes": "",
+					"url": "",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T11:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": "FREQ=WEEKLY;UNTIL=20270405T100000",
+					"exdates": [
+						"2027-01-18T10:00"
+					],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": [
+						{
+							"before": 10,
+							"style": "alarm",
+							"snoozeMin": 10,
+							"nagEveryMin": 5,
+							"nagMax": 3
+						}
+					],
+					"status": "confirmed",
+					"busy": true,
+					"organizer": null,
+					"attendees": [],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"options": {
+				"now": 1798012800000,
+				"name": "Coco"
+			},
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:Coco\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:u1\r\nDTSTAMP:20261223T080000Z\r\nSEQUENCE:0\r\nDTSTART;TZID=Europe/Berlin:20270111T100000\r\nDTEND;TZID=Europe/Berlin:20270111T110000\r\nRRULE:FREQ=WEEKLY;UNTIL=20270405T080000Z\r\nEXDATE;TZID=Europe/Berlin:20270118T100000\r\nSUMMARY:Test\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nBEGIN:VALARM\r\nACTION:AUDIO\r\nTRIGGER:-PT10M\r\nREPEAT:3\r\nDURATION:PT5M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		},
+		{
+			"name": "writing > can't be tricked into more lines",
+			"events": [
+				{
+					"uid": "x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT",
+					"title": "x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT",
+					"location": "x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT",
+					"notes": "x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT",
+					"url": "https://example.com/x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT",
+					"allDay": false,
+					"start": "2027-01-11T10:00",
+					"end": "2027-01-11T11:00",
+					"timeZone": "Europe/Berlin",
+					"color": null,
+					"rrule": null,
+					"exdates": [],
+					"seriesId": null,
+					"originalStart": null,
+					"alerts": null,
+					"status": "confirmed",
+					"busy": true,
+					"organizer": {
+						"name": "x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT",
+						"email": "x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT"
+					},
+					"attendees": [
+						{
+							"name": "x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT",
+							"email": "x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT",
+							"status": "accepted",
+							"self": false
+						}
+					],
+					"response": null,
+					"sequence": 0
+				}
+			],
+			"options": {
+				"now": 1766476800000,
+				"method": "PUBLISH",
+				"name": "x\r\nATTENDEE:mailto:evil@example.com\r\nEND:VEVENT"
+			},
+			"text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Coco//Coco Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:x\\nATTENDEE:mailto:evil@example.com\\nEND:VEVENT\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:20270101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:x\\nATTENDEE:mailto:evil@example.com\\nEND:VEVENT\r\nDTSTAMP:20251223T080000Z\r\nSEQUENCE:0\r\nDTSTART;TZID=Europe/Berlin:20270111T100000\r\nDTEND;TZID=Europe/Berlin:20270111T110000\r\nSUMMARY:x\\nATTENDEE:mailto:evil@example.com\\nEND:VEVENT\r\nLOCATION:x\\nATTENDEE:mailto:evil@example.com\\nEND:VEVENT\r\nDESCRIPTION:x\\nATTENDEE:mailto:evil@example.com\\nEND:VEVENT\r\nURL:https://example.com/xATTENDEE:mailto:evil@example.comEND:VEVENT\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=\"x^nATTENDEE:mailto:evil@example.com^nEND:VEVENT\":mailto:xATTE\r\n NDEE:mailto:evil@example.comEND:VEVENT\r\nATTENDEE;PARTSTAT=ACCEPTED;CN=\"x^nATTENDEE:mailto:evil@example.com^nEND:VEV\r\n ENT\":mailto:xATTENDEE:mailto:evil@example.comEND:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		}
+	]
+}

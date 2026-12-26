@@ -12,19 +12,21 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import app.coco.core.auth.CocoAccountScreen
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.SyncScreen
-import app.coco.core.cloud.ownServer
+import app.coco.core.onboarding.AccountPage
+import app.coco.core.onboarding.rememberAccess
 import app.coco.dialer.call.dial
 import app.coco.dialer.call.dialVoicemail
+import app.coco.dialer.call.isEmergency
 import app.coco.dialer.call.sendSecretCode
 import app.coco.dialer.data.Card
 import app.coco.dialer.data.Entry
 import app.coco.dialer.ui.CONTACTS
 import app.coco.dialer.ui.ChooseScreen
+import app.coco.dialer.ui.DialerOnboarding
 import app.coco.dialer.ui.EditPersonScreen
+import app.coco.dialer.ui.ForPhone
 import app.coco.dialer.ui.HomeScreen
 import app.coco.dialer.ui.KEYPAD
 import app.coco.dialer.ui.Paths
@@ -42,8 +44,8 @@ import kotlinx.serialization.Serializable
 /** Which contact gets [start]. */
 @Serializable data class ChoosePage(val start: Card) : NavKey
 
-@Serializable data object AccountPage : NavKey
-@Serializable data object SyncPage : NavKey
+/** The account and sync, from Settings. */
+@Serializable data object Account : NavKey
 
 /** What another app or the phone asked this one to show. */
 sealed interface Wanted {
@@ -56,13 +58,26 @@ sealed interface Wanted {
 }
 
 @Composable
-fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, onMakePhoneApp: () -> Unit = {}, call: ((String) -> Unit)? = null) {
+fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, call: ((String) -> Unit)? = null) {
   val context = LocalContext.current
   val backStack = rememberNavBackStack(Home)
   var tab by rememberSaveable { mutableIntStateOf(KEYPAD) }
   var typed by rememberSaveable { mutableStateOf("") }
   val back: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
-  val phone: (String) -> Unit = call ?: { dial(context, it) }
+  val place: (String) -> Unit = {
+    (call ?: { number -> dial(context, number) })(it)
+    typed = ""
+  }
+  // Whom to call once that is allowed; null is the voicemail.
+  var calling by rememberSaveable { mutableStateOf<String?>(null) }
+  val start = rememberAccess(ForPhone) { calling?.let(place) ?: dialVoicemail(context) }
+  val phone: (String) -> Unit = {
+    if (isEmergency(context, it)) place(it)
+    else {
+      calling = it
+      start()
+    }
+  }
 
   LaunchedEffect(wanted) {
     if (wanted == null) return@LaunchedEffect
@@ -90,14 +105,12 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, onMakePhone
     openPerson = { backStack.add(PersonPage(it.id)) },
     add = { backStack.add(EditPage(start = known(it))) },
     addToContact = { backStack.add(ChoosePage(known(it))) },
-    sync = { backStack.add(SyncPage) },
-    account = { backStack.add(AccountPage) },
-    makePhoneApp = onMakePhoneApp,
-    call = {
-      phone(it)
-      typed = ""
+    account = { backStack.add(Account) },
+    call = phone,
+    voicemail = {
+      calling = null
+      start()
     },
-    voicemail = { dialVoicemail(context) },
   )
   NavDisplay(
     backStack = backStack,
@@ -121,14 +134,13 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, onMakePhone
           backStack.add(EditPage(it.id, key.start))
         })
       }
-      entry<AccountPage> {
+      entry<Account> {
         // The contacts are the phone's: signing out leaves them there, without a question.
-        CocoAccountScreen(CocoAuth.account, onBack = back, onSignOut = {
+        AccountPage(DialerOnboarding, onBack = back, onSignOut = {
           CocoAuth.account.signOut()
           CloudSync.shared.forget()
-        }, ownServer = ownServer(CloudSync.shared))
+        })
       }
-      entry<SyncPage> { SyncScreen(CocoAuth.account, DialerBrand.appName, "your contacts", CloudSync.shared, onBack = back, onDone = back) }
     },
   )
 }

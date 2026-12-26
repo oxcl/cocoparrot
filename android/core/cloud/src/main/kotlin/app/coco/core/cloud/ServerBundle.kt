@@ -31,6 +31,10 @@ data class ServerBundle(
   val crons: List<String> = emptyList(),
   val database: Database? = null,
   val assets: Assets? = null,
+  /** What Workers AI is called in it. */
+  val ai: String? = null,
+  /** Whether it has an address. One without is only called by the others. */
+  val public: Boolean = true,
 ) {
   @Serializable data class Module(val name: String, val type: String, val file: String)
 

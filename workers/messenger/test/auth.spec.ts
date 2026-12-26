@@ -62,7 +62,7 @@ describe("phones are Coco Auth sessions", () => {
 		const reg = await register(token, { installationId: installation, name: "Pixel" });
 		expect(reg.status).toBe(200);
 		const body = await reg.json<any>();
-		expect(body).toEqual({ deviceId: expect.any(String), user: { id: 1, username: expect.any(String), kind: "owner" }, pushTransports: ["socket"] });
+		expect(body).toEqual({ deviceId: expect.any(String), user: { id: 1, username: expect.any(String), kind: "owner" }, pushTransports: ["socket", "unified"] });
 		expect(body).not.toHaveProperty("token");
 		expect(await (await device(token, "/me")).json()).toMatchObject({ id: body.deviceId, name: "Pixel" });
 		expect((await v1(token, "/me")).data.client).toEqual({ kind: "device", id: body.deviceId, name: "Pixel" });

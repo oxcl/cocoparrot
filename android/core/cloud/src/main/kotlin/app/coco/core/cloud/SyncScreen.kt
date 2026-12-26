@@ -75,7 +75,8 @@ fun SyncRow(account: CocoAccount, what: String, onSetUp: () -> Unit, onAccount: 
 
 /**
  * Turning on sync: a server on the person's own Cloudflare account, or signing in to one they have. [onDone] is called
- * once signed in; [afterSignIn] is the app's own part of signing in.
+ * once signed in; [afterSignIn] is the app's own part of signing in. [title] and [why] are for an app whose server isn't
+ * there to sync.
  */
 @Composable
 fun SyncScreen(
@@ -86,6 +87,8 @@ fun SyncScreen(
   onBack: () -> Unit,
   onDone: () -> Unit,
   afterSignIn: suspend (AuthUser) -> Unit = {},
+  title: String = "Sync",
+  why: String = "Have $what on your other phones and in the browser. They go to a server of your own.",
 ) {
   val state by sync.state.collectAsStateWithLifecycle()
   val signedIn by account.state.collectAsStateWithLifecycle()
@@ -93,11 +96,11 @@ fun SyncScreen(
   if (haveOne) return CocoSignInScreen(account, appName, onSignedIn = { onDone() }, onBack = { haveOne = false }, afterSignIn = afterSignIn)
   LaunchedEffect(signedIn, state.busy) { if (signedIn is AccountState.SignedIn && !state.busy) onDone() }
 
-  FormScaffold("Sync", onBack) {
+  FormScaffold(title, onBack) {
     when {
       state.busy -> Working(state.step!!)
       state.choices.isNotEmpty() -> ChooseAccount(state.choices, sync::choose)
-      else -> Start(what, sync.tokenPage, state.error, onConnect = { sync.connect(it, afterSignIn) }, onHaveOne = { sync.dismiss(); haveOne = true })
+      else -> Start(why, sync.tokenPage, state.error, onConnect = { sync.connect(it, afterSignIn) }, onHaveOne = { sync.dismiss(); haveOne = true })
     }
   }
 }
@@ -122,13 +125,13 @@ private fun ChooseAccount(accounts: List<CloudflareAccount>, onChoose: (Cloudfla
 }
 
 @Composable
-private fun ColumnScope.Start(what: String, tokenPage: String, error: String?, onConnect: (String) -> Unit, onHaveOne: () -> Unit) {
+private fun ColumnScope.Start(why: String, tokenPage: String, error: String?, onConnect: (String) -> Unit, onHaveOne: () -> Unit) {
   val context = LocalContext.current
   var token by remember { mutableStateOf("") } // a secret: never saved into instance state
   var noBrowser by remember { mutableStateOf(false) }
-  Text("Have $what on your other phones and in the browser.", style = MaterialTheme.typography.bodyLarge)
+  Text(why, style = MaterialTheme.typography.bodyLarge)
   Text(
-    "They go to a server of your own, on your Cloudflare account. The app sets it up and a free account is enough. The makers of this app can't see it.",
+    "The app sets the server up on your Cloudflare account, and a free one is enough. The makers of this app can't see it.",
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
   SettingsSection("1. Let the app in") {
@@ -157,7 +160,7 @@ private fun ColumnScope.Start(what: String, tokenPage: String, error: String?, o
       },
     )
     error?.let { SettingsNote(it, error = true) }
-    PrimaryButton({ onConnect(token) }, Modifier.fillMaxWidth(), enabled = token.isNotEmpty()) { Text("Set up sync") }
+    PrimaryButton({ onConnect(token) }, Modifier.fillMaxWidth(), enabled = token.isNotEmpty()) { Text("Set up") }
   }
   TextButton(onHaveOne) { Text("I have a server already") }
 }
