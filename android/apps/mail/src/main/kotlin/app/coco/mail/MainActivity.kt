@@ -125,7 +125,7 @@ fun App(vm: AppViewModel) {
             entry<Route.Inbox> { PushRequestPrompt(); ListScreen(vm) }
             entry<Route.Detail> { DetailScreen(vm, it.item) }
             entry<Route.Compose> { ComposeScreen(vm, it.draft) }
-            entry<Route.CocoAccount> { AccountPage(MailOnboarding, onBack = { vm.back() }, onSignOut = { vm.logout() }) }
+            entry<Route.CocoAccount> { AccountPage(MailOnboarding, onBack = { vm.back() }, onSignOut = { vm.logout() }, unsent = Mail.drafts::hasUnsaved) }
             entry<Route.TranslationSettings> { SettingsScaffold(onBack = { vm.back() }) { TranslationSettingsSection(Mail.translation) } }
             entry<Route.AddAccount> { AddAccountScreen(vm) }
             entry<Route.AddDomain> { AddDomainScreen(vm) }

@@ -370,7 +370,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
   /** Tells the server to stop reaching this phone (best effort), then signs out of Coco Auth (best effort logout, then wipe). */
   suspend fun logout() {
     stopLive()
-    withTimeoutOrNull(5_000) { box.sync() } // what was written goes to the server; it doesn't stay here
+    box.hasUnsaved() // what was written goes to the server; it doesn't stay here
     MailDelivery.letGo(getApplication(), api)
     account.signOut()
     box.clear()
