@@ -1,9 +1,6 @@
 package app.coco.core.onboarding
 
 import android.animation.ValueAnimator
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -212,7 +209,7 @@ internal fun PermissionsPage(permissions: List<AppPermission>, onDone: () -> Uni
     // Android asks only twice; from then on its settings are the only way.
     if (asked && stuck.isNotEmpty()) {
       SettingsNote("Without ${stuck.joinToString(" and ") { it.title.replaceFirstChar(Char::lowercase) }} the app can't work.", error = true)
-      SecondaryButton({ context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }) { Text("Open Android's settings") }
+      SecondaryButton({ context.startActivity(appSettings(context)) }) { Text("Open Android's settings") }
     }
   }
 }

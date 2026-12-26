@@ -1,18 +1,13 @@
 package app.coco.push
 
-import android.Manifest
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavKey
@@ -24,11 +19,13 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.SyncScreen
 import app.coco.core.cloud.ownServer
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
 import app.coco.push.ui.HomeScreen
+import app.coco.push.ui.PushOnboarding
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -45,7 +42,7 @@ class MainActivity : ComponentActivity() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           UnseenCrashDialog(PushBrand.appName)
           NewVersionDialog(PushBrand.appName)
-          Pages(PushApp.of(this))
+          OnboardingGate(PushOnboarding) { Pages(PushApp.of(this)) }
         }
       }
     }
@@ -62,11 +59,6 @@ class MainActivity : ComponentActivity() {
 private fun Pages(app: PushApp) {
   val backStack = rememberNavBackStack(Home)
   val back: () -> Unit = { backStack.removeLastOrNull() }
-  if (Build.VERSION.SDK_INT >= 33) {
-    // For the permanent notification of the connection, and the word that this phone was signed out.
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-  }
   NavDisplay(
     backStack = backStack,
     onBack = back,

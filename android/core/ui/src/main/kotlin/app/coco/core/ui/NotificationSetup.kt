@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,7 +75,7 @@ fun NotificationSetupScreen(text: String, onDone: () -> Unit) {
       modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
     ) { Text("Continue") }
   }
-  request?.let { RequestDialog(it, onClose = { request = null; onDone() }) }
+  request?.let { RequestSheet(it, onClose = { request = null; onDone() }) }
 }
 
 /**
@@ -120,7 +120,7 @@ fun NotificationSettingsSection(text: String, summaries: Map<String, String> = e
       SecondaryButton(onClick = { request = pending }) { Text(pending.button) }
     }
   }
-  request?.let { RequestDialog(it, onClose = { request = null }) }
+  request?.let { RequestSheet(it, onClose = { request = null }) }
 }
 
 /**
@@ -133,7 +133,7 @@ fun PushRequestPrompt() {
   val choice by CocoPush.choice.collectAsStateWithLifecycle()
   var request by remember { mutableStateOf<PushRequest?>(null) }
   LaunchedEffect(choice) { request = CocoPush.request(context, onlyOnce = true) }
-  request?.let { RequestDialog(it, onClose = { request = null }) }
+  request?.let { RequestSheet(it, onClose = { request = null }) }
 }
 
 /** One card per way, best first; one that can't be used here says why and can't be picked. */
@@ -162,26 +162,18 @@ private fun TransportCards(options: List<PushOption>, picked: String?, onPick: (
 
 /** The explanation before Android's own question. */
 @Composable
-private fun RequestDialog(request: PushRequest, onClose: () -> Unit) {
+private fun RequestSheet(request: PushRequest, onClose: () -> Unit) {
   val context = LocalContext.current
   fun close() {
     CocoPush.asked()
     onClose()
   }
-  AlertDialog(
-    onDismissRequest = ::close,
-    title = { Text(request.title) },
-    text = { Text(request.text) },
-    confirmButton = {
-      TextButton(onClick = {
-        try {
-          context.startActivity(request.intent)
-        } catch (_: ActivityNotFoundException) {
-          // A phone without this screen: nothing to allow.
-        }
-        close()
-      }) { Text(request.button) }
-    },
-    dismissButton = { TextButton(onClick = ::close) { Text("Not now") } },
-  )
+  AccessSheet(Icons.Outlined.Notifications, request.title, request.text, request.button, onAllow = {
+    try {
+      context.startActivity(request.intent)
+    } catch (_: ActivityNotFoundException) {
+      // A phone without this screen: nothing to allow.
+    }
+    close()
+  }, onDismiss = ::close)
 }

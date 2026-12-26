@@ -71,6 +71,13 @@ class OnboardingTest {
     compose.onNodeWithText("The app").assertIsDisplayed()
   }
 
+  @Test fun withoutARequiredOneLater_theAppWaits() {
+    OnboardingStore(app).done = true
+    show(Onboarding("Test", listOf(slide("One")), listOf(contacts)))
+    compose.onNodeWithText("Contacts").assertIsDisplayed()
+    compose.onNodeWithText("The app").assertDoesNotExist()
+  }
+
   @Test fun anAppThatWasUpdated_isNotGreeted() {
     val info = app.packageManager.getPackageInfo(app.packageName, 0).apply { firstInstallTime = 1; lastUpdateTime = 2 }
     shadowOf(app.packageManager).installPackage(info)

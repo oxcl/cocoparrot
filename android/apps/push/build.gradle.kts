@@ -39,6 +39,7 @@ dependencies {
   implementation(project(":core:network"))
   implementation(project(":core:auth"))
   implementation(project(":core:items"))
+  implementation(project(":core:onboarding"))
   implementation(project(":core:push"))
   implementation(project(":core:push-socket"))
   "fullImplementation"(project(":core:push-fcm"))
