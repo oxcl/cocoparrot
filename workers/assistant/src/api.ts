@@ -1,7 +1,7 @@
 // What the page's script asks for (public/lab.js). A sentence is answered by a stream of JSON lines, as each model gets there.
 import { HttpError } from "@coco/worker-kit";
 import { Hono } from "hono";
-import { allModels, isKey, SERVICES, writeDown, type Service } from "./hear";
+import { allModels, isKey, livePass, SERVICES, writeDown, type Service } from "./hear";
 import type { AppEnv, HonoEnv } from "./lib";
 
 /** A minute of speech. */
@@ -39,6 +39,16 @@ api.put("/keys/:service", async (c) => {
 api.delete("/keys/:service", async (c) => {
 	await mine(c).removeKey(serviceOf(c.req.param("service")));
 	return c.body(null, 204);
+});
+
+api.post("/live", async (c) => {
+	const { elevenlabs } = await mine(c).keys();
+	if (!elevenlabs) throw new HttpError(409, "Live needs your ElevenLabs key");
+	const token = await livePass(elevenlabs).catch((e: unknown): never => {
+		console.error("live", e);
+		throw new HttpError(502, `ElevenLabs: ${e instanceof Error ? e.message : e}`);
+	});
+	return c.json({ token });
 });
 
 api.post("/hear", async (c) => {

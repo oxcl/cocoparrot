@@ -1,4 +1,5 @@
-import { loud, RATE, Sentences, wav } from "./sound.js";
+import { Live } from "./live.js";
+import { join, loud, openMicrophone, pack, RATE, Sentences, unpack, wav } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
 /** An element: attributes, properties that start with "on" as listeners, and what is in it. */
@@ -34,11 +35,13 @@ const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
 
 // ---------- Settings, kept in this browser ----------
 
-const LANGUAGES = [["", "The model finds out"], ["en", "English"], ["fa", "Persian"], ["hy", "Armenian"], ["de", "German"], ["ru", "Russian"]];
+const LANGUAGES = [["", "Finds out by itself"], ["en", "English"], ["fa", "Persian"], ["hy", "Armenian"], ["de", "German"], ["ru", "Russian"], ["mixed", "Several in one sentence"]];
 const set = {
 	models: ["@cf/openai/whisper-large-v3-turbo", "@cf/deepgram/nova-3", "elevenlabs/scribe-v3", "openai/whisper-large-v3-turbo", "openai/gpt-4o-transcribe"],
+	mode: "live",
 	language: "",
-	pause: 600,
+	pause: 600, // that ends a sentence for the models to compare
+	longest: 1200, // inside a sentence, for Live
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
 function change(changes) {
@@ -79,7 +82,7 @@ const hear = tried(async (samples, ended) => {
 	$("feed").prepend(card);
 
 	const body = new FormData();
-	body.append("language", set.language);
+	body.append("language", set.language === "mixed" ? "" : set.language);
 	for (const m of models) body.append("model", m.id);
 	body.append("file", recording, "audio.wav");
 	let done = 0;
@@ -121,60 +124,186 @@ async function play(recording) {
 
 // ---------- The microphone ----------
 
+/** The microphone stops by itself after this long without a voice: Live costs as long as it is open. */
+const FORGOTTEN_MS = 180_000;
 let stopListening;
+let shown = 0;
+function showSound(piece, state) {
+	if (performance.now() - shown < 60) return;
+	shown = performance.now();
+	$("level").style.width = `${Math.min(100, Math.max(0, (20 * Math.log10(loud(piece) / 32768 + 1e-6) + 55) * 2.4))}%`;
+	$("state").textContent = state;
+}
+function silent() {
+	$("mic").textContent = "Start listening";
+	$("state").textContent = "The microphone is off";
+	$("level").style.width = "0";
+}
+
+/** Each sentence to every ticked model. */
+async function compare() {
+	const sentences = new Sentences(set.pause);
+	const close = await openMicrophone((piece) => {
+		sentences.pause = set.pause;
+		const said = sentences.hear(piece);
+		// The pause that ended it is part of the wait.
+		if (said) void hear(said, performance.now() - set.pause);
+		showSound(piece, sentences.hearing ? "Hearing you" : "Listening");
+	});
+	return () => {
+		close();
+		// In the middle of a sentence, that ends it, without the pause.
+		const said = sentences.end();
+		if (said) void hear(said, performance.now());
+	};
+}
+
+/** Everything to Scribe v3 Live, while it is said. */
+async function live() {
+	const { token } = await (await ask("/live", { method: "POST" })).json();
+	const sentences = new Sentences(set.longest); // only to know when someone speaks
+	const opened = performance.now();
+	let session;
+	const close = await openMicrophone((piece) => {
+		sentences.hear(piece);
+		session?.hear(piece);
+		showSound(piece, !session?.ready ? "Getting ready, wait a moment" : sentences.hearing ? "Hearing you" : "Listening");
+		if (performance.now() - Math.max(opened, sentences.spoke) > FORGOTTEN_MS) {
+			stopListening?.();
+			problem("Nobody spoke for three minutes, so the microphone was turned off.");
+		}
+	});
+	const sample = localStorage.getItem("voice");
+	session = new Live({
+		token,
+		language: set.language,
+		longest: set.longest,
+		sample: sample && unpack(sample),
+		onSaid: (said) => showSaid(said, performance.now() - sentences.spoke),
+		onDraft: showDraft,
+		onLost: (why) => {
+			stopListening?.();
+			problem(why);
+		},
+	});
+	return () => {
+		close();
+		session.finish();
+	};
+}
+
 $("mic").addEventListener("click", tried(async () => {
 	if (stopListening) return stopListening();
 	$("mic").disabled = true;
+	for (const radio of modes) radio.disabled = true;
 	try {
-		const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).catch(() => {
-			throw new Error("The browser doesn't give the microphone. Allow it for this page and try again.");
-		});
-		const context = new AudioContext({ sampleRate: RATE });
-		await context.audioWorklet.addModule("/mic.js");
-		const pieces = new AudioWorkletNode(context, "pieces");
-		const sentences = new Sentences(set.pause);
-		let shown = 0;
-		pieces.port.onmessage = ({ data }) => {
-			if (!stopListening) return;
-			sentences.pause = set.pause;
-			const said = sentences.hear(data);
-			// The pause that ended it is part of the wait.
-			if (said) void hear(said, performance.now() - set.pause);
-			if (performance.now() - shown < 60) return;
-			shown = performance.now();
-			$("level").style.width = `${Math.min(100, Math.max(0, (20 * Math.log10(loud(data) / 32768 + 1e-6) + 55) * 2.4))}%`;
-			$("state").textContent = sentences.hearing ? "Hearing you" : "Listening";
-		};
+		const stop = await (set.mode === "live" ? live : compare)();
 		stopListening = () => {
 			stopListening = undefined;
-			stream.getTracks().forEach((t) => t.stop());
-			void context.close();
-			$("mic").textContent = "Start listening";
-			$("state").textContent = "The microphone is off";
-			$("level").style.width = "0";
-			// In the middle of a sentence, that ends it, without the pause.
-			const said = sentences.end();
-			if (said) void hear(said, performance.now());
+			for (const radio of modes) radio.disabled = false;
+			stop();
+			silent();
 		};
-		context.createMediaStreamSource(stream).connect(pieces);
 		$("mic").textContent = "Stop listening";
-		$("state").textContent = "Listening";
+	} catch (e) {
+		for (const radio of modes) radio.disabled = false;
+		throw e;
 	} finally {
 		$("mic").disabled = false;
 	}
 }));
 
+// ---------- What Live wrote ----------
+
+let draft;
+function showDraft(text) {
+	if (!text) return void (draft?.remove(), (draft = undefined));
+	draft ??= el("article", { class: "card draft" }, el("p", { dir: "auto" }));
+	draft.firstChild.textContent = text;
+	if (!draft.isConnected) $("feed").prepend(draft);
+}
+/** `said` changes later, as the speakers are found out: it gets a `redraw`. */
+function showSaid(said, waited) {
+	$("feed").querySelector(":scope > .nothing")?.remove();
+	const parts = el("div");
+	said.redraw = () =>
+		parts.replaceChildren(...said.parts().map(({ who, text }) => el("div", { class: `spoken${who === "You" ? " you" : ""}` }, who && el("small", {}, who), el("p", { dir: "auto" }, text))));
+	said.redraw();
+	$("feed").prepend(el("article", { class: "card" }, parts, el("small", {}, `${seconds(waited)} after the last word`)));
+}
+
+// ---------- Your voice ----------
+
+const SAMPLE_SECONDS = 12;
+function drawVoice() {
+	const has = localStorage.getItem("voice");
+	const learn = tried(async () => {
+		if (stopListening) throw new Error("Stop listening first.");
+		const pieces = [];
+		$("mic").disabled = true;
+		const left = el("p", { class: "count", role: "status" });
+		$("teach").replaceChildren(el("p", {}, "Speak now, the way you always do, about anything and in any language. Only you should speak."), left);
+		try {
+			await new Promise((done, failed) => {
+				let close;
+				openMicrophone((piece) => {
+					pieces.push(piece);
+					left.textContent = `${Math.ceil(SAMPLE_SECONDS - pieces.length / 100)} s left`;
+					if (pieces.length >= SAMPLE_SECONDS * 100 && close) done(close());
+				}).then((c) => (close = c), failed);
+			});
+			const voiced = pieces.filter((p) => loud(p) > 150).length;
+			if (voiced < pieces.length / 4) throw new Error("There was hardly any voice in it. Try again, a little louder.");
+			localStorage.setItem("voice", pack(join(pieces)));
+		} finally {
+			$("mic").disabled = false;
+			drawVoice();
+		}
+	});
+	$("teach").replaceChildren(
+		el("p", {}, has ? "Saved in this browser. Live hears it first each time you start, and marks what you say with “You”." : `Speak for ${SAMPLE_SECONDS} seconds, and Live can tell you from other people.`),
+		el("div", { class: "buttons" },
+			el("button", { type: "button", class: "button small", onclick: learn }, has ? "Record again" : "Record my voice"),
+			has && el("button", { type: "button", class: "button small", onclick: tried(() => play(wav(unpack(has)))) }, "Play"),
+			has && el("button", { type: "button", class: "button small", onclick: () => {
+				localStorage.removeItem("voice");
+				drawVoice();
+			} }, "Remove")),
+	);
+}
+
 // ---------- What to try ----------
 
 $("language").append(...LANGUAGES.map(([code, name]) => el("option", { value: code, selected: code === set.language }, name)));
 $("language").addEventListener("change", (e) => change({ language: e.target.value }));
-const showPause = () => ($("paused").textContent = seconds(set.pause));
-$("pause").value = set.pause;
+const modes = [...document.querySelectorAll("input[name=mode]")];
+function drawMode() {
+	const isLive = set.mode === "live";
+	for (const radio of modes) radio.checked = radio.value === set.mode;
+	$("voice").hidden = !isLive;
+	$("list").hidden = isLive;
+	$("pausing").textContent = isLive ? "Longest pause in a sentence" : "Pause that ends a sentence";
+	const pause = $("pause");
+	[pause.min, pause.max] = isLive ? [500, 3000] : [200, 1500];
+	pause.value = isLive ? set.longest : set.pause;
+	$("paused").textContent = seconds(pause.value);
+	const intro = $("intro");
+	if (intro)
+		intro.textContent = !isLive
+			? "Say something. Every model you ticked writes down the same sentence, and you see what each wrote and how long it took, the fastest first."
+			: lab.keys.includes("elevenlabs")
+				? "Press Start listening and talk. Scribe v3 Live writes while you speak and marks who said what. It costs $0.22 an hour for as long as the microphone is on, also while nobody speaks."
+				: "Live runs on ElevenLabs. Give your key under Keys first.";
+}
+for (const radio of modes)
+	radio.addEventListener("change", () => {
+		change({ mode: radio.value });
+		drawMode();
+	});
 $("pause").addEventListener("input", (e) => {
-	change({ pause: Number(e.target.value) });
-	showPause();
+	change({ [set.mode === "live" ? "longest" : "pause"]: Number(e.target.value) });
+	$("paused").textContent = seconds(e.target.value);
 });
-showPause();
 
 // On a phone the sentences come right after it.
 $("list").open = matchMedia("(min-width: 62rem)").matches;
@@ -210,6 +339,7 @@ function drawKeys() {
 			lab.keys = keys;
 			drawKeys();
 			drawModels();
+			drawMode();
 		};
 		if (has)
 			return el("div", { class: "head" }, el("p", {}, `${name}: saved`), el("button", { type: "button", class: "button small", "aria-label": `Remove the ${name} key`, onclick: tried(async () => {
@@ -235,5 +365,7 @@ function drawKeys() {
 		} }, el("p", {}, `${name}: `, el("a", { href: page, target: "_blank", rel: "noreferrer" }, "get a key")), el("span", {}, el("input", { name: "key", class: "input", type: "password", required: true, autocomplete: "off", "aria-label": `${name} key` }), el("button", { class: "button small" }, "Save")), failed);
 	}), el("small", {}, "Kept on the server and never shown again. Every sentence uses a little of the credit there."));
 }
+drawMode();
+drawVoice();
 drawModels();
 drawKeys();
