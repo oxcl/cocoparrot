@@ -71,7 +71,7 @@ private fun Pages(app: PushApp) {
         SyncScreen(
           CocoAuth.account, PushBrand.appName, "", CloudSync.shared, onBack = back, onDone = back,
           title = "Set up Coco Push",
-          why = "Your apps' servers send notifications to a server of your own, and it passes them to this phone.",
+          why = "Your apps' servers send notifications to a server of your own, and it passes them to this phone. A free Cloudflare account is enough.",
         )
       }
     },
