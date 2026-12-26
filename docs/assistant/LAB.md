@@ -1,34 +1,30 @@
 # Coco Lab
 
-A page to find out how the next Coco Assistant should hear, decide and answer: https://assistant.cocoparrot.com, for accounts with the app
-`assistant` in Coco Auth. The old phone app is gone; its code is in the git history before 26 December 2026.
+A page to find out how the next Coco Assistant should work, one part at a time: https://assistant.cocoparrot.com, for accounts with the app
+`assistant` in Coco Auth. The old phone app is gone; its code is in the git history before 26 December 2026. Deciding, answering and speaking
+were tried here too and are in the history (`3bf6be7e`).
 
-## How it works
+## Now: speech to text
 
-The page (`public/lab.js`) opens the microphone, cuts the sound into sentences at pauses (`public/sound.js`) and sends each one to
-`POST /api/hear`. The worker gives it to every **setup** that is ticked, side by side, and answers with a line of JSON as each gets there.
+The owner wants it fast first of all, in English, Persian, Armenian, German and Russian, perhaps more. The whole sentence right after it
+ends is enough; it needn't appear while speaking. The owner picks the models and judges them on the page.
 
-- A setup (`src/setups.ts`) is an ear, which writes the sentence down (`src/hear.ts`), and a decider, a model that only chooses
-  (`src/decide.ts`): was it said to Coco, does it break off, what is wanted, which app, what on the screen? Clef Omni needs no ear.
-  A setup can hand over to another one when it isn't sure. To try a new model, add a line there.
-- Coco follows one of them. What that one leaves open goes to the text model on the ChatGPT plan (`src/think.ts`), whose answer is read aloud
-  by Deepgram's Aura (English) or the browser. The phone is pretended: a tool only says what it would do.
-- **Test sentences**: the user says what a sentence should have led to, and it is kept with its recording in their Durable Object
-  (`src/lab.ts`), never in this repository. "Try them all" runs the ticked setups over all of them and counts.
-- "After you stopped" is the time the user feels: the pause, the way there and back, and the models.
+- The page (`public/lab.js`) opens the microphone, cuts the sound into sentences at pauses (`public/sound.js`) and sends each one to
+  `POST /api/hear` with the ticked models. Each writes it down, side by side, and the answer is a line of JSON as each gets there.
+- The models (`src/hear.ts`): Whisper Large v3 Turbo and Nova 3 on Workers AI, and every speech model of OpenRouter, from its own list. Those
+  need the user's OpenRouter key, given on the page, checked with OpenRouter, and kept in their Durable Object (`src/lab.ts`).
+- "After you stopped" is the time the user feels: the pause, the way there and back, and the model.
 
-## Measured so far (26 December 2026)
+## Known so far (26 December 2026)
 
-A few sentences by computer voices, so only a first idea:
+Measured with a few sentences by computer voices, so only a first idea:
 
 | Model | Time | Found |
 |---|---|---|
-| Whisper Large v3 Turbo | 1.2 to 2 s, sometimes 6 | English and Persian |
-| Nova 3 | 0.45 s | English as good as Whisper; has no Persian and writes nonsense for it |
-| Clef 2 | 0.1 s | one mistake in 44 on "for Coco or not"; Clef Flash made 19 |
-| Clef Omni, from the sound | 0.25 s | names English commands rightly, but says "not for Coco" to nearly everything, and doesn't know Persian well |
+| Whisper Large v3 Turbo on Workers AI | 1.2 to 2 s, sometimes 6 | English and Persian |
+| Nova 3 on Workers AI | 0.45 s | English as good as Whisper; has no Persian there and writes nonsense for it |
 
-Jev (`typesafe/jev`) runs over the same binding and needs prepaid credits on Cloudflare's AI Gateway.
+From the makers' lists: ElevenLabs Scribe has all five languages; Grok STT and Soniox have no Armenian. Soniox isn't on OpenRouter.
 
 ## Local
 

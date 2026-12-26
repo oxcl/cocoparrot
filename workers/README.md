@@ -74,7 +74,7 @@ Secrets (`npx wrangler secret put NAME` inside the worker folder; locally in `.d
 | dialer | none |
 | calendar | optional `FCM_SERVICE_ACCOUNT` (without it phones only sync when opened or every few hours) |
 | pills | optional `FCM_SERVICE_ACCOUNT` (without it phones only sync when opened or every few hours) |
-| assistant | none (each user connects their ChatGPT plan in the app) |
+| assistant | none (each user gives their OpenRouter key on the page) |
 | jobs | optional `FCM_SERVICE_ACCOUNT` (without it phones use their own connection) |
 | push | `SEALING_KEY` (32 random bytes, base64: seals the people's own Firebase keys) |
 | ai | `OPENCODE_API_KEY` (OpenCode Go key; without it Workers AI answers, or what the app set in `AI_URL`, docs/ai/API.md) |

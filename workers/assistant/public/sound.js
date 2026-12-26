@@ -33,8 +33,11 @@ export class Sentences {
 		}
 		this.#words.push(piece);
 		this.#quiet = speaks ? 0 : this.#quiet + 1;
-		if (this.#quiet * 10 < this.pause && this.#words.length < 5900) return null;
-		const said = join(this.#words);
+		return this.#quiet * 10 < this.pause && this.#words.length < 5900 ? null : this.end();
+	}
+	/** What was said so far, as it ends now. */
+	end() {
+		const said = this.#words && join(this.#words);
 		this.#words = null;
 		return said;
 	}
@@ -42,7 +45,7 @@ export class Sentences {
 
 export const loud = (piece) => Math.sqrt(piece.reduce((sum, s) => sum + s * s, 0) / piece.length);
 
-export function join(pieces) {
+function join(pieces) {
 	const all = new Int16Array(pieces.reduce((n, p) => n + p.length, 0));
 	let at = 0;
 	for (const p of pieces) {

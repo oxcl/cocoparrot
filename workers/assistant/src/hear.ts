@@ -1,59 +1,80 @@
-// Writing down what was said.
+// The models that write down what was said: two on Workers AI, and those of OpenRouter on the user's own key.
 import { base64, type AppEnv } from "./lib";
-import { EARS, type Ear } from "./setups";
 
-/** Whisper takes one second or six for the same recording, by chance: it gets it several times, at these moments, and the first answer counts. */
-const TRIES_MS = [0, 0, 1500];
-const MAX_MS = 12_000;
-/** Less sure of the language than this, Whisper often takes a similar one: Persian for Arabic. */
-const SURE_OF_LANGUAGE = 0.9;
-
-/** The words of a recording (WAV); empty if nobody spoke. `languages`: the codes of those the user probably speaks. */
-export function writeDown(env: AppEnv, ear: Ear, recording: ArrayBuffer, languages: string[]): Promise<string> {
-	return within(MAX_MS, ear === "whisper" ? whisper(env, recording, languages) : nova(env, recording));
+export interface Model {
+	id: string;
+	name: string;
+	/** Runs on OpenRouter, so it needs the user's key. */
+	openRouter: boolean;
 }
 
-async function whisper(env: AppEnv, recording: ArrayBuffer, languages: string[]): Promise<string> {
-	const audio = base64(recording);
-	const write = async (language?: string) => {
-		// Without the filter it hears "Thank you." in a silence.
-		const { text, transcription_info: info } = await run<{ text?: string; transcription_info?: { language?: string; language_probability?: number } }>(env, EARS.whisper, { audio, vad_filter: true, condition_on_previous_text: false, ...(language && { language }) });
-		return { text: (text ?? "").trim(), language: info?.language, sure: info?.language_probability ?? 1 };
-	};
-	const heard = await soonest(() => write());
-	const other = languages.find((l) => l !== "en");
-	if (!heard.text || !heard.language || !other || heard.sure >= SURE_OF_LANGUAGE || languages.includes(heard.language)) return heard.text;
-	return (await soonest(() => write(other))).text;
+const WHISPER = "@cf/openai/whisper-large-v3-turbo";
+const NOVA = "@cf/deepgram/nova-3";
+const CLOUDFLARE: Model[] = [
+	{ id: WHISPER, name: "Whisper Large v3 Turbo", openRouter: false },
+	{ id: NOVA, name: "Deepgram Nova 3", openRouter: false },
+];
+const OPENROUTER = "https://openrouter.ai/api/v1";
+const MAX_MS = 20_000;
+
+/** All there are. OpenRouter's come from its own list, so a new one is there by itself; only Cloudflare's if it doesn't answer. */
+export async function allModels(): Promise<Model[]> {
+	try {
+		const r = await fetch(`${OPENROUTER}/audio/transcriptions/models`, { cf: { cacheTtl: 3600, cacheEverything: true }, signal: AbortSignal.timeout(5000) });
+		if (!r.ok) throw new Error(`HTTP ${r.status}`);
+		const { data } = await r.json<{ data: { id: string; name: string }[] }>();
+		return [...CLOUDFLARE, ...data.map(({ id, name }) => ({ id, name, openRouter: true })).sort((a, b) => a.name.localeCompare(b.name))];
+	} catch (e) {
+		console.error("OpenRouter's models", e);
+		return CLOUDFLARE;
+	}
 }
 
-async function nova(env: AppEnv, recording: ArrayBuffer): Promise<string> {
-	const { results } = await run<{ results?: { channels?: { alternatives?: { transcript?: string }[] }[] } }>(env, EARS.nova, { audio: { body: new Response(recording).body, contentType: "audio/wav" }, detect_language: true, smart_format: true });
-	return (results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "").trim();
+/** Whether OpenRouter takes this key. */
+export async function isKey(key: string): Promise<boolean> {
+	const r = await fetch(`${OPENROUTER}/key`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
+	await r.body?.cancel();
+	if (!r.ok && r.status !== 401 && r.status !== 403) throw new Error(`OpenRouter answered ${r.status}`);
+	return r.ok;
 }
 
-export const run = <T>(env: AppEnv, model: string, input: object) => env.AI.run(model as keyof AiModels, input as never) as Promise<T>;
-
-export function within<T>(ms: number, work: Promise<T>): Promise<T> {
+/** The words of a recording (WAV); empty if nobody spoke. Without a `language` (its code) the model finds out itself. */
+export function writeDown(env: AppEnv, model: string, recording: ArrayBuffer, language: string | undefined, key: string | undefined): Promise<string> {
+	const text = model === WHISPER ? whisper(env, recording, language) : model === NOVA ? nova(env, recording, language) : openRouter(model, recording, language, key);
 	return Promise.race([
-		work,
-		scheduler.wait(ms).then((): never => {
-			throw new Error(`No answer from the model within ${ms / 1000} seconds`);
+		text.then((t) => t.trim()),
+		scheduler.wait(MAX_MS).then((): never => {
+			throw new Error(`No answer within ${MAX_MS / 1000} seconds`);
 		}),
 	]);
 }
 
-/** The soonest answer of several tries. */
-function soonest<T>(work: () => Promise<T>): Promise<T> {
-	let done = false;
-	return Promise.any(
-		TRIES_MS.map(async (ms) => {
-			if (ms) await scheduler.wait(ms);
-			if (done) throw new Error("Not needed any more");
-			const answer = await work();
-			done = true;
-			return answer;
-		}),
-	).catch((e: unknown) => {
-		throw e instanceof AggregateError ? e.errors[0] : e;
-	});
+async function whisper(env: AppEnv, recording: ArrayBuffer, language?: string): Promise<string> {
+	// Without the filter it hears "Thank you." in a silence.
+	const { text } = await run<{ text?: string }>(env, WHISPER, { audio: base64(recording), vad_filter: true, condition_on_previous_text: false, ...(language && { language }) });
+	return text ?? "";
 }
+
+async function nova(env: AppEnv, recording: ArrayBuffer, language?: string): Promise<string> {
+	const { results } = await run<{ results?: { channels?: { alternatives?: { transcript?: string }[] }[] } }>(env, NOVA, { audio: { body: new Response(recording).body, contentType: "audio/wav" }, smart_format: true, ...(language ? { language } : { detect_language: true }) });
+	return results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "";
+}
+
+async function openRouter(model: string, recording: ArrayBuffer, language?: string, key?: string): Promise<string> {
+	if (!key) throw new Error("It needs your OpenRouter key");
+	const r = await fetch(`${OPENROUTER}/audio/transcriptions`, {
+		method: "POST",
+		headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+		body: JSON.stringify({ model, input_audio: { data: base64(recording), format: "wav" }, ...(language && { language }) }),
+		signal: AbortSignal.timeout(MAX_MS),
+	});
+	const answer = await r.text();
+	let said: { text?: string; error?: { message?: string } } = {};
+	try {
+		said = Object(JSON.parse(answer));
+	} catch {}
+	if (!r.ok || said.error || typeof said.text !== "string") throw new Error(said.error?.message ?? `OpenRouter answered ${r.status}`);
+	return said.text;
+}
+
+const run = <T>(env: AppEnv, model: string, input: object) => env.AI.run(model as keyof AiModels, input as never) as Promise<T>;

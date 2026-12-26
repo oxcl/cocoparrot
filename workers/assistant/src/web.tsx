@@ -62,7 +62,7 @@ export function sessionPages(web: Hono<HonoEnv>): void {
 	});
 }
 
-export const LabPage = ({ name }: { name: string }) => (
+export const LabPage = () => (
 	<Document ui={ui} title="Coco Lab">
 		<body class="lab">
 			<link rel="stylesheet" href="/lab.css" />
@@ -71,8 +71,8 @@ export const LabPage = ({ name }: { name: string }) => (
 				<h1>Coco Lab</h1>
 				<LogoutForm action="/logout" />
 			</header>
-			<main data-user={name}>
-				<section class="talk" aria-label="Talk">
+			<main>
+				<section aria-label="Talk">
 					<div class="bar">
 						<button id="mic" class="button primary" type="button">
 							Start listening
@@ -86,39 +86,37 @@ export const LabPage = ({ name }: { name: string }) => (
 							</div>
 						</div>
 					</div>
-					<form id="typed">
-						<input name="text" class="input" placeholder="Or type what you would say" aria-label="Or type what you would say" autocomplete="off" />
-						<button class="button">Send</button>
-					</form>
-					<p id="problem" class="problem" role="alert" hidden />
-					<div id="feed">
-						<p class="nothing">Say something. Every setup you switched on gets the same sentence, and you see what each would do and how long it took. Nothing happens on a real phone.</p>
+					<div class="knobs">
+						<label class="knob">
+							<span>Language</span>
+							<select id="language" class="input" />
+						</label>
+						<label class="knob">
+							<span>Pause that ends a sentence</span>
+							<span class="range">
+								<input id="pause" type="range" min="200" max="1500" step="50" />
+								<output id="paused" />
+							</span>
+						</label>
 					</div>
+					<p id="problem" class="problem" role="alert" hidden />
 				</section>
 				<aside>
-					<details open>
-						<summary>Setups</summary>
-						<p class="hint">Tick those to compare. Coco follows the one you choose on the right, and answers through it.</p>
-						<div id="setups" />
-					</details>
-					<details open>
-						<summary>Test sentences</summary>
-						<p class="hint">Under each sentence, say what Coco should have done, and it is kept here. Then every ticked setup can be tried on all of them.</p>
-						<div id="score" />
-						<button id="run" class="button" type="button">
-							Try them all
-						</button>
-						<div id="samples" />
-					</details>
-					<details id="settings">
-						<summary>Settings</summary>
-						<div id="knobs" />
-					</details>
-					<details id="chatgpt">
-						<summary>ChatGPT</summary>
-						<div id="login" />
+					<section class="card">
+						<h2>OpenRouter</h2>
+						<div id="key" />
+					</section>
+					<details class="card" id="list">
+						<summary>
+							Models <small id="ticked" />
+						</summary>
+						<input id="find" class="input" type="search" placeholder="Find a model" aria-label="Find a model" autocomplete="off" />
+						<div id="models" />
 					</details>
 				</aside>
+				<div id="feed">
+					<p class="nothing">Say something. Every model you ticked writes down the same sentence, and you see what each wrote and how long it took, the fastest first.</p>
+				</div>
 			</main>
 		</body>
 	</Document>

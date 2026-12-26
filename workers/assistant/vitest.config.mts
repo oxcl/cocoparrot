@@ -11,7 +11,8 @@ export class Models extends WorkerEntrypoint {
 	set(a) { answers = a; asked = []; }
 	asked() { return asked; }
 	async run(model, input) {
-		asked.push({ model, sound: !!input.audio, state: input.state });
+		const { audio, ...rest } = input;
+		asked.push({ model, input: rest });
 		const a = answers[model];
 		if (a === undefined) throw new Error("no such model");
 		return a;
