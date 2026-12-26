@@ -25,7 +25,7 @@ export async function isForIt(env: AppEnv, model: string, name: string, before: 
 		// Only Cloudflare's own want to be named again.
 		...(model.startsWith("@cf/") && { model: model.split("/").pop() }),
 		state: {
-			situation: `${name} is a voice assistant that hears everything said around its owner, most of which is not for it.`,
+			situation: `${name} is a voice assistant on its owner's phone. It hears everything said around the owner, and most of that is not for it. Only the owner commands it; what other people say is there to understand the conversation.`,
 			conversation_before: lines.length ? lines : "Nothing was said yet",
 			just_said: now,
 		},
@@ -34,9 +34,12 @@ export async function isForIt(env: AppEnv, model: string, name: string, before: 
 				type: "noul",
 				instructions: [
 					`Is \`just_said\` meant for ${name}, so that ${name} should react to it?`,
-					`Yes: ${name} is spoken to by name (a machine wrote it down, so the name may be misspelled or in another alphabet); it asks or orders something an assistant can do and no person present is being asked; or it carries on what was said to ${name} shortly before, like a follow-up question, a correction or an answer.`,
-					`No: people talk with each other, or on the phone; ${name} is only talked about; someone thinks aloud; it answers another person; or it comes from a video, the radio or a song.`,
-					"The language doesn't matter. Use who speaks, how long ago the lines before were, and who they were for.",
+					`Yes if ${name} is called by name. A machine wrote this down and often mishears the name, also in another alphabet: a word that sounds a little like "${name}", or a name or title that fits nobody there, right before a command or a question is ${name}.`,
+					`Yes if it carries on what was said to ${name} shortly before: a follow-up question, a correction, an answer, or asking whether ${name} has done it, even if others spoke in between.`,
+					`Yes if it is a command for a phone or a question for an assistant, and nobody else has been talking lately, or the same was just said and nobody reacted.`,
+					`No if the owner is in a conversation with others and it fits into that, even if it could be a command: without the name it is probably meant for them.`,
+					`No if ${name} is only talked about, if it is thinking aloud or on a phone call, or a short word like "yes" or "aha" that answers another person.`,
+					"The language doesn't matter.",
 				].join(" "),
 			},
 		},

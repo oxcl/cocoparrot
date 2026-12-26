@@ -42,7 +42,7 @@ const set = {
 	language: "",
 	pause: 600, // that ends a sentence for the models to compare
 	longest: 1200, // inside a sentence, for Live
-	name: "Juno",
+	called: "Jarvis",
 	gate: "@cf/cloudflare/clef-2",
 	enough: 0.5,
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
@@ -235,31 +235,46 @@ function showSaid(said, waited) {
 	const line = { said, at: Date.now() };
 	conversation.push(line);
 	const parts = el("div");
-	said.redraw = () =>
-		parts.replaceChildren(...said.parts().map(({ who, text }) => el("div", { class: `spoken${who === "You" ? " you" : ""}` }, who && el("small", {}, who), el("p", { dir: "auto" }, text))));
-	said.redraw();
 	const verdict = el("div", { class: "head" }, el("p", {}, "…"));
 	const card = el("article", { class: "card" }, parts, verdict, el("small", {}, `Written down ${seconds(waited)} after the last word`));
+	said.redraw = () => {
+		parts.replaceChildren(...said.parts().map(({ who, text }) => el("div", { class: `spoken${who === "You" ? " you" : ""}` }, who && el("small", {}, who), el("p", { dir: "auto" }, text))));
+		// It turned out later who spoke.
+		if (line.byYou !== undefined && line.byYou !== byYou(said) && !line.corrected) void judge(line, card, verdict);
+	};
+	said.redraw();
 	$("feed").prepend(card);
-	void judge(line, card, verdict);
+	void said.settled.then(() => judge(line, card, verdict));
 }
 
-/** Asks whether it was for the assistant. */
+const byYou = (said) => said.parts().some(({ who }) => who === "You");
+/** Someone whose voice wasn't made out may be the user. */
+const maybeYou = (said, who) => !said.knowsYou || who === "You" || who === "Someone" || !who;
+
+/** Decides whether it was for the assistant. */
 async function judge(line, card, verdict) {
-	await line.said.settled;
-	const { name, gate, enough } = set;
-	const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "The owner" : who, text, ago: (Date.now() - at) / 1000, forIt }));
-	const before = conversation.slice(0, conversation.indexOf(line)).filter((l) => Date.now() - l.at < REMEMBERED_MS);
+	const { called: name, gate, enough } = set;
+	line.byYou = byYou(line.said);
+	const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "The owner" : who, text, ago: (Date.now() - at) / 1000, forIt: maybeYou(said, who) ? forIt : false, mine: maybeYou(said, who) }));
 	const show = (why) => {
 		card.classList.toggle("for", line.forIt);
 		verdict.replaceChildren(el("p", {}, el("b", {}, line.forIt ? `For ${name}` : `Not for ${name}`), el("small", {}, why)), el("button", { type: "button", class: "button small", onclick: () => {
 			// The next sentences are judged by what it really was.
 			line.forIt = !line.forIt;
+			line.corrected = true;
 			show("You corrected this");
 		} }, "Wrong"));
 	};
+	const all = linesOf(line);
+	const now = all.filter((l) => l.mine);
+	if (!now.length) {
+		line.forIt = false;
+		return show("Someone else spoke");
+	}
+	const before = conversation.slice(0, conversation.indexOf(line)).filter((l) => Date.now() - l.at < REMEMBERED_MS);
 	try {
-		const { sure, ms } = await (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, gate, before: before.flatMap(linesOf), now: linesOf(line) }) })).json();
+		const { sure, ms } = await (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, gate, before: [...before.flatMap(linesOf), ...all.filter((l) => !l.mine)], now }) })).json();
+		if (line.corrected) return;
 		line.forIt = sure >= enough;
 		show(`${Math.round(sure * 100)}% sure it is, decided in ${seconds(ms)}`);
 	} catch (e) {
@@ -267,10 +282,10 @@ async function judge(line, card, verdict) {
 	}
 }
 
-$("name").value = set.name;
+$("name").value = set.called;
 $("name").addEventListener("change", (e) => {
-	change({ name: e.target.value.trim() || "Juno" });
-	e.target.value = set.name;
+	change({ called: e.target.value.trim() || "Jarvis" });
+	e.target.value = set.called;
 });
 $("gate").append(...lab.gates.map(({ id, name }) => el("option", { value: id, selected: id === set.gate }, name)));
 $("gate").addEventListener("change", (e) => change({ gate: e.target.value }));
@@ -316,7 +331,7 @@ function drawVoice() {
 		}
 	});
 	$("teach").replaceChildren(
-		el("p", {}, has ? "Saved in this browser. Live hears it first each time you start, and marks what you say with “You”." : `Speak for ${SAMPLE_SECONDS} seconds, and Live can tell you from other people.`),
+		el("p", {}, has ? "Saved in this browser. Live hears it first each time you start, and the assistant listens only to you." : `Speak for ${SAMPLE_SECONDS} seconds, and the assistant listens only to you. Without it, anyone can command it.`),
 		el("div", { class: "buttons" },
 			el("button", { type: "button", class: "button small", onclick: learn }, has ? "Record again" : "Record my voice"),
 			has && el("button", { type: "button", class: "button small", onclick: tried(() => play(wav(unpack(has)))) }, "Play"),

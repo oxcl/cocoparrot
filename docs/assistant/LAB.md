@@ -16,7 +16,9 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
   a sample of the user's voice in the browser and plays it to Live first in every connection: whoever that is, is "You".
 - **For the assistant or not** (`src/gate.ts`, `POST /api/gate`): nothing bigger may run for talk that isn't meant for it. Clef 2 gets each
   sentence with the conversation before it (who, how long ago, whether it was for the assistant) and says how sure it is. The owner may
-  move on to Jev. The name is Juno for now; "Wrong" corrects a decision, and the next ones build on that. Nothing answers yet.
+  move on to Jev. The name is Jarvis: Scribe wrote "Juno" as "جناب" in Persian.
+  With a voice sample only the user can command it: what others say is context and never asked about. In the page, "Wrong"
+  corrects a decision, and the next ones build on that. Nothing answers yet.
 - **Compare models**: the page (`public/lab.js`) opens the microphone, cuts the sound into sentences at pauses (`public/sound.js`) and sends each one to
   `POST /api/hear` with the ticked models. Each writes it down, side by side, and the answer is a line of JSON as each gets there.
 - The models (`src/hear.ts`): Whisper Large v3 Turbo and Nova 3 on Workers AI, and every speech model of OpenRouter, from its own list. Scribe v3

@@ -7,7 +7,7 @@ const SILENCE_SECONDS = 2;
 const LEARNING_MS = 10_000;
 const LAST_WORDS_MS = 3000;
 /** Longer than this nobody waits to learn who spoke. */
-const SPEAKERS_MS = 500;
+const SPEAKERS_MS = 1500;
 
 export class Live {
 	/** Whether what is said now is written down. */
@@ -157,6 +157,8 @@ export class Live {
 			said.settle = settle;
 			setTimeout(settle, SPEAKERS_MS);
 		});
+		/** Whether the user's voice is known, so that everyone else is somebody else. */
+		said.knowsYou = !!this.#me;
 		this.#options.onSaid(said);
 		return said;
 	}
