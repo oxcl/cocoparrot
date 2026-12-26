@@ -1,7 +1,7 @@
 // What the page's script asks for (public/lab.js). A sentence is answered by a stream of JSON lines, as each model gets there.
 import { HttpError } from "@coco/worker-kit";
 import { Hono } from "hono";
-import { allModels, isKey, writeDown } from "./hear";
+import { allModels, isKey, SERVICES, writeDown, type Service } from "./hear";
 import type { AppEnv, HonoEnv } from "./lib";
 
 /** A minute of speech. */
@@ -12,25 +12,32 @@ const MAX_MODELS = 12;
 export const api = new Hono<HonoEnv>();
 const mine = (c: { env: AppEnv; var: HonoEnv["Variables"] }) => c.env.LAB.getByName(String(c.var.identity.userId));
 
+const serviceOf = (name: string): Service => {
+	const service = SERVICES.find((s) => s === name);
+	if (!service) throw new HttpError(404, "There is no such service");
+	return service;
+};
+
 api.get("/lab", async (c) => {
-	const [models, key] = await Promise.all([allModels(), mine(c).key()]);
-	return c.json({ models, connected: !!key, most: MAX_MODELS });
+	const [models, keys] = await Promise.all([allModels(), mine(c).keys()]);
+	return c.json({ models, keys: Object.keys(keys), most: MAX_MODELS });
 });
 
-/** The key goes in and is never given out again. */
-api.put("/openrouter", async (c) => {
+/** A key goes in and is never given out again. */
+api.put("/keys/:service", async (c) => {
+	const service = serviceOf(c.req.param("service"));
 	const { key } = Object(await c.req.json().catch(() => null)) as { key?: unknown };
-	if (typeof key !== "string" || !/^[\x21-\x7e]{10,300}$/.test(key.trim())) throw new HttpError(400, "That isn't an OpenRouter key");
-	const good = await isKey(key.trim()).catch((e: unknown): never => {
-		console.error("OpenRouter's key check", e);
-		throw new HttpError(502, "OpenRouter didn't answer. Try again.");
+	if (typeof key !== "string" || !/^[\x21-\x7e]{10,300}$/.test(key.trim())) throw new HttpError(400, "That isn't a key");
+	const good = await isKey(service, key.trim()).catch((e: unknown): never => {
+		console.error("key check", e);
+		throw new HttpError(502, "The key couldn't be checked. Try again.");
 	});
-	if (!good) throw new HttpError(400, "OpenRouter doesn't take this key");
-	await mine(c).setKey(key.trim());
+	if (!good) throw new HttpError(400, "This key isn't accepted");
+	await mine(c).setKey(service, key.trim());
 	return c.body(null, 204);
 });
-api.delete("/openrouter", async (c) => {
-	await mine(c).removeKey();
+api.delete("/keys/:service", async (c) => {
+	await mine(c).removeKey(serviceOf(c.req.param("service")));
 	return c.body(null, 204);
 });
 
@@ -43,7 +50,7 @@ api.post("/hear", async (c) => {
 	const language = String(form!.get("language") ?? "") || undefined;
 	if (language && !/^[a-z]{2}$/.test(language)) throw new HttpError(400, "Expected the code of a language");
 	const asked = new Set(form!.getAll("model").map(String));
-	const [recording, all, key] = await Promise.all([file.arrayBuffer(), allModels(), mine(c).key()]);
+	const [recording, all, keys] = await Promise.all([file.arrayBuffer(), allModels(), mine(c).keys()]);
 	const models = all.filter((m) => asked.has(m.id));
 	if (!models.length || models.length > MAX_MODELS) throw new HttpError(400, `Choose 1 to ${MAX_MODELS} models`);
 
@@ -51,10 +58,11 @@ api.post("/hear", async (c) => {
 	const writer = writable.getWriter();
 	const encoder = new TextEncoder();
 	const tell = (message: object) => void writer.write(encoder.encode(`${JSON.stringify(message)}\n`)).catch(() => {});
-	const work = models.map(async ({ id }) => {
+	const work = models.map(async (model) => {
+		const { id } = model;
 		const began = Date.now();
 		try {
-			const text = await writeDown(c.env, id, recording, language, key);
+			const text = await writeDown(c.env, model, recording, language, keys);
 			tell({ model: id, text, ms: Date.now() - began });
 		} catch (e) {
 			console.error("model", id, e);

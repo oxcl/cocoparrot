@@ -23,10 +23,12 @@ async function hear(use: string[], more = {}): Promise<any[]> {
 	expect(r.status).toBe(200);
 	return (await r.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
-const saveKey = (key: string) => api("/openrouter", { method: "PUT", body: JSON.stringify({ key }) });
+const saveKey = (key: string, service = "openrouter") => api(`/keys/${service}`, { method: "PUT", body: JSON.stringify({ key }) });
 
+let elevenLabs: object[];
 let openRouter: { listed: boolean; answer: [number, unknown]; asked: any[] };
 beforeEach(() => {
+	elevenLabs = [];
 	openRouter = { listed: true, answer: [200, { text: " Hallo. " }], asked: [] };
 	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
 		const request = new Request(input as string, { method: init?.method, headers: init?.headers, body: init?.body });
@@ -34,6 +36,13 @@ beforeEach(() => {
 		switch (request.url) {
 			case "https://openrouter.ai/api/v1/audio/transcriptions/models":
 				return openRouter.listed ? Response.json({ data: [{ id: SCRIBE, name: "ElevenLabs: Scribe v3" }] }) : new Response("no", { status: 500 });
+			case "https://api.elevenlabs.io/v1/user":
+				return Response.json({ detail: { status: request.headers.get("xi-api-key") === KEY ? "missing_permissions" : "invalid_api_key" } }, { status: 401 });
+			case "https://api.elevenlabs.io/v1/speech-to-text": {
+				const { file, ...fields } = Object.fromEntries(await request.formData()) as any;
+				elevenLabs.push({ ...fields, file: await file.text() });
+				return Response.json({ text: "Բարև" });
+			}
 			case "https://openrouter.ai/api/v1/key":
 				return new Response("{}", { status: allowed ? 200 : 401 });
 			case "https://openrouter.ai/api/v1/audio/transcriptions":
@@ -56,9 +65,9 @@ it("asks for a sign-in", async () => {
 
 it("lists the models there are, without OpenRouter's if it doesn't answer", async () => {
 	const ids = async () => ((await (await api("/lab")).json()) as any).models.map((m: any) => m.id);
-	expect(await ids()).toEqual([WHISPER, NOVA, SCRIBE]);
+	expect(await ids()).toEqual([WHISPER, NOVA, "scribe_v3", SCRIBE]);
 	openRouter.listed = false;
-	expect(await ids()).toEqual([WHISPER, NOVA]);
+	expect(await ids()).toEqual([WHISPER, NOVA, "scribe_v3"]);
 });
 
 it("gives a sentence to every model, and one that fails doesn't stop the others", async () => {
@@ -67,7 +76,7 @@ it("gives a sentence to every model, and one that fails doesn't stop the others"
 	expect(all).toHaveLength(3);
 	expect(all).toContainEqual({ model: WHISPER, text: "Hello.", ms: expect.any(Number) });
 	expect(all).toContainEqual({ model: NOVA, failed: "no such model", ms: expect.any(Number) });
-	expect(all).toContainEqual({ model: SCRIBE, failed: "It needs your OpenRouter key", ms: expect.any(Number) });
+	expect(all).toContainEqual({ model: SCRIBE, failed: "It needs your key", ms: expect.any(Number) });
 	expect(openRouter.asked).toEqual([]);
 });
 
@@ -85,7 +94,7 @@ it("uses OpenRouter with the user's key, which never comes back", async () => {
 	expect((await saveKey("sk-or-another-key")).status).toBe(400);
 	expect((await saveKey(` ${KEY} `)).status).toBe(204);
 	const lab = await (await api("/lab")).text();
-	expect(JSON.parse(lab).connected).toBe(true);
+	expect(JSON.parse(lab).keys).toEqual(["openrouter"]);
 	expect(lab).not.toContain(KEY);
 
 	expect(await hear([SCRIBE], { language: "hy" })).toMatchObject([{ model: SCRIBE, text: "Hallo." }]);
@@ -93,8 +102,17 @@ it("uses OpenRouter with the user's key, which never comes back", async () => {
 	openRouter.answer = [402, { error: { message: "Insufficient credits" } }];
 	expect(await hear([SCRIBE])).toMatchObject([{ failed: "Insufficient credits" }]);
 
-	await api("/openrouter", { method: "DELETE" });
-	expect(JSON.parse(await (await api("/lab")).text()).connected).toBe(false);
+	await api("/keys/openrouter", { method: "DELETE" });
+	expect(JSON.parse(await (await api("/lab")).text()).keys).toEqual([]);
+	expect((await saveKey(KEY, "nobody")).status).toBe(404);
+});
+
+it("uses ElevenLabs with the user's key, also one that may do nothing else", async () => {
+	expect((await saveKey("another-key", "elevenlabs")).status).toBe(400);
+	expect((await saveKey(KEY, "elevenlabs")).status).toBe(204);
+	expect(await hear(["scribe_v3"], { sound: `${"h".repeat(44)}sound`, language: "hy" })).toMatchObject([{ model: "scribe_v3", text: "Բարև" }]);
+	expect(elevenLabs).toMatchObject([{ model_id: "scribe_v3", file: "sound", file_format: "pcm_s16le_16", language_code: "hy" }]);
+	await api("/keys/elevenlabs", { method: "DELETE" });
 });
 
 it("takes only a recording, a model there is and a language", async () => {

@@ -187,15 +187,17 @@
 	margin: 0.15rem;
 	accent-color: var(--accent);
 }
-.lab #key {
+.lab #keys {
 	display: grid;
-	gap: 0.75rem;
-	justify-items: start;
+	gap: 1rem;
 }
-.lab #key form {
+.lab #keys form {
+	display: grid;
+	gap: 0.4rem;
+}
+.lab #keys form span {
 	display: flex;
 	gap: 0.5rem;
-	width: 100%;
 }
 .lab summary {
 	font-size: 1.05rem;

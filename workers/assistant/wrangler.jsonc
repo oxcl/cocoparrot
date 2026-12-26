@@ -13,7 +13,7 @@
 	// Coco Auth (users, sessions) over RPC. Deploy coco-auth first. docs/auth/API.md
 	"services": [{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" }],
 	"ai": { "binding": "AI" },
-	// One object per user: their OpenRouter key.
+	// One object per user: their keys.
 	"durable_objects": { "bindings": [{ "name": "LAB", "class_name": "Lab" }] },
 	"migrations": [
 		{ "tag": "v1", "new_sqlite_classes": ["Assistant"] },

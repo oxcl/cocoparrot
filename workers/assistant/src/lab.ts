@@ -1,15 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
+import { SERVICES, type Keys, type Service } from "./hear";
 import type { AppEnv } from "./lib";
 
-/** What the lab keeps of one user: their OpenRouter key. */
+/** What the lab keeps of one user: their keys, each under the name of its service. */
 export class Lab extends DurableObject<AppEnv> {
-	key(): Promise<string | undefined> {
-		return this.ctx.storage.get<string>("openrouter");
+	async keys(): Promise<Keys> {
+		return Object.fromEntries(await this.ctx.storage.get<string>([...SERVICES]));
 	}
-	async setKey(key: string): Promise<void> {
-		await this.ctx.storage.put("openrouter", key);
+	async setKey(service: Service, key: string): Promise<void> {
+		await this.ctx.storage.put(service, key);
 	}
-	async removeKey(): Promise<void> {
-		await this.ctx.storage.delete("openrouter");
+	async removeKey(service: Service): Promise<void> {
+		await this.ctx.storage.delete(service);
 	}
 }

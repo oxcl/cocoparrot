@@ -47,7 +47,11 @@ function change(changes) {
 }
 
 const lab = await (await ask("/lab")).json();
-const usable = (m) => lab.connected || !m.openRouter;
+const SERVICES = {
+	elevenlabs: { name: "ElevenLabs", page: "https://elevenlabs.io/app/settings/api-keys" },
+	openrouter: { name: "OpenRouter", page: "https://openrouter.ai/settings/keys" },
+};
+const usable = (m) => m.from === "cloudflare" || lab.keys.includes(m.from);
 const chosen = () => lab.models.filter((m) => set.models.includes(m.id) && usable(m));
 
 // ---------- One sentence ----------
@@ -174,7 +178,7 @@ showPause();
 
 // On a phone the sentences come right after it.
 $("list").open = matchMedia("(min-width: 62rem)").matches;
-const nameOf = (m) => `${m.name}${m.openRouter ? "" : " (Cloudflare)"}`;
+const nameOf = (m) => (m.from === "openrouter" ? m.name : `${m.name} (${SERVICES[m.from]?.name ?? "Cloudflare"})`);
 const count = () => ($("ticked").textContent = `${chosen().length} ticked`);
 function drawModels() {
 	count();
@@ -190,35 +194,46 @@ function drawModels() {
 			el("span", {}, m.name, ms !== undefined && el("small", {}, `Usually ${seconds(ms)}`)));
 	};
 	const group = (title, all) => (all.length ? [el("h3", {}, title), ...all.map(one)] : []);
-	const parts = [...group("On Cloudflare", found.filter((m) => !m.openRouter)), ...group(lab.connected ? "On OpenRouter" : "On OpenRouter, once you gave your key", found.filter((m) => m.openRouter))];
+	const of = (from, name) => {
+		const all = found.filter((m) => m.from === from);
+		return group(`On ${name}${all.length && !usable(all[0]) ? ", once you gave a key" : ""}`, all);
+	};
+	const parts = [...of("cloudflare", "Cloudflare"), ...Object.entries(SERVICES).flatMap(([id, { name }]) => of(id, name))];
 	$("models").replaceChildren(...(parts.length ? parts : [el("p", { class: "nothing" }, "No model is called that.")]));
 }
 $("find").addEventListener("input", drawModels);
 
-function drawKey() {
-	if (lab.connected)
-		return $("key").replaceChildren(el("p", {}, "Your key is saved. Each sentence costs a little of your credit for every OpenRouter model you ticked."), el("button", { type: "button", class: "button small", onclick: tried(async () => {
-			await ask("/openrouter", { method: "DELETE" });
-			lab.connected = false;
-			drawKey();
+function drawKeys() {
+	$("keys").replaceChildren(...Object.entries(SERVICES).map(([id, { name, page }]) => {
+		const has = lab.keys.includes(id);
+		const now = (keys) => {
+			lab.keys = keys;
+			drawKeys();
 			drawModels();
-		}) }, "Remove the key"));
-	const failed = el("p", { class: "failed", role: "alert" });
-	$("key").replaceChildren(el("p", {}, "Paste a key from ", el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noreferrer" }, "openrouter.ai"), " to use its models. It is kept on the server and never shown again."), el("form", { onsubmit: async (e) => {
-		e.preventDefault();
-		const button = e.target.querySelector("button");
-		button.disabled = true;
-		failed.textContent = "";
-		try {
-			await ask("/openrouter", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: e.target.key.value }) });
-			lab.connected = true;
-			drawKey();
-			drawModels();
-		} catch (problem) {
-			failed.textContent = problem.message;
-			button.disabled = false;
-		}
-	} }, el("input", { name: "key", class: "input", type: "password", required: true, autocomplete: "off", "aria-label": "OpenRouter key" }), el("button", { class: "button small" }, "Save")), failed);
+		};
+		if (has)
+			return el("div", { class: "head" }, el("p", {}, `${name}: saved`), el("button", { type: "button", class: "button small", "aria-label": `Remove the ${name} key`, onclick: tried(async () => {
+				await ask(`/keys/${id}`, { method: "DELETE" });
+				now(lab.keys.filter((k) => k !== id));
+			}) }, "Remove"));
+		const failed = el("p", { class: "failed", role: "alert" });
+		return el("form", { onsubmit: async (e) => {
+			e.preventDefault();
+			const button = e.target.querySelector("button");
+			button.disabled = true;
+			failed.textContent = "";
+			try {
+				await ask(`/keys/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: e.target.key.value }) });
+				// Its only one is what the key was given for.
+				const all = lab.models.filter((m) => m.from === id);
+				if (all.length === 1 && !set.models.includes(all[0].id)) change({ models: [...set.models, all[0].id] });
+				now([...lab.keys, id]);
+			} catch (problem) {
+				failed.textContent = problem.message;
+				button.disabled = false;
+			}
+		} }, el("p", {}, `${name}: `, el("a", { href: page, target: "_blank", rel: "noreferrer" }, "get a key")), el("span", {}, el("input", { name: "key", class: "input", type: "password", required: true, autocomplete: "off", "aria-label": `${name} key` }), el("button", { class: "button small" }, "Save")), failed);
+	}), el("small", {}, "Kept on the server and never shown again. Every sentence uses a little of the credit there."));
 }
 drawModels();
-drawKey();
+drawKeys();

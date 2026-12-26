@@ -103,8 +103,8 @@ export const LabPage = () => (
 				</section>
 				<aside>
 					<section class="card">
-						<h2>OpenRouter</h2>
-						<div id="key" />
+						<h2>Keys</h2>
+						<div id="keys" />
 					</section>
 					<details class="card" id="list">
 						<summary>
