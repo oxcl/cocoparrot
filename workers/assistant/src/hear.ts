@@ -1,59 +1,120 @@
-// Writing down what was said.
+// The models that write down what was said: two on Workers AI, and others on the user's own accounts.
 import { base64, type AppEnv } from "./lib";
-import { EARS, type Ear } from "./setups";
 
-/** Whisper takes one second or six for the same recording, by chance: it gets it several times, at these moments, and the first answer counts. */
-const TRIES_MS = [0, 0, 1500];
-const MAX_MS = 12_000;
-/** Less sure of the language than this, Whisper often takes a similar one: Persian for Arabic. */
-const SURE_OF_LANGUAGE = 0.9;
+/** Those that need a key of the user. */
+export const SERVICES = ["elevenlabs", "openrouter"] as const;
+export type Service = (typeof SERVICES)[number];
+export type Keys = Partial<Record<Service, string>>;
 
-/** The words of a recording (WAV); empty if nobody spoke. `languages`: the codes of those the user probably speaks. */
-export function writeDown(env: AppEnv, ear: Ear, recording: ArrayBuffer, languages: string[]): Promise<string> {
-	return within(MAX_MS, ear === "whisper" ? whisper(env, recording, languages) : nova(env, recording));
+export interface Model {
+	id: string;
+	name: string;
+	from: "cloudflare" | Service;
 }
 
-async function whisper(env: AppEnv, recording: ArrayBuffer, languages: string[]): Promise<string> {
-	const audio = base64(recording);
-	const write = async (language?: string) => {
-		// Without the filter it hears "Thank you." in a silence.
-		const { text, transcription_info: info } = await run<{ text?: string; transcription_info?: { language?: string; language_probability?: number } }>(env, EARS.whisper, { audio, vad_filter: true, condition_on_previous_text: false, ...(language && { language }) });
-		return { text: (text ?? "").trim(), language: info?.language, sure: info?.language_probability ?? 1 };
+const WHISPER = "@cf/openai/whisper-large-v3-turbo";
+const NOVA = "@cf/deepgram/nova-3";
+const FIXED: Model[] = [
+	{ id: WHISPER, name: "Whisper Large v3 Turbo", from: "cloudflare" },
+	{ id: NOVA, name: "Deepgram Nova 3", from: "cloudflare" },
+	{ id: "scribe_v3", name: "Scribe v3", from: "elevenlabs" },
+];
+const OPENROUTER = "https://openrouter.ai/api/v1";
+const ELEVENLABS = "https://api.elevenlabs.io/v1";
+const MAX_MS = 20_000;
+/** What comes before the sound in the page's WAV files (public/sound.js). */
+const WAV_HEADER = 44;
+
+/** All there are. OpenRouter's come from its own list, so a new one is there by itself; none of them if it doesn't answer. */
+export async function allModels(): Promise<Model[]> {
+	try {
+		const r = await fetch(`${OPENROUTER}/audio/transcriptions/models`, { cf: { cacheTtl: 3600, cacheEverything: true }, signal: AbortSignal.timeout(5000) });
+		if (!r.ok) throw new Error(`HTTP ${r.status}`);
+		const { data } = await r.json<{ data: { id: string; name: string }[] }>();
+		return [...FIXED, ...data.map(({ id, name }): Model => ({ id, name, from: "openrouter" })).sort((a, b) => a.name.localeCompare(b.name))];
+	} catch (e) {
+		console.error("OpenRouter's models", e);
+		return FIXED;
+	}
+}
+
+/** Whether the service takes this key. */
+export async function isKey(service: Service, key: string): Promise<boolean> {
+	const signal = AbortSignal.timeout(10_000);
+	const r = service === "openrouter" ? await fetch(`${OPENROUTER}/key`, { headers: { authorization: `Bearer ${key}` }, signal }) : await fetch(`${ELEVENLABS}/user`, { headers: { "xi-api-key": key }, signal });
+	const answer = await r.text();
+	if (r.ok) return true;
+	// A key that may only write down speech is refused here, and good.
+	if (service === "elevenlabs" && answer.includes("missing_permissions")) return true;
+	if (r.status === 401 || r.status === 403) return false;
+	throw new Error(`${service} answered ${r.status}`);
+}
+
+/** The words of a recording (WAV); empty if nobody spoke. Without a `language` (its code) the model finds out itself. */
+export function writeDown(env: AppEnv, model: Model, recording: ArrayBuffer, language: string | undefined, keys: Keys): Promise<string> {
+	const write = async () => {
+		if (model.id === WHISPER) return whisper(env, recording, language);
+		if (model.id === NOVA) return nova(env, recording, language);
+		const key = model.from !== "cloudflare" && keys[model.from];
+		if (!key) throw new Error("It needs your key");
+		return model.from === "elevenlabs" ? elevenLabs(model.id, recording, key, language) : openRouter(model.id, recording, key, language);
 	};
-	const heard = await soonest(() => write());
-	const other = languages.find((l) => l !== "en");
-	if (!heard.text || !heard.language || !other || heard.sure >= SURE_OF_LANGUAGE || languages.includes(heard.language)) return heard.text;
-	return (await soonest(() => write(other))).text;
-}
-
-async function nova(env: AppEnv, recording: ArrayBuffer): Promise<string> {
-	const { results } = await run<{ results?: { channels?: { alternatives?: { transcript?: string }[] }[] } }>(env, EARS.nova, { audio: { body: new Response(recording).body, contentType: "audio/wav" }, detect_language: true, smart_format: true });
-	return (results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "").trim();
-}
-
-export const run = <T>(env: AppEnv, model: string, input: object) => env.AI.run(model as keyof AiModels, input as never) as Promise<T>;
-
-export function within<T>(ms: number, work: Promise<T>): Promise<T> {
 	return Promise.race([
-		work,
-		scheduler.wait(ms).then((): never => {
-			throw new Error(`No answer from the model within ${ms / 1000} seconds`);
+		write().then((t) => t.trim()),
+		scheduler.wait(MAX_MS).then((): never => {
+			throw new Error(`No answer within ${MAX_MS / 1000} seconds`);
 		}),
 	]);
 }
 
-/** The soonest answer of several tries. */
-function soonest<T>(work: () => Promise<T>): Promise<T> {
-	let done = false;
-	return Promise.any(
-		TRIES_MS.map(async (ms) => {
-			if (ms) await scheduler.wait(ms);
-			if (done) throw new Error("Not needed any more");
-			const answer = await work();
-			done = true;
-			return answer;
-		}),
-	).catch((e: unknown) => {
-		throw e instanceof AggregateError ? e.errors[0] : e;
-	});
+async function whisper(env: AppEnv, recording: ArrayBuffer, language?: string): Promise<string> {
+	// Without the filter it hears "Thank you." in a silence.
+	const { text } = await run<{ text?: string }>(env, WHISPER, { audio: base64(recording), vad_filter: true, condition_on_previous_text: false, ...(language && { language }) });
+	return text ?? "";
 }
+
+async function nova(env: AppEnv, recording: ArrayBuffer, language?: string): Promise<string> {
+	const { results } = await run<{ results?: { channels?: { alternatives?: { transcript?: string }[] }[] } }>(env, NOVA, { audio: { body: new Response(recording).body, contentType: "audio/wav" }, smart_format: true, ...(language ? { language } : { detect_language: true }) });
+	return results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "";
+}
+
+async function openRouter(model: string, recording: ArrayBuffer, key: string, language?: string): Promise<string> {
+	const r = await fetch(`${OPENROUTER}/audio/transcriptions`, {
+		method: "POST",
+		headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+		body: JSON.stringify({ model, input_audio: { data: base64(recording), format: "wav" }, ...(language && { language }) }),
+		signal: AbortSignal.timeout(MAX_MS),
+	});
+	return textOf(r, (said) => said.error?.message);
+}
+
+async function elevenLabs(model: string, recording: ArrayBuffer, key: string, language?: string): Promise<string> {
+	const body = new FormData();
+	body.append("model_id", model);
+	// Without a header it answers sooner.
+	body.append("file_format", "pcm_s16le_16");
+	body.append("file", new File([recording.slice(WAV_HEADER)], "audio.pcm"));
+	body.append("timestamps_granularity", "none");
+	body.append("tag_audio_events", "false");
+	if (language) body.append("language_code", language);
+	const r = await fetch(`${ELEVENLABS}/speech-to-text`, { method: "POST", headers: { "xi-api-key": key }, body, signal: AbortSignal.timeout(MAX_MS) });
+	return textOf(r, (said) => said.detail?.message);
+}
+
+interface Said {
+	text?: string;
+	error?: { message?: string };
+	detail?: { message?: string };
+}
+/** The text in an answer, or why there is none. */
+async function textOf(r: Response, why: (said: Said) => string | undefined): Promise<string> {
+	const answer = await r.text();
+	let said: Said = {};
+	try {
+		said = Object(JSON.parse(answer));
+	} catch {}
+	if (!r.ok || typeof said.text !== "string") throw new Error(why(said) ?? `The service answered ${r.status}`);
+	return said.text;
+}
+
+const run = <T>(env: AppEnv, model: string, input: object) => env.AI.run(model as keyof AiModels, input as never) as Promise<T>;

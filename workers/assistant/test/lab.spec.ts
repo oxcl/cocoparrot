@@ -1,146 +1,125 @@
 import { env } from "cloudflare:workers";
 import { SELF } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { calls, fakeOpenAI, says } from "./openai";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const models = env.AI as unknown as { set(answers: object): Promise<void>; asked(): Promise<{ model: string; sound: boolean; state: any }[]> };
+const models = env.AI as unknown as { set(answers: object): Promise<void>; asked(): Promise<{ model: string; input: any }[]> };
 const URL = "https://lab.test";
 const headers = (user = 1) => ({ authorization: `Bearer test-token-${user}` });
 const api = (path: string, init: RequestInit = {}, user = 1) => SELF.fetch(`${URL}/api${path}`, { ...init, headers: { ...headers(user), ...init.headers } });
-const post = (path: string) => api(path, { method: "POST" });
-const id = "00000000-0000-4000-8000-000000000001";
+const WHISPER = "@cf/openai/whisper-large-v3-turbo";
+const NOVA = "@cf/deepgram/nova-3";
+const SCRIBE = "elevenlabs/scribe-v3";
+const KEY = "sk-or-test-key";
 
-const form = (asked: object, sound?: string) => {
+const form = (use: string[], { sound = "RIFF", language = "" } = {}) => {
 	const body = new FormData();
-	body.append("asked", JSON.stringify(asked));
+	for (const m of use) body.append("model", m);
+	body.append("language", language);
 	if (sound) body.append("file", new File([sound], "audio.wav", { type: "audio/wav" }));
-	return body;
+	return { method: "POST", body };
 };
-/** What the setups make of a sentence, in the order they did. */
-async function hear(asked: object, sound?: string): Promise<any[]> {
-	const r = await api("/hear", { method: "POST", body: form({ apps: ["Telegram"], ...asked }, sound) });
+async function hear(use: string[], more = {}): Promise<any[]> {
+	const r = await api("/hear", form(use, more));
 	expect(r.status).toBe(200);
 	return (await r.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
-const decided = (all: any[], setup: string) => all.find((m) => m.type === "decided" && m.setup === setup);
-const answers = (want: [string, number], { forCoco = 0.9, cutOff = 0, app = ["none", 0.9] as [string, number], tap }: { forCoco?: number; cutOff?: number; app?: [string, number]; tap?: [string, number] } = {}) => {
-	const choice = ([choice, confidence]: [string, number]) => ({ choice, confidence });
-	return { answers: { to_coco: { noul: forCoco }, cut_off: { noul: cutOff }, want: choice(want), app: choice(app), ...(tap && { tap: choice(tap) }) } };
-};
-const WHISPER = "@cf/openai/whisper-large-v3-turbo";
-const NOVA = "@cf/deepgram/nova-3";
-const CLEF2 = "@cf/cloudflare/clef-2";
-const OMNI = "@cf/cloudflare/clef-omni";
-const heardByNova = (transcript: string) => ({ results: { channels: [{ alternatives: [{ transcript }] }] } });
+const saveKey = (key: string, service = "openrouter") => api(`/keys/${service}`, { method: "PUT", body: JSON.stringify({ key }) });
 
-let openai: ReturnType<typeof fakeOpenAI>;
-beforeEach(() => (openai = fakeOpenAI()));
-afterEach(() => openai.restore());
-
-describe("who may use it", () => {
-	it("asks for a sign-in", async () => {
-		expect((await SELF.fetch(URL, { redirect: "manual" })).headers.get("location")).toBe("/login");
-		expect((await SELF.fetch(`${URL}/api/lab`)).status).toBe(401);
-		expect((await api("/lab", {}, 5)).status).toBe(403);
-		const page = await SELF.fetch(URL, { headers: headers() });
-		expect(await page.text()).toContain("Start listening");
-		expect(page.headers.get("permissions-policy")).toContain("microphone=(self)");
+let elevenLabs: object[];
+let openRouter: { listed: boolean; answer: [number, unknown]; asked: any[] };
+beforeEach(() => {
+	elevenLabs = [];
+	openRouter = { listed: true, answer: [200, { text: " Hallo. " }], asked: [] };
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+		const request = new Request(input as string, { method: init?.method, headers: init?.headers, body: init?.body });
+		const allowed = request.headers.get("authorization") === `Bearer ${KEY}`;
+		switch (request.url) {
+			case "https://openrouter.ai/api/v1/audio/transcriptions/models":
+				return openRouter.listed ? Response.json({ data: [{ id: SCRIBE, name: "ElevenLabs: Scribe v3" }] }) : new Response("no", { status: 500 });
+			case "https://api.elevenlabs.io/v1/user":
+				return Response.json({ detail: { status: request.headers.get("xi-api-key") === KEY ? "missing_permissions" : "invalid_api_key" } }, { status: 401 });
+			case "https://api.elevenlabs.io/v1/speech-to-text": {
+				const { file, ...fields } = Object.fromEntries(await request.formData()) as any;
+				elevenLabs.push({ ...fields, file: await file.text() });
+				return Response.json({ text: "Բարև" });
+			}
+			case "https://openrouter.ai/api/v1/key":
+				return new Response("{}", { status: allowed ? 200 : 401 });
+			case "https://openrouter.ai/api/v1/audio/transcriptions":
+				openRouter.asked.push({ allowed, ...(await request.json<object>()) });
+				return Response.json(openRouter.answer[1], { status: openRouter.answer[0] });
+		}
+		throw new Error(`Unexpected request to ${request.url}`);
 	});
 });
+afterEach(() => vi.restoreAllMocks());
 
-describe("a sentence", () => {
-	it("goes to every setup, and is written down once by each ear", async () => {
-		await models.set({ [WHISPER]: { text: " Open Telegram. " }, [NOVA]: heardByNova("open telegram"), [CLEF2]: answers(["open_app", 0.9], { app: ["Telegram", 0.8] }), [OMNI]: answers(["open_app", 0.5], { app: ["Telegram", 0.8] }) });
-		const all = await hear({ setups: ["whisper-clef2", "nova-clef2", "omni", "whisper-jev"], follow: "whisper-clef2" }, "RIFF");
-		expect(all.filter((m) => m.type === "written")).toHaveLength(2);
-		expect(decided(all, "whisper-clef2")).toMatchObject({ does: "open_app:Telegram", text: "Open Telegram.", forCoco: 0.9 });
-		expect(decided(all, "nova-clef2")).toMatchObject({ does: "open_app:Telegram", text: "open telegram" });
-		expect(decided(all, "omni").does).toBe("think");
-		expect(all).toContainEqual(expect.objectContaining({ type: "failed", setup: "whisper-jev", reason: "no such model" }));
-		const asked = await models.asked();
-		expect(asked.find((a) => a.model === OMNI)).toMatchObject({ sound: true });
-		expect(asked.find((a) => a.model === CLEF2)).toMatchObject({ sound: false, state: { heard: expect.any(String) } });
-	});
-
-	it("is decided by how sure the model is", async () => {
-		const does = async (answer: object, more = {}) => {
-			await models.set({ [CLEF2]: answer });
-			return decided(await hear({ setups: ["whisper-clef2"], text: "hm", ...more }), "whisper-clef2").does;
-		};
-		expect(await does(answers(["back", 0.9], { forCoco: 0.2 }))).toBe("ignore");
-		expect(await does(answers(["back", 0.9], { forCoco: 0.2 }), { forCoco: 0.1 })).toBe("back");
-		expect(await does(answers(["other", 0.9], { cutOff: 0.9 }))).toBe("unfinished");
-		expect(await does(answers(["back", 0.6]))).toBe("think");
-		expect(await does(answers(["back", 0.6]), { sure: 0.5 })).toBe("back");
-		expect(await does(answers(["open_app", 0.9]))).toBe("think");
-		expect(await does(answers(["tap", 0.9], { tap: ["2", 0.9] }), { screen: ["Sara", "Send"] })).toBe("tap:2");
-	});
-
-	it("is left to the second setup if the first isn't sure, and to nobody if nothing was said", async () => {
-		await models.set({ [WHISPER]: { text: "Go back" }, [CLEF2]: answers(["back", 0.9]), [OMNI]: answers(["back", 0.4]) });
-		expect(decided(await hear({ setups: ["omni-first"] }, "RIFF"), "omni-first")).toMatchObject({ does: "back", by: "Whisper, Clef 2", text: "Go back" });
-		await models.set({ [WHISPER]: { text: "Go back" }, [OMNI]: answers(["back", 0.9]) });
-		expect(decided(await hear({ setups: ["omni-first"] }, "RIFF"), "omni-first").by).toBeUndefined();
-		await models.set({ [WHISPER]: { text: "برگرد" }, [NOVA]: heardByNova("Barghard"), [CLEF2]: answers(["back", 0.4]) });
-		expect(decided(await hear({ setups: ["nova-first"] }, "RIFF"), "nova-first")).toMatchObject({ does: "think", text: "برگرد", by: "Whisper, Clef 2" });
-		await models.set({ [WHISPER]: { text: "Why?" }, [NOVA]: heardByNova("Why?"), [CLEF2]: answers(["other", 0.9]) });
-		expect(decided(await hear({ setups: ["nova-first"] }, "RIFF"), "nova-first").by).toBeUndefined();
-		await models.set({ [WHISPER]: { text: "" } });
-		expect(decided(await hear({ setups: ["whisper-clef2"] }, "RIFF"), "whisper-clef2").does).toBe("ignore");
-	});
-
-	it("is answered by ChatGPT for the setup that is followed", async () => {
-		await models.set({ [CLEF2]: answers(["other", 0.9]) });
-		const asked = { setups: ["whisper-clef2", "nova-clef2"], follow: "nova-clef2", text: "Wake me at seven", before: [{ role: "assistant", text: "Hi." }], effort: "none" };
-		expect(await hear(asked)).toContainEqual({ type: "unanswered", reason: expect.stringContaining("Connect ChatGPT") });
-		expect(await (await post("/chatgpt/connect")).json()).toMatchObject({ userCode: "ABCD-EFGHI" });
-		openai.state.approved = true;
-		expect(await (await post("/chatgpt/poll")).json()).toEqual({ connected: true });
-
-		openai.state.answers = [[calls("alarm", { at: "2027-01-01T07:00", title: "Up" })], [says("It rings at seven.")]];
-		const all = await hear(asked);
-		expect(all.filter((m) => ["uses", "says", "answered"].includes(m.type))).toMatchObject([{ tool: "alarm", args: { title: "Up" } }, { text: "It rings at seven." }, { type: "answered" }]);
-		expect(openai.seen.asked[0]).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "none" } });
-		expect(openai.seen.asked[0].input.map((i: any) => i.content[0].text)).toEqual(["Hi.", "Wake me at seven"]);
-
-		openai.state.status = 429;
-		openai.state.refusal = '{"error":{"type":"usage_limit_reached"}}';
-		expect(await hear(asked)).toContainEqual({ type: "unanswered", reason: expect.stringContaining("used up") });
-		await api("/chatgpt", { method: "DELETE" });
-		expect(await (await api("/lab")).json()).toMatchObject({ connected: false });
-	});
-
-	it("must be one", async () => {
-		const status = async (asked: object, sound?: string) => (await api("/hear", { method: "POST", body: form(asked, sound) })).status;
-		expect(await status({ setups: ["whisper-clef2"] })).toBe(400);
-		expect(await status({ setups: ["nothing"], text: "Hi" })).toBe(400);
-		expect(await status({ setups: ["omni"] }, "x".repeat(1_960_000))).toBe(413);
-		expect((await api("/hear", { method: "POST", body: "{}" })).status).toBe(400);
-	});
+it("asks for a sign-in", async () => {
+	expect((await SELF.fetch(URL, { redirect: "manual" })).headers.get("location")).toBe("/login");
+	expect((await SELF.fetch(`${URL}/api/lab`)).status).toBe(401);
+	expect((await api("/lab", {}, 5)).status).toBe(403);
+	const page = await SELF.fetch(URL, { headers: headers() });
+	expect(await page.text()).toContain("Start listening");
+	expect(page.headers.get("permissions-policy")).toContain("microphone=(self)");
 });
 
-describe("kept sentences", () => {
-	const keep = (should: string, sound?: string) => api(`/samples/${id}`, { method: "PUT", body: form({ should, text: "Go back" }, sound) });
-
-	it("are kept with their sound, tried again and removed", async () => {
-		expect((await keep("back", "RIFF")).status).toBe(204);
-		expect((await keep("home")).status).toBe(204); // only what it should do changes
-		expect(((await (await api("/lab")).json()) as any).samples).toMatchObject([{ id, should: "home", text: "Go back" }]);
-		expect(await (await api(`/samples/${id}/recording`)).text()).toBe("RIFF");
-		await models.set({ [OMNI]: answers(["other", 0.9]) });
-		const all = await hear({ setups: ["omni"], follow: "omni", sample: id });
-		expect(all.map((m) => m.type)).toEqual(["decided"]); // and not answered
-		expect((await models.asked())[0].sound).toBe(true);
-		await api(`/samples/${id}`, { method: "DELETE" });
-		expect((await api(`/samples/${id}/recording`)).status).toBe(404);
-		expect((await api("/hear", { method: "POST", body: form({ setups: ["omni"], sample: id }) })).status).toBe(404);
-	});
-
-	it("need something that Coco can do", async () => {
-		for (const should of ["", "other", "dance", "constructor"]) expect((await keep(should)).status).toBe(400);
-	});
+it("lists the models there are, without OpenRouter's if it doesn't answer", async () => {
+	const ids = async () => ((await (await api("/lab")).json()) as any).models.map((m: any) => m.id);
+	expect(await ids()).toEqual([WHISPER, NOVA, "scribe_v3", SCRIBE]);
+	openRouter.listed = false;
+	expect(await ids()).toEqual([WHISPER, NOVA, "scribe_v3"]);
 });
 
-it("reads aloud only in a voice there is", async () => {
-	expect((await api("/say", { method: "POST", body: JSON.stringify({ text: "Hi", voice: "nobody" }) })).status).toBe(400);
+it("gives a sentence to every model, and one that fails doesn't stop the others", async () => {
+	await models.set({ [WHISPER]: { text: " Hello. " } });
+	const all = await hear([WHISPER, NOVA, SCRIBE]);
+	expect(all).toHaveLength(3);
+	expect(all).toContainEqual({ model: WHISPER, text: "Hello.", ms: expect.any(Number) });
+	expect(all).toContainEqual({ model: NOVA, failed: "no such model", ms: expect.any(Number) });
+	expect(all).toContainEqual({ model: SCRIBE, failed: "It needs your key", ms: expect.any(Number) });
+	expect(openRouter.asked).toEqual([]);
+});
+
+it("tells the models the language, if the user did", async () => {
+	await models.set({ [WHISPER]: { text: "Hallo" }, [NOVA]: { results: { channels: [{ alternatives: [{ transcript: "Hallo" }] }] } } });
+	await hear([WHISPER, NOVA], { language: "de" });
+	expect((await models.asked()).map((a) => a.input)).toEqual([expect.objectContaining({ language: "de" }), expect.objectContaining({ language: "de" })]);
+	await models.set({ [NOVA]: { results: {} } });
+	expect(await hear([NOVA])).toMatchObject([{ text: "" }]);
+	expect((await models.asked())[0].input).toMatchObject({ detect_language: true });
+});
+
+it("uses OpenRouter with the user's key, which never comes back", async () => {
+	expect((await saveKey("x")).status).toBe(400);
+	expect((await saveKey("sk-or-another-key")).status).toBe(400);
+	expect((await saveKey(` ${KEY} `)).status).toBe(204);
+	const lab = await (await api("/lab")).text();
+	expect(JSON.parse(lab).keys).toEqual(["openrouter"]);
+	expect(lab).not.toContain(KEY);
+
+	expect(await hear([SCRIBE], { language: "hy" })).toMatchObject([{ model: SCRIBE, text: "Hallo." }]);
+	expect(openRouter.asked).toEqual([{ allowed: true, model: SCRIBE, input_audio: { data: btoa("RIFF"), format: "wav" }, language: "hy" }]);
+	openRouter.answer = [402, { error: { message: "Insufficient credits" } }];
+	expect(await hear([SCRIBE])).toMatchObject([{ failed: "Insufficient credits" }]);
+
+	await api("/keys/openrouter", { method: "DELETE" });
+	expect(JSON.parse(await (await api("/lab")).text()).keys).toEqual([]);
+	expect((await saveKey(KEY, "nobody")).status).toBe(404);
+});
+
+it("uses ElevenLabs with the user's key, also one that may do nothing else", async () => {
+	expect((await saveKey("another-key", "elevenlabs")).status).toBe(400);
+	expect((await saveKey(KEY, "elevenlabs")).status).toBe(204);
+	expect(await hear(["scribe_v3"], { sound: `${"h".repeat(44)}sound`, language: "hy" })).toMatchObject([{ model: "scribe_v3", text: "Բարև" }]);
+	expect(elevenLabs).toMatchObject([{ model_id: "scribe_v3", file: "sound", file_format: "pcm_s16le_16", language_code: "hy" }]);
+	await api("/keys/elevenlabs", { method: "DELETE" });
+});
+
+it("takes only a recording, a model there is and a language", async () => {
+	const status = async (use: string[], more = {}) => (await api("/hear", form(use, more))).status;
+	expect(await status([WHISPER], { sound: "" })).toBe(400);
+	expect(await status(["nothing"])).toBe(400);
+	expect(await status([WHISPER], { language: "German" })).toBe(400);
+	expect(await status([WHISPER], { sound: "x".repeat(1_960_000) })).toBe(413);
+	expect((await api("/hear", { method: "POST", body: "{}" })).status).toBe(400);
 });

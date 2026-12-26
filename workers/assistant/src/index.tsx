@@ -25,7 +25,7 @@ app.all("/api/*", jsonNotFound);
 app.use("*", csrf());
 app.use("*", cocoAuth({ app: APP, optional: true }));
 sessionPages(app);
-app.get("/", (c) => (c.get("identity") ? c.html(<LabPage name={c.var.identity.username} />) : c.redirect("/login")));
+app.get("/", (c) => (c.get("identity") ? c.html(<LabPage />) : c.redirect("/login")));
 app.notFound(jsonNotFound);
 app.onError(jsonErrorHandler());
 
