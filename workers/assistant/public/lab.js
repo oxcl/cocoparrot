@@ -255,7 +255,7 @@ const maybeYou = (said, who) => !said.knowsYou || who === "You" || who === "Some
 async function judge(line, card, verdict) {
 	const { called: name, gate, enough } = set;
 	line.byYou = byYou(line.said);
-	const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "The owner" : who, text, ago: (Date.now() - at) / 1000, forIt: maybeYou(said, who) ? forIt : false, mine: maybeYou(said, who) }));
+	const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "Your owner" : who, text, ago: (Date.now() - at) / 1000, forIt: maybeYou(said, who) ? forIt : false, mine: maybeYou(said, who) }));
 	const show = (why) => {
 		card.classList.toggle("for", line.forIt);
 		verdict.replaceChildren(el("p", {}, el("b", {}, line.forIt ? `For ${name}` : `Not for ${name}`), el("small", {}, why)), el("button", { type: "button", class: "button small", onclick: () => {
