@@ -23,13 +23,14 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.SyncRow
 import app.coco.core.common.CocoTime
 import app.coco.core.common.Xiaomi
-import app.coco.core.update.AboutSection
+import app.coco.core.onboarding.rememberAccess
 import app.coco.core.ui.NoticeCard
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.SettingsSection
 import app.coco.core.ui.Tones
+import app.coco.core.update.AboutSection
 import app.coco.dialer.BuildConfig
 import app.coco.dialer.DialerBrand
 import app.coco.dialer.call.isPhoneApp
@@ -56,12 +57,14 @@ fun SettingsTab(paths: Paths) {
     hurdles = hurdles(context)
     onPauseOrDispose {}
   }
+  val beThePhoneApp = rememberAccess(ForPhoneApp) { hurdles = hurdles(context) }
+  val notify = rememberAccess(ForNotifications) { hurdles = hurdles(context) }
   SettingsScaffold(onBack = null, snackbarHost = { LocalMessages.current.Host() }) {
     val app = Uri.parse("package:${context.packageName}")
-    if (hurdles.notPhoneApp) NoticeCard("Not your phone app", text = "Calls are shown by another app until this one is chosen.", tone = Tones.Amber, icon = Icons.Outlined.Call, action = "Choose ${DialerBrand.appName}", onAction = paths.makePhoneApp)
+    if (hurdles.notPhoneApp) NoticeCard("Not your phone app", text = "Calls are shown by another app until this one is chosen.", tone = Tones.Amber, icon = Icons.Outlined.Call, action = "Choose ${DialerBrand.appName}", onAction = beThePhoneApp)
     if (hurdles.notifications) NoticeCard(
-      "Incoming calls can't be shown", text = "Notifications are switched off for this app.", tone = Tones.Red, icon = Icons.Outlined.NotificationsOff, action = "Open settings",
-    ) { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
+      "Incoming calls can't be shown", text = "Notifications are switched off for this app.", tone = Tones.Red, icon = Icons.Outlined.NotificationsOff, action = "Allow notifications", onAction = notify,
+    )
     if (hurdles.fullScreen) NoticeCard(
       "Calls don't fill the locked screen", text = "Allow full-screen notifications for this app.", tone = Tones.Amber, icon = Icons.Outlined.LockOpen, action = "Open settings",
     ) { context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, app)) }

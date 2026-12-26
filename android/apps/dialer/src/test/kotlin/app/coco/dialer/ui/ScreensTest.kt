@@ -1,5 +1,6 @@
 package app.coco.dialer.ui
 
+import android.Manifest
 import android.app.Application
 import android.telecom.CallAudioState
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
 import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.SecureTokenStore
@@ -69,6 +71,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -107,7 +110,8 @@ class ScreensTest {
     }
   }
 
-  private fun open(wanted: Wanted? = null) {
+  private fun open(wanted: Wanted? = null, mayCall: Boolean = true) {
+    if (mayCall) shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
     data.readPeople()
     data.readCalls()
     show { MainNavigation(wanted, call = { called += it }) }
@@ -287,6 +291,16 @@ class ScreensTest {
     waitFor("What it needs from your phone")
     listOf("Contacts", "List of calls", "Phone (optional)", "Notifications (optional)").forEach { assertTrue(it, there(it)) }
     assertTrue(!there("The app"))
+  }
+
+  @Test fun callingWithoutThePermission_saysWhyFirst_andCallsNobody() {
+    open(mayCall = false)
+    waitFor("Anna Bakery")
+    listOf("2", "6").forEach(::press)
+    click("Call")
+    waitFor("Allow phone?")
+    assertEquals(emptyList<String>(), called)
+    rule.onNodeWithText("26").assertExists()
   }
 
   @Test fun theKeys_foldAway_byTheButtonAndByScrolling() {
