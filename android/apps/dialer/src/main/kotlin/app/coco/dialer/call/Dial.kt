@@ -15,6 +15,9 @@ fun isPhoneApp(context: Context): Boolean = context.getSystemService(RoleManager
 /** Android's question whether this app becomes the phone app. */
 fun phoneAppRequest(context: Context): Intent = context.getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_DIALER)
 
+/** A call for help is never kept waiting by a question. */
+fun isEmergency(context: Context, number: String): Boolean = runCatching { context.getSystemService(TelephonyManager::class.java).isEmergencyNumber(number) }.getOrDefault(false)
+
 /** Calls [number], through the phone's own dialer while this app isn't allowed to. Without a SIM that's chosen for calls the call screen asks. */
 fun dial(context: Context, number: String) = place(context, telUri(number))
 

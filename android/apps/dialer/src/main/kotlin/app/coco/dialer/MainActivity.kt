@@ -2,17 +2,13 @@ package app.coco.dialer
 
 import android.content.ContentUris
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.ContactsContract.Intents.Insert
-import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -27,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,8 +30,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.ui.CocoTheme
-import app.coco.core.ui.PrimaryButton
-import app.coco.core.ui.PromptScreen
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
 import app.coco.dialer.call.CallActivity
@@ -44,7 +37,6 @@ import app.coco.dialer.call.Calls
 import app.coco.dialer.call.Phase
 import app.coco.dialer.call.callerName
 import app.coco.dialer.call.main
-import app.coco.dialer.call.phoneAppRequest
 import app.coco.dialer.data.Card
 import app.coco.dialer.data.Entry
 import app.coco.dialer.data.Labels
@@ -68,16 +60,10 @@ class MainActivity : ComponentActivity() {
           NewVersionDialog(DialerBrand.appName)
           CompositionLocalProvider(LocalData provides app.data, LocalMessages provides rememberMessages()) {
             OnboardingGate(DialerOnboarding) {
-              var allowed by remember { mutableStateOf(allowed(app)) }
-              // Back from the phone's settings or a question of Android's.
+              // Reads the contacts and calls; the gate lets nobody here without the permission for it.
               LifecycleResumeEffect(Unit) {
-                allowed = allowed(app)
-                if (allowed) app.start()
+                app.start()
                 onPauseOrDispose {}
-              }
-              val makePhoneApp = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
-              if (!allowed) return@OnboardingGate PromptScreen("Contacts and calls", "They are what this app shows, and the phone doesn't let it see them now.") {
-                PrimaryButton({ startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }, Modifier.fillMaxWidth()) { Text("Open the phone's settings") }
               }
               val calls by Calls.all.collectAsStateWithLifecycle()
               val people by app.data.people.collectAsStateWithLifecycle()
@@ -87,7 +73,7 @@ class MainActivity : ComponentActivity() {
                   Text("Back to the call with ${callerName(call, people)}", Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.titleSmall)
                 }
                 Column(if (call != null) Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars) else Modifier.weight(1f)) {
-                  MainNavigation(wanted, onShown = { wanted = null }, onMakePhoneApp = { makePhoneApp.launch(phoneAppRequest(this@MainActivity)) })
+                  MainNavigation(wanted, onShown = { wanted = null })
                 }
               }
             }
@@ -96,8 +82,6 @@ class MainActivity : ComponentActivity() {
       }
     }
   }
-
-  private fun allowed(app: DialerApp) = app.data.phone.run { canReadContacts && canReadCalls }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
