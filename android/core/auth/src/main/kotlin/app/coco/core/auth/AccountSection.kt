@@ -132,6 +132,14 @@ private fun AccountContents(
     scope.launch { try { withContext(NonCancellable) { onSignOut(remove) } } finally { busy = false } }
   }
 
+  fun signOutUnlessLosing() {
+    busy = true // finding out may take a moment
+    scope.launch {
+      val loses = try { unsent() } finally { busy = false }
+      if (loses) losingAll = true else signOut(remove = true)
+    }
+  }
+
   suspend fun loadSessions() {
     runCatching { account.api.sessions() }
       .onSuccess { sessions = it.sortedByDescending { s -> s.lastUsedAt } }
@@ -146,7 +154,7 @@ private fun AccountContents(
       SettingsNote("Server: ${account.servers.authUrl}")
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (hasPassword) SecondaryButton(onClick = { changingPassword = true }) { Text("Change password") }
-        SecondaryButton(enabled = !busy, onClick = { if (what != null) askingWhat = true else scope.launch { if (unsent()) losingAll = true else signOut(remove = true) } }) { Text(if (busy) "Signing out…" else "Sign out") }
+        SecondaryButton(enabled = !busy, onClick = { if (what != null) askingWhat = true else signOutUnlessLosing() }) { Text(if (busy) "Signing out…" else "Sign out") }
       }
       message?.let { SettingsNote(it) }
     },
