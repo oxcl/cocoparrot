@@ -30,6 +30,7 @@ object CalendarPush : PushHandler {
 
   override fun onRegistrationChanged(context: Context) {
     val app = context.applicationContext as CalendarApp
-    app.scope.launch { runCatching { app.registration.register() } }
+    // Offline: the next sync, as soon as there is a network, registers too.
+    app.scope.launch { runCatching { app.registration.sendPush() }.onFailure { SyncWorker.request(app) } }
   }
 }

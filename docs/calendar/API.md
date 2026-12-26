@@ -184,7 +184,7 @@ All errors are `{ error }`.
 | `GET /events/:id/ics` | the event (its series) as an `.ics` file |
 | `POST /refresh` | polls the external calendars and birthdays now, as far as one request can (the cron does the rest) → `{ calendars }` with their errors |
 | `PUT /wake` | `{ at }`: when this phone's next alarm is due (epoch ms, `null` for none). Within a minute of that time the server sends it a `kind=sync` push, for a phone that dropped the alarm |
-| `POST /devices`, `GET /devices`, `DELETE /devices/:id`, `POST /test-push` | as in Coco Pills |
+| `POST /devices`, `GET /devices`, `DELETE /devices/:id`, `PUT /push`, `GET /push/socket`, `POST /test-push` | as in Coco Pills |
 
 ### Sync
 

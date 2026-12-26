@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { alert, BASE, byId, calendar, capturePushes, event, MALLORY, phone, signIn, sync, userPool, v1 } from "./helpers";
+import { alert, BASE, byId, calendar, capturePushes, event, MALLORY, phone, registerFcm, signIn, sync, userPool, v1 } from "./helpers";
 
 const newUser = userPool(100);
 const byKey = (rows: { key: string }[], key: string) => rows.find((r) => r.key === key);
@@ -165,7 +165,7 @@ describe("sync", () => {
 		const user = newUser();
 		const [a, b] = [await phone(user), await phone(user)];
 		for (const [p, name] of [[a, "a"], [b, "b"]] as const) {
-			const r = await v1(p.token, "/devices", { body: { installationId: `installation-of-phone-${name}`, name, fcmToken: `fcm-token-${user}-${name}`, timeZone: "Asia/Tehran" } });
+			const r = await registerFcm(p.token, `fcm-token-${user}-${name}`, { installationId: `installation-of-phone-${name}`, name, timeZone: "Asia/Tehran" });
 			expect(r.status).toBe(200);
 		}
 		expect((await v1(a.token, "/settings")).data.timeZone).toBe("Asia/Tehran");
@@ -174,7 +174,7 @@ describe("sync", () => {
 			expect(pushes).toEqual([]);
 			await sync(a.token, { events: [event(a.calendarId)] });
 			expect(pushes).toEqual([{ token: `fcm-token-${user}-b`, data: { kind: "sync", app: "calendar" } }]);
-			expect((await v1(a.token, "/test-push", { body: {} })).data).toEqual({ devices: 2, delivered: 2 });
+			expect((await v1(a.token, "/test-push", { body: {} })).data).toEqual({ devices: 2, delivered: 2, waiting: 0 });
 		});
 		const { devices } = (await v1(a.token, "/devices")).data;
 		expect(devices).toHaveLength(2);

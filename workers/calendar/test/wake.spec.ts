@@ -9,7 +9,7 @@ const nextUser = userPool(375);
 async function registered(userId: number, name: string) {
 	const { token } = await phone(userId);
 	const fcmToken = `fcm-token-${userId}-${name}`;
-	await v1(token, "/devices", { body: { installationId: `installation-${userId}-${name}`, name, fcmToken } });
+	await v1(token, "/devices", { body: { installationId: `installation-${userId}-${name}`, name, push: { transport: "fcm", token: fcmToken } } });
 	return { token, fcmToken, wake: (at: unknown) => v1(token, "/wake", { method: "PUT", body: { at } }) };
 }
 

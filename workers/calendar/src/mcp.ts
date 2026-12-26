@@ -181,7 +181,7 @@ async function written(user: User, e: Event, clock: Clock) {
 		if (!rings.length) warnings.push("The phone won't ring for this");
 	}
 	if (calendar && !calendar.visible) warnings.push(`The calendar ${calendar.name} is hidden, so nothing in it rings`);
-	const phone = await env.DB.prepare("SELECT 1 FROM devices WHERE user_id = ? AND fcm_token IS NOT NULL AND last_seen_at > ?").bind(userId, clock.at - PUSH_MAX_IDLE_MS).first();
+	const phone = await env.DB.prepare("SELECT 1 FROM devices WHERE user_id = ? AND push_transport <> 'none' AND session_id IS NOT NULL AND (push_transport = 'socket' OR last_seen_at > ?)").bind(userId, clock.at - PUSH_MAX_IDLE_MS).first();
 	if (!phone) warnings.push("No phone has Coco Calendar with push on: a phone only rings for this once the app there has synced");
 	return { now: local(clock.at, clock), ...eventShown(e, calendar, alerts, clock), rings: ringText(rings, clock), ...(warnings.length ? { warning: warnings.join(". ") } : {}) };
 }

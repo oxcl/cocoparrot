@@ -103,3 +103,7 @@ export async function capturePushes<T>(fn: (pushes: { token: string; data: Recor
 		delete e.FCM_SERVICE_ACCOUNT;
 	}
 }
+
+/** Registers a phone for Google's push, which only a server with the Firebase key takes. */
+export const registerFcm = (token: string, fcmToken: string, body: { installationId: string; name?: string; timeZone?: string }) =>
+	capturePushes(() => v1(token, "/devices", { body: { ...body, push: { transport: "fcm", token: fcmToken } } }));

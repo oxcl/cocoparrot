@@ -8,6 +8,8 @@ import { wakePhones } from "./push";
 import { runCron } from "./refresh";
 import { web } from "./web";
 
+/** The Durable Object class behind PUSH_HUB (wrangler.jsonc). */
+export { PushHub } from "@coco/push";
 /** For Coco Mail, Coco Birthday and Coco Assistant, over their service bindings. */
 export { CalendarService, McpService } from "./rpc";
 

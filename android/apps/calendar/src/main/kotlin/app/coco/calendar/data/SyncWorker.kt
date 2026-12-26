@@ -11,10 +11,11 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import app.coco.core.auth.CocoAuth
-import app.coco.core.network.ApiException
 import app.coco.calendar.CalendarApp
 import app.coco.core.alarm.CocoAlarms
+import app.coco.core.auth.CocoAuth
+import app.coco.core.network.ApiException
+import app.coco.core.push.CocoPush
 import java.util.concurrent.TimeUnit
 
 internal val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -25,7 +26,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     if (!CocoAuth.account.isSignedIn) return Result.success()
     val app = applicationContext as CalendarApp
     return try {
-      // Registering keeps the Coco Auth session alive and the push token current.
+      CocoPush.start(app)
+      // Registering keeps the Coco Auth session alive and the server's way to this phone current.
       runCatching { app.registration.register() }
       app.sync.sync()
       CocoAlarms.refresh()

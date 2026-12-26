@@ -39,6 +39,9 @@
 			"migrations_dir": "migrations",
 		},
 	],
+	// One object per phone that keeps its own connection open for push (@coco/push).
+	"durable_objects": { "bindings": [{ "name": "PUSH_HUB", "class_name": "PushHub" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }],
 	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
-	//   FCM_SERVICE_ACCOUNT  Firebase service-account JSON (the suite's one Firebase project). Without it no phone is told to sync.
+	//   FCM_SERVICE_ACCOUNT  Firebase service-account JSON (the suite's one Firebase project). Without it phones can't use Google's push ("fcm").
 }

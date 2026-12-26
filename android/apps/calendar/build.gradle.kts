@@ -30,6 +30,8 @@ dependencies {
   implementation(project(":core:update"))
   implementation(project(":core:onboarding"))
   implementation(project(":core:push"))
+  implementation(project(":core:push-socket"))
+  implementation(project(":core:push-unified"))
   implementation(project(":core:reminders"))
   implementation(project(":core:handover"))
 
