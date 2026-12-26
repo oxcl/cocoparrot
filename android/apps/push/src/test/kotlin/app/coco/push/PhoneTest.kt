@@ -1,5 +1,6 @@
 package app.coco.push
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
@@ -16,6 +17,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +36,12 @@ class TestPushApp : PushApp(), Configuration.Provider {
 class PhoneTest {
   @get:Rule val compose = createAndroidComposeRule<MainActivity>()
   private val app get() = PushApp.of(compose.activity)
+
+  @Before fun pastTheFirstStart() {
+    shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    compose.onNodeWithText("Next").performClick()
+    compose.onNodeWithText("Get started").performClick()
+  }
 
   @Test fun itSaysWhatItNeeds_andOpensTheSetUp() {
     compose.onNodeWithText("It needs a server of yours").assertIsDisplayed()

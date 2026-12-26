@@ -1,6 +1,5 @@
 package app.coco.birthday.ui
 
-import android.Manifest
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import app.coco.birthday.data.Contacts
+import app.coco.core.onboarding.rememberAccess
 import kotlinx.coroutines.launch
 
 /** Importing the dates saved in the phone's contacts; [running] while it does. How it went is told at the bottom. */
@@ -24,21 +24,19 @@ fun rememberContactImport(): ContactImport {
   val data = LocalData.current
   val messages = LocalMessages.current
   var running by remember { mutableStateOf(false) }
-  val gate = rememberPermissionGate(Manifest.permission.READ_CONTACTS, whyNeeded = "Allow contacts to import their birthdays")
-  return ContactImport(running) {
-    gate {
-      running = true
-      // The app's scope: leaving the screen doesn't stop an import half way.
-      data.scope.launch {
-        runCatching {
-          val found = Contacts.withDates(context)
-          if (found.isEmpty()) "None of your contacts has a birthday saved"
-          else data.birthdays.import(found.map(Contacts::toPerson)).let { "Added ${it.created}. Already there: ${it.skipped}." }
-        }.onSuccess { messages.tell(it) }.onFailure { messages.tell("Import failed. ${data.reason(it)}", problem = true) }
-        running = false
-      }
+  val start = rememberAccess(ForContacts, why = "To find the birthdays saved in your contacts and add them here.") {
+    running = true
+    // The app's scope: leaving the screen doesn't stop an import half way.
+    data.scope.launch {
+      runCatching {
+        val found = Contacts.withDates(context)
+        if (found.isEmpty()) "None of your contacts has a birthday saved"
+        else data.birthdays.import(found.map(Contacts::toPerson)).let { "Added ${it.created}. Already there: ${it.skipped}." }
+      }.onSuccess { messages.tell(it) }.onFailure { messages.tell("Import failed. ${data.reason(it)}", problem = true) }
+      running = false
     }
   }
+  return ContactImport(running, start)
 }
 
 /** Offers the import once, on the first start. Later it is in the settings. */

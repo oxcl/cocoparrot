@@ -27,7 +27,9 @@ import androidx.compose.ui.unit.dp
 import app.coco.calendar.core.Alert
 import app.coco.calendar.core.AlertText
 import app.coco.core.alarm.AlarmNumberFields
+import app.coco.core.alarm.AlarmStyle
 import app.coco.core.alarm.AlarmStylePicker
+import app.coco.core.onboarding.rememberAccess
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.ChoiceCard
 import app.coco.core.ui.ChoiceChip
@@ -44,6 +46,9 @@ import app.coco.core.ui.TimeField
 fun AlertsEditor(alerts: List<Alert>?, allDay: Boolean, onChange: (List<Alert>?) -> Unit, inherited: List<Alert>? = null) {
   // Which row is being changed; the size of the list for a new one.
   var editing by remember { mutableStateOf<Int?>(null) }
+  val askForReminder = rememberAccess(ForReminders)
+  val alarms = rememberAccess(ForAlarms)
+  val askForAlarm = rememberAccess(ForReminders, onGranted = alarms)
   val use24 = use24Hour()
   Column(Modifier.fillMaxWidth(), verticalArrangement = spaced) {
     if (inherited != null) {
@@ -79,6 +84,8 @@ fun AlertsEditor(alerts: List<Alert>?, allDay: Boolean, onChange: (List<Alert>?)
     AlertDialogFor(list.getOrNull(i) ?: Alert(before = if (allDay) -9 * 60 else 10), allDay, onDismiss = { editing = null }) { new ->
       editing = null
       onChange((if (i < list.size) list.mapIndexed { n, a -> if (n == i) new else a } else list + new).sortedByDescending { it.before })
+      // It is kept whatever they answer: a phone that doesn't allow it yet can later.
+      if (new.style == AlarmStyle.ALARM) askForAlarm() else askForReminder()
     }
   }
 }

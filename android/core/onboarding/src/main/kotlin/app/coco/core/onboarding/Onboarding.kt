@@ -9,6 +9,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -17,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAuth
@@ -80,7 +82,8 @@ internal fun Onboarding.stepsAfter(step: String?, open: (String) -> Boolean): St
 
 /**
  * The app itself, behind its first start. Later it still asks once how notifications should arrive, when sync is turned on in
- * Settings and nobody has said so yet.
+ * Settings and nobody has said so yet; and once for each optional permission that came with an update ([AskAccess]). Without a
+ * required one the app waits behind the page of the first start. For what is declined and needed after all: [rememberAccess].
  */
 @Composable
 fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
@@ -92,12 +95,29 @@ fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
   val choice by CocoPush.choice.collectAsStateWithLifecycle()
   val asksNotifications = onboarding.notifications != null && choice == null && CocoAuth.account.isSignedIn
 
+  var visits by remember { mutableIntStateOf(0) } // back from Android's settings: look again
+  LifecycleResumeEffect(Unit) {
+    visits++
+    onPauseOrDispose {}
+  }
+  val stuck = remember(visits) { onboarding.permissions.filter { it.required && !it.granted(context) } }
+
   if (!done) {
-    Steps(onboarding) { store.done = true; done = true }
+    Steps(onboarding) {
+      store.asked += onboarding.permissions.map { it.id }
+      store.done = true
+      done = true
+      visits++
+    }
+  } else if (stuck.isNotEmpty()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { PermissionsPage(stuck, onDone = { visits++ }) }
   } else if (asksNotifications) {
     NotificationSetupScreen(onboarding.notifications!!, onDone = {})
   } else {
     content()
+    // One at a start, so that an update doesn't begin with a row of questions.
+    var new by remember { mutableStateOf(onboarding.permissions.firstOrNull { it.id !in store.asked && !it.granted(context) }) }
+    new?.let { AskAccess(it) { _ -> store.asked += it.id; new = null } }
   }
 }
 
@@ -160,12 +180,18 @@ internal class OnboardingStore(context: Context) {
     get() = kv.getString(KEY) == DONE
     set(value) = kv.putString(KEY, if (value) DONE else "started")
 
+  /** The permissions ([AppPermission.id]) the person was asked for. What they declined isn't asked again without a reason. */
+  var asked: Set<String>
+    get() = kv.getString(ASKED)?.split('\n').orEmpty().toSet()
+    set(value) = kv.putString(ASKED, value.joinToString("\n"))
+
   /** Asked, and no AI wanted: the other apps don't ask again. */
   var noAi: Boolean
     get() = kv.getString(NO_AI) != null
     set(value) = if (value) kv.putString(NO_AI, "1") else kv.remove(NO_AI)
 
   private companion object {
+    const val ASKED = "asked"
     const val NO_AI = "noAi"
     const val KEY = "state"
     const val DONE = "done"

@@ -19,6 +19,12 @@ import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.Slide
 import app.coco.core.onboarding.SlidePicture
 
+/** Asked for at the first start, and again by what needs it. */
+val ForContacts = AppPermission(
+  Icons.Outlined.Contacts, "Contacts", "To find birthdays and names as you type, and to write a birthday back.",
+  listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS),
+)
+
 /** What Coco Birthday says and asks at its first start. */
 val BirthdayOnboarding = Onboarding(
   appName = BirthdayBrand.appName,
@@ -33,11 +39,6 @@ val BirthdayOnboarding = Onboarding(
       SlidePicture(Icons.Outlined.NotificationsActive, listOf(Icons.Outlined.Event, Icons.Outlined.Schedule, Icons.Outlined.CardGiftcard), it)
     },
   ),
-  permissions = listOf(
-    AppPermission(
-      Icons.Outlined.Contacts, "Contacts", "To find birthdays and names as you type, and to write a birthday back.",
-      listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS),
-    ),
-  ),
+  permissions = listOf(ForContacts),
   syncs = "your birthdays",
 )

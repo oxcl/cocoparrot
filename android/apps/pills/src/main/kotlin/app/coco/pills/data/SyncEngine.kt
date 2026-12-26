@@ -20,14 +20,17 @@ import kotlinx.serialization.json.put
  */
 fun accountKey(authUrl: String, userId: Long) = "$userId@$authUrl"
 
+/** Whose data it is ([key]: [accountKey]), and the [name] to call them by. */
+data class Owner(val key: String, val name: String)
+
 /** There are pills here of another account than [account], which is signed in: the person says what becomes of them. */
 fun Snapshot.isOfAnotherThan(account: String) = owner != null && owner != account && pills.isNotEmpty()
 
 /**
  * Syncs the phone's data with the server in both directions (docs/pills/API.md "Sync"), for the [account] that is signed in
- * ([accountKey], null without one). One at a time.
+ * (null without one). One at a time.
  */
-class SyncEngine(private val repo: PillsRepository, private val account: () -> String?, private val api: () -> PillsApi) {
+class SyncEngine(private val repo: PillsRepository, private val account: () -> Owner?, private val api: () -> PillsApi) {
   private val mutex = Mutex()
 
   /**
@@ -36,8 +39,9 @@ class SyncEngine(private val repo: PillsRepository, private val account: () -> S
    */
   suspend fun sync(): Unit = mutex.withLock {
     val me = account() ?: return
-    if (repo.state.value.isOfAnotherThan(me)) return
-    if (repo.state.value.owner != me && !adopt(me)) return
+    if (repo.state.value.isOfAnotherThan(me.key)) return
+    if (repo.state.value.owner != me.key && !adopt(me)) return
+    repo.nameOwner(me.name)
     var rounds = 0
     while (rounds++ < MAX_ROUNDS) {
       val dirty = repo.dirty(BATCH)
@@ -49,14 +53,14 @@ class SyncEngine(private val repo: PillsRepository, private val account: () -> S
           stock = dirty.stock,
         ),
       )
-      if (account() != me) return
+      if (account()?.key != me.key) return
       repo.applySync(dirty, answer.remote(), answer.cursor)
       if (!answer.more && dirty.size < BATCH) break
     }
   }
 
   /** The first sync of an account on this phone: everything it has on the server comes first, then what is here is added to it. */
-  private suspend fun adopt(me: String): Boolean {
+  private suspend fun adopt(me: Owner): Boolean {
     if (repo.state.value.owner != null) repo.clear() // of another account, and without a pill
     var cursor = 0L
     var all = PillsRepository.Remote(emptyList(), emptyList(), emptyList())
@@ -65,8 +69,8 @@ class SyncEngine(private val repo: PillsRepository, private val account: () -> S
       all += answer.remote()
       cursor = answer.cursor
     } while (answer.more)
-    if (account() != me) return false
-    repo.adopt(me, all, cursor)
+    if (account()?.key != me.key) return false
+    repo.adopt(me.key, all, cursor)
     return true
   }
 

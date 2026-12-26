@@ -68,6 +68,7 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | Top of any other screen | `CocoTopBar(title, onBack, subtitle, avatar)` |
 | The app's icon and name | `BrandName`, in the drawer, at sign-in and in a question over other apps |
 | The first start | `OnboardingGate` with an `Onboarding` (core:onboarding); never a page of the app's own |
+| A permission or a setting of the phone, after the first start | `rememberAccess(permission) { … }` (core:onboarding) around what needs it; `AccessSheet` for a setting that isn't a permission. The sheet says why, and only OK brings up Android's question or settings: never one without the other, never a launcher of the app's own |
 | Drawer | `ServerDrawer`: a quiet field for what is open, counts at the right, a coloured dot for a line or an importance |
 | List | `CocoPagedList(group = …)` with `CocoListRow`, or `rowGroups` inside a list of your own, `RowCard` on a page that isn't a list; `CocoListRow(end = …, below = …)` for a label or a button on the row; `EmptyState` when there is nothing, `AllDone` when everything is done |
 | The open item | `ListSheet`: a card-coloured panel under the top bar |

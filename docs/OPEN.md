@@ -97,6 +97,15 @@ There is no app for accounts: Android lets no app install another without asking
 be changed on one page, `AccountPage(onboarding, …)`, the same in every app and opened from `SyncRow` in Settings: the account, the
 server and its updates, AI, notifications. An app that was only updated doesn't greet; it goes on as before.
 
+**Permissions after the first start.** Each is one `AppPermission`, kept as a value and used in both places
+(`notificationPermission(why)` is the shared one for notifications):
+
+- *Declined, and needed now*: `val import = rememberAccess(ForContacts) { … }`, called by the button. A sheet from below says why; OK
+  brings Android's question, or its settings when Android no longer asks (after two refusals) or has only a page for it. Allowed,
+  what was touched goes on by itself. Declined, nothing more happens until it is touched again.
+- *New with an update*: add it to `Onboarding.permissions`. `OnboardingGate` asks for it once with the same sheet, one at a start.
+- *Required and taken away*: `OnboardingGate` shows the page of the first start in front of the app until it is back.
+
 ## 6. One build
 
 The flavors `full` and `foss` go away: one APK, without Google code and without the owner's addresses, for GitHub, F-Droid and
