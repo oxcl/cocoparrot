@@ -46,7 +46,7 @@ private suspend fun CoroutineWorker.withApi(serverRetries: Int = 20, block: susp
   }
 }
 
-/** Uploads all SMS with an id above the last uploaded one, in batches. */
+/** Uploads all SMS with an id above the last uploaded one, in batches, then what was done with them. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork() = withApi { api, config -> uploadNew(applicationContext, api, config) }
 
@@ -67,6 +67,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
       }
       // A phone with no SIM info gets its line on first upload; learn its id.
       if (SimLines.own(context).isEmpty()) registerLines(context, api)
+      Unsent.send(context, api, phoneToo = true)
+      if (!config.marksKept) CloudSync.pullChanges(context)
       config.lastSyncAt = System.currentTimeMillis()
       Cloud.notifyChanged()
     }
@@ -77,22 +79,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
   }
 }
 
-/** Re-uploads changed messages or reports read/delete/spam actions. */
+/** Re-uploads changed messages. */
 class MessageWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork() = withApi { api, _ ->
-    val ids = inputData.getLongArray(KEY_IDS)?.toList().orEmpty()
-    when (val action = inputData.getString(KEY_ACTION)) {
-      CloudSync.Action.UPSERT.wire -> {
-        val messages = SmsRepository(applicationContext).messagesByIds(ids)
-        if (messages.isNotEmpty()) api.uploadMessages(messages.map { it.toUpload(applicationContext) })
-      }
-      null -> Unit
-      else -> ids.chunked(BATCH).forEach { api.action(it, action) }
-    }
+    val messages = SmsRepository(applicationContext).messagesByIds(inputData.getLongArray(KEY_IDS)?.toList().orEmpty())
+    if (messages.isNotEmpty()) api.uploadMessages(messages.map { it.toUpload(applicationContext) })
   }
 
   companion object {
-    const val KEY_ACTION = "action"
     const val KEY_IDS = "ids"
   }
 }
@@ -181,11 +175,17 @@ class ChangesWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     suspend fun apply(context: Context, api: CloudApi, config: CloudConfig) {
       val repo = SmsRepository(context)
       val deviceId = config.deviceId
+      if (!config.marksKept && SimLines.own(context).isNotEmpty()) { // before that nothing is known to be this phone's
+        keepAllMarks(context, api)
+        config.marksKept = true
+      }
+      Cloud.keepDrafts(context, api)
       var since = config.changesCursor
       repeat(10) { // at most 10 pages per run
         val res = api.changes(since)
         for (s in res.states) {
           Cloud.markLocalRead(context, s.lineId, s.addressKey, s.readUntil)
+          Cloud.keepMarks(context, s)
         }
         for (m in res.messages) {
           if (m.deviceId == deviceId && (m.trashed || m.spam) && repo.message(m.localId) != null) repo.delete(m.localId)
@@ -201,50 +201,23 @@ class ChangesWorker(context: Context, params: WorkerParameters) : CoroutineWorke
       }
       Cloud.notifyChanged()
     }
+
+    /** Everything starred, pinned and archived so far, for the time this phone has no account any more. */
+    private suspend fun keepAllMarks(context: Context, api: CloudApi) {
+      var since = 0L
+      do {
+        val res = api.changes(since)
+        res.states.forEach { Cloud.keepMarks(context, it) }
+        val more = res.states.size >= 1000 && res.cursor > since
+        since = res.cursor
+      } while (more)
+    }
   }
 }
 
-/** Cloud actions started from notifications (read, reply via another phone, spam/trash), retried until online. */
-class CloudActionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-  override suspend fun doWork(): Result {
-    // Only a few tries on a server error (some minutes): the actions queued behind this one wait for it.
-    val result = withApi(serverRetries = 4) { api, _ ->
-      val d = inputData
-      try {
-        when (d.getString(KEY_KIND)) {
-          "read" -> api.setState(
-            d.getInt(KEY_LINE, -1), d.getString(KEY_ADDRESS_KEY) ?: return@withApi,
-            StateRequest(read = true, until = d.getLong(KEY_UNTIL, 0).takeIf { it > 0 }),
-          )
-          "send" -> api.send(
-            d.getInt(KEY_LINE, -1), d.getString(KEY_ADDRESS) ?: return@withApi, d.getString(KEY_BODY) ?: return@withApi,
-            d.getString(KEY_CLIENT_ID) ?: return@withApi,
-          )
-          "message" -> api.messageAction(d.getStringArray(KEY_IDS)?.toList().orEmpty(), d.getString(KEY_ACTION) ?: return@withApi)
-        }
-      } catch (e: ApiException) {
-        if (e.isUnauthorized || e.isTemporary) throw e
-        // Not allowed / gone: retrying won't help, and failing would cancel the actions queued after this one.
-        Log.w(TAG, "Cloud action refused: ${e.status}")
-        if (e.isForbidden) CloudConfig(applicationContext).lastError = "Not allowed: your account lacks that permission"
-      }
-      Cloud.notifyChanged()
-    }
-    // Never end in failure: that would cancel every action queued behind this one.
-    return if (result == Result.failure()) Result.success() else result
-  }
-
-  companion object {
-    const val KEY_KIND = "kind"
-    const val KEY_LINE = "line"
-    const val KEY_ADDRESS_KEY = "addressKey"
-    const val KEY_ADDRESS = "address"
-    const val KEY_BODY = "body"
-    const val KEY_IDS = "ids"
-    const val KEY_ACTION = "action"
-    const val KEY_UNTIL = "until"
-    const val KEY_CLIENT_ID = "clientId"
-  }
+/** What was done on this phone while the server couldn't be told ([Unsent]). */
+class ChangesUpWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  override suspend fun doWork() = withApi { api, _ -> Unsent.send(applicationContext, api) }
 }
 
 class CrashUploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

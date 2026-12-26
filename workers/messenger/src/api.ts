@@ -123,19 +123,21 @@ api.post("/conversations/:line/:key/state", async (c) => {
 	);
 });
 
+const untilOf = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
 /** Shared: { spam: bool } — needs organize. */
 api.post("/conversations/:line/:key/spam", async (c) => {
-	const b = await body<{ spam?: boolean }>(c);
-	if (typeof b.spam !== "boolean") throw new ApiError(400, "Expected { spam: boolean }");
-	return c.json(await setConversationFlag(c.env, c.executionCtx, c.var.p, lineParam(c.req.param("line")), c.req.param("key"), "spam", b.spam));
+	const b = await body<{ spam?: boolean; until?: number }>(c);
+	if (typeof b.spam !== "boolean") throw new ApiError(400, "Expected { spam: boolean, until?: number }");
+	return c.json(await setConversationFlag(c.env, c.executionCtx, c.var.p, lineParam(c.req.param("line")), c.req.param("key"), "spam", b.spam, untilOf(b.until)));
 });
 
 /** Shared: { trashed: bool } — needs organize. */
 api.post("/conversations/:line/:key/trash", async (c) => {
-	const b = await body<{ trashed?: boolean }>(c);
-	if (typeof b.trashed !== "boolean") throw new ApiError(400, "Expected { trashed: boolean }");
+	const b = await body<{ trashed?: boolean; until?: number }>(c);
+	if (typeof b.trashed !== "boolean") throw new ApiError(400, "Expected { trashed: boolean, until?: number }");
 	return c.json(
-		await setConversationFlag(c.env, c.executionCtx, c.var.p, lineParam(c.req.param("line")), c.req.param("key"), "trashed", b.trashed),
+		await setConversationFlag(c.env, c.executionCtx, c.var.p, lineParam(c.req.param("line")), c.req.param("key"), "trashed", b.trashed, untilOf(b.until)),
 	);
 });
 

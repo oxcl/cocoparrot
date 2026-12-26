@@ -1,5 +1,6 @@
 package app.coco.messenger.ui.screens
 
+import app.coco.messenger.data.PHONE
 import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -34,7 +35,7 @@ import kotlinx.coroutines.launch
 
 private fun Line.label() = "$name · $deviceName" + if (online) "" else " (offline)"
 
-/** New message from any line the user may send from, on this phone or another. */
+/** New message from any line the user may send from, on this phone or another; without an account from this phone. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ComposeScreen(
@@ -46,6 +47,7 @@ fun ComposeScreen(
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val registered by Cloud.registered.collectAsStateWithLifecycle()
   val allLines by Cloud.lines.collectAsStateWithLifecycle()
   val lines = allLines.filter { it.perms.send }
   var to by rememberSaveable { mutableStateOf(initialAddress) }
@@ -54,10 +56,11 @@ fun ComposeScreen(
   var busy by rememberSaveable { mutableStateOf(false) }
   var pickerOpen by rememberSaveable { mutableStateOf(false) }
 
-  LaunchedEffect(Unit) { runCatching { Cloud.refreshLines(context) } }
+  LaunchedEffect(registered) { if (registered) runCatching { Cloud.refreshLines(context) } }
   // Default: this phone's own first SIM, else any online line.
-  LaunchedEffect(lines) {
-    if (lines.none { it.id == lineId }) {
+  LaunchedEffect(lines, registered) {
+    if (!registered) lineId = PHONE
+    else if (lines.none { it.id == lineId }) {
       lineId = lines.firstOrNull { SimLines.subIdFor(context, it.id) != null }?.id
         ?: lines.firstOrNull { it.online }?.id ?: lines.firstOrNull()?.id ?: -1
     }
@@ -81,7 +84,7 @@ fun ComposeScreen(
       PrimaryButton(
         modifier = Modifier.weight(1f),
         icon = Icons.AutoMirrored.Outlined.Send,
-        enabled = !busy && selected != null && to.isNotBlank() && body.isNotBlank(),
+        enabled = !busy && (selected != null || !registered) && to.isNotBlank() && body.isNotBlank(),
         onClick = {
           busy = true
           val address = to.trim()
@@ -95,6 +98,7 @@ fun ComposeScreen(
       ) { Text("Send") }
     },
   ) {
+    if (!registered) return@NewMessageForm MessageFields(to, { to = it }, body, { body = it })
     if (lines.isEmpty()) {
       Text("You can't send from any line yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

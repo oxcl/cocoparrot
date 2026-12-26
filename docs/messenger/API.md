@@ -174,8 +174,8 @@ Drafts that another SMS app left on a phone aren't messages: the app doesn't upl
 | Call | Body | Needs |
 |---|---|---|
 | `POST /conversations/:lineId/:addressKey/state` | `{ read?, starred?, archived?, pinned? }` (booleans), `until?` (ms, with `read: true`) | `read` (affects only your feed) |
-| `POST /conversations/:lineId/:addressKey/spam` | `{ spam: true \| false }` | `organize` (shared) |
-| `POST /conversations/:lineId/:addressKey/trash` | `{ trashed: true \| false }` | `organize` (shared) |
+| `POST /conversations/:lineId/:addressKey/spam` | `{ spam: true \| false, until?: MS }`: only messages up to `until` | `organize` (shared) |
+| `POST /conversations/:lineId/:addressKey/trash` | `{ trashed: true \| false, until?: MS }`: the same | `organize` (shared) |
 | `POST /messages/action` | `{ ids: ["<deviceId>:<localId>"], action: "spam" \| "unspam" \| "trash" \| "restore" }` | `organize` (shared) |
 | `PUT /drafts` | `{ line?, to, body }`. An empty `body` deletes the draft. | `read` on `line` |
 | `DELETE /drafts/:draftId` | – | your own drafts |

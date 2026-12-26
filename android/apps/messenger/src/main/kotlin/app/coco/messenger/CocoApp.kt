@@ -56,9 +56,10 @@ class CocoApp : Application() {
     Contacts.start(this)
     CloudSync.schedulePeriodic(this)
     uploadCrashesNow()
-    // Signed out (here, on the server, or no tokens at all, e.g. a restored backup): this phone's registration goes too.
+    // Signed out (by the server, or no tokens at all, e.g. a restored backup): this phone's registration goes too, but nothing
+    // that is kept on it: Cloud.disconnect is what the person does.
     scope.launch {
-      account.state.collect { if (it is AccountState.SignedOut && CloudConfig(this@CocoApp).isRegistered) Cloud.forgetRegistration(this@CocoApp) }
+      account.state.collect { if (it is AccountState.SignedOut && CloudConfig(this@CocoApp).isRegistered) Cloud.forgetRegistration(this@CocoApp, ended = true) }
     }
     // Every start: make sure the server knows how to reach this phone.
     if (account.isSignedIn) CloudSync.sendPush(this)

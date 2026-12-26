@@ -1,10 +1,8 @@
 package app.coco.messenger.cloud
 
-import android.provider.Telephony.Sms
 import app.coco.core.model.SidebarLine
 import app.coco.core.model.SidebarResponse
 import app.coco.core.push.PushRegistration
-import app.coco.messenger.data.SmsMessage
 import kotlinx.serialization.Serializable
 
 /**
@@ -45,11 +43,6 @@ fun withoutResent(t: ThreadResponse): ThreadResponse {
   )
 }
 
-fun withoutResent(messages: List<SmsMessage>): List<SmsMessage> {
-  val again = resent(messages.filter { !it.isIncoming }, { it.body }, { it.date })
-  return messages.filterNot { it.type == Sms.MESSAGE_TYPE_FAILED && again(it.body, it.date) }
-}
-
 // ---------- /api/device (phone-only) ----------
 
 /**
@@ -75,8 +68,6 @@ data class UploadMessage(
 )
 
 @Serializable data class UploadRequest(val messages: List<UploadMessage>)
-
-@Serializable data class ActionRequest(val localIds: List<Long>, val action: String)
 
 /** The ids of the push transports this server can deliver. */
 @Serializable data class PushResponse(val pushTransports: List<String>)
@@ -197,9 +188,9 @@ data class StateRequest(
   val until: Long? = null,
 )
 
-@Serializable data class SpamRequest(val spam: Boolean)
+@Serializable data class SpamRequest(val spam: Boolean, val until: Long)
 
-@Serializable data class TrashRequest(val trashed: Boolean)
+@Serializable data class TrashRequest(val trashed: Boolean, val until: Long)
 
 @Serializable data class MessageActionRequest(val ids: List<String>, val action: String)
 

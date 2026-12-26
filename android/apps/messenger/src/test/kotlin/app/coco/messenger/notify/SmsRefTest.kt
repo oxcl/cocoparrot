@@ -35,14 +35,14 @@ class SmsRefTest {
     assertEquals(42L, r.localId)
   }
 
-  @Test fun anSmsOnThisPhoneWhileSignedOut_hasItsSmsThread() {
+  @Test fun anSmsOnThisPhoneWithoutAnAccount_isOnThePhonesLine() {
     val item = CocoItem(
-      app = SMS_APP, id = "local:9", container = "", thread = MessengerItems.localThread(3), date = 5, title = "12345", who = "12345", snippet = "x",
-      data = buildJsonObject { put("lineId", -1); put("addressKey", "12345"); put("address", "12345"); put("localId", 9); put("threadId", 3); put("subId", 1) },
+      app = SMS_APP, id = "local:9", container = "", thread = "0:12345", date = 5, title = "12345", who = "12345", snippet = "x",
+      data = buildJsonObject { put("lineId", 0); put("addressKey", "12345"); put("address", "12345"); put("localId", 9); put("subId", 1) },
     )
     val r = SmsRef.of(item, ownDeviceId = null)
-    assertEquals(-1, r.lineId)
-    assertEquals(3L, r.threadId)
+    assertEquals(0, r.lineId)
+    assertEquals("12345", r.addressKey)
     assertEquals(1, r.subId)
     assertEquals(9L, r.localId)
     assertTrue(r.local)
