@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Search
@@ -35,6 +34,7 @@ import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.OwnStep
 import app.coco.core.onboarding.Slide
 import app.coco.core.onboarding.SlidePicture
+import app.coco.core.onboarding.notificationPermission
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.PromptScreen
 import app.coco.core.ui.SecondaryButton
@@ -50,12 +50,17 @@ private val ForCalls = AppPermission(
   Icons.Outlined.History, "List of calls", "To show your last calls above the keypad. The list never leaves this phone.",
   listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG), required = true,
 )
-private val ForPhone = AppPermission(
+val ForPhone = AppPermission(
   Icons.Outlined.Call, "Phone", "To call with one tap, and to know your SIM cards.",
   listOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE),
 )
-private val ForNotifications = if (Build.VERSION.SDK_INT < 33) null else AppPermission(
-  Icons.Outlined.Notifications, "Notifications", "To show who is calling.", listOf(Manifest.permission.POST_NOTIFICATIONS),
+val ForNotifications = notificationPermission("To show who is calling.")
+
+/** Being the phone app, asked for in Settings; at the first start it is a step of its own ([PhoneAppStep]). */
+val ForPhoneApp = AppPermission(
+  Icons.Outlined.Call, "Being your phone app", "To show who is calling and let you answer." +
+    if (Build.VERSION.SDK_INT >= 35) "\n\nDoes the phone say it is restricted? Open this app's page in the phone's settings, touch the three dots at the top and choose “Allow restricted settings”." else "",
+  page = ::phoneAppRequest, granted = ::isPhoneApp,
 )
 
 /** What Coco Dialer says and asks at its first start. Being the phone app comes with most of the permissions. */
@@ -73,7 +78,7 @@ val DialerOnboarding = Onboarding(
     },
   ),
   own = listOf(OwnStep("phone-app", needed = { !isPhoneApp(it) }) { PhoneAppStep(it) }),
-  permissions = listOfNotNull(ForContacts, ForCalls, ForPhone, ForNotifications),
+  permissions = listOf(ForContacts, ForCalls, ForPhone, ForNotifications),
   syncs = "your contacts",
 )
 

@@ -15,8 +15,10 @@ import androidx.navigation3.ui.NavDisplay
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.CloudSync
 import app.coco.core.onboarding.AccountPage
+import app.coco.core.onboarding.rememberAccess
 import app.coco.dialer.call.dial
 import app.coco.dialer.call.dialVoicemail
+import app.coco.dialer.call.isEmergency
 import app.coco.dialer.call.sendSecretCode
 import app.coco.dialer.data.Card
 import app.coco.dialer.data.Entry
@@ -24,6 +26,7 @@ import app.coco.dialer.ui.CONTACTS
 import app.coco.dialer.ui.ChooseScreen
 import app.coco.dialer.ui.DialerOnboarding
 import app.coco.dialer.ui.EditPersonScreen
+import app.coco.dialer.ui.ForPhone
 import app.coco.dialer.ui.HomeScreen
 import app.coco.dialer.ui.KEYPAD
 import app.coco.dialer.ui.Paths
@@ -55,13 +58,26 @@ sealed interface Wanted {
 }
 
 @Composable
-fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, onMakePhoneApp: () -> Unit = {}, call: ((String) -> Unit)? = null) {
+fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, call: ((String) -> Unit)? = null) {
   val context = LocalContext.current
   val backStack = rememberNavBackStack(Home)
   var tab by rememberSaveable { mutableIntStateOf(KEYPAD) }
   var typed by rememberSaveable { mutableStateOf("") }
   val back: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
-  val phone: (String) -> Unit = call ?: { dial(context, it) }
+  val place: (String) -> Unit = {
+    (call ?: { number -> dial(context, number) })(it)
+    typed = ""
+  }
+  // Whom to call once that is allowed; null is the voicemail.
+  var calling by rememberSaveable { mutableStateOf<String?>(null) }
+  val start = rememberAccess(ForPhone) { calling?.let(place) ?: dialVoicemail(context) }
+  val phone: (String) -> Unit = {
+    if (isEmergency(context, it)) place(it)
+    else {
+      calling = it
+      start()
+    }
+  }
 
   LaunchedEffect(wanted) {
     if (wanted == null) return@LaunchedEffect
@@ -90,12 +106,11 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, onMakePhone
     add = { backStack.add(EditPage(start = known(it))) },
     addToContact = { backStack.add(ChoosePage(known(it))) },
     account = { backStack.add(Account) },
-    makePhoneApp = onMakePhoneApp,
-    call = {
-      phone(it)
-      typed = ""
+    call = phone,
+    voicemail = {
+      calling = null
+      start()
     },
-    voicemail = { dialVoicemail(context) },
   )
   NavDisplay(
     backStack = backStack,
