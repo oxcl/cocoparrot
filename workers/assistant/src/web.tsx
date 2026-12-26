@@ -73,6 +73,16 @@ export const LabPage = () => (
 			</header>
 			<main>
 				<section aria-label="Talk">
+					<div class="modes" role="radiogroup" aria-label="What to try">
+						<label>
+							<input type="radio" name="mode" value="live" />
+							<span>Live</span>
+						</label>
+						<label>
+							<input type="radio" name="mode" value="compare" />
+							<span>Compare models</span>
+						</label>
+					</div>
 					<div class="bar">
 						<button id="mic" class="button primary" type="button">
 							Start listening
@@ -92,9 +102,9 @@ export const LabPage = () => (
 							<select id="language" class="input" />
 						</label>
 						<label class="knob">
-							<span>Pause that ends a sentence</span>
+							<span id="pausing" />
 							<span class="range">
-								<input id="pause" type="range" min="200" max="1500" step="50" />
+								<input id="pause" type="range" step="50" />
 								<output id="paused" />
 							</span>
 						</label>
@@ -106,6 +116,31 @@ export const LabPage = () => (
 						<h2>Keys</h2>
 						<div id="keys" />
 					</section>
+					<section class="card" id="assistant">
+						<h2>Assistant</h2>
+						<label class="knob">
+							<span>Its name</span>
+							<input id="name" class="input" maxlength={40} autocomplete="off" />
+						</label>
+						<label class="knob">
+							<span>Who decides if it is spoken to</span>
+							<select id="gate" class="input" />
+						</label>
+						<label class="knob">
+							<span>Counts as spoken to from</span>
+							<span class="range">
+								<input id="enough" type="range" min="0.05" max="0.95" step="0.05" />
+								<output id="enoughs" />
+							</span>
+						</label>
+						<button id="forget" class="button small" type="button">
+							Start a new conversation
+						</button>
+					</section>
+					<section class="card" id="voice">
+						<h2>Your voice</h2>
+						<div id="teach" />
+					</section>
 					<details class="card" id="list">
 						<summary>
 							Models <small id="ticked" />
@@ -115,7 +150,7 @@ export const LabPage = () => (
 					</details>
 				</aside>
 				<div id="feed">
-					<p class="nothing">Say something. Every model you ticked writes down the same sentence, and you see what each wrote and how long it took, the fastest first.</p>
+					<p class="nothing" id="intro" />
 				</div>
 			</main>
 		</body>

@@ -15,23 +15,30 @@ class FakeCloudflare {
   /** The last change of each worker's settings. */
   val settings = mutableMapOf<String, String>()
   var refuseUpload = false
+  /** Domains of the person's own, by worker. */
+  val domains = mutableMapOf<String, String>()
+  /** The migrations every database has had. */
+  var migrated = listOf<String>()
+  val queries = mutableListOf<String>()
   var accounts = """{"id":"acc","name":"Mine"}"""
 
   val engine = MockEngine { req ->
     val path = req.url.encodedPath.removePrefix("/client/v4/").removePrefix("accounts/acc/")
     val body = req.body.toByteArray().decodeToString()
     if (req.method != HttpMethod.Get) changes += "${req.method.value} $path"
+    if (path.endsWith("/query")) queries += body
     fun ok(result: String) = respond("""{"success":true,"errors":[],"result":$result}""")
     when {
       req.headers["Authorization"] == "Bearer ${"x".repeat(40)}" -> respond("""{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}""", HttpStatusCode.Forbidden)
       path == "accounts" -> ok("[$accounts]")
       path == "workers/subdomain" -> ok("""{"subdomain":"me"}""")
       path == "workers/scripts" -> ok(workers.keys.joinToString(",", "[", "]") { """{"id":"$it"}""" })
+      path == "workers/domains" -> ok(domains.filterKeys { it == req.url.parameters["service"] }.entries.joinToString(",", "[", "]") { """{"hostname":"${it.value}","service":"${it.key}"}""" })
       path.endsWith("/settings") && req.method == HttpMethod.Patch -> ok("{}").also { settings[path.split("/")[2]] = body }
       path.endsWith("/settings") -> ok("""{"bindings":${workers[path.split("/")[2]] ?: "[]"}}""")
       path == "d1/database" && req.method == HttpMethod.Get -> ok("""[{"uuid":"db","name":"${req.url.parameters["name"]}"}]""")
       path.endsWith("time_travel/bookmark") -> ok("""{"bookmark":"before"}""")
-      path.endsWith("/query") -> ok("""[{"results":[]}]""")
+      path.endsWith("/query") -> ok("""[{"results":[${if ("SELECT name FROM d1_migrations" in body) migrated.joinToString(",") { """{"name":"$it"}""" } else ""}]}]""")
       path.startsWith("workers/scripts/") && path.count { it == '/' } == 2 ->
         if (refuseUpload) respond("""{"success":false,"errors":[{"code":10021,"message":"No"}]}""", HttpStatusCode.BadRequest)
         else ok("{}").also { uploads[path.split("/")[2]] = body }

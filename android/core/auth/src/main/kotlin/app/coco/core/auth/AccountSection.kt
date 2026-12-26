@@ -69,7 +69,7 @@ fun CocoAccountRow(account: CocoAccount, onClick: () -> Unit) {
  * account, and shows that instead.
  */
 @Composable
-fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspend (remove: Boolean) -> Unit, what: String? = null, ownServer: (@Composable ColumnScope.() -> Unit)? = null,
+fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspend (remove: Boolean) -> Unit, what: String? = null, ownServer: (@Composable ColumnScope.() -> Unit)? = null, hasPassword: Boolean = ownServer == null,
   unsent: suspend () -> Boolean = { false }, title: String = "Coco account", more: @Composable ColumnScope.() -> Unit = {}, signedOut: (@Composable ColumnScope.() -> Unit)? = null) {
   val state by account.state.collectAsStateWithLifecycle()
   val user = (state as? AccountState.SignedIn)?.user
@@ -79,7 +79,7 @@ fun CocoAccountScreen(account: CocoAccount, onBack: () -> Unit, onSignOut: suspe
     return
   }
   FormScaffold(title, onBack) {
-    AccountContents(account, user, onSignOut, what, unsent, hasPassword = ownServer == null) { details, devices ->
+    AccountContents(account, user, onSignOut, what, unsent, hasPassword = hasPassword) { details, devices ->
       PaddedCard(content = details)
       ownServer?.let { SettingsSection("Your server", it) }
       more()

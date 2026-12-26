@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.PhoneApps
 import app.coco.core.cloud.CloudSync
+import app.coco.core.cloud.TakeOver
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.BrandName
 import app.coco.core.ui.CocoTheme
@@ -253,6 +254,11 @@ internal fun TakeOverPage(from: PhoneSettings, onboarding: Onboarding, sync: Clo
   }
   val signedIn = account.state.collectAsStateWithLifecycle().value.let { account.isSignedIn }
   LaunchedEffect(signedIn, state.busy, working) { if (signedIn && !state.busy && !working) finish() }
+
+  // Agreed to in the other app already, unless that one has nothing to do with this server.
+  state.byHand?.takeIf { !state.busy }?.let { on ->
+    return Page(buttons = {}) { TakeOver(on, state.error, sync::takeOver, sync::dismiss) }
+  }
 
   Page(buttons = {
     val busy = working || state.busy

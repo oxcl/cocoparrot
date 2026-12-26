@@ -1,6 +1,8 @@
 {
 	"$schema": "../../node_modules/wrangler/config-schema.json",
 	"name": "coco-push-api",
+	// What an app set (its mark, the AI choice) stays (docs/OPEN.md §2).
+	"keep_vars": true,
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",
 	"compatibility_flags": ["nodejs_compat"],

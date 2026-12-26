@@ -40,8 +40,12 @@ Cloudflare account: databases, secrets, files, addresses (`*.workers.dev`), and 
 apps. It takes about 20 seconds. Tried against Cloudflare itself (`ServerSetupTrial`): new, second app, update, and an update
 that fails, after which the database is put back.
 
-- **It only touches what it made** (the worker's var `COCO_BUNDLE`). A Coco deployed by hand, like the owner's, is refused
-  before anything changes.
+- **It only touches what it made** (the worker's var `COCO_BUNDLE`), and a Coco deployed by hand, like the owner's, once its owner
+  agrees to have it **taken over**: the same workers go on with their database, files, secrets and domains, so nothing is copied and
+  everyone stays signed in. It refuses before anything changes when the worker uses another database or bucket, has a binding or a
+  migration the app doesn't know, or isn't the server the app is signed in to. Offered under Account and sync, and when setting up.
+- **Deploying by hand stays possible** on such a server: `keep_vars` in each `wrangler.jsonc` keeps the mark and the AI choice. The next
+  version of an app then brings its own again, so push to `main` what you deploy. Never rename a migration.
 - **No password.** Whoever may write to the database is the owner: the app adds a session there and uses it like any other.
   Coco Auth itself is unchanged. (Checking a password also takes more CPU time than the Free plan gives.)
 - **Access to Cloudflare**: "Sign in with Cloudflare" (OAuth with PKCE, no secret in the app), once the owner has registered

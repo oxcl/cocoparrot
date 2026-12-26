@@ -21,6 +21,8 @@ const FIXED: Model[] = [
 ];
 const OPENROUTER = "https://openrouter.ai/api/v1";
 const ELEVENLABS = "https://api.elevenlabs.io/v1";
+/** Where the page itself streams the microphone to (public/live.js). */
+export const LIVE_HOST = "wss://api.elevenlabs.io";
 const MAX_MS = 20_000;
 /** What comes before the sound in the page's WAV files (public/sound.js). */
 const WAV_HEADER = 44;
@@ -101,6 +103,14 @@ async function elevenLabs(model: string, recording: ArrayBuffer, key: string, la
 	return textOf(r, (said) => said.detail?.message);
 }
 
+/** Lets the page open one live connection to ElevenLabs without knowing the key. */
+export async function livePass(key: string): Promise<string> {
+	const r = await fetch(`${ELEVENLABS}/single-use-token/realtime_scribe`, { method: "POST", headers: { "xi-api-key": key }, signal: AbortSignal.timeout(10_000) });
+	const { token, detail } = await r.json<{ token?: string; detail?: { message?: string } }>().catch(() => ({ token: undefined, detail: undefined }));
+	if (!r.ok || !token) throw new Error(detail?.message ?? `ElevenLabs answered ${r.status}`);
+	return token;
+}
+
 interface Said {
 	text?: string;
 	error?: { message?: string };
@@ -117,4 +127,4 @@ async function textOf(r: Response, why: (said: Said) => string | undefined): Pro
 	return said.text;
 }
 
-const run = <T>(env: AppEnv, model: string, input: object) => env.AI.run(model as keyof AiModels, input as never) as Promise<T>;
+export const run = <T>(env: AppEnv, model: string, input: object) => env.AI.run(model as keyof AiModels, input as never) as Promise<T>;

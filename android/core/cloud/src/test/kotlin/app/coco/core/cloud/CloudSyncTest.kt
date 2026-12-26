@@ -108,6 +108,29 @@ class CloudSyncTest {
     assertTrue(account.isSignedIn)
   }
 
+  @Test fun aServerSetUpByHand_isAskedAbout_andKeepsWhoIsSignedIn() = runTest {
+    for (w in listOf("auth", "birthday")) {
+      cloudflare.workers["coco-$w"] = "[]"
+      cloudflare.domains["coco-$w"] = "$w.me.example"
+    }
+    account.servers = ServerUrls("https://auth.me.example", "https://birthday.me.example")
+    account.signInWithSession("mine")
+    asked.clear()
+    val sync = sync()
+    sync.connect(good) { throw AssertionError("signed in again") }
+    done()
+    assertEquals("Mine", sync.state.value.byHand?.name)
+    assertNull(sync.state.value.access)
+    assertEquals(emptySet<String>(), cloudflare.uploads.keys)
+    sync.takeOver()
+    done()
+    assertNull(sync.state.value.error)
+    assertEquals(CloudAccess(good, "acc", "Mine", tookOver = true), sync.state.value.access)
+    assertNull(sync.state.value.byHand)
+    assertEquals(emptyList<String>(), asked)
+    assertTrue(account.isSignedIn)
+  }
+
   @Test fun anOlderServer_isUpdatedByItself_orOffered() = runTest {
     SealedStore(kv, Open).write("access", CloudAccess(good, "acc", "Mine", updatesItself = false), CloudAccess.serializer())
     for (w in listOf("auth", "birthday")) cloudflare.workers["coco-$w"] = """[{"type":"plain_text","name":"COCO_BUNDLE","text":"1 ${w}1"},{"type":"plain_text","name":"COCO_WANTS","text":"[]"}]"""

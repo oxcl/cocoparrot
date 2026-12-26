@@ -1,5 +1,6 @@
 package app.coco.core.cloud
 
+import app.coco.core.auth.ServerUrls
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,7 +14,55 @@ class ServerSetupTest {
   private val changes get() = cloudflare.changes
   private val uploads get() = cloudflare.uploads
 
-  private fun setup(version: Long = 2) = ServerSetup(CloudflareApi({ "token" }, cloudflare.engine), "acc", cloudflare.files(version)) { true }
+  private fun setup(version: Long = 2, takeOver: Boolean = false, signedInTo: ServerUrls? = null) =
+    ServerSetup(CloudflareApi({ "token" }, cloudflare.engine), "acc", cloudflare.files(version), takeOver = takeOver, signedInTo = signedInTo) { true }
+
+  /** A Coco deployed with Wrangler, on domains of the person's own. */
+  private fun byHand(database: String = "db") {
+    workers["coco-auth"] = """[{"type":"secret_text","name":"PASSWORD_PEPPER"},{"type":"d1","name":"DB","id":"$database"}]"""
+    workers["coco-birthday"] = """[{"type":"plain_text","name":"AT","text":"x"},{"type":"service","name":"AUTH","service":"coco-auth"},{"type":"d1","name":"DB","id":"$database"}]"""
+    cloudflare.domains += mapOf("coco-auth" to "auth.me.example", "coco-birthday" to "birthday.me.example")
+    cloudflare.migrated = listOf("1.sql")
+  }
+
+  private suspend fun refused(says: String, setup: ServerSetup) {
+    try {
+      setup.setUp("birthday")
+      fail()
+    } catch (e: SetupException) {
+      assertTrue(e.message, says in e.message!! && "Nothing was changed" in e.message!!)
+    }
+    assertEquals(emptyList<String>(), changes.filterNot { it.endsWith("/query") })
+  }
+
+  @Test fun aServerSetUpByHand_isTakenOver_withAllItHas() = runTest {
+    byHand()
+    val at = setup(takeOver = true, signedInTo = ServerUrls("https://auth.me.example", "https://birthday.me.example/")).setUp("birthday")
+    assertEquals(ServerAddresses("https://auth.me.example", "https://birthday.me.example"), at)
+    for ((name, upload) in uploads) {
+      assertTrue(name, """"keep_bindings":["secret_text","plain_text"]""" in upload && """"name":"DB","id":"db"""" in upload && "COCO_BUNDLE" in upload)
+      assertFalse(name, """"type":"secret_text"""" in upload)
+    }
+    assertEquals(setOf("coco-auth", "coco-birthday"), uploads.keys)
+    assertTrue("https://auth.me.example https://birthday.me.example" in uploads.getValue("coco-birthday"))
+    // No second address, no new database, and what was applied isn't applied again.
+    assertFalse(changes.toString(), changes.any { it.endsWith("/subdomain") || it == "POST d1/database" })
+    assertFalse(cloudflare.queries.any { "INSERT INTO d1_migrations" in it })
+  }
+
+  @Test fun whatWouldLoseSomething_isNotTakenOver() = runTest {
+    byHand(database = "another")
+    refused("another database", setup(takeOver = true))
+    byHand()
+    cloudflare.migrated = listOf("1.sql", "2.sql")
+    refused("newer than this app", setup(takeOver = true))
+    byHand()
+    workers["coco-birthday"] = workers.getValue("coco-birthday").dropLast(1) + """,{"type":"queue","name":"JOBS"}]"""
+    refused("doesn't know (JOBS)", setup(takeOver = true))
+    byHand()
+    refused("isn't on this Cloudflare account", setup(takeOver = true, signedInTo = ServerUrls("https://auth.me.example", "https://elsewhere.example")))
+    refused("set up by hand", setup())
+  }
 
   private fun made(worker: String, version: Long) = """[{"type":"plain_text","name":"COCO_BUNDLE","text":"$version $worker$version"},{"type":"plain_text","name":"COCO_WANTS","text":"[]"}]"""
 
