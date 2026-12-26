@@ -35,7 +35,6 @@ Read it before changing anything that crosses a folder boundary.
 │       ├── birthday/        Coco Birthday   (applicationId com.cocoparrot.birthday)
 │       ├── pills/           Coco Pills      (applicationId com.cocoparrot.pills)
 │       ├── calendar/        Coco Calendar   (applicationId com.cocoparrot.calendar)
-│       ├── assistant/       Coco Assistant  (applicationId com.cocoparrot.assistant)
 │       └── jobs/            Coco Jobs       (applicationId com.cocoparrot.jobs)
 ├── workers/                 Cloudflare Workers (TypeScript, Hono, Wrangler, D1)
 │   ├── auth/                Coco Auth: identity, sessions, API keys, 2-step verification
@@ -45,7 +44,7 @@ Read it before changing anything that crosses a folder boundary.
 │   ├── birthday/            Coco Birthday backend (people, dates, presents; Coco Calendar reminds of them)
 │   ├── pills/               Coco Pills backend (pills, doses, stock; syncs the phone, web app)
 │   ├── calendar/            Coco Calendar backend (events, Google/Outlook copies, birthdays, pills; syncs the phone, web app)
-│   ├── assistant/           Coco Assistant backend (talking and a chat: Workers AI and OpenAI; conversations in a Durable Object, no D1)
+│   ├── assistant/           Coco Lab: experiments for the next Coco Assistant (Workers AI and OpenAI; a Durable Object, no D1)
 │   ├── jobs/                Coco Jobs backend (the owner's profile, jobs, CVs; agents work through its API, web app)
 │   └── ai/                  Coco AI: LLM features (translation first), cached in D1; RPC only, no public URL
 ├── packages/                TypeScript shared by the workers (npm workspaces)

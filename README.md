@@ -10,7 +10,7 @@ account system, **Coco Auth**.
 | Coco Birthday | `android/apps/birthday` | `workers/birthday` (birthday.cocoparrot.com) | `docs/birthday/` |
 | Coco Pills | `android/apps/pills` | `workers/pills` (pills.cocoparrot.com) | `docs/pills/` |
 | Coco Calendar | `android/apps/calendar` | `workers/calendar` (calendar.cocoparrot.com) | `docs/calendar/` |
-| Coco Assistant (deprecated, may be deleted) | `android/apps/assistant` | `workers/assistant` (assistant.cocoparrot.com) | `docs/assistant/` |
+| Coco Assistant (being rewritten; for now a lab on the web) | – | `workers/assistant` (assistant.cocoparrot.com) | `docs/assistant/` |
 | Coco Jobs | `android/apps/jobs` | `workers/jobs` (jobs.cocoparrot.com) | `docs/jobs/` |
 | Coco Dialer (phone and contacts) | `android/apps/dialer` | `workers/dialer` (dialer.cocoparrot.com) | `docs/dialer/` |
 | Coco Push (receives notifications for the others) | `android/apps/push` | `workers/push` (push.cocoparrot.com) | `docs/push/` |

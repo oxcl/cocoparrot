@@ -1,5 +1,0 @@
-<resources>
-    <string name="app_name">Coco Assistant</string>
-    <string name="screen_service_summary">Lets Coco stay open over other apps, see the screen and use apps for you</string>
-    <string name="screen_service_description">Coco stays with you as a small bar while you use other apps. When you ask it to, it reads what is on the screen, taps, scrolls and types for you. What it reads goes to OpenAI, over your own server. It asks before it sends, buys or deletes something, never works on a locked phone, and looks at nothing that you haven\'t asked about.</string>
-</resources>

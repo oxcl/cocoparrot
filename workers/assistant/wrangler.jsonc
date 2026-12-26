@@ -1,33 +1,26 @@
 {
 	"$schema": "../../node_modules/wrangler/config-schema.json",
 	"name": "coco-assistant-api",
-	"main": "src/index.ts",
+	"main": "src/index.tsx",
 	"compatibility_date": "2026-12-01",
 	"compatibility_flags": ["nodejs_compat"],
 	"observability": { "enabled": true },
 	"routes": [{ "pattern": "assistant.cocoparrot.com", "custom_domain": true }],
 	"workers_dev": false,
+	// The page's script, style and icon.
+	"assets": { "directory": "./public" },
 	"vars": {
 		"APP_ENV": "production",
-		// Writes down what was said, and decides what to do about it (src/models.ts): any speech model that takes Whisper's
-		// input, any decision model that takes Clef's, like "typesafe/jev".
-		"TRANSCRIBER": "@cf/openai/whisper-large-v3-turbo",
-		"DECIDER": "@cf/cloudflare/clef-2",
-		// Thinks, and uses the Coco apps (src/apps.ts), on the user's ChatGPT plan.
+		// Thinks and answers, on the user's ChatGPT plan. The small models are in src/setups.ts.
 		"AGENT_MODEL": "gpt-6.2-sol",
 	},
-	// Coco Auth (users, sessions, API keys) over RPC. Deploy coco-auth first. docs/auth/API.md
-	"services": [
-		{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" },
-		// The apps that Coco can use. Deploy them first. docs/assistant/API.md "Apps"
-		{ "binding": "BIRTHDAY", "service": "coco-birthday-api", "entrypoint": "McpService" },
-		{ "binding": "CALENDAR", "service": "coco-calendar-api", "entrypoint": "McpService" },
-	],
-	// Workers AI, for TRANSCRIBER and DECIDER.
+	// Coco Auth (users, sessions) over RPC. Deploy coco-auth first. docs/auth/API.md
+	"services": [{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" }],
 	"ai": { "binding": "AI" },
-	// What the phone needs to recognise commands by itself: en-1.zip, fa-1.zip.
-	"r2_buckets": [{ "binding": "SPEECH", "bucket_name": "coco-assistant-speech" }],
-	// One object per user: their ChatGPT login, everything that was said (src/history.ts) and what Coco is doing right now.
-	"durable_objects": { "bindings": [{ "name": "ASSISTANT", "class_name": "Assistant" }] },
-	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Assistant"] }],
+	// One object per user: their ChatGPT login and the sentences they kept to test with.
+	"durable_objects": { "bindings": [{ "name": "LAB", "class_name": "Lab" }] },
+	"migrations": [
+		{ "tag": "v1", "new_sqlite_classes": ["Assistant"] },
+		{ "tag": "v2", "new_sqlite_classes": ["Lab"], "deleted_classes": ["Assistant"] },
+	],
 }

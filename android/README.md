@@ -33,7 +33,6 @@ android/
     ├── birthday/    Coco Birthday   namespace app.coco.birthday, applicationId com.cocoparrot.birthday, minSdk 28
     ├── pills/       Coco Pills      namespace app.coco.pills, applicationId com.cocoparrot.pills, minSdk 28
     ├── calendar/    Coco Calendar   namespace app.coco.calendar, applicationId com.cocoparrot.calendar, minSdk 28
-    ├── assistant/   Coco Assistant  namespace app.coco.assistant, applicationId com.cocoparrot.assistant, minSdk 29
     └── jobs/        Coco Jobs       namespace app.coco.jobs, applicationId com.cocoparrot.jobs, minSdk 29
 ```
 

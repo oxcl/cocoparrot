@@ -1,46 +1,32 @@
-import type { AuthBinding } from "@coco/auth-sdk";
-import type { McpServiceMethods } from "@coco/worker-kit";
-import type { Assistant } from "./assistant";
+import type { AuthBinding, Identity } from "@coco/auth-sdk";
+import type { Lab } from "./lab";
 
 /** Bindings: wrangler.jsonc (worker-configuration.d.ts) with the RPC bindings typed. */
-export type AppEnv = Omit<Env, "AUTH" | "ASSISTANT" | "BIRTHDAY" | "CALENDAR"> & { AUTH: AuthBinding; ASSISTANT: DurableObjectNamespace<Assistant>; BIRTHDAY: McpServiceMethods; CALENDAR: McpServiceMethods };
+export type AppEnv = Omit<Env, "AUTH" | "LAB"> & { AUTH: AuthBinding; LAB: DurableObjectNamespace<Lab> };
+export type HonoEnv = { Bindings: AppEnv; Variables: { identity: Identity } };
 
 /** This product's app name in Coco Auth: sessions must be opened for it, users need it in their apps. */
 export const APP = "assistant";
 
-/** How requests to OpenAI name this client. */
-export const ORIGINATOR = "coco_assistant";
-
-/** The ChatGPT backend that Codex uses: text models on a ChatGPT plan. */
-export const CHATGPT = "https://chatgpt.com/backend-api/codex";
-
-/** Why OpenAI didn't do something, in the few kinds the phone has words for. The details go to the log only. */
+/** Why OpenAI didn't do something, in words for the user; the details are in the message, for the log. */
 export class OpenAiError extends Error {
 	constructor(
-		/** `limit`: the plan is used up for now. `login`: ChatGPT must be connected (again). */
 		readonly reason: "limit" | "login" | "failed",
 		message: string,
-		/** When the limit ends, in milliseconds. */
-		readonly until?: number,
 	) {
 		super(message);
 	}
 
-	/** Reads OpenAI's reason for refusing something. */
-	static refused(what: string, status: number, body: string): OpenAiError {
-		const message = `OpenAI refused ${what} (HTTP ${status}): ${body.slice(0, 500)}`;
-		let error: { type?: string; resets_at?: number } | undefined;
-		try {
-			error = JSON.parse(body).error;
-		} catch {
-			// Not every refusal is JSON.
-		}
-		if (error?.type === "usage_limit_reached") return new OpenAiError("limit", message, error.resets_at ? error.resets_at * 1000 : undefined);
-		return new OpenAiError(status === 401 ? "login" : "failed", message);
+	static refused(status: number, body: string): OpenAiError {
+		const reason = body.includes("usage_limit_reached") ? "limit" : status === 401 ? "login" : "failed";
+		return new OpenAiError(reason, `OpenAI refused (HTTP ${status}): ${body.slice(0, 500)}`);
 	}
+}
 
-	/** What the phone is told about any failure. */
-	static event(e: unknown) {
-		return { type: "error", reason: e instanceof OpenAiError ? e.reason : "failed", until: e instanceof OpenAiError ? e.until : undefined };
-	}
+/** In pieces, as a call takes only so many arguments. */
+export function base64(bytes: ArrayBuffer): string {
+	const all = new Uint8Array(bytes);
+	let text = "";
+	for (let i = 0; i < all.length; i += 0x8000) text += String.fromCharCode(...all.subarray(i, i + 0x8000));
+	return btoa(text);
 }

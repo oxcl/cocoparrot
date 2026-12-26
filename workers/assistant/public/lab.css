@@ -1,0 +1,268 @@
+.lab {
+	max-width: 76rem;
+	margin: 0 auto;
+	padding: 1rem;
+}
+.lab > header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin-bottom: 1rem;
+}
+.lab h1 {
+	margin: 0;
+	font-size: 1.4rem;
+}
+.lab main {
+	display: grid;
+	gap: 1.5rem;
+	margin: 0;
+	padding: 0;
+	max-width: none;
+}
+.lab [hidden] {
+	display: none;
+}
+@media (min-width: 62rem) {
+	.lab main {
+		grid-template-columns: minmax(0, 1fr) 24rem;
+		align-items: start;
+	}
+}
+.lab p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.lab small {
+	display: block;
+	color: var(--muted);
+	font-size: 0.8125rem;
+	overflow-wrap: anywhere;
+}
+.lab .input {
+	width: 100%;
+	min-width: 0;
+	font: inherit;
+	color: var(--ink);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 0.8rem;
+	padding: 0.6rem 0.8rem;
+	min-height: 2.75rem;
+}
+.lab .button {
+	flex: none;
+	white-space: nowrap;
+}
+.lab .button.small {
+	min-height: 2.75rem;
+	padding: 0.3rem 0.9rem;
+}
+.lab .hint,
+.lab .note,
+.lab .nothing {
+	color: var(--muted);
+}
+.lab .hint {
+	font-size: 0.875rem;
+	margin-bottom: 0.75rem;
+}
+.lab .failed,
+.lab small.failed,
+.lab .problem {
+	color: var(--danger);
+}
+.lab .bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem 1rem;
+}
+.lab .hearing {
+	flex: 1 1 12rem;
+}
+.lab .level {
+	height: 0.4rem;
+	margin-top: 0.4rem;
+	border-radius: 1rem;
+	background: var(--sunken);
+	overflow: hidden;
+}
+.lab .level i {
+	display: block;
+	width: 0;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--accent);
+}
+#typed {
+	display: flex;
+	gap: 0.5rem;
+	margin: 0.75rem 0 1rem;
+}
+#problem {
+	margin-bottom: 1rem;
+}
+.lab .card {
+	padding: 1rem;
+}
+.lab .top {
+	position: static;
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.75rem;
+	height: auto;
+	min-height: 0;
+	padding: 0;
+	margin-bottom: 0.5rem;
+	background: none;
+}
+.lab .said {
+	font-size: 1.15rem;
+	font-weight: 600;
+}
+.lab table {
+	width: 100%;
+	margin: 0;
+	border-collapse: collapse;
+	font-size: 0.9375rem;
+}
+.lab th,
+.lab td {
+	padding: 0.5rem 0.6rem 0.5rem 0;
+	text-align: start;
+	vertical-align: top;
+	font-weight: 400;
+	border-top: 1px solid var(--divider);
+}
+.lab thead th {
+	border-top: 0;
+	color: var(--muted);
+	font-size: 0.8125rem;
+}
+.lab .card td:last-child {
+	text-align: end;
+	white-space: nowrap;
+	padding-inline-end: 0;
+	font-variant-numeric: tabular-nums;
+}
+#score :is(th, td) {
+	padding-inline-end: 0.4rem;
+	overflow-wrap: normal;
+}
+.lab .card th {
+	width: 30%;
+}
+.lab .followed th {
+	font-weight: 700;
+}
+.lab .answer {
+	display: grid;
+	gap: 0.35rem;
+	margin-top: 0.5rem;
+}
+.lab .says {
+	padding: 0.75rem 1rem;
+	border-radius: 1rem;
+	background: var(--sunken);
+}
+.lab .does {
+	font-weight: 600;
+}
+.lab .keep {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.75rem;
+	margin-top: 0.75rem;
+}
+.lab .keep .input {
+	flex: 1 1 11rem;
+	width: auto;
+}
+.lab aside {
+	margin: 0;
+	min-width: 0;
+}
+.lab details {
+	margin-bottom: 0.75rem;
+	padding: 0 1rem;
+	background: var(--surface);
+	border: 1px solid var(--divider);
+	border-radius: 1.25rem;
+}
+.lab details[open] {
+	padding-bottom: 1rem;
+}
+.lab summary {
+	padding: 0.85rem 0;
+	font-weight: 600;
+	cursor: pointer;
+}
+.lab .setup {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.5rem 0;
+	border-top: 1px solid var(--divider);
+}
+.lab .setup label,
+.lab .check {
+	display: flex;
+	flex: 1;
+	align-items: flex-start;
+	gap: 0.65rem;
+	min-height: 2rem;
+}
+.lab :is(input[type="checkbox"], input[type="radio"]) {
+	flex: none;
+	width: 1.25rem;
+	height: 1.25rem;
+	margin: 0.15rem;
+	accent-color: var(--accent);
+}
+.lab .sample {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0.4rem 0.5rem;
+	margin-top: 0.75rem;
+	padding-top: 0.75rem;
+	border-top: 1px solid var(--divider);
+}
+.lab .sample > :is(p, small) {
+	grid-column: 1 / -1;
+}
+#score {
+	margin-bottom: 0.75rem;
+}
+.lab .knob {
+	display: grid;
+	gap: 0.3rem;
+	margin-bottom: 1rem;
+}
+.lab .range {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+}
+.lab .range input {
+	flex: 1;
+	min-width: 0;
+	accent-color: var(--accent);
+}
+.lab output {
+	min-width: 4rem;
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+.lab .code {
+	margin-top: 0.5rem;
+	font-size: 1.6rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+}
+#login .button {
+	margin-top: 0.75rem;
+}

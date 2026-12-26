@@ -20,7 +20,6 @@ work = "2.12.0"
 firebaseBom = "35.3.0"
 kotlinxSerialization = "1.13.0"
 sqliteJdbc = "3.55.0.0"
-vosk = "0.3.75"
 
 [libraries]
 # build-logic only
@@ -59,7 +58,6 @@ ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
-vosk = { module = "com.alphacephei:vosk-android", version.ref = "vosk" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }

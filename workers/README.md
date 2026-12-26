@@ -12,7 +12,7 @@ workers/
 ├── birthday/    @coco/birthday-worker    Coco Birthday backend ("coco-birthday-api")    birthday.cocoparrot.com
 ├── pills/       @coco/pills-worker       Coco Pills backend ("coco-pills-api")          pills.cocoparrot.com
 ├── calendar/    @coco/calendar-worker    Coco Calendar backend ("coco-calendar-api")    calendar.cocoparrot.com
-├── assistant/   @coco/assistant-worker   Coco Assistant backend ("coco-assistant-api")  assistant.cocoparrot.com
+├── assistant/   @coco/assistant-worker   Coco Lab ("coco-assistant-api")  assistant.cocoparrot.com
 ├── jobs/        @coco/jobs-worker        Coco Jobs backend ("coco-jobs-api")            jobs.cocoparrot.com
 └── ai/          @coco/ai-worker          Coco AI ("coco-ai": translation, LLM cache)     no URL, service binding only
 packages/

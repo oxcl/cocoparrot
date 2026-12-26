@@ -38,11 +38,10 @@ Read these before changing anything in this repository. They apply to the whole 
   own data over: it may be the only copy (`docs/OPEN.md`).
 - Dead code, unused columns and commented-out code get removed, not kept "just in case". Git history is the archive.
 
-## Coco Assistant is deprecated
+## Coco Assistant is a lab for now
 
-- `android/apps/assistant` and `workers/assistant` are **fully deprecated** and may be deleted (the owner's decision, 25 December
-  2026). Don't work on them: no features, no fixes, no adoption of new shared parts. Until the owner decides, don't delete them
-  either; a shared change only has to leave them compiling.
+- The phone app was deleted to be rewritten (the owner's decision, 26 December 2026). First comes finding out what works, on the web:
+  `workers/assistant` is a page to try models on, `docs/assistant/LAB.md`. Don't start a new phone app until the owner says so.
 
 ## Design
 

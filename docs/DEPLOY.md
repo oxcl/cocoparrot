@@ -208,16 +208,16 @@ It and the calendar worker bind each other (`CalendarService.pillsChanged`, `Pil
 for the very first time see "Calendar" below. Deploy `coco-auth` first (its `APPS` has `pills`), then give users the app in the console. Firebase: add an Android app
 with the id `com.cocoparrot.pills`, put its `google-services.json` into the repo secret `GOOGLE_SERVICES_PILLS`.
 
-## 6. Assistant
+## 6. Coco Lab
 
-No database and no secret: each user connects their own ChatGPT plan in the app. Listening uses Workers AI on the account's daily free
-neurons, and costs money beyond them (`docs/assistant/API.md`, "How talking works").
+The experiments for the next Coco Assistant (`docs/assistant/LAB.md`). No database and no secret: the user connects their own ChatGPT
+plan on the page. The small models run on Workers AI, on the account's daily free neurons, and cost money beyond them.
 
 ```sh
 cd workers/assistant && npx wrangler deploy && cd ../..
 ```
 
-Deploy `coco-auth` first (its `APPS` has `assistant`), then give users the app in the console (the owner has it already).
+Deploy `coco-auth` first (its `APPS` has `assistant`).
 
 ## 7. Jobs
 
@@ -347,7 +347,6 @@ https://messenger.cocoparrot.com with the same account: the mail accounts and th
   the app's own connection ("Always connected") or only checking now and then. It can be changed in Settings.
 - **Coco Dialer**: install the APK, choose it as the phone app, go through what Settings says about calls, sign in.
 - **Birthday**: install the APK and sign in; its reminders come from Calendar, below.
-- **Assistant**: install the APK, sign in, connect ChatGPT, choose it as the phone's assistant.
 - **Jobs**: install the APK, sign in, choose how notifications arrive and send the test from Control → Settings → Phones.
 - **Calendar**: install the APK, sign in, allow notifications (and full-screen alarms in Settings); the Google and
   Outlook calendars appear a few minutes after the first sync.

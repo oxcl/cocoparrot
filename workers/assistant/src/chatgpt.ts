@@ -92,7 +92,7 @@ export class ChatGpt {
 	/** Headers of a call on the user's plan. */
 	async headers(): Promise<Record<string, string>> {
 		let t = await this.storage.get<Tokens>("tokens");
-		if (!t) throw new OpenAiError("login", "Connect ChatGPT in the Coco Assistant app first.");
+		if (!t) throw new OpenAiError("login", "Connect ChatGPT.");
 		if (t.expiresAt - Date.now() < REFRESH_BEFORE_MS) {
 			// A refresh token works once: everyone who needs a fresh login waits for the same refresh.
 			this.#refreshing ??= this.#refresh(t).finally(() => (this.#refreshing = undefined));
@@ -107,7 +107,7 @@ export class ChatGpt {
 		// Refused for good: the app offers to connect again. Anything else may work the next time.
 		if (r.status === 400 || r.status === 401) {
 			await this.disconnect();
-			throw new OpenAiError("login", "The ChatGPT login ended. Connect it again in the Coco Assistant app.");
+			throw new OpenAiError("login", "The ChatGPT login ended. Connect it again.");
 		}
 		throw await failed("ChatGPT didn't renew the login", r);
 	}
