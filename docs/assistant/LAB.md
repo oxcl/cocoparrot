@@ -9,7 +9,12 @@ were tried here too and are in the history (`3bf6be7e`).
 The owner wants it fast first of all, in English, Persian, Armenian, German and Russian, perhaps more. The whole sentence right after it
 ends is enough; it needn't appear while speaking. The owner picks the models and judges them on the page.
 
-- The page (`public/lab.js`) opens the microphone, cuts the sound into sentences at pauses (`public/sound.js`) and sends each one to
+- **Live** (`public/live.js`): ElevenLabs' Scribe v3 Live, which the owner chose to go on with after liking Scribe v3. The page streams the
+  microphone straight to ElevenLabs with a single-use pass from `POST /api/live`, so the key stays on the server. Turn prediction ends a
+  sentence, or a pause. Every word comes with its speaker.
+- **"You"**: Live can't recognise a known voice (`use_speaker_library` is only for recordings, and its library has no API). So the page keeps
+  a sample of the user's voice in the browser and plays it to Live first in every connection: whoever that is, is "You".
+- **Compare models**: the page (`public/lab.js`) opens the microphone, cuts the sound into sentences at pauses (`public/sound.js`) and sends each one to
   `POST /api/hear` with the ticked models. Each writes it down, side by side, and the answer is a line of JSON as each gets there.
 - The models (`src/hear.ts`): Whisper Large v3 Turbo and Nova 3 on Workers AI, and every speech model of OpenRouter, from its own list. Scribe v3
   also goes straight to ElevenLabs. Those need the user's own keys, given on the page, checked with the service, and kept in their Durable

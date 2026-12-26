@@ -7,6 +7,8 @@ export class Sentences {
 	#words = null;
 	#quiet = 0;
 	#room = 100;
+	/** When the last loud enough piece came. */
+	spoke = 0;
 
 	/** `pause`: how long someone is silent when they have finished, in ms. */
 	constructor(pause) {
@@ -21,6 +23,7 @@ export class Sentences {
 		// How loud the room is by itself: a quieter moment counts at once, a louder one only slowly.
 		this.#room = loudness < this.#room ? Math.max(loudness, 1) : this.#room * 1.0005;
 		const speaks = loudness >= Math.min(Math.max(this.#room * 4, 150), 900);
+		if (speaks) this.spoke = performance.now();
 		if (!this.#words) {
 			this.#before.push({ piece, speaks });
 			if (this.#before.length > 40) this.#before.shift();
@@ -43,9 +46,43 @@ export class Sentences {
 	}
 }
 
+/** Opens the microphone and hands over its pieces of 10 ms. Gives back what closes it. */
+export async function openMicrophone(onPiece) {
+	const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).catch(() => {
+		throw new Error("The browser doesn't give the microphone. Allow it for this page and try again.");
+	});
+	const context = new AudioContext({ sampleRate: RATE });
+	const close = () => {
+		stream.getTracks().forEach((t) => t.stop());
+		void context.close();
+	};
+	try {
+		await context.audioWorklet.addModule("/mic.js");
+	} catch (e) {
+		close();
+		throw e;
+	}
+	const pieces = new AudioWorkletNode(context, "pieces");
+	pieces.port.onmessage = ({ data }) => onPiece(data);
+	context.createMediaStreamSource(stream).connect(pieces);
+	return () => {
+		pieces.port.onmessage = null;
+		close();
+	};
+}
+
+/** Samples as text, and back. */
+export function pack(samples) {
+	const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+	let text = "";
+	for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	return btoa(text);
+}
+export const unpack = (text) => new Int16Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer);
+
 export const loud = (piece) => Math.sqrt(piece.reduce((sum, s) => sum + s * s, 0) / piece.length);
 
-function join(pieces) {
+export function join(pieces) {
 	const all = new Int16Array(pieces.reduce((n, p) => n + p.length, 0));
 	let at = 0;
 	for (const p of pieces) {

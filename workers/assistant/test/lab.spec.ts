@@ -38,6 +38,8 @@ beforeEach(() => {
 				return openRouter.listed ? Response.json({ data: [{ id: SCRIBE, name: "ElevenLabs: Scribe v3" }] }) : new Response("no", { status: 500 });
 			case "https://api.elevenlabs.io/v1/user":
 				return Response.json({ detail: { status: request.headers.get("xi-api-key") === KEY ? "missing_permissions" : "invalid_api_key" } }, { status: 401 });
+			case "https://api.elevenlabs.io/v1/single-use-token/realtime_scribe":
+				return request.headers.get("xi-api-key") === KEY ? Response.json({ token: "pass" }) : Response.json({ detail: { message: "No" } }, { status: 401 });
 			case "https://api.elevenlabs.io/v1/speech-to-text": {
 				const { file, ...fields } = Object.fromEntries(await request.formData()) as any;
 				elevenLabs.push({ ...fields, file: await file.text() });
@@ -60,6 +62,7 @@ it("asks for a sign-in", async () => {
 	expect((await api("/lab", {}, 5)).status).toBe(403);
 	const page = await SELF.fetch(URL, { headers: headers() });
 	expect(await page.text()).toContain("Start listening");
+	expect(page.headers.get("content-security-policy")).toContain("connect-src 'self' wss://api.elevenlabs.io;");
 	expect(page.headers.get("permissions-policy")).toContain("microphone=(self)");
 });
 
@@ -109,7 +112,9 @@ it("uses OpenRouter with the user's key, which never comes back", async () => {
 
 it("uses ElevenLabs with the user's key, also one that may do nothing else", async () => {
 	expect((await saveKey("another-key", "elevenlabs")).status).toBe(400);
+	expect((await api("/live", { method: "POST" })).status).toBe(409);
 	expect((await saveKey(KEY, "elevenlabs")).status).toBe(204);
+	expect(await (await api("/live", { method: "POST" })).json()).toEqual({ token: "pass" });
 	expect(await hear(["scribe_v3"], { sound: `${"h".repeat(44)}sound`, language: "hy" })).toMatchObject([{ model: "scribe_v3", text: "Բարև" }]);
 	expect(elevenLabs).toMatchObject([{ model_id: "scribe_v3", file: "sound", file_format: "pcm_s16le_16", language_code: "hy" }]);
 	await api("/keys/elevenlabs", { method: "DELETE" });
