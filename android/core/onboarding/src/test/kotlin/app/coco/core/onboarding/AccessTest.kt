@@ -70,6 +70,12 @@ class AccessTest {
     compose.waitForIdle()
   }
 
+  @Test fun aNameInCapitals_staysOne() {
+    button(AppPermission(Icons.Outlined.Contacts, "SMS", "For messages.", listOf("android.permission.READ_SMS")))
+    compose.onNodeWithText("Import").performClick()
+    compose.onNodeWithText("Allow SMS?").assertIsDisplayed()
+  }
+
   @Test fun allowedAlready_itJustGoes() {
     shadowOf(app).grantPermissions(CONTACTS)
     button()

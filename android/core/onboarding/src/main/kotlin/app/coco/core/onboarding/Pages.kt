@@ -211,7 +211,7 @@ internal fun PermissionsPage(permissions: List<AppPermission>, onDone: () -> Uni
     }
     // Android asks only twice; from then on its settings are the only way.
     if (asked && stuck.isNotEmpty()) {
-      SettingsNote("Without ${stuck.joinToString(" and ") { it.title.replaceFirstChar(Char::lowercase) }} the app can't work.", error = true)
+      SettingsNote("Without ${stuck.joinToString(" and ") { it.inSentence }} the app can't work.", error = true)
       SecondaryButton({ context.startActivity(appSettings(context)) }) { Text("Open Android's settings") }
     }
   }

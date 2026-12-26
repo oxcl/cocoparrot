@@ -84,7 +84,7 @@ internal fun AskAccess(permission: AppPermission, why: String = permission.why, 
   val asks = permission.names.isNotEmpty() && !silent
   AccessSheet(
     permission.icon,
-    "Allow ${permission.title.replaceFirstChar(Char::lowercase)}?",
+    "Allow ${permission.inSentence}?",
     if (silent) "$why\n\nAndroid doesn't ask for this any more. Open its settings for this app and allow it there${if (permission.isNotifications) "" else ", under Permissions"}." else why,
     if (silent || (!asks && permission.page == null)) "Open settings" else "OK",
     onAllow = {
@@ -105,6 +105,9 @@ internal fun AskAccess(permission: AppPermission, why: String = permission.why, 
 
 /** What tells whether this was asked before; one that asks for more than it did is new. */
 internal val AppPermission.id get() = names.ifEmpty { listOf(title) }.joinToString(",")
+
+/** The title within a sentence: "contacts", but "SMS" as it is. */
+internal val AppPermission.inSentence get() = if (title.getOrNull(1)?.isUpperCase() == true) title else title.replaceFirstChar(Char::lowercase)
 
 private val AppPermission.isNotifications get() = names == listOf(Manifest.permission.POST_NOTIFICATIONS)
 
