@@ -24,6 +24,7 @@ import app.coco.calendar.ui.OtherAccountsEvents
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.common.CrashReporter
 import app.coco.core.onboarding.OnboardingGate
+import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CrashDialog
 import app.coco.core.update.NewVersionDialog
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
           } else {
             // Coming back to the app: catch up with the server, and look at the alarms again (permissions, time zone).
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+              CocoPush.start(app) // Android may have refused it while the app was closed
               lifecycleScope.launch {
                 CocoAlarms.refresh()
                 runCatching { app.sync.sync() }

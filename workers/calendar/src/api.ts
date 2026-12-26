@@ -1,12 +1,12 @@
 import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { HttpError, jsonErrorHandler, readJsonObject } from "@coco/worker-kit";
 import { Hono, type Context } from "hono";
-import { listDevices, registerDevice, removeDevice, setWake } from "./devices";
+import { changePush, listDevices, openSocket, parseRegistration, registerDevice, removeDevice, setWake } from "./devices";
 import { exportEvent, importEvents, readIcs } from "./ics";
 import { APP, type AppEnv } from "./lib";
 import { parseSyncRequest } from "./model";
 import { refreshProducts } from "./products";
-import { pushToUser, syncPush } from "./push";
+import { pushToUser, syncPush, testPush } from "./push";
 import { refreshNow } from "./refresh";
 import { respondToEvent } from "./respond";
 import { createEvent, deleteEvent, eventsInRange, getEvent, getEventAlerts, listCalendars, createCalendar, updateCalendar, deleteCalendar, setEventAlerts, SCOPES, updateEvent, type Scope, type Where } from "./service";
@@ -166,20 +166,37 @@ api.post("/ics/import", async (c) => {
 
 // ---------- Phones ----------
 
+/** The session of a phone that calls with its access token: a browser's cookie or an API key is not a phone. */
+function phoneSession(c: Context<Env>): string {
+	const i = c.var.identity;
+	if (i.via !== "session" || !i.sessionId || !/^Bearer\s+\S+\s*$/i.test(c.req.header("authorization") ?? "")) throw new HttpError(403, "Only a signed-in phone can do this, with its access token");
+	return i.sessionId;
+}
+
 /** Sends a notification to the caller's phones now: the way to find out that push works. */
-api.post("/test-push", async (c) => c.json(await pushToUser(c.env, userId(c), { kind: "notice", app: APP, notice: "test", message: "This is a test. Coco Calendar can reach this phone." })));
+api.post("/test-push", async (c) => c.json(await pushToUser(c.env, userId(c), testPush)));
 
 api.get("/devices", async (c) => c.json({ devices: await listDevices(c.env, userId(c)) }));
 
-/** A phone signing in: { installationId, name, fcmToken?, timeZone? } (also keeps its push token current). Sessions only. */
+/** A phone signing in: { installationId, name, timeZone?, push? } → { deviceId, pushTransports }. */
 api.post("/devices", async (c) => {
-	const i = c.var.identity;
-	if (i.via !== "session" || !i.sessionId) throw new HttpError(403, "Only a signed-in phone can register for push (not an API key)");
-	const b = await readJsonObject<{ installationId?: unknown; name?: unknown; fcmToken?: unknown; timeZone?: unknown }>(c);
+	const sessionId = phoneSession(c);
+	const b = await readJsonObject<{ installationId?: unknown; name?: unknown; timeZone?: unknown; push?: unknown }>(c);
+	const registration = parseRegistration(c.var.identity.clientName, b);
 	if (b.timeZone !== undefined && !validTimeZone(b.timeZone)) throw new HttpError(400, "Bad timeZone");
-	const device = await registerDevice(c.env, i.userId, i.sessionId, i.clientName, b);
-	if (b.timeZone !== undefined && (await getSettings(c.env, i.userId)).timeZone !== b.timeZone) await updateSettings(c.env, i.userId, { timeZone: b.timeZone });
-	return c.json(device);
+	const res = await registerDevice(c.env, userId(c), sessionId, registration);
+	if (res.ok && b.timeZone !== undefined && (await getSettings(c.env, userId(c))).timeZone !== b.timeZone) await updateSettings(c.env, userId(c), { timeZone: b.timeZone });
+	return res;
+});
+
+/** How this phone gets its pushes from now on: { transport: "fcm" | "socket" | "unified" | "none", token? } → { ok, pushTransports }. */
+api.put("/push", async (c) => changePush(c.env, userId(c), phoneSession(c), await readJsonObject(c)));
+
+/** The phone's own push connection (transport "socket"). */
+api.get("/push/socket", async (c) => {
+	const sessionId = phoneSession(c);
+	if (c.req.header("upgrade")?.toLowerCase() !== "websocket") throw new HttpError(426, "Expected a WebSocket upgrade");
+	return openSocket(c.env, userId(c), sessionId);
 });
 
 /** When this phone's next alarm is due: { at } (null: none is coming). The server pushes then, in case the phone dropped it. */

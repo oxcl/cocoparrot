@@ -126,13 +126,11 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | Setting up and updating a server (core:cloud) | done |
 | Screens: Sync, set-up, server update | done, with the token page; "Sign in with Cloudflare" waits for its registration |
 | The app says when there is a newer one (core:update) | done |
-| Local first: Pills, Dialer, Calendar | done |
-| Local first: Messenger | its session |
+| Local first: Pills, Dialer, Calendar, Messenger | done |
 | Local first, set-up, reminders without an account: Birthday | done, the example to follow |
 | Coco Push, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)); Calendar still needs the `unified` transport |
 | Open without a wall: Mail, Jobs | done |
-| First start and account page (`core:onboarding`): Birthday, Pills | done |
-| First start: Jobs | done; setting up its server not yet tried on a real Cloudflare account |
+| First start and account page (`core:onboarding`): Birthday, Pills, Messenger, Jobs | done; Messenger's and Jobs' set-up not yet tried on a real Cloudflare account |
 | First start: Mail | done; setting up its server waits for core:cloud |
 | First start: the others | their sessions |
 | AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |

@@ -12,13 +12,10 @@ import android.provider.Telephony.Sms
 import android.util.Log
 import app.coco.messenger.cloud.CloudConfig
 import app.coco.messenger.cloud.addressKey
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 
 data class SmsMessage(
   val id: Long,
@@ -34,8 +31,6 @@ data class SmsMessage(
   val isIncoming get() = type == Sms.MESSAGE_TYPE_INBOX
 }
 
-data class Conversation(val threadId: Long, val address: String, val snippet: String, val date: Long, val unread: Int, val lastIsIncoming: Boolean)
-
 /** Reads and writes the system SMS database (only the default SMS app may write). */
 class SmsRepository(context: Context) {
   private val app = context.applicationContext
@@ -45,7 +40,7 @@ class SmsRepository(context: Context) {
   private val basicProjection = projection.copyOfRange(0, 7)
 
   /** Emits once immediately and again whenever the SMS database changes. */
-  private fun changes(): Flow<Unit> = callbackFlow {
+  fun changes(): Flow<Unit> = callbackFlow {
     val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
       override fun onChange(selfChange: Boolean) {
         trySend(Unit)
@@ -56,24 +51,6 @@ class SmsRepository(context: Context) {
     awaitClose { resolver.unregisterContentObserver(observer) }
   }.conflate()
 
-  fun observeConversations(): Flow<List<Conversation>> = changes().map { conversations() }.flowOn(Dispatchers.IO)
-
-  fun observeThread(threadId: Long): Flow<List<SmsMessage>> = changes().map { messages(threadId) }.flowOn(Dispatchers.IO)
-
-  fun conversations(): List<Conversation> {
-    val latest = LinkedHashMap<Long, SmsMessage>()
-    val unread = HashMap<Long, Int>()
-    query(null, null, "${Sms.DATE} DESC").forEach { m ->
-      latest.putIfAbsent(m.threadId, m)
-      if (m.isIncoming && !m.read) unread[m.threadId] = (unread[m.threadId] ?: 0) + 1
-    }
-    return latest.values.map {
-      Conversation(it.threadId, it.address, it.body, it.date, unread[it.threadId] ?: 0, it.isIncoming)
-    }
-  }
-
-  fun messages(threadId: Long): List<SmsMessage> = query("${Sms.THREAD_ID} = ?", arrayOf(threadId.toString()), "${Sms.DATE} ASC")
-
   fun messagesByIds(ids: Collection<Long>): List<SmsMessage> =
     if (ids.isEmpty()) emptyList() else query("${Sms._ID} IN (${ids.joinToString(",")})", null, null)
 
@@ -83,7 +60,7 @@ class SmsRepository(context: Context) {
 
   fun message(id: Long): SmsMessage? = messagesByIds(listOf(id)).firstOrNull()
 
-  /** Recent messages whose address normalizes to [key] (see cloud addressKey), oldest first. */
+  /** The newest [limit] messages whose address normalizes to [key] (see cloud addressKey), oldest first. */
   fun messagesForKey(key: String, limit: Int = 300): List<SmsMessage> {
     val numeric = key.all { it.isDigit() }
     val (selection, arg) =
@@ -94,8 +71,8 @@ class SmsRepository(context: Context) {
       .reversed()
   }
 
-  /** Every SMS, newest first (the local search index). */
-  fun allForSearch(): List<SmsMessage> = query(null, null, "${Sms.DATE} DESC")
+  /** Every SMS, newest first. */
+  fun all(): List<SmsMessage> = query(null, null, "${Sms.DATE} DESC")
 
   fun unreadIncoming(): List<SmsMessage> =
     query("${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX} AND ${Sms.READ} = 0", null, null)
@@ -144,10 +121,13 @@ class SmsRepository(context: Context) {
     return unread
   }
 
-  fun markThreadRead(threadId: Long): List<Long> = markRead(messages(threadId).filter { !it.read }.map { it.id })
+  fun markUnread(id: Long) {
+    resolver.update(uri(id), ContentValues().apply { put(Sms.READ, 0) }, null, null)
+  }
 
   fun delete(id: Long) {
     resolver.delete(uri(id), null, null)
+    PhoneState.get(app).forget(id)
     // SMS row ids aren't AUTOINCREMENT: the next SMS can reuse this id, so make sure it gets uploaded.
     val config = CloudConfig(app)
     if (config.lastUploadedId >= id) config.lastUploadedId = id - 1
@@ -155,7 +135,7 @@ class SmsRepository(context: Context) {
 
   private fun uri(id: Long) = ContentUris.withAppendedId(Sms.CONTENT_URI, id)
 
-  /** Never drafts: another SMS app may have left some, often without an address. Coco's own are in the cloud. */
+  /** Never drafts: another SMS app may have left some, often without an address. Coco keeps its own ([PhoneState]). */
   private fun query(where: String?, args: Array<String>?, order: String?): List<SmsMessage> {
     val selection = "${Sms.TYPE} <> ${Sms.MESSAGE_TYPE_DRAFT}" + where?.let { " AND ($it)" }.orEmpty()
     return try {

@@ -1,5 +1,11 @@
 package app.coco.messenger.ui.screens
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.clickable
+import app.coco.core.auth.AccountState
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -64,8 +70,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The unified inbox: a drawer whose views come from the server (GET /api/v1/views: Inbox/Starred/All/Archive,
- * one entry per phone line, Sent/Drafts/Spam/Trash) plus Settings, and the selected view's conversations.
+ * The inbox: a drawer (Inbox/Starred/All/Archive, one entry per phone line, Sent/Drafts/Spam/Trash, Settings) and the
+ * selected view's conversations. With an account they come from the server, without one from this phone (PhoneInbox).
  */
 @Composable
 fun HomeScreen(
@@ -74,11 +80,15 @@ fun HomeScreen(
   onOpen: (ConversationItem, String) -> Unit,
   onCompose: () -> Unit,
   onSettings: () -> Unit,
+  onSync: () -> Unit,
   onOpenHit: (CocoItem) -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val drawer = rememberDrawerState(DrawerValue.Closed)
+  val registered by Cloud.registered.collectAsStateWithLifecycle()
+  val account by CocoAuth.account.state.collectAsStateWithLifecycle()
+  val ended = (account as? AccountState.SignedOut)?.ended != null
   val views by Cloud.sidebar.sidebar.collectAsStateWithLifecycle()
   val lists by Cloud.lists.collectAsStateWithLifecycle()
   val list = lists[view]
@@ -108,9 +118,9 @@ fun HomeScreen(
     resumed = true
     onPauseOrDispose { resumed = false }
   }
-  LaunchedEffect(view, resumed) { if (resumed) Cloud.screens.whileShown { refresh() } }
+  LaunchedEffect(view, resumed, registered) { if (resumed) Cloud.screens.whileShown { refresh() } }
   // The copy kept on the phone draws at once; the refresh below only updates it.
-  LaunchedEffect(view) { withContext(Dispatchers.IO) { Cloud.showCachedList(context, view) } }
+  LaunchedEffect(view, registered) { if (registered) withContext(Dispatchers.IO) { Cloud.showCachedList(context, view) } }
   LaunchedEffect(view) { selection.clear() }
   Cloud.sidebar.RefreshWhenOpen(drawer.isOpen)
   BackHandler(enabled = !drawer.isOpen && !selection.active && tab.shown == MESSAGES && view != "inbox") { onSelectView("inbox") }
@@ -229,6 +239,17 @@ fun HomeScreen(
             item(key = "heading") {
               ListHeading(current?.name ?: "Inbox", current?.unread ?: 0, current?.line?.let { it.deviceName + if (it.online) "" else " · offline" })
             }
+            if (ended) item(key = "ended") {
+              Text(
+                buildAnnotatedString {
+                  append("Sync is off: you were signed out. ")
+                  withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Turn it on again") }
+                },
+                Modifier.fillMaxWidth().clickable(onClick = onSync).padding(horizontal = 24.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
             if (error != null) item(key = "offline") { ErrorBanner("Offline: showing what was last loaded") }
           },
         ) { c ->
@@ -239,6 +260,7 @@ fun HomeScreen(
               view == "drafts" -> c.snippet
               c.draft != null -> c.draft
               c.fromMe -> "You: " + (Cloud.sentTranslations.typedFor(c.snippet) ?: c.snippet)
+              !registered -> c.snippet
               else -> translatedSnippet(c.snippet, "sms:${c.addressKey}", Cloud.translations, Cloud.translation) { Cloud.api(context).translate }
             },
             date = c.lastDate,

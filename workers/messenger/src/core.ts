@@ -504,14 +504,16 @@ export async function setConversationFlag(
 	key: string,
 	flag: "spam" | "trashed",
 	value: boolean,
+	/** Only messages up to this time (ms): a phone that was offline mustn't move what came in since. */
+	until = Number.MAX_SAFE_INTEGER,
 ) {
 	if (!can(p, lineId, "read")) throw new ApiError(404, "No such line");
 	if (!can(p, lineId, "organize")) throw new ApiError(403, "Needs the organize permission on this line");
 	const sql =
 		flag === "spam"
-			? "UPDATE messages SET spam = ?, updated_at = ? WHERE line_id = ? AND address_key = ? AND deleted = 0"
-			: "UPDATE messages SET deleted = ?, updated_at = ? WHERE line_id = ? AND address_key = ?";
-	const r = await env.DB.prepare(sql).bind(value ? 1 : 0, now(), lineId, key).run();
+			? "UPDATE messages SET spam = ?, updated_at = ? WHERE line_id = ? AND address_key = ? AND date <= ? AND deleted = 0"
+			: "UPDATE messages SET deleted = ?, updated_at = ? WHERE line_id = ? AND address_key = ? AND date <= ?";
+	const r = await env.DB.prepare(sql).bind(value ? 1 : 0, now(), lineId, key, until).run();
 	ctx.waitUntil(tellLine(env, lineId, p.client.kind === "device" ? p.client.id : null));
 	return { changed: r.meta.changes };
 }

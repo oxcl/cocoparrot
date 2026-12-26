@@ -23,6 +23,13 @@ class CloudConfig(private val kv: KeyValueStore) {
   /** Cursor for GET /api/v1/changes. */
   var changesCursor: Long by kv.long("changesCursor")
 
+  /** What was starred, pinned and archived before this phone was registered is kept on it too (PhoneState). */
+  var marksKept: Boolean by kv.boolean("marksKept")
+
+  /** The account ([Cloud.accountKey]) that what is kept on this phone belongs to, also after the server ended its session; null for none. */
+  var owner: String? by kv.string("ownerAccount")
+  var ownerName: String? by kv.string("ownerName")
+
   /** This phone's lines (SIMs) as the server numbered them, as JSON [OwnLine]. */
   var ownLinesJson: String? by kv.string("ownLines")
   var linesRegisteredAt: Long by kv.long("linesRegisteredAt")
@@ -44,6 +51,7 @@ class CloudConfig(private val kv: KeyValueStore) {
     putLong("lastUploadedId", 0) // upload the full history to this server
     putLong("changesCursor", System.currentTimeMillis())
     putLong("linesRegisteredAt", 0)
+    putBoolean("marksKept", false)
     remove("ownLines")
   }
 

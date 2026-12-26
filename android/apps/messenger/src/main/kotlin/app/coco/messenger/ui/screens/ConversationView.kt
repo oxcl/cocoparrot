@@ -1,5 +1,11 @@
 package app.coco.messenger.ui.screens
 
+import app.coco.core.ui.NoticeCard
+import app.coco.core.ai.Languages
+import app.coco.core.ai.LanguageDetector
+import app.coco.core.ai.Decision
+import app.coco.messenger.cloud.with
+import app.coco.messenger.data.PHONE
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -93,7 +99,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * One conversation (a contact on one line), from the cloud: the chat screen. (Peek, from a notification, shows the
+ * One conversation (a contact on one line): the chat screen. Without an account the line is PHONE, this phone's SMS. (Peek, from a notification, shows the
  * end of it with the shared core:ui Peek card: see PeekActivity.)
  *
  * It draws immediately from the cache / this phone's SMS, then loads the server's copy, again
@@ -106,6 +112,7 @@ fun ConversationView(
   address: String,
   onClose: () -> Unit,
   onSettings: () -> Unit,
+  onSync: () -> Unit,
   trash: Boolean = false,
 ) {
   val context = LocalContext.current
@@ -121,15 +128,19 @@ fun ConversationView(
   // from it is saved on leaving, so a stale screen never overwrites a draft written elsewhere.
   var loadedDraft by rememberSaveable(lineId, addressKey) { mutableStateOf<String?>(null) }
   var marking by remember(lineId, addressKey) { mutableStateOf(false) }
+  // An action that closes the chat was tapped: a chat marked unread isn't read again on its way out.
+  var leaving by remember(lineId, addressKey) { mutableStateOf(false) }
+  val registered by Cloud.registered.collectAsStateWithLifecycle()
+  val changes by Cloud.changes.collectAsStateWithLifecycle()
 
   /** Throws when it failed. */
   suspend fun load() {
-    runCatching { Cloud.thread(context, lineId, addressKey, trash) }
+    runCatching { Cloud.thread(context, lineId, addressKey, address, trash) }
       .onSuccess { fresh ->
-        thread = withContext(Dispatchers.IO) { if (trash) fresh else Cloud.mergeLocal(context, fresh, lineId, addressKey, address) }
+        thread = withContext(Dispatchers.IO) { if (trash || lineId == PHONE) fresh else Cloud.mergeLocal(context, fresh, lineId, addressKey, address) }
         error = null
         if (loadedDraft == null) {
-          val draft = fresh.conversation.draft.orEmpty()
+          val draft = fresh.with(Cloud.changes.value).conversation.draft.orEmpty()
           loadedDraft = draft
           if (text.isEmpty()) text = draft
         }
@@ -137,23 +148,30 @@ fun ConversationView(
       .onFailure {
         if (it is CancellationException) throw it // the screen closed mid-load: not an error
         error = it.message ?: "Offline"
+        // The draft it had. Left as it is, it is not saved again.
+        if (text.isEmpty() && loadedDraft == null) Cloud.knownDraft(lineId, addressKey)?.let { draft ->
+          text = draft
+          loadedDraft = draft
+        }
         throw it
       }
   }
 
   fun act(label: String, closeAfter: Boolean, block: suspend () -> Unit) {
+    if (closeAfter) leaving = true
     scope.launch {
       runCatching { block() }
         .onSuccess { if (closeAfter) onClose() }
         .onFailure {
           if (it is CancellationException) throw it
+          leaving = false
           Toast.makeText(context, "$label failed: ${it.message}", Toast.LENGTH_LONG).show()
         }
     }
   }
 
   LaunchedEffect(lineId, addressKey) {
-    if (!trash) withContext(Dispatchers.IO) { Cloud.localSnapshot(context, lineId, addressKey, address) }?.let { snap ->
+    if (!trash && lineId != PHONE) withContext(Dispatchers.IO) { Cloud.localSnapshot(context, lineId, addressKey, address) }?.let { snap ->
       // Don't replace a server copy that raced in first.
       if (thread == null || thread?.messages.orEmpty().size < snap.messages.size) thread = snap
     }
@@ -170,11 +188,13 @@ fun ConversationView(
     }
   }
 
-  val conv = thread?.conversation
+  // With what was done here and the server hasn't heard yet.
+  val current = remember(thread, changes) { thread?.with(changes)?.let(::withoutResent) }
+  val conv = current?.conversation
   val resumed by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
   // Having the chat open reads it (for you, on all your clients), including messages that arrive while it's open.
   LaunchedEffect(conv?.unread, resumed) {
-    if (!trash && conv != null && conv.unread > 0 && !marking &&
+    if (!trash && conv != null && conv.unread > 0 && !marking && !leaving &&
       resumed.isAtLeast(Lifecycle.State.RESUMED)
     ) {
       marking = true
@@ -199,19 +219,20 @@ fun ConversationView(
   // Which of the own lines it is on, for someone with more than one; that its phone is offline, for everyone.
   val ownLine = conv?.let { listOfNotNull(it.line.takeIf { views?.hasLines == true }, "phone offline".takeIf { _ -> !it.lineOnline }).joinToString(" · ") }
   val subtitle = listOfNotNull(number.takeIf { it != title }, ownLine?.ifEmpty { null }).joinToString("\n")
-  val current = remember(thread) { thread?.let(::withoutResent) }
   val messages = current?.messages.orEmpty()
   // Chrome-style translation of what the other side wrote (core:ai): the bar asks, the bubbles show the answer.
   val received = remember(messages) { messages.filter { !it.fromMe }.map { it.body } }
-  val translation = rememberConversationTranslation(Cloud.api(context).translate, Cloud.translation, Cloud.sentTranslations, "sms:$addressKey", received)
+  // It is the server's work: without one the chat says so where the bar would ask.
+  val contact = "sms:$addressKey"
+  val translation = if (registered) rememberConversationTranslation(Cloud.api(context).translate, Cloud.translation, Cloud.sentTranslations, contact, received) else null
   val list = rememberLazyListState()
-  TranslateWhatShows(translation, list, remember(messages) { messages.asReversed().map { m -> TranslatableRow(m.id, m.body.takeIf { !m.fromMe }) } })
+  if (translation != null) TranslateWhatShows(translation, list, remember(messages) { messages.asReversed().map { m -> TranslatableRow(m.id, m.body.takeIf { !m.fromMe }) } })
   val pending = current?.pending.orEmpty()
   ShowNewest(list, pending.lastOrNull()?.let { "p" + it.id } ?: messages.lastOrNull()?.id, mine = pending.isNotEmpty() || messages.lastOrNull()?.fromMe == true)
   // Selection mode, like the chat list: long-press selects a message, taps add or remove, the actions replace the composer.
   val selection = rememberListSelection(remember(messages) { messages.map { it.id } })
   val selecting = selection.active
-  val shown: (CloudMessage) -> String = { m -> (if (m.fromMe) translation.typedFor(m.body) else translation.translated(m.body)) ?: m.body }
+  val shown: (CloudMessage) -> String = { m -> (if (m.fromMe) Cloud.sentTranslations.typedFor(m.body) else translation?.translated(m.body)) ?: m.body }
 
   /** Sends a text that failed again, as it was: it takes the failed one's place (see [withoutResent]). */
   fun resend(body: String) = act("Sending", false) { Cloud.send(context, lineId, number, body) }
@@ -229,11 +250,14 @@ fun ConversationView(
     }
   }
 
-  SendDialog(translation, ::smsNote)
+  if (translation != null) SendDialog(translation, ::smsNote)
 
   val body: @Composable (Modifier) -> Unit = { modifier ->
     Column(modifier) {
-      if (!trash) TranslateBar(translation, what = "conversation", contact = title, onSettings = onSettings)
+      if (!trash) {
+        if (translation != null) TranslateBar(translation, what = "conversation", contact = title, onSettings = onSettings)
+        else SyncToTranslate(received, contact, onSync)
+      }
       Box(Modifier.weight(1f).fillMaxWidth()) {
       if (error != null && thread == null) {
         Text("Can't load this conversation: $error", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
@@ -246,7 +270,7 @@ fun ConversationView(
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         items(pending.asReversed(), key = { "p" + it.id }) { p ->
-          val typed = translation.typedFor(p.body)
+          val typed = Cloud.sentTranslations.typedFor(p.body)
           Bubble(typed ?: p.body, p.createdAt, fromMe = true, sent = p.body.takeIf { typed != null }, failed = p.status == "failed",
             status = if (p.status == "failed") "Failed: ${p.error ?: "unknown"}" else if (conv?.lineOnline == false) "Waiting for the phone…" else "Sending…",
             links = !selecting,
@@ -263,7 +287,7 @@ fun ConversationView(
             onLongClick = if (m.id in selection) null else ({ selection.toggle(m.id) }))
         }
       }
-      TranslatingPill(translation.busy || translation.outgoing?.asks == false, Modifier.fillMaxWidth())
+      if (translation != null) TranslatingPill(translation.busy || translation.outgoing?.asks == false, Modifier.fillMaxWidth())
       }
       if (trash || selecting) return@Column
       if (!canReceive(number)) NoReplies(title)
@@ -272,7 +296,7 @@ fun ConversationView(
       } else {
         MessageComposer(text, { text = it }, if (conv?.lineOnline == false) "Message (sends when that phone is back)" else "Message", onSend = {
           val typed = text.trim()
-          translation.send(typed) { deliver(typed, it) }
+          if (translation != null) translation.send(typed) { deliver(typed, it) } else deliver(typed, typed)
         })
       }
     }
@@ -317,7 +341,7 @@ fun ConversationView(
       if (selecting) {
         val chosen = messages.filter { it.id in selection }
         SelectionBar(
-          listOf(
+          listOfNotNull(
             SelectionAction("Copy", Icons.Outlined.ContentCopy) {
               val clip = context.getSystemService(ClipboardManager::class.java)
               clip.setPrimaryClip(ClipData.newPlainText("Messages", chosen.joinToString("\n") { shown(it) }))
@@ -325,15 +349,31 @@ fun ConversationView(
               selection.clear()
             },
             selection.allAction(messages.map { it.id }),
-            SelectionAction("Retranslate", Icons.Outlined.Translate, rare = true, enabled = chosen.any { !it.fromMe }) {
-              translation.retranslate(chosen.filter { !it.fromMe }.map { it.body })
-              selection.clear()
+            translation?.let { t ->
+              SelectionAction("Retranslate", Icons.Outlined.Translate, rare = true, enabled = chosen.any { !it.fromMe }) {
+                t.retranslate(chosen.filter { !it.fromMe }.map { it.body })
+                selection.clear()
+              }
             },
           ),
         )
       }
     },
   ) { padding -> body(Modifier.padding(padding).fillMaxSize().imePadding()) }
+}
+
+/** Where the translate bar would ask, on a phone without a server: why it can't, and the way to change that. */
+@Composable
+private fun SyncToTranslate(received: List<String>, contact: String, onSync: () -> Unit) {
+  val settings by Cloud.translation.settings.collectAsStateWithLifecycle()
+  val language = remember(received) { LanguageDetector.dominant(received) } ?: return
+  if (settings.decide(language, contact) == Decision.Hidden) return
+  NoticeCard(
+    "Turn on sync to translate from ${Languages.name(language)}",
+    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+    action = "Turn on sync",
+    onAction = onSync,
+  )
 }
 
 /**

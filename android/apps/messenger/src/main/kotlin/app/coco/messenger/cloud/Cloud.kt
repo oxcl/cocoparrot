@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
+import app.coco.core.auth.AuthUser
+import app.coco.core.cloud.CloudSync as OwnServer
 import app.coco.core.ai.SentTranslations
 import app.coco.core.ai.TranslationMemory
 import app.coco.core.ai.TranslationPrefs
@@ -19,10 +21,23 @@ import app.coco.core.push.CocoPush
 import app.coco.core.push.PushRegistrar
 import app.coco.core.store.CocoStore
 import app.coco.core.ui.SidebarController
+import app.coco.messenger.CocoApp
+import app.coco.messenger.data.Change
+import app.coco.messenger.data.Field
+import app.coco.messenger.data.Marks
+import app.coco.messenger.data.PHONE
+import app.coco.messenger.data.PhoneInbox
+import app.coco.messenger.data.PhoneState
+import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
+import app.coco.messenger.data.toChatMessage
+import app.coco.messenger.notify.MessengerItems
 import app.coco.messenger.notify.SMS_APP
 import app.coco.messenger.sms.SmsSender
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,14 +47,21 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * The cloud is the source of truth for what the app shows once registered: one inbox across every phone and SIM the
- * signed-in user can read. The last sidebar and lists fetched are kept so the app opens instantly and works offline.
+ * What the app shows and does. Without an account that is this phone's SMS and what the person did with them
+ * ([PhoneInbox], [PhoneState]), as the line [PHONE]. Once registered it is the server's: one inbox across every phone and SIM
+ * the signed-in user can read, of which the last sidebar and lists are kept, so the app opens instantly. Either way
+ * what is done here is written to the phone first and shows at once; the server hears of it when it can ([Unsent]).
  */
 object Cloud {
   private const val TAG = "Cloud"
@@ -64,8 +86,19 @@ object Cloud {
   lateinit var sentTranslations: SentTranslations
     private set
 
+  /** The lists as they were loaded. */
   private val _lists = MutableStateFlow<Map<String, ConversationList>>(emptyMap())
-  val lists: StateFlow<Map<String, ConversationList>> = _lists.asStateFlow()
+
+  /** What the server hasn't heard yet ([PhoneState.changes]). */
+  private val _changes = MutableStateFlow<List<Change>>(emptyList())
+  val changes: StateFlow<List<Change>> = _changes.asStateFlow()
+
+  /** Conversations hidden while their spam waits out the undo window. */
+  private val hiding = MutableStateFlow<Set<String>>(emptySet())
+
+  /** The lists with everything done on this phone. */
+  lateinit var lists: StateFlow<Map<String, ConversationList>>
+    private set
 
   private val _lines = MutableStateFlow<List<Line>>(emptyList())
   val lines: StateFlow<List<Line>> = _lines.asStateFlow()
@@ -75,6 +108,7 @@ object Cloud {
   val screens = ShownScreens(changed)
 
   fun notifyChanged() {
+    version.incrementAndGet()
     changed.tryEmit(Unit)
   }
 
@@ -91,26 +125,49 @@ object Cloud {
   private var loadedCache = false
 
   fun init(context: Context) {
+    val scope = (context.applicationContext as CocoApp).scope
+    val config = CloudConfig(context)
     // A registration only counts with a Coco Auth session (CocoApp drops a leftover one).
-    _registered.value = CloudConfig(context).isRegistered && CocoAuth.account.isSignedIn
-    sidebar = SidebarController(SharedPreferencesStore(context, "sidebar"), defaultView = "inbox") { api(context).views() }
+    _registered.value = config.isRegistered && CocoAuth.account.isSignedIn
+    if (_registered.value) config.belongsTo(CocoAuth.account.user!!)
+    lists = combine(_lists, _changes, hiding) { lists, changes, hidden ->
+      lists.mapValues { (view, l) -> l.with(changes).let { if (hidden.isEmpty() || view == "drafts") it else it.copy(items = it.items.filter { i -> i.id !in hidden }) } }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    sidebar = SidebarController(SharedPreferencesStore(context, "sidebar"), defaultView = "inbox") {
+      if (_registered.value) api(context).views() else phoneInbox(context).views()
+    }
     translation = TranslationPrefs(SharedPreferencesStore(context, "translation"))
     translations = TranslationMemory(File(context.noBackupFilesDir, "translations"), max = 2_000)
     sentTranslations = SentTranslations(SharedPreferencesStore(context, "sentTranslations"))
     loadCache(context)
     // The selected view's last copy is read at once, so the first frame of the app already has a list to draw.
-    if (_registered.value) (context.applicationContext as app.coco.messenger.CocoApp).scope.launch { showCachedList(context, sidebar.selected.value) }
+    scope.launch {
+      launch { PhoneState.get(context).changes.collect { _changes.value = it } }
+      if (_registered.value) showCachedList(context, sidebar.selected.value)
+    }
   }
 
   /**
    * Called right after Coco Auth sign-in (app "messenger"): registers this phone as a device of the signed-in user,
    * with how to reach it, so notifications work at once. The server knows the phone by [InstallationId], so signing in
-   * again updates the same device instead of adding another. If this fails the sign-in is undone (SignInController
-   * signs out), so "signed in" always means "registered".
+   * again updates the same device instead of adding another. If this fails the sign-in is undone, so "signed in" always
+   * means "registered". It is seen through even when the page somebody signed in on is gone meanwhile.
    */
-  suspend fun connect(context: Context) = withContext(Dispatchers.IO) {
-    val app = context.applicationContext
+  suspend fun connect(context: Context) {
+    val app = context.applicationContext as CocoApp
+    app.scope.async {
+      try {
+        register(app)
+      } catch (e: Exception) {
+        CocoAuth.account.signOut()
+        throw e
+      }
+    }.await()
+  }
+
+  private suspend fun register(app: Context) {
     val config = CloudConfig(app)
+    settleOwner(app, config)
     val name = Build.MODEL ?: "Android phone"
     var push = CocoPush.registration()
     val res = try {
@@ -121,40 +178,105 @@ object Cloud {
       push = null
       api(app).register(name, InstallationId.of(app), null)
     }
+    val user = CocoAuth.account.user!!
+    if (config.owner != accountKey(user)) clearCache(app)
+    config.belongsTo(user)
     config.saveRegistration(res.deviceId)
     CocoPush.registered(app, push, res.pushTransports)
     if (push == null) CloudSync.sendPush(app) // no address yet (Google gave none): the worker asks again
-    clearCache(app)
+    showNothing()
     _registered.value = true
-    CloudSync.syncNow(app)
+    CloudSync.syncNow(app) // the SMS, then what was done with them
+    CloudSync.sendChanges(app)
     notifyChanged()
   }
 
+  /** Whose something is: the first user of every server is number 1, so the server's address is part of it. */
+  private fun accountKey(user: AuthUser) = "${user.id}@${CocoAuth.account.servers.authUrl}"
+
+  private fun CloudConfig.belongsTo(user: AuthUser) {
+    owner = accountKey(user)
+    ownerName = user.username
+  }
+
+  /** The question whether what is kept on this phone goes to the account that signs in now, when it was [owner]'s. */
+  class OtherAccounts(val owner: String, val signedInAs: String, val unsent: Boolean) {
+    internal val reply = CompletableDeferred<Boolean>()
+    fun answer(keep: Boolean) { reply.complete(keep) }
+    /** Signs out again; everything stays as it was. */
+    fun cancel() { reply.completeExceptionally(IllegalStateException("You weren't signed in, and nothing changed.")) }
+  }
+
+  private val _otherAccounts = MutableStateFlow<OtherAccounts?>(null)
+  val otherAccounts: StateFlow<OtherAccounts?> = _otherAccounts.asStateFlow()
+
+  private suspend fun settleOwner(context: Context, config: CloudConfig) {
+    val phone = PhoneState.get(context)
+    val user = CocoAuth.account.user!!
+    if (config.owner == null || config.owner == accountKey(user)) return
+    if (!phone.isEmpty()) {
+      val question = OtherAccounts(config.ownerName.orEmpty(), user.username, unsent = phone.changes.value.isNotEmpty())
+      _otherAccounts.value = question
+      val keep = try { question.reply.await() } finally { _otherAccounts.value = null }
+      if (keep) phone.release() else forgetOwn(phone)
+    }
+    config.owner = null
+  }
+
+  private fun forgetOwn(phone: PhoneState) {
+    phone.clear()
+    sentTranslations.clear()
+  }
+
   /**
-   * Signs this phone out: tells the messenger server (best effort, so its lines show offline right away and nothing
-   * waits for this phone), drops queued work and every cached copy, then signs out of Coco Auth.
+   * Signs this phone out: sends what the server hasn't heard and tells it that this phone goes (best effort, so its lines
+   * show offline right away and nothing waits for this phone), then signs out of Coco Auth. What was done with this
+   * phone's own conversations stays, as on a phone without an account, unless the person wants to [remove] it.
    */
-  suspend fun disconnect(context: Context) = withContext(Dispatchers.IO) {
+  suspend fun disconnect(context: Context, remove: Boolean) = withContext(Dispatchers.IO) {
     val app = context.applicationContext
     val deviceId = CloudConfig(app).deviceId
     if (deviceId != null && CocoAuth.account.isSignedIn) {
-      runCatching { withTimeout(5_000) { api(app).removeDevice(deviceId) } }
-        .onFailure { Log.w(TAG, "Couldn't remove this phone on the server", it) }
+      runCatching {
+        withTimeout(5_000) {
+          Unsent.send(app, api(app))
+          api(app).removeDevice(deviceId)
+        }
+      }.onFailure { Log.w(TAG, "Couldn't remove this phone on the server", it) }
     }
-    forgetRegistration(app)
+    forgetRegistration(app, ended = false)
+    if (remove) forgetOwn(PhoneState.get(app))
     CocoAuth.account.signOut()
+    OwnServer.shared.forget()
   }
 
-  /** Local half of [disconnect]; also used when the session ended elsewhere (signed out, revoked, expired). */
-  fun forgetRegistration(context: Context) {
+  /**
+   * This phone is no longer a device of the account. When the server [ended] the session, everything stays for the next
+   * sign-in, also what wasn't sent; otherwise only what is this phone's own stays, and belongs to no account.
+   */
+  fun forgetRegistration(context: Context, ended: Boolean) {
     CloudSync.cancelQueued(context)
-    CloudConfig(context).clearRegistration()
+    val config = CloudConfig(context)
+    config.clearRegistration()
     CocoPush.signedOut(context)
-    clearCache(context)
-    sentTranslations.clear()
-    translations.clear()
     live = null
+    if (!ended) {
+      clearCache(context)
+      translations.clear()
+      PhoneState.get(context).release()
+      config.owner = null
+    }
     _registered.value = false
+    showNothing()
+    notifyChanged()
+  }
+
+  /** The lists and the drawer of before don't fit any more: the screens load theirs. */
+  private fun showNothing() {
+    _lists.value = emptyMap()
+    phone = null
+    sidebar.clear()
+    if (!_registered.value) _lines.value = emptyList()
   }
 
   /** The client for the messenger server, authenticated with the Coco Auth session. */
@@ -179,16 +301,37 @@ object Cloud {
   private fun clearCache(context: Context) {
     prefs(context).edit { clear() }
     ThreadCache.clear(context)
-    sidebar.clear()
-    _lists.value = emptyMap()
     _lines.value = emptyList()
   }
+
+  // ---------- This phone's SMS, without an account ----------
+
+  /** Goes up with every change on this phone. */
+  private val version = AtomicLong()
+  private val phoneLock = Mutex()
+  @Volatile private var phone: Pair<Long, PhoneInbox>? = null
+
+  private suspend fun phoneInbox(context: Context): PhoneInbox = withContext(Dispatchers.IO) {
+    phoneLock.withLock {
+      val now = version.get()
+      phone?.takeIf { it.first == now }?.second ?: PhoneState.get(context).let { state ->
+        PhoneInbox(SmsRepository(context).all(), state.marks(), state.hidden(), state.drafts())
+      }.also { phone = now to it }
+    }
+  }
+
+  /** This phone's own: its SMS are here, and so is what is done with them. */
+  private fun isOwn(context: Context, lineId: Int) = lineId == PHONE || SimLines.subIdFor(context, lineId) != null
+
+  /** This phone's SMS of a conversation, newest last. */
+  private fun ownMessages(context: Context, lineId: Int, key: String): List<SmsMessage> =
+    SmsRepository(context).messagesForKey(key, Int.MAX_VALUE).filter { lineId == PHONE || SimLines.lineFor(context, it.subId) == lineId }
 
   // ---------- Reading ----------
 
   suspend fun refreshViews(context: Context) = withContext(Dispatchers.IO) {
-    // A read still on its way to the server would come back as unread here; the refresh after it lands applies.
-    sidebar.refresh(accept = { pendingReads.isEmpty() && hidden.isEmpty() })
+    // What the server hasn't heard would come back undone in its counts. The phone's own have it already.
+    sidebar.refresh(accept = { !_registered.value || sidebar.sidebar.value == null || hiding.value.isEmpty() && Unsent.allHeard(PhoneState.get(context).changes.value) })
   }
 
   suspend fun refreshLines(context: Context) = withContext(Dispatchers.IO) {
@@ -202,10 +345,13 @@ object Cloud {
    * the phone (core:store): instant, and all there is offline.
    */
   suspend fun refreshList(context: Context, view: String) = withContext(Dispatchers.IO) {
+    if (!_registered.value) {
+      val own = phoneInbox(context).list(view)
+      if (!_registered.value) _lists.update { it + (view to own) }
+      return@withContext
+    }
     showCachedList(context, view)
-    val fetched = api(context).conversations(view)
-    val list = if (pendingReads.isEmpty() && hidden.isEmpty()) fetched
-    else fetched.copy(items = fetched.items.filter { it.id !in hidden }.map { if (it.id in pendingReads) it.copy(unread = 0) else it })
+    val list = api(context).conversations(view)
     _lists.update { lists ->
       // Keep pages already scrolled into (older than the fresh first page), so the list doesn't jump back.
       val old = lists[view]
@@ -226,7 +372,7 @@ object Cloud {
       val current = lists[view] ?: return@update lists
       if (current.next != next) return@update lists // refreshed meanwhile
       val seen = current.items.map { it.id }.toSet()
-      lists + (view to more.copy(items = current.items + more.items.filter { i -> i.id !in seen && i.id !in hidden }))
+      lists + (view to more.copy(items = current.items + more.items.filter { i -> i.id !in seen }))
     }
     saveList(context, view)
   }
@@ -247,14 +393,15 @@ object Cloud {
 
   private fun listKey(view: String) = "list:$view"
 
-  suspend fun thread(context: Context, lineId: Int, key: String, trash: Boolean = false): ThreadResponse =
+  suspend fun thread(context: Context, lineId: Int, key: String, address: String, trash: Boolean = false): ThreadResponse =
     withContext(Dispatchers.IO) {
-      api(context).thread(lineId, key, trash).also { if (!trash) ThreadCache.put(context, it) }
+      if (lineId == PHONE) phoneInbox(context).chat(key, address, trash, CloudConfig(context).deviceId ?: MessengerItems.LOCAL)
+      else api(context).thread(lineId, key, trash).also { if (!trash) ThreadCache.put(context, it) }
     }
 
   /** Fetches a conversation into the cache (when its notification is posted), so Peek opens instantly. */
   suspend fun prefetchThread(context: Context, lineId: Int, key: String) {
-    runCatching { thread(context, lineId, key) }.onFailure { Log.w(TAG, "Prefetch failed", it) }
+    runCatching { thread(context, lineId, key, key) }.onFailure { Log.w(TAG, "Prefetch failed", it) }
   }
 
   /**
@@ -272,25 +419,10 @@ object Cloud {
   fun mergeLocal(context: Context, cloud: ThreadResponse?, lineId: Int, key: String, address: String): ThreadResponse? {
     if (SimLines.subIdFor(context, lineId) == null) return cloud
     val deviceId = CloudConfig(context).deviceId ?: return cloud
+    val hidden = PhoneState.get(context).hidden()
     val local = SmsRepository(context).messagesForKey(key)
-      .filter { SimLines.lineFor(context, it.subId) == lineId }
-      .map {
-        CloudMessage(
-          id = "$deviceId:${it.id}",
-          date = it.date,
-          body = it.body,
-          type = it.type,
-          fromMe = !it.isIncoming,
-          status = when (it.type) {
-            1 -> "received"
-            2 -> "sent"
-            5 -> "failed"
-            else -> "sending"
-          },
-          spam = false,
-          trashed = false,
-        )
-      }
+      .filter { SimLines.lineFor(context, it.subId) == lineId && hidden[it.id]?.date != it.date }
+      .map { it.toChatMessage(deviceId) }
     if (local.isEmpty()) return cloud
     val base = cloud ?: ThreadResponse(
       conversation = ConversationInfo(
@@ -311,64 +443,105 @@ object Cloud {
     return base.copy(messages = merged)
   }
 
-  // ---------- Per-user state ----------
+  // ---------- What the person does ----------
 
-  /** Conversations marked read here whose request hasn't reached the server yet. */
-  private val pendingReads: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-  /**
-   * Opening a conversation reads it at once: the list and the drawer counts change on the tap, and the server is told
-   * in the background (so backing out right away still counts as read).
-   */
+  /** Opening a conversation reads it at once: the list and the drawer counts change on the tap. */
   fun markOpened(context: Context, item: ConversationItem) {
     if (item.unread <= 0) return
     val app = context.applicationContext
-    applyOptimistic(item.id, item.lineId, StateRequest(read = true))
-    pendingReads += item.id
-    (app as app.coco.messenger.CocoApp).scope.launch {
-      try {
-        setState(app, item.lineId, item.addressKey, StateRequest(read = true), optimistic = false)
-      } catch (e: Exception) {
-        Log.w(TAG, "Couldn't mark read", e)
-      } finally {
-        pendingReads -= item.id
-        runCatching { refreshViews(app) }
-      }
+    (app as CocoApp).scope.launch { setState(app, item.lineId, item.addressKey, StateRequest(read = true)) }
+  }
+
+  /** Read, star, archive, pin: kept on this phone and shown at once; the server hears of it as soon as it can. */
+  suspend fun setState(context: Context, lineId: Int, key: String, state: StateRequest) = withContext(Dispatchers.IO) {
+    val phone = PhoneState.get(context)
+    val now = System.currentTimeMillis()
+    val id = conversationId(lineId, key)
+    val shown = lists.value.values.flatMap { it.items }.filter { it.id == id }
+    // Up to what was there: sent later, it mustn't read what came in between. (Another phone's clock may be ahead.)
+    val until = state.until ?: maxOf(now, shown.maxOfOrNull { it.lastDate } ?: 0)
+    if (isOwn(context, lineId)) {
+      val messages = if (state.archived == true || state.read == false) shownIncoming(phone, ownMessages(context, lineId, key)) else emptyList()
+      val old = phone.marks(key)
+      val new = old.copy(
+        starred = state.starred ?: old.starred,
+        pinnedAt = when (state.pinned) { true -> old.pinnedAt ?: now; false -> null; null -> old.pinnedAt },
+        archivedAt = when (state.archived) { true -> messages.lastOrNull()?.date ?: 0; false -> null; null -> old.archivedAt },
+      )
+      if (new != old) phone.setMarks(key, new)
+      if (state.read == false) messages.lastOrNull()?.let { SmsRepository(context).markUnread(it.id) }
+    }
+    if (state.read == true) markLocalRead(context, lineId, key, until)
+
+    fun changed(field: Field, value: String) = phone.changed(lineId, key, key, field, if (lineId == PHONE) "" else value, now)
+    state.starred?.let { changed(Field.Starred, "$it") }
+    state.pinned?.let { changed(Field.Pinned, "$it") }
+    state.archived?.let { changed(Field.Archived, "$it") }
+    if (lineId != PHONE) state.read?.let { changed(Field.Read, if (it) "$until" else "false") }
+
+    if (lineId != PHONE && state.read != null && shown.isNotEmpty()) {
+      val wasUnread = shown.any { it.unread > 0 }
+      // Drawer counts are unread conversations: one fewer (or more) in each view the conversation is in.
+      if (state.read != !wasUnread) adjustCounts(viewsOf(shown.first()), if (state.read) -1 else 1)
+    }
+    if (lineId != PHONE && state.archived != null && shown.any { it.unread > 0 && it.archived != state.archived }) adjustCounts(setOf("inbox"), if (state.archived) -1 else 1)
+    tellServer(context, lineId)
+  }
+
+  /** Those that are neither spam nor in the trash. */
+  internal fun shownIncoming(phone: PhoneState, messages: List<SmsMessage>): List<SmsMessage> {
+    val hidden = phone.hidden()
+    return messages.filter { it.isIncoming && hidden[it.id]?.date != it.date }
+  }
+
+  /** Something was done with a conversation on [lineId]: the server hears of it now, or when there is one again. */
+  private fun tellServer(context: Context, lineId: Int) {
+    if (lineId == PHONE) notifyChanged() // its lists are made anew
+    if (!_registered.value) return
+    val app = context.applicationContext
+    if (lineId == PHONE) return CloudSync.syncNow(app)
+    CloudSync.sendChanges(app) // the net under the attempt right now
+    (app as CocoApp).scope.launch { runCatching { Unsent.send(app, api(app)) }.onFailure { Log.w(TAG, "Not sent yet", it) } }
+  }
+
+  /** The server has [change]: the lists loaded before say so too. */
+  internal fun heard(change: Change) = _lists.update { lists -> lists.mapValues { (_, l) -> l.with(listOf(change)) } }
+
+  /** What another device did with a conversation on one of this phone's lines, kept here as well. */
+  fun keepMarks(context: Context, s: StateChange) {
+    if (SimLines.subIdFor(context, s.lineId) == null) return
+    val phone = PhoneState.get(context)
+    val waiting = phone.changes.value.filter { it.key == s.addressKey && (it.line == PHONE || it.line == s.lineId) }.map { it.field }.toSet()
+    val old = phone.marks(s.addressKey)
+    val new = Marks(
+      starred = if (Field.Starred in waiting) old.starred else s.starred,
+      pinnedAt = if (Field.Pinned in waiting) old.pinnedAt else if (s.pinned) old.pinnedAt ?: s.updatedAt else null,
+      archivedAt = if (Field.Archived in waiting) old.archivedAt else s.archivedAt,
+    )
+    if (new != old) phone.setMarks(s.addressKey, new)
+  }
+
+  /** The drafts of this phone's lines as the server has them, wherever they were written, except what it hasn't heard yet. */
+  suspend fun keepDrafts(context: Context, api: CloudApi) {
+    val phone = PhoneState.get(context)
+    val asked = System.currentTimeMillis()
+    val list = api.conversations("drafts", limit = 100)
+    val theirs = list.items.filter { it.draft != null && isOwn(context, it.lineId) }.associateBy { it.addressKey }
+    val waiting = phone.changes.value.filter { it.field == Field.Draft }.map { it.key }.toSet()
+    val ours = phone.drafts().associateBy { it.key }
+    for (key in theirs.keys + ours.keys) {
+      val old = ours[key]
+      val new = theirs[key]
+      if (key in waiting || old != null && old.updatedAt >= asked || new == null && list.hasMore || new?.draft == old?.body) continue
+      phone.setDraft(key, new?.address ?: old!!.address, new?.draft.orEmpty(), new?.lastDate ?: asked)
     }
   }
 
-  /** Updates the cached lists and the drawer's unread counts as if [state] were already on the server. */
-  private fun applyOptimistic(id: String, lineId: Int, state: StateRequest) {
-    val before = _lists.value.values.flatMap { it.items }.filter { it.id == id }
-    val wasUnread = before.any { it.unread > 0 }
-    val starred = before.any { it.starred }
-    val archived = before.any { it.archived }
-    _lists.update { lists ->
-      lists.mapValues { (_, list) ->
-        list.copy(items = list.items.map { c ->
-          if (c.id != id) c
-          else c.copy(
-            unread = when (state.read) { true -> 0; false -> maxOf(c.unread, 1); null -> c.unread },
-            starred = state.starred ?: c.starred,
-            pinned = state.pinned ?: c.pinned,
-            archived = state.archived ?: c.archived,
-          )
-        })
-      }
-    }
-    // Drawer counts are unread conversations: one fewer (or more) in each view the conversation is in.
-    val delta = when {
-      state.read == true && wasUnread -> -1
-      state.read == false && before.isNotEmpty() && !wasUnread -> 1
-      else -> 0
-    }
-    adjustCounts(lineId, starred, archived, delta)
-  }
+  /** The views with a count that a conversation is in. */
+  private fun viewsOf(c: ConversationItem) = setOfNotNull("inbox".takeIf { !c.archived }, "unread", "line:${c.lineId}", "starred".takeIf { c.starred })
 
-  /** Adds [delta] to the drawer's unread-conversation counts of the views a conversation is in. */
-  private fun adjustCounts(lineId: Int, starred: Boolean, archived: Boolean, delta: Int) {
-    if (delta == 0) return
-    val affected = setOfNotNull("inbox".takeIf { !archived }, "unread", "line:$lineId", "starred".takeIf { starred })
+  /** Adds [delta] to the drawer's unread-conversation counts of [affected] views. */
+  private fun adjustCounts(affected: Set<String>, delta: Int) {
     sidebar.update { v ->
       v.copy(groups = v.groups.map { g ->
         g.copy(views = g.views.map { sv ->
@@ -384,127 +557,91 @@ object Cloud {
   private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
   val notices: SharedFlow<String> = _notices.asSharedFlow()
 
-  /** A conversation taken out of the lists, and where it stood in each. */
-  private class Hidden(val item: ConversationItem, val positions: Map<String, Int>)
-  private class PendingSpam(val hidden: List<Hidden>, var job: Job? = null)
+  fun notice(text: String) {
+    _notices.tryEmit(text)
+  }
+
+  private class PendingSpam(val items: List<ConversationItem>, var job: Job? = null)
 
   @Volatile private var pendingSpam: PendingSpam? = null
 
-  /** Conversations hidden while their spam waits out the undo window; refreshes keep them hidden. */
-  private val hidden: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-  /**
-   * The conversations disappear now, and are really marked spam after [delayMs] unless [undoSpam] is called first. (Spam
-   * also removes the SMS from its phone, so it's only sent once it can't be undone.) The next call sends the previous ones
-   * right away.
-   */
+  /** The conversations disappear now, and are marked spam after [delayMs] unless [undoSpam] is called first. */
   fun spamWithUndo(context: Context, items: List<ConversationItem>, delayMs: Long = 5_000) {
     val app = context.applicationContext
-    commitPendingSpam(app)
-    val p = PendingSpam(items.map { item ->
-      Hidden(item, _lists.value.mapNotNull { (view, l) -> l.items.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }?.let { view to it } }.toMap())
-    })
-    for (item in items) {
-      hidden += item.id
-      removeFromLists(item.id)
-      adjustCounts(item.lineId, item.starred, item.archived, if (item.unread > 0) -1 else 0)
+    val scope = (app as CocoApp).scope
+    pendingSpam?.let { p ->
+      p.job?.cancel()
+      scope.launch { commit(app, p) }
     }
+    val p = PendingSpam(items)
+    hiding.update { it + items.map { i -> i.id } }
+    items.forEach { countUnread(it, -1) }
     pendingSpam = p
-    p.job = (app as app.coco.messenger.CocoApp).scope.launch {
+    p.job = scope.launch {
       delay(delayMs)
       commit(app, p)
     }
   }
 
-  /** Puts the conversations of the last [spamWithUndo] back where they were, if there is still time. */
+  /** Shows the conversations of the last [spamWithUndo] again, if there is still time. */
   fun undoSpam() {
     val p = pendingSpam ?: return
     p.job?.cancel()
     pendingSpam = null
-    p.hidden.sortedBy { it.positions.values.minOrNull() }.forEach(::restore)
+    hiding.update { it - p.items.map { i -> i.id }.toSet() }
+    p.items.forEach { countUnread(it, 1) }
+    notifyChanged()
   }
 
-  private fun commitPendingSpam(app: Context) {
-    val p = pendingSpam ?: return
-    p.job?.cancel()
-    (app as app.coco.messenger.CocoApp).scope.launch { commit(app, p) }
+  private fun countUnread(item: ConversationItem, delta: Int) {
+    if (item.unread > 0) adjustCounts(viewsOf(item), delta)
   }
 
   private suspend fun commit(app: Context, p: PendingSpam) {
     if (pendingSpam === p) pendingSpam = null
-    for (h in p.hidden) {
-      try {
-        setSpam(app, h.item.lineId, h.item.addressKey, true)
-      } catch (e: Exception) {
-        Log.w(TAG, "Spam failed", e)
-        restore(h)
-        _notices.tryEmit("Couldn't mark ${h.item.address} as spam: ${e.message ?: "offline"}")
-      } finally {
-        hidden -= h.item.id
-      }
+    for (item in p.items) {
+      setSpam(app, item.lineId, item.addressKey, true)
+      hiding.update { it - item.id }
     }
-    runCatching { refreshViews(app) }
   }
-
-  private fun restore(h: Hidden) {
-    hidden -= h.item.id
-    _lists.update { lists ->
-      lists.mapValues { (view, l) ->
-        val at = h.positions[view] ?: return@mapValues l
-        if (l.items.any { it.id == h.item.id }) l
-        else l.copy(items = l.items.toMutableList().apply { add(at.coerceAtMost(size), h.item) })
-      }
-    }
-    adjustCounts(h.item.lineId, h.item.starred, h.item.archived, if (h.item.unread > 0) 1 else 0)
-    notifyChanged()
-  }
-
-  /** Read/star/archive/pin for this user. Updates the cached lists and counts right away so the UI doesn't wait. */
-  suspend fun setState(context: Context, lineId: Int, key: String, state: StateRequest, optimistic: Boolean = true) =
-    withContext(Dispatchers.IO) {
-      val id = conversationId(lineId, key)
-      // Already being marked read by markOpened: don't send it twice.
-      if (optimistic && state == StateRequest(read = true) && id in pendingReads) return@withContext
-      if (optimistic) applyOptimistic(id, lineId, state)
-      try {
-        api(context).setState(lineId, key, state)
-      } finally {
-        notifyChanged()
-      }
-      if (state.read == true) markLocalRead(context, lineId, key, System.currentTimeMillis())
-    }
 
   /** Reading on any client also clears this phone's notifications and its own SMS database's unread flags. */
   fun markLocalRead(context: Context, lineId: Int, key: String, until: Long) {
     CocoNotifier.cancelThread(context, conversationId(lineId, key), until)
-    if (SimLines.subIdFor(context, lineId) == null) return
+    if (!isOwn(context, lineId)) return
     val repo = SmsRepository(context)
     val ids = repo.unreadIncoming()
-      .filter { addressKey(it.address) == key && it.date <= until && SimLines.lineFor(context, it.subId) == lineId }
+      .filter { addressKey(it.address) == key && it.date <= until && (lineId == PHONE || SimLines.lineFor(context, it.subId) == lineId) }
       .map { it.id }
     repo.markRead(ids)
   }
 
-  suspend fun setSpam(context: Context, lineId: Int, key: String, spam: Boolean) = withContext(Dispatchers.IO) {
-    api(context).setSpam(lineId, key, spam)
-    if (spam) {
-      removeFromLists(conversationId(lineId, key))
-      ThreadCache.forget(context, lineId, key)
+  suspend fun setSpam(context: Context, lineId: Int, key: String, spam: Boolean) = move(context, lineId, key, Field.Spam, spam)
+
+  suspend fun setTrashed(context: Context, lineId: Int, key: String, trashed: Boolean) = move(context, lineId, key, Field.Trashed, trashed)
+
+  /** In or out of Spam or Trash, with what is there now; later messages are none of either. */
+  private suspend fun move(context: Context, lineId: Int, key: String, field: Field, on: Boolean) = withContext(Dispatchers.IO) {
+    val phone = PhoneState.get(context)
+    if (isOwn(context, lineId)) {
+      val messages = ownMessages(context, lineId, key)
+      if (field == Field.Spam) phone.hide(messages, spam = on, told = lineId != PHONE)
+      else phone.hide(messages, trashed = on, told = lineId != PHONE)
     }
-    CloudSync.pullChanges(context) // the owning phone (maybe this one) removes it from its SMS store
-    notifyChanged()
-  }
-
-  suspend fun setTrashed(context: Context, lineId: Int, key: String, trashed: Boolean) = withContext(Dispatchers.IO) {
-    api(context).setTrashed(lineId, key, trashed)
-    removeFromLists(conversationId(lineId, key))
-    if (trashed) ThreadCache.forget(context, lineId, key)
-    CloudSync.pullChanges(context)
-    notifyChanged()
-  }
-
-  private fun removeFromLists(id: String) {
-    _lists.update { lists -> lists.mapValues { (_, l) -> l.copy(items = l.items.filter { it.id != id }) } }
+    if (on) CocoNotifier.cancelThread(context, conversationId(lineId, key))
+    if (lineId == PHONE) {
+      val id = conversationId(lineId, key)
+      _lists.update { lists -> lists.mapValues { (_, l) -> l.copy(items = l.items.filter { it.id != id }) } } // until they are made anew
+    } else {
+      if (on) {
+        ThreadCache.forget(context, lineId, key)
+        // Not one that is hidden already ([spamWithUndo] counted it).
+        val id = conversationId(lineId, key)
+        if (id !in hiding.value) lists.value.values.flatMap { it.items }.firstOrNull { it.id == id }?.let { countUnread(it, -1) }
+      }
+      phone.changed(lineId, key, key, field, "$on", System.currentTimeMillis())
+    }
+    tellServer(context, lineId)
   }
 
   // ---------- Sending ----------
@@ -515,32 +652,47 @@ object Cloud {
    */
   suspend fun send(context: Context, lineId: Int, address: String, body: String) = withContext(Dispatchers.IO) {
     require(canReceive(address)) { "$address isn't a phone number" }
-    val subId = SimLines.subIdFor(context, lineId)
-    if (subId != null) {
+    val key = addressKey(address)
+    if (isOwn(context, lineId)) {
+      // Without lines to choose from: the SIM the conversation was on last.
+      val subId = SimLines.subIdFor(context, lineId) ?: ownMessages(context, lineId, key).lastOrNull()?.subId ?: -1
       SmsSender.send(context, address, body, subId = subId)
-      val key = addressKey(address)
-      // Sending means you've read it; also drop any draft (best effort, offline is fine).
-      runCatching {
-        api(context).setState(lineId, key, StateRequest(read = true))
-        api(context).saveDraft(lineId, address, "")
-      }.onFailure { Log.w(TAG, "Couldn't update state after local send", it) }
-      markLocalRead(context, lineId, key, System.currentTimeMillis())
+      // Sending means you've read it; the draft is done with.
+      setState(context, lineId, key, StateRequest(read = true))
+      saveDraft(context, lineId, address, "")
     } else {
       val clientId = java.util.UUID.randomUUID().toString()
       try {
         api(context).send(lineId, address, body, clientId)
       } catch (e: java.io.IOException) {
-        // No connection: queue it (same clientId, so a request that did reach the server isn't sent twice).
+        // No connection: it waits (same clientId, so a request that did reach the server isn't sent twice).
         Log.w(TAG, "Send queued until online", e)
-        CloudSync.cloudSend(context, lineId, address, body, clientId)
+        sendLater(context, lineId, address, body, clientId)
       }
-      markLocalRead(context, lineId, addressKey(address), System.currentTimeMillis())
+      markLocalRead(context, lineId, key, System.currentTimeMillis())
     }
     notifyChanged()
   }
 
+  /** Sends through a line of another phone as soon as the server can be reached. */
+  fun sendLater(context: Context, lineId: Int, address: String, body: String, clientId: String = java.util.UUID.randomUUID().toString()) {
+    PhoneState.get(context).changed(lineId, addressKey(address), address, Field.Send, body, System.currentTimeMillis(), clientId)
+    tellServer(context, lineId)
+  }
+
+  /** The draft of a conversation as the lists have it, for when the server can't be asked. */
+  fun knownDraft(lineId: Int, key: String): String? =
+    lists.value.values.firstNotNullOfOrNull { l -> l.items.firstOrNull { it.id == conversationId(lineId, key) }?.draft }
+
+  /** An empty [body] removes it. [lineId] null: no line picked yet. */
   suspend fun saveDraft(context: Context, lineId: Int?, address: String, body: String) = withContext(Dispatchers.IO) {
-    api(context).saveDraft(lineId, address, body)
-    notifyChanged()
+    val phone = PhoneState.get(context)
+    val line = lineId ?: PHONE
+    val key = addressKey(address)
+    val now = System.currentTimeMillis()
+    if (line == PHONE && body.isBlank() && phone.draft(key) == null) return@withContext
+    if (isOwn(context, line)) phone.setDraft(key, address, body, now)
+    phone.changed(line, key, address, Field.Draft, if (line == PHONE) "" else body, now)
+    tellServer(context, line)
   }
 }

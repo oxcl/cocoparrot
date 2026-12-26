@@ -29,12 +29,12 @@ import app.coco.calendar.core.CalendarKind
 import app.coco.calendar.core.EventCalendar
 import app.coco.calendar.core.WeekStart
 import app.coco.calendar.core.calendarNameProblem
+import app.coco.calendar.data.TestPushResult
 import app.coco.core.alarm.AlarmSettingsSection
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.SyncRow
-import app.coco.core.push.CocoPush
 import app.coco.core.ui.ChipChoice
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.CocoTextField
@@ -124,6 +124,19 @@ private fun CalendarRow(calendar: EventCalendar, onOpen: () -> Unit, onVisible: 
   }
 }
 
+/** What a test notification came to; the phones that aren't connected get it when they are. */
+private fun testText(r: TestPushResult): String {
+  fun phones(n: Int) = if (n == 1) "1 phone" else "$n phones"
+  return when {
+    r.devices == 0 -> "The server doesn't know how to reach this phone yet."
+    r.delivered == 0 && r.waiting == 0 -> "The server couldn't reach ${phones(r.devices)}."
+    else -> listOfNotNull(
+      "Sent to ${r.delivered} of ${phones(r.devices)}. It should arrive in a moment.".takeIf { r.delivered > 0 },
+      "${phones(r.waiting)} not connected now: it arrives when the connection is back.".takeIf { r.waiting > 0 },
+    ).joinToString(" ")
+  }
+}
+
 @Composable
 private fun SyncState() {
   val context = LocalContext.current
@@ -134,7 +147,6 @@ private fun SyncState() {
   val state by repo.state.collectAsStateWithLifecycle()
   val waiting by androidx.compose.runtime.produceState<Boolean?>(null, state, note) { value = repo.hasUnsent() }
   waiting?.let { SettingsNote(if (it) "Some changes are waiting to be sent to the server." else "All changes are on the server.") }
-  SettingsNote(CocoPush.statusText("Push") + ". It tells this phone to sync when something changes elsewhere.")
   SecondaryButton(onClick = {
     note = "Syncing…"
     scope.launch {
@@ -148,8 +160,7 @@ private fun SyncState() {
     scope.launch {
       test = runCatching {
         app.registration.register()
-        val r = app.api.testPush()
-        if (r.devices == 0) "The server has no push token for this phone yet." else "Sent to ${r.delivered} of ${r.devices} phone(s). It should arrive in a moment."
+        testText(app.api.testPush())
       }.getOrElse { it.message ?: "Couldn't reach the server" }
     }
   }) { Text("Send a test notification") }

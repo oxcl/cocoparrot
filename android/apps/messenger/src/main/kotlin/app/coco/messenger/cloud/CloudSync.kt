@@ -17,8 +17,6 @@ import java.util.concurrent.TimeUnit
 
 /** Entry points that queue background cloud work. Everything retries until the network is back. */
 object CloudSync {
-  enum class Action(val wire: String) { UPSERT("upsert"), READ("read"), DELETE("delete"), SPAM("spam") }
-
   private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
   private inline fun <reified W : androidx.work.ListenableWorker> request(data: Data = Data.EMPTY): OneTimeWorkRequest =
@@ -34,12 +32,10 @@ object CloudSync {
     WorkManager.getInstance(context).enqueueUniqueWork("sync", ExistingWorkPolicy.APPEND_OR_REPLACE, request<SyncWorker>())
   }
 
-  /** Re-uploads specific messages (e.g. after their sent/failed status changed). */
-  fun upsert(context: Context, ids: List<Long>) = action(context, Action.UPSERT, ids)
-
-  fun action(context: Context, action: Action, ids: List<Long>) {
+  /** Re-uploads specific messages (after their sent/failed status changed). */
+  fun upsert(context: Context, ids: List<Long>) {
     if (!CloudConfig(context).isRegistered || ids.isEmpty()) return
-    val data = Data.Builder().putString(MessageWorker.KEY_ACTION, action.wire).putLongArray(MessageWorker.KEY_IDS, ids.toLongArray()).build()
+    val data = Data.Builder().putLongArray(MessageWorker.KEY_IDS, ids.toLongArray()).build()
     WorkManager.getInstance(context).enqueueUniqueWork("messages", ExistingWorkPolicy.APPEND_OR_REPLACE, request<MessageWorker>(data))
   }
 
@@ -94,25 +90,10 @@ object CloudSync {
     syncNow(context)
   }
 
-  /** Marks a conversation read for this user, queued until online. */
-  fun cloudRead(context: Context, lineId: Int, addressKey: String, until: Long? = null) =
-    cloudAction(context, Data.Builder().putString(CloudActionWorker.KEY_KIND, "read").putInt(CloudActionWorker.KEY_LINE, lineId)
-      .putString(CloudActionWorker.KEY_ADDRESS_KEY, addressKey).putLong(CloudActionWorker.KEY_UNTIL, until ?: 0).build())
-
-  /** Sends through a line on another phone (via the server), queued until online. */
-  fun cloudSend(context: Context, lineId: Int, address: String, body: String, clientId: String = java.util.UUID.randomUUID().toString()) =
-    cloudAction(context, Data.Builder().putString(CloudActionWorker.KEY_KIND, "send").putInt(CloudActionWorker.KEY_LINE, lineId)
-      .putString(CloudActionWorker.KEY_ADDRESS, address).putString(CloudActionWorker.KEY_BODY, body)
-      .putString(CloudActionWorker.KEY_CLIENT_ID, clientId).build())
-
-  /** Spam/trash on messages of another phone, queued until online. */
-  fun cloudMessageAction(context: Context, ids: List<String>, action: String) =
-    cloudAction(context, Data.Builder().putString(CloudActionWorker.KEY_KIND, "message").putStringArray(CloudActionWorker.KEY_IDS, ids.toTypedArray())
-      .putString(CloudActionWorker.KEY_ACTION, action).build())
-
-  private fun cloudAction(context: Context, data: Data) {
+  /** Tells the server what was done on this phone, as soon as it is online. */
+  fun sendChanges(context: Context) {
     if (!CloudConfig(context).isRegistered) return
-    WorkManager.getInstance(context).enqueueUniqueWork("cloud-actions", ExistingWorkPolicy.APPEND_OR_REPLACE, request<CloudActionWorker>(data))
+    WorkManager.getInstance(context).enqueueUniqueWork("cloud-actions", ExistingWorkPolicy.APPEND_OR_REPLACE, request<ChangesUpWorker>())
   }
 
   /** Safety net: every 15 minutes, upload anything missed and check the web outbox. */

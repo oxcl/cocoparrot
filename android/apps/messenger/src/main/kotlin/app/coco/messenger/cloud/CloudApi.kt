@@ -56,10 +56,6 @@ class CloudApi(
     http.post("device/messages") { setBody(UploadRequest(messages)) }
   }
 
-  suspend fun action(localIds: List<Long>, action: String) {
-    http.post("device/messages/action") { setBody(ActionRequest(localIds, action)) }
-  }
-
   /** How the server reaches this phone from now on; "409 push_unsupported" if it can't deliver that. Answers what it can. */
   suspend fun setPush(push: PushRegistration): List<String> =
     http.put("device/push") { setBody(push) }.body<PushResponse>().pushTransports
@@ -108,12 +104,13 @@ class CloudApi(
     http.post("${conv(lineId, key)}/state") { setBody(state) }
   }
 
-  suspend fun setSpam(lineId: Int, key: String, spam: Boolean) {
-    http.post("${conv(lineId, key)}/spam") { setBody(SpamRequest(spam)) }
+  /** With the messages up to [until]; later ones aren't touched. */
+  suspend fun setSpam(lineId: Int, key: String, spam: Boolean, until: Long) {
+    http.post("${conv(lineId, key)}/spam") { setBody(SpamRequest(spam, until)) }
   }
 
-  suspend fun setTrashed(lineId: Int, key: String, trashed: Boolean) {
-    http.post("${conv(lineId, key)}/trash") { setBody(TrashRequest(trashed)) }
+  suspend fun setTrashed(lineId: Int, key: String, trashed: Boolean, until: Long) {
+    http.post("${conv(lineId, key)}/trash") { setBody(TrashRequest(trashed, until)) }
   }
 
   suspend fun messageAction(ids: List<String>, action: String) {

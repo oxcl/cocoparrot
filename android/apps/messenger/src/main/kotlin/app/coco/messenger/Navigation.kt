@@ -12,27 +12,28 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import app.coco.core.auth.CocoAccountScreen
-import app.coco.core.auth.CocoAuth
-import app.coco.core.auth.CocoSignInScreen
 import app.coco.core.items.CocoItem
+import app.coco.core.onboarding.AccountPage
+import app.coco.core.onboarding.Onboarding
 import app.coco.messenger.cloud.Cloud
+import app.coco.messenger.data.PHONE
+import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.notify.SmsRef
+import app.coco.messenger.ui.KEPT_HERE
 import app.coco.messenger.ui.screens.ComposeScreen
 import app.coco.messenger.ui.screens.ConversationView
 import app.coco.messenger.ui.screens.HomeScreen
-import app.coco.messenger.ui.screens.LocalConversationsScreen
-import app.coco.messenger.ui.screens.NewMessageScreen
 import app.coco.messenger.ui.screens.SettingsScreen
-import app.coco.messenger.ui.screens.ThreadScreen
 
 @Composable
-fun MainNavigation(request: NavKey?, onRequestHandled: () -> Unit) {
+fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: () -> Unit) {
   val backStack = rememberNavBackStack(Conversations)
   val context = LocalContext.current
   val registered by Cloud.registered.collectAsStateWithLifecycle()
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   LaunchedEffect(registered) { if (registered) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { Cloud.followLive(context) } }
+  // Anything that changes this phone's SMS shows, also what another app did.
+  LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { SmsRepository(context).changes().collect { Cloud.notifyChanged() } } }
   // The selected drawer view is remembered across starts (core:ui SidebarController).
   val view by Cloud.sidebar.selected.collectAsStateWithLifecycle()
 
@@ -48,76 +49,54 @@ fun MainNavigation(request: NavKey?, onRequestHandled: () -> Unit) {
   val back: () -> Unit = { backStack.removeLastOrNull() }
   val openHit: (CocoItem) -> Unit = { hit ->
     val r = SmsRef.of(context, hit)
-    if (registered && r.lineId >= 0) backStack.add(CloudThread(r.lineId, r.addressKey, r.address))
-    else if (r.threadId >= 0) backStack.add(Thread(r.threadId, r.address))
+    backStack.add(Chat(r.lineId, r.addressKey, r.address))
   }
   NavDisplay(
     backStack = backStack,
     onBack = back,
     entryProvider = entryProvider {
       entry<Conversations> {
-        if (registered) {
-          HomeScreen(
-            view = view,
-            onSelectView = { Cloud.sidebar.select(it) },
-            onOpen = { c, fromView ->
-              if (fromView == "drafts") backStack.add(NewMessage(c.address, c.draft.orEmpty(), c.lineId))
-              else {
-                if (fromView != "trash") Cloud.markOpened(context, c)
-                backStack.add(CloudThread(c.lineId, c.addressKey, c.address, trash = fromView == "trash"))
-              }
-            },
-            onCompose = { backStack.add(NewMessage()) },
-            onSettings = { backStack.add(Settings) },
-            onOpenHit = openHit,
-          )
-        } else {
-          LocalConversationsScreen(
-            onOpen = { backStack.add(Thread(it.threadId, it.address)) },
-            onNewMessage = { backStack.add(NewMessage()) },
-            onSettings = { backStack.add(Settings) },
-            onOpenHit = openHit,
-          )
-        }
+        HomeScreen(
+          view = view,
+          onSelectView = { Cloud.sidebar.select(it) },
+          onOpen = { c, fromView ->
+            if (fromView == "drafts") backStack.add(NewMessage(c.address, c.draft.orEmpty(), c.lineId))
+            else {
+              if (fromView != "trash") Cloud.markOpened(context, c)
+              backStack.add(Chat(c.lineId, c.addressKey, c.address, trash = fromView == "trash"))
+            }
+          },
+          onCompose = { backStack.add(NewMessage()) },
+          onSettings = { backStack.add(Settings) },
+          onSync = { backStack.add(Account) },
+          onOpenHit = openHit,
+        )
       }
-      entry<Thread> { key -> ThreadScreen(key.threadId, key.address, onBack = back, onSettings = { backStack.add(Settings) }, onSignIn = { backStack.add(SignIn) }) }
-      entry<CloudThread> { key ->
-        ConversationView(key.lineId, key.addressKey, key.address, onClose = back, onSettings = { backStack.add(Settings) }, trash = key.trash)
+      entry<Chat> { key ->
+        // Without an account there are no lines: one left open from before is this phone's chat with that contact.
+        ConversationView(
+          if (registered) key.lineId else PHONE, key.addressKey, key.address,
+          onClose = back, onSettings = { backStack.add(Settings) }, onSync = { backStack.add(Account) }, trash = key.trash,
+        )
       }
       entry<NewMessage> { key ->
-        if (registered) {
-          ComposeScreen(
-            initialAddress = key.address,
-            initialBody = key.body,
-            initialLine = key.lineId,
-            onBack = back,
-            onSent = { lineId, addressKey, address ->
-              backStack.removeLastOrNull()
-              backStack.add(CloudThread(lineId, addressKey, address))
-            },
-          )
-        } else {
-          NewMessageScreen(
-            initialAddress = key.address,
-            initialBody = key.body,
-            onBack = back,
-            onSent = { threadId, address ->
-              backStack.removeLastOrNull()
-              backStack.add(Thread(threadId, address))
-            },
-          )
-        }
-      }
-      entry<Settings> { SettingsScreen(onBack = back, onSignIn = { backStack.add(SignIn) }, onAccount = { backStack.add(Account) }) }
-      entry<Account> { CocoAccountScreen(CocoAuth.account, onBack = back, onSignOut = { Cloud.disconnect(context) }) }
-      entry<SignIn> {
-        CocoSignInScreen(
-          account = CocoAuth.account,
-          appName = MessengerBrand.appName,
-          intro = "This phone's SMS are uploaded, and you get one inbox across every phone you're allowed to see.",
-          onSignedIn = { back() },
+        ComposeScreen(
+          initialAddress = key.address,
+          initialBody = key.body,
+          initialLine = key.lineId,
           onBack = back,
-          afterSignIn = { Cloud.connect(context) },
+          onSent = { lineId, addressKey, address ->
+            backStack.removeLastOrNull()
+            backStack.add(Chat(lineId, addressKey, address))
+          },
+        )
+      }
+      entry<Settings> { SettingsScreen(onBack = back, onAccount = { backStack.add(Account) }) }
+      entry<Account> {
+        AccountPage(
+          onboarding, onBack = back, what = KEPT_HERE,
+          onSignOut = { remove -> Cloud.disconnect(context, remove) },
+          unsent = { Cloud.changes.value.isNotEmpty() },
         )
       }
     },

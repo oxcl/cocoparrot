@@ -275,6 +275,21 @@ describe("uploads", () => {
 		expect(conv(await list(a.token, "trash"), k1)).toBeTruthy();
 		expect(conv(await list(a.token, "spam"), k2)).toBeTruthy();
 	});
+
+	it("moves only what was there when a phone that was offline deleted or reported it", async () => {
+		const a = await phoneWithLine("Phone", 1);
+		const k1 = unique();
+		const k2 = unique();
+		const t0 = Date.now() - 60_000;
+		await upload(a.token, [incoming(1, k1, t0), incoming(2, k1, t0 + 10), incoming(3, k2, t0), incoming(4, k2, t0 + 10)]);
+		await v1(a.token, `/conversations/${a.lineId}/${k1}/trash`, { method: "POST", body: { trashed: true, until: t0 } });
+		await v1(a.token, `/conversations/${a.lineId}/${k2}/spam`, { method: "POST", body: { spam: true, until: t0 } });
+		const inbox = await list(a.token, "inbox");
+		expect(conv(inbox, k1)).toMatchObject({ snippet: "in 2", unread: 1 });
+		expect(conv(inbox, k2)).toMatchObject({ snippet: "in 4", unread: 1 });
+		expect(conv(await list(a.token, "trash"), k1).snippet).toBe("in 1");
+		expect(conv(await list(a.token, "spam"), k2).snippet).toBe("in 3");
+	});
 });
 
 describe("lines", () => {
