@@ -65,7 +65,7 @@ fun Job.summary() = JobSummary(id, title, company, location, salary, status, sta
 fun hostOf(url: String?): String? = url?.let { runCatching { URI(it).host }.getOrNull() }?.removePrefix("www.")
 
 /** What a job is called, whatever is known about it. */
-fun jobTitle(j: JobSummary): String = j.title.ifBlank { hostOf(j.url)?.let { "A job on $it" } ?: "A job added as text" }
+fun jobTitle(j: JobSummary): String = j.title.ifBlank { j.company.takeIf { it.isNotBlank() }?.let { "A job at $it" } ?: hostOf(j.url)?.let { "A job on $it" } ?: "A job added as text" }
 
 /** The word "unknown" as a sentence of its own; null when there is nothing to say. */
 fun known(what: String, value: String): String? = when {
