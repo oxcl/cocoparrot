@@ -43,7 +43,7 @@ beforeEach(() => {
 			case "https://api.elevenlabs.io/v1/speech-to-text": {
 				const { file, ...fields } = Object.fromEntries(await request.formData()) as any;
 				elevenLabs.push({ ...fields, file: await file.text() });
-				return Response.json({ text: "Բարև" });
+				return Response.json({ text: "Բարև", words: [{ type: "word", text: "Hi", speaker_id: "me" }, { type: "spacing", text: " ", speaker_id: "me" }, { type: "word", text: "you", speaker_id: "speaker_1" }] });
 			}
 			case "https://openrouter.ai/api/v1/key":
 				return new Response("{}", { status: allowed ? 200 : 401 });
@@ -68,9 +68,9 @@ it("asks for a sign-in", async () => {
 
 it("lists the models there are, without OpenRouter's if it doesn't answer", async () => {
 	const ids = async () => ((await (await api("/lab")).json()) as any).models.map((m: any) => m.id);
-	expect(await ids()).toEqual([WHISPER, NOVA, "scribe_v3", SCRIBE]);
+	expect(await ids()).toEqual([WHISPER, NOVA, "scribe_v3", "scribe_v3+library", SCRIBE]);
 	openRouter.listed = false;
-	expect(await ids()).toEqual([WHISPER, NOVA, "scribe_v3"]);
+	expect(await ids()).toEqual([WHISPER, NOVA, "scribe_v3", "scribe_v3+library"]);
 });
 
 it("gives a sentence to every model, and one that fails doesn't stop the others", async () => {
@@ -117,6 +117,8 @@ it("uses ElevenLabs with the user's key, also one that may do nothing else", asy
 	expect(await (await api("/live", { method: "POST" })).json()).toEqual({ token: "pass" });
 	expect(await hear(["scribe_v3"], { sound: `${"h".repeat(44)}sound`, language: "hy" })).toMatchObject([{ model: "scribe_v3", text: "Բարև" }]);
 	expect(elevenLabs).toMatchObject([{ model_id: "scribe_v3", file: "sound", file_format: "pcm_s16le_16", language_code: "hy" }]);
+	expect(await hear(["scribe_v3+library"])).toMatchObject([{ text: "[me] Hi [speaker_1] you" }]);
+	expect(elevenLabs[1]).toMatchObject({ model_id: "scribe_v3", diarize: "true", use_speaker_library: "true" });
 	await api("/keys/elevenlabs", { method: "DELETE" });
 });
 

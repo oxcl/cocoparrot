@@ -499,9 +499,9 @@ function drawKeys() {
 			failed.textContent = "";
 			try {
 				await ask(`/keys/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: e.target.key.value }) });
-				// Its only one is what the key was given for.
+				// The first is what the key was given for.
 				const all = lab.models.filter((m) => m.from === id);
-				if (all.length === 1 && !set.models.includes(all[0].id)) change({ models: [...set.models, all[0].id] });
+				if (id === "elevenlabs" && !set.models.includes(all[0].id)) change({ models: [...set.models, all[0].id] });
 				now([...lab.keys, id]);
 			} catch (problem) {
 				failed.textContent = problem.message;

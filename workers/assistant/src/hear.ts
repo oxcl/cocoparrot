@@ -14,10 +14,13 @@ export interface Model {
 
 const WHISPER = "@cf/openai/whisper-large-v3-turbo";
 const NOVA = "@cf/deepgram/nova-3";
+/** Scribe v3 that names the voices registered in the account's speaker library, which only its website can fill. */
+const SCRIBE_LIBRARY = "scribe_v3+library";
 const FIXED: Model[] = [
 	{ id: WHISPER, name: "Whisper Large v3 Turbo", from: "cloudflare" },
 	{ id: NOVA, name: "Deepgram Nova 3", from: "cloudflare" },
 	{ id: "scribe_v3", name: "Scribe v3", from: "elevenlabs" },
+	{ id: SCRIBE_LIBRARY, name: "Scribe v3 with your speaker library", from: "elevenlabs" },
 ];
 const OPENROUTER = "https://openrouter.ai/api/v1";
 const ELEVENLABS = "https://api.elevenlabs.io/v1";
@@ -92,15 +95,17 @@ async function openRouter(model: string, recording: ArrayBuffer, key: string, la
 
 async function elevenLabs(model: string, recording: ArrayBuffer, key: string, language?: string): Promise<string> {
 	const body = new FormData();
-	body.append("model_id", model);
+	const library = model === SCRIBE_LIBRARY;
+	body.append("model_id", "scribe_v3");
 	// Without a header it answers sooner.
 	body.append("file_format", "pcm_s16le_16");
 	body.append("file", new File([recording.slice(WAV_HEADER)], "audio.pcm"));
-	body.append("timestamps_granularity", "none");
+	body.append("timestamps_granularity", library ? "word" : "none");
+	if (library) for (const wanted of ["diarize", "use_speaker_library"]) body.append(wanted, "true");
 	body.append("tag_audio_events", "false");
 	if (language) body.append("language_code", language);
 	const r = await fetch(`${ELEVENLABS}/speech-to-text`, { method: "POST", headers: { "xi-api-key": key }, body, signal: AbortSignal.timeout(MAX_MS) });
-	return textOf(r, (said) => said.detail?.message);
+	return textOf(r, (said) => said.detail?.message, library);
 }
 
 /** Lets the page open one live connection to ElevenLabs without knowing the key. */
@@ -115,16 +120,19 @@ interface Said {
 	text?: string;
 	error?: { message?: string };
 	detail?: { message?: string };
+	words?: { text: string; type: string; speaker_id?: string | null }[];
 }
-/** The text in an answer, or why there is none. */
-async function textOf(r: Response, why: (said: Said) => string | undefined): Promise<string> {
+/** The text in an answer, or why there is none. `speakers`: with who said it, as the service calls them. */
+async function textOf(r: Response, why: (said: Said) => string | undefined, speakers = false): Promise<string> {
 	const answer = await r.text();
 	let said: Said = {};
 	try {
 		said = Object(JSON.parse(answer));
 	} catch {}
 	if (!r.ok || typeof said.text !== "string") throw new Error(why(said) ?? `The service answered ${r.status}`);
-	return said.text;
+	if (!speakers || !said.words) return said.text;
+	let last: string | null | undefined;
+	return said.words.map((w) => (w.type === "word" && w.speaker_id !== last ? `[${(last = w.speaker_id) ?? "?"}] ${w.text}` : w.text)).join("");
 }
 
 export const run = <T>(env: AppEnv, model: string, input: object) => env.AI.run(model as keyof AiModels, input as never) as Promise<T>;
