@@ -43,10 +43,14 @@ const set = {
 	pause: 600, // that ends a sentence for the models to compare
 	longest: 1200, // inside a sentence, for Live
 	called: "Jarvis",
+	scribe: {},
 	gate: "@cf/cloudflare/clef-2",
 	enough: 0.5,
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
+/** What Scribe v3 Live is told, unless changed: mostly what ElevenLabs uses itself. */
+const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, loudness: 0.4, minSpeech: 100, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, terms: "" };
+set.scribe = { ...SCRIBE, ...set.scribe };
 function change(changes) {
 	Object.assign(set, changes);
 	localStorage.setItem("ears", JSON.stringify(set));
@@ -181,6 +185,7 @@ async function live() {
 		token,
 		language: set.language,
 		longest: set.longest,
+		scribe: set.scribe,
 		sample: sample && unpack(sample),
 		onSaid: (said) => showSaid(said, performance.now() - sentences.spoke),
 		onDraft: showDraft,
@@ -302,6 +307,52 @@ $("forget").addEventListener("click", () => {
 	draft = undefined;
 });
 
+// ---------- Scribe's settings ----------
+
+function drawScribe() {
+	const now = set.scribe;
+	const save = (changes) => change({ scribe: { ...set.scribe, ...changes } });
+	const about = (name, text) => el("span", {}, name, el("small", {}, text));
+	const check = (key, name, text, also = {}) =>
+		el("label", { class: "check" }, el("input", { type: "checkbox", checked: now[key], onchange: (e) => {
+			save({ [key]: e.target.checked, ...(e.target.checked && also) });
+			drawScribe();
+		} }), about(name, text));
+	const range = (key, min, max, step, show, name, text) => {
+		const value = el("output", {}, show(now[key]));
+		return el("label", { class: "knob" }, about(name, text), el("span", { class: "range" }, el("input", { type: "range", min, max, step, value: now[key], oninput: (e) => {
+			save({ [key]: Number(e.target.value) });
+			value.textContent = show(set.scribe[key]);
+		} }), value));
+	};
+	const percent = (v) => `${Math.round(v * 100)}%`;
+	const ms = (v) => `${v} ms`;
+	const terms = el("textarea", { class: "input", rows: 2, onchange: () => save({ terms: terms.value }) });
+	terms.value = now.terms;
+	$("settings").replaceChildren(
+		el("small", {}, "They count from the next time you press Start listening."),
+		check("guess", "Guess when you have finished", "From what you say, not only from the pause."),
+		...(now.guess
+			? [
+					range("finished", 0.7, 0.95, 0.01, percent, "Ends the sentence when this sure", "Lower is faster, and cuts you off more."),
+					range("shortPause", 100, 2500, 50, ms, "Pause that is enough if you seem finished", "For short answers like “yes”."),
+				]
+			: []),
+		range("loudness", 0.1, 0.9, 0.05, percent, "Counts as speech from", "Higher ignores more noise, and quiet speech."),
+		range("minSpeech", 50, 2000, 50, ms, "Shortest speech", "Anything shorter is ignored."),
+		range("minSilence", 50, 2000, 50, ms, "Shortest silence", "Anything shorter isn't a pause."),
+		check("speakers", "Tell people apart", "Needed for “You”: without it, anyone can command the assistant.", { filter: false }),
+		...(now.speakers ? [check("names", "Guess people's names", "From what is said, like “Hi Sara”.")] : []),
+		check("filter", "Ignore voices in the background", "Can't be used together with telling people apart.", { speakers: false }),
+		check("tidy", "Leave out “um” and repeated words", "Writes it down cleaner than it was said."),
+		el("label", { class: "knob" }, about("Words to listen for", "Names and unusual words, with commas between them. Costs about $0.08 more an hour if there are any."), terms),
+		el("button", { type: "button", class: "button small", onclick: () => {
+			save(SCRIBE);
+			drawScribe();
+		} }, "Back to the usual"),
+	);
+}
+
 // ---------- Your voice ----------
 
 const SAMPLE_SECONDS = 12;
@@ -350,7 +401,7 @@ const modes = [...document.querySelectorAll("input[name=mode]")];
 function drawMode() {
 	const isLive = set.mode === "live";
 	for (const radio of modes) radio.checked = radio.value === set.mode;
-	$("voice").hidden = $("assistant").hidden = !isLive;
+	$("voice").hidden = $("assistant").hidden = $("scribe").hidden = !isLive;
 	$("list").hidden = isLive;
 	$("pausing").textContent = isLive ? "Longest pause in a sentence" : "Pause that ends a sentence";
 	const pause = $("pause");
@@ -436,6 +487,7 @@ function drawKeys() {
 	}), el("small", {}, "Kept on the server and never shown again. Every sentence uses a little of the credit there."));
 }
 drawMode();
+drawScribe();
 drawVoice();
 drawModels();
 drawKeys();

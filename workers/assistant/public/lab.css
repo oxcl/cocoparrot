@@ -286,3 +286,16 @@
 .lab .card.for b {
 	color: var(--accent);
 }
+.lab #settings {
+	display: grid;
+	gap: 1rem;
+	justify-items: start;
+	margin-top: 0.75rem;
+}
+.lab #settings .knob {
+	width: 100%;
+}
+.lab .check {
+	display: flex;
+	gap: 0.65rem;
+}

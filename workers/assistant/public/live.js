@@ -18,6 +18,7 @@ export class Live {
 	#said = new Map(); // by segment_index
 	#merged = new Map(); // a speaker → who they turned out to be
 	#me;
+	#names = {};
 	#draft = "";
 	#finishing = false;
 	#over = false;
@@ -25,17 +26,27 @@ export class Live {
 	/** `sample`: the user's voice; whoever it belongs to is "You". */
 	constructor(options) {
 		this.#options = options;
-		const { token, language, longest } = options;
+		const { token, language, longest, scribe } = options;
 		const asked = new URLSearchParams({
 			model_id: "scribe_v3_live",
 			token,
 			audio_format: "pcm_16000",
-			commit_strategy: "turn_prediction",
+			commit_strategy: scribe.guess ? "turn_prediction" : "vad",
 			vad_silence_threshold_secs: String(longest / 1000),
-			// Short answers would wait for the longest pause otherwise.
-			end_of_turn_silence_ms: "400",
-			diarize: "true",
+			vad_threshold: String(scribe.loudness),
+			min_speech_duration_ms: String(scribe.minSpeech),
+			min_silence_duration_ms: String(scribe.minSilence),
+			diarize: String(scribe.speakers),
+			infer_speaker_names: String(scribe.speakers && scribe.names),
+			filter_background_audio: String(scribe.filter),
+			no_verbatim: String(scribe.tidy),
 		});
+		if (scribe.guess) {
+			asked.set("end_of_turn_threshold", String(scribe.finished));
+			// It has to be shorter than the longest pause.
+			asked.set("end_of_turn_silence_ms", String(Math.min(scribe.shortPause, longest - 50)));
+		}
+		for (const term of scribe.terms.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 100)) asked.append("keyterms", term);
 		if (language === "mixed") asked.set("multilang_mode", "true");
 		else if (language) asked.set("language_code", language);
 		else {
@@ -84,8 +95,8 @@ export class Live {
 	#hears(m) {
 		if (this.#over) return;
 		if (m.message_type === "session_started") {
-			const { sample } = this.#options;
-			if (!sample) return void (this.ready = true);
+			const { sample, scribe } = this.#options;
+			if (!sample || !scribe.speakers) return void (this.ready = true);
 			for (let at = 0; at < sample.length; at += RATE) this.#send(sample.slice(at, at + RATE));
 			for (let s = 0; s < SILENCE_SECONDS; s++) this.#send(new Int16Array(RATE));
 			this.#learning = { committed: 0, words: [], timer: setTimeout(() => this.#learned(), LEARNING_MS) };
@@ -97,7 +108,12 @@ export class Live {
 			if (this.#learning) return void this.#learning.committed++;
 			this.#draft = "";
 			this.#options.onDraft("");
-			if (m.text.trim()) this.#said.set(m.segment_index, this.#add({ text: m.text.trim() }));
+			if (m.text.trim()) {
+				const said = this.#add({ text: m.text.trim() });
+				if (this.#options.scribe.speakers) return void this.#said.set(m.segment_index, said);
+				said.settle();
+			}
+			if (this.#finishing && !this.#options.scribe.speakers) this.#end();
 		} else if (m.message_type === "diarized_transcript") {
 			if (this.#learning) {
 				this.#learning.words.push(...m.words);
@@ -112,6 +128,9 @@ export class Live {
 			if (this.#finishing) this.#end();
 		} else if (m.message_type === "speakers_merged") {
 			this.#merged.set(m.from_speaker_id, m.to_speaker_id);
+			for (const said of this.#said.values()) said.redraw();
+		} else if (m.message_type === "speaker_names") {
+			this.#names = m.speaker_names;
 			for (const said of this.#said.values()) said.redraw();
 		} else if (m.error) this.#lost(`ElevenLabs: ${m.error}`);
 	}
@@ -139,7 +158,7 @@ export class Live {
 	}
 	#nameOf(speaker) {
 		if (!speaker) return "Someone";
-		return this.#me && speaker === this.#who(this.#me) ? "You" : `Speaker ${Number(speaker.replace(/\D/g, "")) + 1}`;
+		return this.#me && speaker === this.#who(this.#me) ? "You" : this.#names[speaker] ?? `Speaker ${Number(speaker.replace(/\D/g, "")) + 1}`;
 	}
 	#add(said) {
 		/** What each one said, in turn; nobody's name before that is known. */

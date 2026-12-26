@@ -137,6 +137,10 @@ export const LabPage = () => (
 							Start a new conversation
 						</button>
 					</section>
+					<details class="card" id="scribe">
+						<summary>Scribe settings</summary>
+						<div id="settings" />
+					</details>
 					<section class="card" id="voice">
 						<h2>Your voice</h2>
 						<div id="teach" />
