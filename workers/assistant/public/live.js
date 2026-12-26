@@ -58,20 +58,30 @@ export class Live {
 		this.#socket.onclose = ({ reason }) => this.#lost(reason || "The connection to ElevenLabs ended.");
 	}
 
-	/** A piece of 10 ms. */
+	/** A piece of 10 ms. What comes before it is ready waits. */
 	hear(piece) {
-		if (!this.ready || this.#finishing) return;
+		if (this.#finishing) return;
 		this.#waiting.push(piece);
-		if (this.#waiting.length >= 10) this.#send(join(this.#waiting.splice(0)));
+		if (this.ready && this.#waiting.length >= 10) this.#flush();
+	}
+	#flush() {
+		while (this.#waiting.length) this.#send(join(this.#waiting.splice(0, 100)));
 	}
 
 	/** The microphone is off: what was said last is still written down. */
 	finish() {
 		if (this.#over) return;
 		this.#finishing = true;
-		if (this.#socket.readyState !== WebSocket.OPEN || !this.ready) return this.#end();
-		this.#send(join([...this.#waiting.splice(0), new Int16Array(RATE / 10)]), true);
+		if (this.ready) this.#sendLast();
+	}
+	#sendLast() {
+		this.#flush();
+		this.#send(new Int16Array(RATE / 10), true);
 		setTimeout(() => this.#end(), LAST_WORDS_MS);
+	}
+	#getReady() {
+		this.ready = true;
+		if (this.#finishing) this.#sendLast();
 	}
 
 	#send(samples, commit = false) {
@@ -96,7 +106,7 @@ export class Live {
 		if (this.#over) return;
 		if (m.message_type === "session_started") {
 			const { sample, scribe } = this.#options;
-			if (!sample || !scribe.speakers) return void (this.ready = true);
+			if (!sample || !scribe.speakers) return this.#getReady();
 			for (let at = 0; at < sample.length; at += RATE) this.#send(sample.slice(at, at + RATE));
 			for (let s = 0; s < SILENCE_SECONDS; s++) this.#send(new Int16Array(RATE));
 			this.#learning = { committed: 0, words: [], timer: setTimeout(() => this.#learned(), LEARNING_MS) };
@@ -148,7 +158,7 @@ export class Live {
 		for (const w of this.#learning.words) if (w.type === "word" && w.speaker_id) spoken.set(w.speaker_id, (spoken.get(w.speaker_id) ?? 0) + 1);
 		this.#me = [...spoken].sort((a, b) => b[1] - a[1])[0]?.[0];
 		this.#learning = undefined;
-		this.ready = true;
+		this.#getReady();
 		if (!this.#me) this.#options.onLost("Live didn't find your voice in the sample. Record it again.");
 	}
 

@@ -167,19 +167,26 @@ async function compare() {
 
 /** Everything to Scribe v3 Live, while it is said. */
 async function live() {
-	const { token } = await (await ask("/live", { method: "POST" })).json();
 	const sentences = new Sentences(set.longest); // only to know when someone speaks
 	const opened = performance.now();
+	const early = []; // said before there is a connection
 	let session;
+	const pass = ask("/live", { method: "POST" }).then((r) => r.json());
+	pass.catch(() => {});
 	const close = await openMicrophone((piece) => {
 		sentences.hear(piece);
-		session?.hear(piece);
-		showSound(piece, !session?.ready ? "Getting ready, wait a moment" : sentences.hearing ? "Hearing you" : "Listening");
+		if (session) session.hear(piece);
+		else early.push(piece);
+		showSound(piece, session?.ready ? (sentences.hearing ? "Hearing you" : "Listening") : "Listening. The first words take a moment to appear");
 		if (performance.now() - Math.max(opened, sentences.spoke) > FORGOTTEN_MS) {
 			stopListening?.();
 			problem("Nobody spoke for three minutes, so the microphone was turned off.");
 		}
 	}, set.listening.boost);
+	const { token } = await pass.catch((e) => {
+		close();
+		throw e;
+	});
 	const sample = localStorage.getItem("voice");
 	session = new Live({
 		token,
@@ -194,6 +201,7 @@ async function live() {
 			problem(why);
 		},
 	});
+	for (const piece of early) session.hear(piece);
 	return () => {
 		close();
 		session.finish();
