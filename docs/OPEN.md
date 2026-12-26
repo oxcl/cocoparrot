@@ -30,8 +30,8 @@ An app opens to its content. No sign-in wall, no question about servers, no empt
 - What needs a server says so where it is used, in one sentence, and offers to set it up. Settings has one row, **Sync**,
   in place of the account row while there is no account.
 
-What can't be done without a server: Mail (it works on the mailboxes for you), and the agents and CVs of Jobs. These apps
-open to a short explanation and the set-up.
+What can't be done without a server: Mail (it works on the mailboxes for you), and the assistants and CVs of Jobs. Mail
+opens to a short explanation and the set-up; Jobs still does, until it is a tracker of its own ([`jobs/TRACKER.md`](jobs/TRACKER.md)).
 
 ## 2. Your own server, set up by the app
 
