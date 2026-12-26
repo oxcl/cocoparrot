@@ -299,3 +299,13 @@
 	display: flex;
 	gap: 0.65rem;
 }
+.lab .words {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+.lab .words .button {
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}

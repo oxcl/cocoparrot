@@ -49,7 +49,7 @@ const set = {
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
 /** How Scribe v3 Live listens, unless changed: less to the background than ElevenLabs' own 0.4 and 100 ms. */
-const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, terms: "" };
+const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, words: [] };
 set.listening = { ...SCRIBE, ...set.listening };
 function change(changes) {
 	Object.assign(set, changes);
@@ -327,8 +327,20 @@ function drawScribe() {
 	};
 	const percent = (v) => `${Math.round(v * 100)}%`;
 	const ms = (v) => `${v} ms`;
-	const terms = el("textarea", { class: "input", rows: 2, onchange: () => save({ terms: terms.value }) });
-	terms.value = now.terms;
+	const words = el("div", { class: "words" });
+	const drawWords = () =>
+		words.replaceChildren(...set.listening.words.map((word) => el("button", { type: "button", class: "button small", "aria-label": `Remove ${word}`, onclick: () => {
+			save({ words: set.listening.words.filter((w) => w !== word) });
+			drawWords();
+		} }, `${word} ×`)));
+	drawWords();
+	const addWord = (e) => {
+		e.preventDefault();
+		const typed = e.target.word.value.split(/[,،]/).map((w) => w.trim()).filter(Boolean);
+		save({ words: [...new Set([...set.listening.words, ...typed])].slice(0, 100) });
+		e.target.reset();
+		drawWords();
+	};
 	$("settings").replaceChildren(
 		el("small", {}, "They count from the next time you press Start listening."),
 		check("guess", "Guess when you have finished", "From what you say, not only from the pause."),
@@ -346,7 +358,10 @@ function drawScribe() {
 		...(now.speakers ? [check("names", "Guess people's names", "From what is said, like “Hi Sara”.")] : []),
 		check("filter", "Ignore voices in the background", "Can't be used together with telling people apart.", { speakers: false }),
 		check("tidy", "Leave out “um” and repeated words", "Writes it down cleaner than it was said."),
-		el("label", { class: "knob" }, about("Words to listen for", "Names and unusual words, with commas between them. Costs about $0.08 more an hour if there are any."), terms),
+		el("form", { class: "knob", onsubmit: addWord },
+			about("Words to listen for", "Type one and press Enter. Costs about $0.08 more an hour if there are any."),
+			words,
+			el("span", { class: "range" }, el("input", { name: "word", class: "input", maxlength: 50, autocomplete: "off", enterkeyhint: "done", "aria-label": "Word to listen for" }), el("button", { class: "button small" }, "Add"))),
 		el("button", { type: "button", class: "button small", onclick: () => {
 			save(SCRIBE);
 			drawScribe();

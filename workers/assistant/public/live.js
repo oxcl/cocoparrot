@@ -46,7 +46,7 @@ export class Live {
 			// It has to be shorter than the longest pause.
 			asked.set("end_of_turn_silence_ms", String(Math.min(scribe.shortPause, longest - 50)));
 		}
-		for (const term of scribe.terms.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 100)) asked.append("keyterms", term);
+		for (const term of scribe.words) asked.append("keyterms", term);
 		if (language === "mixed") asked.set("multilang_mode", "true");
 		else if (language) asked.set("language_code", language);
 		else {
