@@ -14,13 +14,13 @@ export interface Line {
 	text: string;
 	/** Seconds ago. */
 	ago: number;
-	/** Whether it was for the assistant; undefined while nobody knows. */
-	forIt?: boolean;
+	/** Whether it was for the assistant, as far as is known. */
+	forIt: boolean;
 }
 
 /** From 0, surely not for the assistant, to 1. `before`: oldest first. */
 export async function isForIt(env: AppEnv, model: string, name: string, before: Line[], now: string[]): Promise<number> {
-	const lines = before.map((l) => `${l.ago} s ago, ${l.who}${l.forIt === undefined ? "" : l.forIt ? ", to you" : ", not to you"}: ${l.text}`);
+	const lines = before.map((l) => `${l.ago} s ago, ${l.who}${l.forIt ? ", to you" : ""}: ${l.text}`);
 	const answer = run<{ answers: { for_it: { noul: number } } }>(env, model, {
 		// Only Cloudflare's own want to be named again.
 		...(model.startsWith("@cf/") && { model: model.split("/").pop() }),

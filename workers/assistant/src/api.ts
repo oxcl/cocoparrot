@@ -71,7 +71,7 @@ const short = (v: unknown, max: number) => (typeof v === "string" ? v.trim().sli
 const lines = (v: unknown): Line[] =>
 	(Array.isArray(v) ? v : []).slice(-15).flatMap((l) => {
 		const text = short(l?.text, 500);
-		return text ? [{ who: short(l.who, 40) || "Someone", text, ago: Math.round(Number(l.ago) || 0), ...(typeof l.forIt === "boolean" && { forIt: l.forIt }) }] : [];
+		return text ? [{ who: short(l.who, 40) || "Someone", text, ago: Math.round(Number(l.ago) || 0), forIt: l.forIt === true }] : [];
 	});
 
 api.post("/hear", async (c) => {
