@@ -123,10 +123,10 @@ it("uses ElevenLabs with the user's key, also one that may do nothing else", asy
 it("decides whether a sentence was for the assistant, from the conversation", async () => {
 	const CLEF = "@cf/cloudflare/clef-2";
 	await models.set({ [CLEF]: { answers: { for_it: { noul: 0.9 } } } });
-	const gate = (asked: object) => api("/gate", { method: "POST", body: JSON.stringify({ name: "Juno", gate: CLEF, now: [{ who: "The owner", text: "And tomorrow?" }], ...asked }) });
-	const r = await gate({ before: [{ who: "The owner", text: "Juno, will it rain?", ago: 4.2, forIt: true }, { who: "Speaker 2", text: "Hi", ago: 2 }] });
+	const gate = (asked: object) => api("/gate", { method: "POST", body: JSON.stringify({ name: "Juno", gate: CLEF, now: [{ who: "Your owner", text: "And tomorrow?" }], ...asked }) });
+	const r = await gate({ before: [{ who: "Your owner", text: "Juno, will it rain?", ago: 4.2, forIt: true }, { who: "Speaker 2", text: "Hi", ago: 2 }] });
 	expect(await r.json()).toEqual({ sure: 0.9, ms: expect.any(Number) });
-	expect((await models.asked())[0].input.state).toMatchObject({ conversation_before: ["4 s ago, The owner, to Juno: Juno, will it rain?", "2 s ago, Speaker 2: Hi"], just_said: ["The owner: And tomorrow?"] });
+	expect((await models.asked())[0].input.state).toMatchObject({ conversation_before: ["4 s ago, Your owner, to you: Juno, will it rain?", "2 s ago, Speaker 2: Hi"], just_said: ["Your owner: And tomorrow?"] });
 	for (const wrong of [{ now: [] }, { name: "" }, { gate: "another" }]) expect((await gate(wrong)).status).toBe(400);
 });
 

@@ -20,19 +20,19 @@ export interface Line {
 
 /** From 0, surely not for the assistant, to 1. `before`: oldest first. */
 export async function isForIt(env: AppEnv, model: string, name: string, before: Line[], now: string[]): Promise<number> {
-	const lines = before.map((l) => `${l.ago} s ago, ${l.who}${l.forIt === undefined ? "" : l.forIt ? `, to ${name}` : `, not to ${name}`}: ${l.text}`);
+	const lines = before.map((l) => `${l.ago} s ago, ${l.who}${l.forIt === undefined ? "" : l.forIt ? ", to you" : ", not to you"}: ${l.text}`);
 	const answer = run<{ answers: { for_it: { noul: number } } }>(env, model, {
 		// Only Cloudflare's own want to be named again.
 		...(model.startsWith("@cf/") && { model: model.split("/").pop() }),
 		state: {
-			situation: `${name} is a voice assistant that hears everything said around its owner.`,
+			you: `You are ${name}, a voice assistant. You hear everything said around your owner.`,
 			conversation_before: lines.length ? lines : "Nothing was said yet",
 			just_said: now,
 		},
 		questions: {
 			for_it: {
 				type: "noul",
-				instructions: `Is the owner talking to ${name} in \`just_said\`? The name may be misspelled. Without the name, judge from the conversation: a follow-up to something said to ${name} is for ${name}, talk with other people is not.`,
+				instructions: `Is your owner talking to you in \`just_said\`? Your name, ${name}, may be misspelled. Without your name, judge from the conversation: a follow-up to something said to you is for you, talk with other people is not.`,
 			},
 		},
 	});
