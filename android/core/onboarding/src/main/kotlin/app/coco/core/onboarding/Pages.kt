@@ -187,6 +187,9 @@ internal fun PermissionsPage(permissions: List<AppPermission>, onDone: () -> Uni
     if (permissions.none { it.required && !it.granted(context) } && permissions.none { it.page != null && !it.granted(context) }) onDone()
   }
 
+  // For a result, as the question for a role (the phone app, the SMS app) works only so.
+  val page = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { visits++ }
+
   Page(buttons = {
     val asks = names.isNotEmpty() && !asked
     PrimaryButton({ if (asks) ask.launch(names.toTypedArray()) else onDone() }, Modifier.fillMaxWidth(), enabled = asks || stuck.isEmpty()) { Text("Continue") }
@@ -203,7 +206,7 @@ internal fun PermissionsPage(permissions: List<AppPermission>, onDone: () -> Uni
           }
           if (granted[i]) Icon(Icons.Outlined.CheckCircle, "Allowed", tint = MaterialTheme.colorScheme.primary)
         }
-        if (!granted[i] && p.page != null) SecondaryButton({ context.startActivity(p.page.invoke(context)) }) { Text("Allow") }
+        if (!granted[i] && p.page != null) SecondaryButton({ page.launch(p.page.invoke(context)) }) { Text("Allow") }
       }
     }
     // Android asks only twice; from then on its settings are the only way.

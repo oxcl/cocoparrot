@@ -26,8 +26,9 @@ class CloudConfig(private val kv: KeyValueStore) {
   /** What was starred, pinned and archived before this phone was registered is kept on it too (PhoneState). */
   var marksKept: Boolean by kv.boolean("marksKept")
 
-  /** The account that what is kept on this phone belongs to, also after the server ended its session; 0 for none. */
-  var owner: Long by kv.long("owner")
+  /** The account ([Cloud.accountKey]) that what is kept on this phone belongs to, also after the server ended its session; null for none. */
+  var owner: String? by kv.string("ownerAccount")
+  var ownerName: String? by kv.string("ownerName")
 
   /** This phone's lines (SIMs) as the server numbered them, as JSON [OwnLine]. */
   var ownLinesJson: String? by kv.string("ownLines")

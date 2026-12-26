@@ -112,7 +112,7 @@ fun ConversationView(
   address: String,
   onClose: () -> Unit,
   onSettings: () -> Unit,
-  onSignIn: () -> Unit,
+  onSync: () -> Unit,
   trash: Boolean = false,
 ) {
   val context = LocalContext.current
@@ -256,7 +256,7 @@ fun ConversationView(
     Column(modifier) {
       if (!trash) {
         if (translation != null) TranslateBar(translation, what = "conversation", contact = title, onSettings = onSettings)
-        else SignInToTranslate(received, contact, onSignIn)
+        else SyncToTranslate(received, contact, onSync)
       }
       Box(Modifier.weight(1f).fillMaxWidth()) {
       if (error != null && thread == null) {
@@ -362,17 +362,17 @@ fun ConversationView(
   ) { padding -> body(Modifier.padding(padding).fillMaxSize().imePadding()) }
 }
 
-/** Where the translate bar would ask, on a phone that isn't signed in: why it can't, and the way to change that. */
+/** Where the translate bar would ask, on a phone without a server: why it can't, and the way to change that. */
 @Composable
-private fun SignInToTranslate(received: List<String>, contact: String, onSignIn: () -> Unit) {
+private fun SyncToTranslate(received: List<String>, contact: String, onSync: () -> Unit) {
   val settings by Cloud.translation.settings.collectAsStateWithLifecycle()
   val language = remember(received) { LanguageDetector.dominant(received) } ?: return
   if (settings.decide(language, contact) == Decision.Hidden) return
   NoticeCard(
-    "Sign in to translate from ${Languages.name(language)}",
+    "Turn on sync to translate from ${Languages.name(language)}",
     Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-    action = "Sign in",
-    onAction = onSignIn,
+    action = "Turn on sync",
+    onAction = onSync,
   )
 }
 

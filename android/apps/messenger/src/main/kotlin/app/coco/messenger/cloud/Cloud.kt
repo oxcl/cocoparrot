@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
+import app.coco.core.auth.AuthUser
+import app.coco.core.cloud.CloudSync as OwnServer
 import app.coco.core.ai.SentTranslations
 import app.coco.core.ai.TranslationMemory
 import app.coco.core.ai.TranslationPrefs
@@ -35,6 +37,7 @@ import app.coco.messenger.sms.SmsSender
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -126,7 +129,7 @@ object Cloud {
     val config = CloudConfig(context)
     // A registration only counts with a Coco Auth session (CocoApp drops a leftover one).
     _registered.value = config.isRegistered && CocoAuth.account.isSignedIn
-    if (_registered.value) config.owner = CocoAuth.account.user!!.id
+    if (_registered.value) config.belongsTo(CocoAuth.account.user!!)
     lists = combine(_lists, _changes, hiding) { lists, changes, hidden ->
       lists.mapValues { (view, l) -> l.with(changes).let { if (hidden.isEmpty() || view == "drafts") it else it.copy(items = it.items.filter { i -> i.id !in hidden }) } }
     }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
@@ -147,11 +150,22 @@ object Cloud {
   /**
    * Called right after Coco Auth sign-in (app "messenger"): registers this phone as a device of the signed-in user,
    * with how to reach it, so notifications work at once. The server knows the phone by [InstallationId], so signing in
-   * again updates the same device instead of adding another. If this fails the sign-in is undone (SignInController
-   * signs out), so "signed in" always means "registered".
+   * again updates the same device instead of adding another. If this fails the sign-in is undone, so "signed in" always
+   * means "registered". It is seen through even when the page somebody signed in on is gone meanwhile.
    */
-  suspend fun connect(context: Context) = withContext(Dispatchers.IO) {
-    val app = context.applicationContext
+  suspend fun connect(context: Context) {
+    val app = context.applicationContext as CocoApp
+    app.scope.async {
+      try {
+        register(app)
+      } catch (e: Exception) {
+        CocoAuth.account.signOut()
+        throw e
+      }
+    }.await()
+  }
+
+  private suspend fun register(app: Context) {
     val config = CloudConfig(app)
     settleOwner(app, config)
     val name = Build.MODEL ?: "Android phone"
@@ -164,9 +178,9 @@ object Cloud {
       push = null
       api(app).register(name, InstallationId.of(app), null)
     }
-    val user = CocoAuth.account.user!!.id
-    if (config.owner != user) clearCache(app)
-    config.owner = user
+    val user = CocoAuth.account.user!!
+    if (config.owner != accountKey(user)) clearCache(app)
+    config.belongsTo(user)
     config.saveRegistration(res.deviceId)
     CocoPush.registered(app, push, res.pushTransports)
     if (push == null) CloudSync.sendPush(app) // no address yet (Google gave none): the worker asks again
@@ -177,31 +191,49 @@ object Cloud {
     notifyChanged()
   }
 
-  /** Asks whether what is kept on this phone goes to the account that signs in now, when it belonged to another one. */
-  private val _question = MutableStateFlow<CompletableDeferred<Boolean>?>(null)
-  val bringAlong: StateFlow<CompletableDeferred<Boolean>?> = _question.asStateFlow()
+  /** Whose something is: the first user of every server is number 1, so the server's address is part of it. */
+  private fun accountKey(user: AuthUser) = "${user.id}@${CocoAuth.account.servers.authUrl}"
+
+  private fun CloudConfig.belongsTo(user: AuthUser) {
+    owner = accountKey(user)
+    ownerName = user.username
+  }
+
+  /** The question whether what is kept on this phone goes to the account that signs in now, when it was [owner]'s. */
+  class OtherAccounts(val owner: String, val signedInAs: String, val unsent: Boolean) {
+    internal val reply = CompletableDeferred<Boolean>()
+    fun answer(keep: Boolean) { reply.complete(keep) }
+    /** Signs out again; everything stays as it was. */
+    fun cancel() { reply.completeExceptionally(IllegalStateException("You weren't signed in, and nothing changed.")) }
+  }
+
+  private val _otherAccounts = MutableStateFlow<OtherAccounts?>(null)
+  val otherAccounts: StateFlow<OtherAccounts?> = _otherAccounts.asStateFlow()
 
   private suspend fun settleOwner(context: Context, config: CloudConfig) {
     val phone = PhoneState.get(context)
-    if (config.owner == 0L || config.owner == CocoAuth.account.user!!.id) return
+    val user = CocoAuth.account.user!!
+    if (config.owner == null || config.owner == accountKey(user)) return
     if (!phone.isEmpty()) {
-      val answer = CompletableDeferred<Boolean>()
-      _question.value = answer
-      val bring = try { answer.await() } finally { _question.value = null }
-      if (bring) phone.release() else {
-        phone.clear()
-        sentTranslations.clear()
-      }
+      val question = OtherAccounts(config.ownerName.orEmpty(), user.username, unsent = phone.changes.value.isNotEmpty())
+      _otherAccounts.value = question
+      val keep = try { question.reply.await() } finally { _otherAccounts.value = null }
+      if (keep) phone.release() else forgetOwn(phone)
     }
-    config.owner = 0
+    config.owner = null
+  }
+
+  private fun forgetOwn(phone: PhoneState) {
+    phone.clear()
+    sentTranslations.clear()
   }
 
   /**
    * Signs this phone out: sends what the server hasn't heard and tells it that this phone goes (best effort, so its lines
    * show offline right away and nothing waits for this phone), then signs out of Coco Auth. What was done with this
-   * phone's own conversations stays, as on a phone without an account.
+   * phone's own conversations stays, as on a phone without an account, unless the person wants to [remove] it.
    */
-  suspend fun disconnect(context: Context) = withContext(Dispatchers.IO) {
+  suspend fun disconnect(context: Context, remove: Boolean) = withContext(Dispatchers.IO) {
     val app = context.applicationContext
     val deviceId = CloudConfig(app).deviceId
     if (deviceId != null && CocoAuth.account.isSignedIn) {
@@ -213,7 +245,9 @@ object Cloud {
       }.onFailure { Log.w(TAG, "Couldn't remove this phone on the server", it) }
     }
     forgetRegistration(app, ended = false)
+    if (remove) forgetOwn(PhoneState.get(app))
     CocoAuth.account.signOut()
+    OwnServer.shared.forget()
   }
 
   /**
@@ -230,7 +264,7 @@ object Cloud {
       clearCache(context)
       translations.clear()
       PhoneState.get(context).release()
-      config.owner = 0
+      config.owner = null
     }
     _registered.value = false
     showNothing()

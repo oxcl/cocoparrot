@@ -7,6 +7,7 @@ import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
+import app.coco.core.cloud.CloudSync as OwnServer
 import app.coco.core.common.CrashReporter
 import app.coco.core.push.CocoPush
 import app.coco.core.push.NoPush
@@ -50,6 +51,7 @@ class CocoApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
+    OwnServer.init(this, account, "messenger").check()
     MessengerItems.install(this)
     CocoPush.init(this, MessengerPush, own = pushTransports(account), safeMode = safeMode)
     Cloud.init(this)
@@ -63,6 +65,8 @@ class CocoApp : Application() {
     }
     // Every start: make sure the server knows how to reach this phone.
     if (account.isSignedIn) CloudSync.sendPush(this)
+    // Closed in the middle of signing in.
+    if (account.isSignedIn && !CloudConfig(this).isRegistered) scope.launch { runCatching { Cloud.connect(this@CocoApp) }.onFailure { Log.w(TAG, "Couldn't finish signing in", it) } }
   }
 
   /** The ways every build has; Google push comes with the build that includes it. */

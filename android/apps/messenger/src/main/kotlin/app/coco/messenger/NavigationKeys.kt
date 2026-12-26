@@ -16,5 +16,3 @@ import kotlinx.serialization.Serializable
 /** Everything about the Coco account, behind its row in Settings. */
 @Serializable data object Account : NavKey
 
-/** Coco Auth sign-in; behind "Sync" in Settings; afterwards this phone is registered with the messenger server. */
-@Serializable data object SignIn : NavKey

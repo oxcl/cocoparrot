@@ -12,22 +12,21 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import app.coco.core.auth.CocoAccountScreen
-import app.coco.core.auth.CocoAuth
-import app.coco.core.auth.CocoSignInScreen
 import app.coco.core.items.CocoItem
+import app.coco.core.onboarding.AccountPage
+import app.coco.core.onboarding.Onboarding
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.data.PHONE
 import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.notify.SmsRef
-import app.coco.messenger.ui.screens.BringAlongDialog
+import app.coco.messenger.ui.KEPT_HERE
 import app.coco.messenger.ui.screens.ComposeScreen
 import app.coco.messenger.ui.screens.ConversationView
 import app.coco.messenger.ui.screens.HomeScreen
 import app.coco.messenger.ui.screens.SettingsScreen
 
 @Composable
-fun MainNavigation(request: NavKey?, onRequestHandled: () -> Unit) {
+fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: () -> Unit) {
   val backStack = rememberNavBackStack(Conversations)
   val context = LocalContext.current
   val registered by Cloud.registered.collectAsStateWithLifecycle()
@@ -69,7 +68,7 @@ fun MainNavigation(request: NavKey?, onRequestHandled: () -> Unit) {
           },
           onCompose = { backStack.add(NewMessage()) },
           onSettings = { backStack.add(Settings) },
-          onSignIn = { backStack.add(SignIn) },
+          onSync = { backStack.add(Account) },
           onOpenHit = openHit,
         )
       }
@@ -77,7 +76,7 @@ fun MainNavigation(request: NavKey?, onRequestHandled: () -> Unit) {
         // Without an account there are no lines: one left open from before is this phone's chat with that contact.
         ConversationView(
           if (registered) key.lineId else PHONE, key.addressKey, key.address,
-          onClose = back, onSettings = { backStack.add(Settings) }, onSignIn = { backStack.add(SignIn) }, trash = key.trash,
+          onClose = back, onSettings = { backStack.add(Settings) }, onSync = { backStack.add(Account) }, trash = key.trash,
         )
       }
       entry<NewMessage> { key ->
@@ -92,19 +91,13 @@ fun MainNavigation(request: NavKey?, onRequestHandled: () -> Unit) {
           },
         )
       }
-      entry<Settings> { SettingsScreen(onBack = back, onSignIn = { backStack.add(SignIn) }, onAccount = { backStack.add(Account) }) }
-      entry<Account> { CocoAccountScreen(CocoAuth.account, onBack = back, onSignOut = { Cloud.disconnect(context) }) }
-      entry<SignIn> {
-        CocoSignInScreen(
-          account = CocoAuth.account,
-          appName = MessengerBrand.appName,
-          intro = "This phone's SMS are uploaded, and you get one inbox across every phone you're allowed to see.",
-          onSignedIn = { back() },
-          onBack = back,
-          afterSignIn = { Cloud.connect(context) },
+      entry<Settings> { SettingsScreen(onBack = back, onAccount = { backStack.add(Account) }) }
+      entry<Account> {
+        AccountPage(
+          onboarding, onBack = back, what = KEPT_HERE,
+          onSignOut = { remove -> Cloud.disconnect(context, remove) },
+          unsent = { Cloud.changes.value.isNotEmpty() },
         )
-        val question by Cloud.bringAlong.collectAsStateWithLifecycle()
-        question?.let { BringAlongDialog(onAnswer = it::complete) }
       }
     },
   )

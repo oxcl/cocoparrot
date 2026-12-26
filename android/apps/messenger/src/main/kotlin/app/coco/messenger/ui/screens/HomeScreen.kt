@@ -80,7 +80,7 @@ fun HomeScreen(
   onOpen: (ConversationItem, String) -> Unit,
   onCompose: () -> Unit,
   onSettings: () -> Unit,
-  onSignIn: () -> Unit,
+  onSync: () -> Unit,
   onOpenHit: (CocoItem) -> Unit,
 ) {
   val context = LocalContext.current
@@ -243,9 +243,9 @@ fun HomeScreen(
               Text(
                 buildAnnotatedString {
                   append("Sync is off: you were signed out. ")
-                  withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Sign in") }
+                  withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Turn it on again") }
                 },
-                Modifier.fillMaxWidth().clickable(onClick = onSignIn).padding(horizontal = 24.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().clickable(onClick = onSync).padding(horizontal = 24.dp, vertical = 12.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )

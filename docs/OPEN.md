@@ -131,7 +131,7 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | Coco Push, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)); Calendar still needs the `unified` transport |
 | Open without a wall: Mail | done |
 | Open without a wall: Jobs | its session, after the set-up screens |
-| First start and account page (`core:onboarding`): Birthday, Pills | done |
+| First start and account page (`core:onboarding`): Birthday, Pills, Messenger | done; Messenger's set-up not yet tried on a real Cloudflare account |
 | First start: Mail | done; setting up its server waits for core:cloud |
 | First start: the others | their sessions |
 | AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |

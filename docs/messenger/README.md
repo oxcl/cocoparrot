@@ -37,23 +37,24 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
   is a new message; the failed one is no longer shown (`withoutResent`).
 - **Two builds**, both in every release: `coco-messenger.apk` (Google push, and the owner's servers as defaults) and
   `coco-messenger-foss.apk` (no Google code at all and no default server: sign-in asks for yours).
-- **Your own server**: the **Server** row of the sign-in screen takes the address of your Coco Auth and of your
-  messenger worker ([`DEPLOY.md`](../DEPLOY.md), "Your own server").
-- **How notifications arrive**: asked once at first start, changeable in Settings. Google push (the `full` build, on a
+- **Your own server**: the app sets it up on your Cloudflare account ([`OPEN.md`](../OPEN.md) §2). For one deployed by hand,
+  "I have a server already" takes its addresses ([`DEPLOY.md`](../DEPLOY.md), "Your own server").
+- **How notifications arrive**: asked once sync is on, changeable under Settings, account. Google push (the `full` build, on a
   server with a Firebase key), **Always connected** (the app's own WebSocket, with a permanent notification) or **Check
   now and then** (about every 15 minutes, nothing stays running).
 
-- **Default SMS app**: on first launch it asks to become the default SMS app (needed to receive SMS).
+- **First start** (`ui/FirstStart.kt`, the shared `core:onboarding`): slides, becoming the phone's SMS app (needed to receive SMS),
+  permissions, sync, AI and notifications.
 - **Without an account** it is a complete SMS app: stars, pins, archive, spam, trash, drafts and search work on this phone's
   own SMS. What Android's SMS database has no place for is in `data/PhoneState.kt` (the only copy, never started over);
   `data/PhoneInbox.kt` makes the drawer, lists and chats of it by the server's rules. The screens are the same as with an
   account: the phone's own SMS are line `0` (`PHONE`). Spam and trash hide an SMS; it stays in Android's database.
-- **Sync** (Settings): sign in with your **Coco account** (Coco Auth, shared with mail). The phone registers itself as a
+- **Sync** (Settings): a server of your own, or your **Coco account** (Coco Auth, shared with mail). The phone registers itself as a
   device (by its installation id, so signing in again keeps the same device), uploads its full SMS history and then
   what was done with it, then every incoming/outgoing SMS (WorkManager, retries offline).
 - **What is done is written to the phone first** and shown at once, with an account too: `PhoneState.changes` holds what the
   server hasn't heard, also through a restart or when the server ended the session, and `cloud/Unsent.kt` sends it.
-  Signing out keeps what belongs to this phone's own conversations; another account that signs in is asked about it.
+  Signing out asks whether what belongs to this phone's own conversations stays on it; another account that signs in is asked too.
 - **Notifications**: Reply (inline), Mark as read, Delete as buttons; **Report spam** inside the expanded
   notification (Android shows at most 3 action buttons).
 - **Send from web**: messages written on the web are queued; the phone picks them up at once when it has push

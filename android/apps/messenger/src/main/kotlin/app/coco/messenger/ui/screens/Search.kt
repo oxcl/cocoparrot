@@ -1,12 +1,9 @@
 package app.coco.messenger.ui.screens
 
-import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +31,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.coco.core.onboarding.rememberAccess
+import app.coco.messenger.ui.ForContacts
 import app.coco.core.items.CocoItem
 import app.coco.core.items.FilterContainer
 import app.coco.core.items.TextFold
@@ -192,11 +191,11 @@ fun SearchTopBar(type: Boolean, onTyping: () -> Unit) {
 private fun ContactsPermission(onGranted: () -> Unit) {
   val context = LocalContext.current
   var granted by remember { mutableStateOf(canReadContacts(context)) }
-  val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-    granted = it
-    if (it) onGranted()
+  val ask = rememberAccess(ForContacts) {
+    granted = true
+    onGranted()
   }
-  if (!granted) SecondaryButton(onClick = { ask.launch(Manifest.permission.READ_CONTACTS) }) { Text("Show names from your contacts") }
+  if (!granted) SecondaryButton(onClick = ask) { Text("Show names from your contacts") }
 }
 
 @Composable

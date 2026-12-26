@@ -1,117 +1,68 @@
 package app.coco.messenger
 
-import android.Manifest
-import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import app.coco.core.auth.OtherAccountsData
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
-import app.coco.core.ui.NotificationSetupScreen
 import app.coco.core.ui.UnseenCrashDialog
-import app.coco.messenger.cloud.Cloud
 import app.coco.core.update.NewVersionDialog
+import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.data.Contacts
 import app.coco.messenger.sms.HeadlessSmsSendService
-import app.coco.messenger.ui.screens.DefaultSmsScreen
-import app.coco.messenger.ui.screens.NOTIFICATIONS_ABOUT
-import app.coco.messenger.ui.screens.SmsPermissionScreen
+import app.coco.messenger.ui.ForSims
+import app.coco.messenger.ui.ForSms
+import app.coco.messenger.ui.ForSmsApp
+import app.coco.messenger.ui.KEPT_HERE
+import app.coco.messenger.ui.messengerOnboarding
 
 class MainActivity : ComponentActivity() {
   private var navRequest by mutableStateOf<NavKey?>(null)
+  private val onboarding by lazy { messengerOnboarding(applicationContext) }
+  private var hadSims = true
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    hadSims = ForSims.granted(this)
     if (savedInstanceState == null) navRequest = navKeyFor(intent)
 
     setContent {
       CocoTheme(MessengerBrand) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-          var isDefault by remember { mutableStateOf(isDefaultSmsApp()) }
-          var hasPermissions by remember { mutableStateOf(hasSmsPermissions()) }
-          var askedPermissions by remember { mutableStateOf(false) }
-          LifecycleResumeEffect(Unit) {
-            isDefault = isDefaultSmsApp()
-            hasPermissions = hasSmsPermissions()
+          LifecycleResumeEffect(Unit) { // also back from Android's question for a permission
             Contacts.start(this@MainActivity)
-            if (isDefault && hasPermissions) {
+            if (ForSmsApp.granted(this@MainActivity) && ForSms.granted(this@MainActivity)) {
+              if (!hadSims && ForSims.granted(this@MainActivity)) CloudSync.registerLines(this@MainActivity)
               CloudSync.syncNow(this@MainActivity)
               CloudSync.checkOutbox(this@MainActivity)
               CloudSync.pullChanges(this@MainActivity)
               CocoPush.start(this@MainActivity) // Android may have refused it while the app was closed
             }
-            onPauseOrDispose {}
+            onPauseOrDispose { hadSims = ForSims.granted(this@MainActivity) }
           }
-          val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            isDefault = isDefaultSmsApp()
-          }
-          val registered by Cloud.registered.collectAsStateWithLifecycle()
-          var notificationsChosen by remember { mutableStateOf(CocoPush.choice.value != null) }
           UnseenCrashDialog(MessengerBrand.appName)
           NewVersionDialog(MessengerBrand.appName)
-          // Optional: the contacts, for names instead of numbers, and SIM details, so each SIM becomes its own line. Asked
-          // once, after notifications.
-          val optionalPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            if (hasPhonePermission()) CloudSync.registerLines(this@MainActivity)
-          }
-          val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            val prefs = getSharedPreferences("ui", MODE_PRIVATE)
-            val missing = OPTIONAL_PERMISSIONS.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-            if (!prefs.getBoolean("askedOptional", false) && missing.isNotEmpty()) {
-              prefs.edit().putBoolean("askedOptional", true).apply()
-              optionalPermissions.launch(missing.toTypedArray())
-            }
-          }
-          val smsPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            askedPermissions = true
-            hasPermissions = hasSmsPermissions()
-          }
-
-          if (!isDefault) {
-            DefaultSmsScreen(onMakeDefault = {
-              roleLauncher.launch(getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_SMS))
-            })
-          } else if (!hasPermissions) {
-            SmsPermissionScreen(
-              askedBefore = askedPermissions,
-              onRequest = { smsPermissions.launch(SMS_PERMISSIONS) },
-              onOpenSettings = {
-                startActivity(
-                  Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
-                )
-              },
-            )
-          } else if (registered && !notificationsChosen) { // it is about what comes from the server
-            NotificationSetupScreen(NOTIFICATIONS_ABOUT, onDone = { notificationsChosen = true })
-          } else {
-            LaunchedEffect(Unit) {
-              notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            MainNavigation(navRequest, onRequestHandled = { navRequest = null })
-          }
+          OnboardingGate(onboarding) { MainNavigation(navRequest, onboarding, onRequestHandled = { navRequest = null }) }
+          // Over whichever page somebody signs in on.
+          val asked by Cloud.otherAccounts.collectAsStateWithLifecycle()
+          asked?.let { OtherAccountsData(KEPT_HERE, it.owner, it.signedInAs, it.unsent, onCancel = it::cancel, onAnswer = it::answer) }
         }
       }
     }
@@ -121,14 +72,6 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     navKeyFor(intent)?.let { navRequest = it }
   }
-
-  private fun hasSmsPermissions(): Boolean =
-    SMS_PERMISSIONS.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
-
-  private fun hasPhonePermission(): Boolean =
-    ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-
-  private fun isDefaultSmsApp(): Boolean = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
 
   private fun navKeyFor(intent: Intent?): NavKey? {
     intent ?: return null
@@ -145,16 +88,6 @@ class MainActivity : ComponentActivity() {
   }
 
   companion object {
-    private val SMS_PERMISSIONS = arrayOf(
-      Manifest.permission.READ_SMS,
-      Manifest.permission.SEND_SMS,
-      Manifest.permission.RECEIVE_SMS,
-    )
-    private val OPTIONAL_PERMISSIONS = listOf(
-      Manifest.permission.READ_CONTACTS,
-      Manifest.permission.READ_PHONE_STATE,
-      Manifest.permission.READ_PHONE_NUMBERS,
-    )
     private const val EXTRA_ADDRESS = "address"
     private const val EXTRA_LINE_ID = "lineId"
     private const val EXTRA_ADDRESS_KEY = "addressKey"
