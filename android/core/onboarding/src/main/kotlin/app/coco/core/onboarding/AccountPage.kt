@@ -11,17 +11,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.CocoAccountScreen
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.AiScreen
+import app.coco.core.auth.AccountState
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.ownServer
 import app.coco.core.ui.NotificationSettingsSection
@@ -43,6 +46,9 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
   val home: () -> Unit = { page = null }
   BackHandler(page != null) { sync?.dismiss(); home() }
 
+  val signedIn by account.state.collectAsStateWithLifecycle()
+  val access = sync?.state?.collectAsStateWithLifecycle()?.value?.access
+
   when (page) {
     SYNC -> return SetUpServer(onboarding, sync!!, onBack = home, onDone = home)
     AI -> return AiScreen(sync!!, onboarding.ai!!, onBack = { sync.dismiss(); home() }, onDone = home)
@@ -50,9 +56,11 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
   CocoAccountScreen(
     account, onBack, onSignOut, what,
     ownServer = ownServer(sync),
+    hasPassword = access == null || access.tookOver,
     unsent = unsent,
     title = "Account and sync",
     more = {
+      if (sync != null && access == null && (signedIn as? AccountState.SignedIn)?.user?.kind == "owner") LookAfterServer(sync, onboarding) { page = SYNC }
       if (onboarding.ai != null && sync != null) AiSection(sync, onboarding.ai) { page = AI }
       if (onboarding.notifications != null && account.isSignedIn) NotificationSettingsSection(onboarding.notifications)
     },
@@ -65,6 +73,21 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
       }
     },
   )
+}
+
+/** For the owner of a server that was set up by hand: the app can keep it up to date from now on. */
+@Composable
+private fun LookAfterServer(sync: CloudSync, onboarding: Onboarding, onOpen: () -> Unit) {
+  val context = LocalContext.current
+  val elsewhere by produceState<PhoneSettings?>(null) { value = PhoneSettings.find(context) }
+  SettingsSection("Your server") {
+    SettingsNote("The app can keep your server up to date by itself. Your data and its address stay as they are.")
+    PrimaryButton({
+      // Another Coco app on this phone was let in already.
+      elsewhere?.cloud?.let { sync.connect(it, onboarding.afterSignIn) }
+      onOpen()
+    }) { Text("Connect Cloudflare") }
+  }
 }
 
 @Composable

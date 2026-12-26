@@ -1,5 +1,6 @@
 package app.coco.core.cloud
 
+import app.coco.core.auth.ServerUrls
 import app.coco.core.network.CocoJson
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,7 +19,10 @@ import java.time.LocalDate
 import java.util.Base64
 
 /** Setting up can't go on, and why, in a sentence for the person. */
-class SetupException(message: String) : Exception(message)
+open class SetupException(message: String) : Exception(message)
+
+/** There is a Coco on this account that was set up by hand. It is the person's to say whether the app takes it over. */
+class SetUpByHandException : SetupException("Your Cloudflare account already has a Coco server that was set up by hand. Nothing was changed.")
 
 /** Where the servers are now. */
 data class ServerAddresses(val auth: String, val server: String)
@@ -32,13 +36,17 @@ fun interface SetupProgress {
  * Sets up Coco Auth and an app's own worker on the person's Cloudflare account [account], brings them up to date, and
  * signs the person in. Every step can be done again: a set-up that broke off is finished by the next one.
  *
- * It only ever touches workers it set up itself (they carry [MARK]). Someone who deployed Coco by hand keeps what they have.
+ * It only touches workers it set up itself (they carry [MARK]), and with [takeOver] also a Coco that was deployed by hand:
+ * the same workers go on with their database, files, secrets and addresses, and get the mark.
  */
 class ServerSetup(
   private val api: CloudflareApi,
   private val account: String,
   private val files: BundleFiles,
   private val clock: () -> Long = System::currentTimeMillis,
+  private val takeOver: Boolean = false,
+  /** The servers the app is signed in to: they have to be the ones on this account. */
+  private val signedInTo: ServerUrls? = null,
   /** Whether the address answers yet: a new one takes a few seconds. */
   private val answers: suspend (String) -> Boolean,
 ) {
@@ -49,23 +57,30 @@ class ServerSetup(
   private suspend fun setUp(worker: String, withAi: Boolean, progress: SetupProgress): ServerAddresses {
     progress.now("Looking at your Cloudflare account")
     val subdomain = api.subdomain(account) ?: "coco-${ServerKeys.bytes(4).hex()}".also { api.createSubdomain(account, it) }
-    fun address(name: String) = "https://$name.$subdomain.workers.dev"
     val existing = api.workers(account).toMutableMap()
     val bundles = listOfNotNull(files.bundle(AUTH), files.bundle(worker), aiBundle(worker)?.takeIf { withAi || it.name in existing })
     // All of them are looked at before anything is changed.
-    val states = bundles.associate { it.name to if (it.name in existing) state(it.name) else null }
+    val domains = bundles.associate { it.name to if (it.name in existing) api.domains(account, it.name) else emptyList() }
+    fun addresses(name: String) = (domains.getValue(name) + "$name.$subdomain.workers.dev").map { "https://$it" }
+    fun address(name: String) = addresses(name).first()
+    if (signedInTo != null) {
+      val here = listOf(signedInTo.authUrl, signedInTo.serverUrl).zip(bundles).all { (url, bundle) -> bundle.name in existing && url.trimEnd('/') in addresses(bundle.name) }
+      if (!here) throw SetupException("The server you are signed in to, ${signedInTo.serverUrl}, isn't on this Cloudflare account. Nothing was changed.")
+    }
+    val states = bundles.associate { it.name to if (it.name in existing) state(it) else null }
+    val due = bundles.filter { states[it.name].let { now -> now == null || (now.hash != it.hash && now.version <= it.version) } }
+    for (bundle in due) if (bundle.name in existing) keepsEverything(bundle)
 
     val auth = address(bundles[0].name)
-    for (bundle in bundles) {
+    for (bundle in due) {
       val now = states[bundle.name]
-      if (now != null && (now.hash == bundle.hash || now.version > bundle.version)) continue
       val what = when (bundle.worker) {
         AUTH -> "sign-in"
         AI -> "AI"
         else -> "your data"
       }
       progress.now(if (now == null) "Setting up the server for $what" else "Updating the server for $what")
-      deploy(bundle, existing, fresh = now == null, auth = auth, self = address(bundle.name))
+      deploy(bundle, existing, fresh = now == null, auth = auth, self = address(bundle.name), hasDomain = domains.getValue(bundle.name).isNotEmpty())
       existing[bundle.name] = bundle.durableObjectMigrations.lastOrNull()?.tag
     }
     progress.now("Connecting the servers")
@@ -145,10 +160,33 @@ class ServerSetup(
     return Mark(version.toLongOrNull() ?: return null, hash)
   }
 
-  private suspend fun state(name: String): Mark =
-    mark(api.bindings(account, name)) ?: throw SetupException("Your Cloudflare account already has a server called $name that wasn't set up by a Coco app. Nothing was changed.")
+  private suspend fun state(bundle: ServerBundle): Mark =
+    mark(api.bindings(account, bundle.name)) ?: if (takeOver) Mark(0, "") else throw SetUpByHandException()
 
-  private suspend fun deploy(bundle: ServerBundle, existing: Map<String, String?>, fresh: Boolean, auth: String, self: String) {
+  /**
+   * Refuses to replace a worker when the new one wouldn't have everything the old one has: another database or bucket than
+   * the app would give it, something the app doesn't know, or tables from a newer version.
+   */
+  private suspend fun keepsEverything(bundle: ServerBundle) {
+    fun refuse(why: String): Nothing = throw SetupException("${bundle.name} on your Cloudflare account $why. Nothing was changed.")
+    val database = bundle.database?.let { api.database(account, it.name) }
+    val given = (bundle.services.map { it.binding } + bundle.durableObjects.map { it.binding } + bundle.buckets.map { it.binding } + listOfNotNull(bundle.database?.binding, bundle.ai, bundle.assets?.binding)).toSet()
+    val now = api.bindings(account, bundle.name)
+    for (binding in now) {
+      val name = binding.text("name")
+      when (binding.text("type")) {
+        "plain_text", "secret_text" -> continue
+        "d1" -> if ((binding.text("database_id") ?: binding.text("id")) != database) refuse("uses another database than ${bundle.database?.name}")
+        "r2_bucket" -> if (bundle.buckets.none { it.binding == name && it.name == binding.text("bucket_name") }) refuse("uses another bucket for its files")
+      }
+      if (name !in given) refuse("has something this app doesn't know ($name). It may be newer than the app: update the app first")
+    }
+    if (database == null || now.none { it.text("type") == "d1" }) return
+    val known = bundle.database!!.migrations.map { it.name }.toSet()
+    if (api.query(account, database, "SELECT name FROM d1_migrations").any { it.text("name") !in known }) refuse("is newer than this app. Update the app first")
+  }
+
+  private suspend fun deploy(bundle: ServerBundle, existing: Map<String, String?>, fresh: Boolean, auth: String, self: String, hasDomain: Boolean) {
     bundle.services.firstOrNull { it.required && it.service !in existing }?.let { throw SetupException("${it.service} is missing.") }
     val database = bundle.database?.let { api.database(account, it.name) ?: api.createDatabase(account, it.name) }
     for (bucket in bundle.buckets) if (!api.hasBucket(account, bucket.name)) {
@@ -169,7 +207,8 @@ class ServerSetup(
       throw e
     }
     api.schedule(account, bundle.name, bundle.crons)
-    if (bundle.public) api.publish(account, bundle.name)
+    // One with a domain of the person's own needs no second address.
+    if (bundle.public && !hasDomain) api.publish(account, bundle.name)
   }
 
   /** The same bookkeeping as Wrangler's, so that the person may go on by hand. */

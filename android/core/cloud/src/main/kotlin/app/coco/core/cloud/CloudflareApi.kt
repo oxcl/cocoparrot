@@ -70,6 +70,12 @@ class CloudflareApi(private val token: suspend () -> String, engine: HttpClientE
       o.getValue("id").jsonPrimitive.content to (o["migration_tag"] as? JsonPrimitive)?.takeIf { t -> t !is JsonNull }?.content
     }
 
+  /** The person's own domains that lead to [worker]. */
+  internal suspend fun domains(account: String, worker: String): List<String> =
+    (call(HttpMethod.Get, "accounts/$account/workers/domains?service=${pathSegment(worker)}") as JsonArray).map { it.jsonObject }
+      .filter { it.getValue("service").jsonPrimitive.content == worker }
+      .map { it.getValue("hostname").jsonPrimitive.content }.sorted()
+
   internal suspend fun bindings(account: String, worker: String): List<JsonObject> =
     (call(HttpMethod.Get, "accounts/$account/workers/scripts/${pathSegment(worker)}/settings").jsonObject["bindings"] as? JsonArray).orEmpty().map { it.jsonObject }
 

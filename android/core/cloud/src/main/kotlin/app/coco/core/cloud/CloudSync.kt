@@ -26,13 +26,22 @@ import java.net.URLEncoder
 
 /** The app's way in to the person's Cloudflare account, kept to bring the server up to date with the app. */
 @Serializable
-data class CloudAccess(val token: String, val accountId: String, val accountName: String, val updatesItself: Boolean = true)
+data class CloudAccess(
+  val token: String,
+  val accountId: String,
+  val accountName: String,
+  val updatesItself: Boolean = true,
+  /** The server was set up by hand, and the person let the apps take it over. Its owner has a password. */
+  val tookOver: Boolean = false,
+)
 
 data class CloudState(
   /** Null: no server set up by this app. */
   val access: CloudAccess? = null,
   /** The token leads to several accounts: which one? */
   val choices: List<CloudflareAccount> = emptyList(),
+  /** This account has a server that was set up by hand: may the app take it over? */
+  val byHand: CloudflareAccount? = null,
   /** What is being done right now. */
   val step: String? = null,
   val error: String? = null,
@@ -92,21 +101,42 @@ class CloudSync internal constructor(
   fun connect(access: CloudAccess, afterSignIn: suspend (AuthUser) -> Unit) = run("Asking Cloudflare") {
     token = access.token
     this.afterSignIn = afterSignIn
-    setUp(CloudflareAccount(access.accountId, access.accountName))
+    setUp(CloudflareAccount(access.accountId, access.accountName), access.tookOver)
   }
 
   fun choose(chosen: CloudflareAccount) = run("Asking Cloudflare") { setUp(chosen) }
 
-  private suspend fun setUp(chosen: CloudflareAccount) {
-    val setup = setup(token, chosen.id)
-    val at = setup.setUp(worker, ::say)
-    say("Signing in")
-    account.servers = ServerUrls(at.auth, at.server)
-    val user = account.signInWithSession(setup.signIn(worker, clientName))
-    keep(CloudAccess(token, chosen.id, chosen.name))
-    val ai = setup.ai()
-    afterSignIn(user)
-    _state.update { it.copy(choices = emptyList(), outdated = false, ai = ai) }
+  /** The person agreed that the app takes over the server it found ([CloudState.byHand]). */
+  fun takeOver() {
+    val chosen = _state.value.byHand ?: return
+    run("Asking Cloudflare") { setUp(chosen, takeOver = true) }
+  }
+
+  /** Whoever is signed in stays so, with the server they have: then this is only about who looks after it. */
+  private suspend fun setUp(chosen: CloudflareAccount, takeOver: Boolean = false) {
+    val signedInTo = account.servers.takeIf { account.isSignedIn }
+    val setup = setup(token, chosen.id, takeOver, signedInTo)
+    val at = try {
+      setup.setUp(worker, ::say)
+    } catch (_: SetUpByHandException) {
+      _state.update { it.copy(choices = emptyList(), byHand = chosen) }
+      return
+    }
+    val access = CloudAccess(token, chosen.id, chosen.name, tookOver = takeOver)
+    if (signedInTo == null) {
+      say("Signing in")
+      account.servers = ServerUrls(at.auth, at.server)
+      val user = account.signInWithSession(setup.signIn(worker, clientName))
+      keep(access)
+      val ai = setup.ai()
+      afterSignIn(user)
+      _state.update { it.copy(ai = ai) }
+    } else {
+      keep(access)
+      val ai = setup.ai()
+      _state.update { it.copy(ai = ai) }
+    }
+    _state.update { it.copy(choices = emptyList(), byHand = null, outdated = false) }
   }
 
   /** At the app's start: looks whether the server is older than the app, and brings it up to date if the person lets it. */
@@ -130,7 +160,7 @@ class CloudSync internal constructor(
   fun update() {
     val access = _state.value.access ?: return
     run("Updating your server") {
-      setup(access.token, access.accountId).setUp(worker, ::say)
+      setup(access.token, access.accountId, access.tookOver).setUp(worker, ::say)
       _state.update { it.copy(outdated = false) }
     }
   }
@@ -140,7 +170,7 @@ class CloudSync internal constructor(
     val access = _state.value.access ?: return
     run(if (choice is AiChoice.Own) "Asking the AI service" else "Setting up AI") {
       if (choice is AiChoice.Own) checkAi(choice, key)
-      setup(access.token, access.accountId).setAi(worker, choice, key, ::say)
+      setup(access.token, access.accountId, access.tookOver).setAi(worker, choice, key, ::say)
       _state.update { it.copy(ai = choice, outdated = false) }
     }
   }
@@ -153,7 +183,7 @@ class CloudSync internal constructor(
     _state.value = CloudState()
   }
 
-  fun dismiss() = _state.update { it.copy(error = null, choices = emptyList()) }
+  fun dismiss() = _state.update { it.copy(error = null, choices = emptyList(), byHand = null) }
 
   private fun keep(access: CloudAccess) {
     store.write(KEY, access, CloudAccess.serializer())
@@ -162,7 +192,8 @@ class CloudSync internal constructor(
 
   private fun say(step: String) = _state.update { it.copy(step = step) }
 
-  private fun setup(token: String, accountId: String) = ServerSetup(api(token), accountId, files, answers = answers)
+  private fun setup(token: String, accountId: String, takeOver: Boolean = false, signedInTo: ServerUrls? = null) =
+    ServerSetup(api(token), accountId, files, takeOver = takeOver, signedInTo = signedInTo, answers = answers)
 
   private fun run(first: String, block: suspend () -> Unit) {
     if (_state.value.busy) return

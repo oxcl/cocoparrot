@@ -94,13 +94,15 @@ fun SyncScreen(
   val signedIn by account.state.collectAsStateWithLifecycle()
   var haveOne by rememberSaveable { mutableStateOf(false) }
   if (haveOne) return CocoSignInScreen(account, appName, onSignedIn = { onDone() }, onBack = { haveOne = false }, afterSignIn = afterSignIn)
-  LaunchedEffect(signedIn, state.busy) { if (signedIn is AccountState.SignedIn && !state.busy) onDone() }
+  // Somebody signed in is here to let the app look after the server they have.
+  LaunchedEffect(signedIn, state.busy, state.access) { if (signedIn is AccountState.SignedIn && !state.busy && state.access != null) onDone() }
 
   FormScaffold(title, onBack) {
     when {
       state.busy -> Working(state.step!!)
+      state.byHand != null -> TakeOver(state.byHand!!, state.error, sync::takeOver, sync::dismiss)
       state.choices.isNotEmpty() -> ChooseAccount(state.choices, sync::choose)
-      else -> Start(what, why, sync.tokenPage, state.error, onConnect = { sync.connect(it, afterSignIn) }, onHaveOne = { sync.dismiss(); haveOne = true })
+      else -> Start(what, why, sync.tokenPage, state.error, onConnect = { sync.connect(it, afterSignIn) }, onHaveOne = { sync.dismiss(); haveOne = true }.takeIf { signedIn !is AccountState.SignedIn })
     }
   }
 }
@@ -124,8 +126,22 @@ private fun ChooseAccount(accounts: List<CloudflareAccount>, onChoose: (Cloudfla
   PrimaryButton({ onChoose(chosen) }, Modifier.fillMaxWidth()) { Text("Set up here") }
 }
 
+/** A Coco server that was set up by hand, found on [on]: nothing on it is replaced but the program. */
 @Composable
-private fun ColumnScope.Start(what: String, why: String?, tokenPage: String, error: String?, onConnect: (String) -> Unit, onHaveOne: () -> Unit) {
+fun TakeOver(on: CloudflareAccount, error: String?, onTakeOver: () -> Unit, onCancel: () -> Unit) {
+  Text("You have a Coco server", style = MaterialTheme.typography.titleMedium)
+  Text("There is one on your Cloudflare account ${on.name} that was set up by hand. The app can take it over and keep it up to date from now on.", style = MaterialTheme.typography.bodyLarge)
+  Text(
+    "Everything on it stays: your data, its address, your password and who is signed in. If the update fails, the database is put back as it was.",
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
+  error?.let { SettingsNote(it, error = true) }
+  PrimaryButton(onTakeOver, Modifier.fillMaxWidth()) { Text("Take it over") }
+  TextButton(onCancel) { Text("Leave it as it is") }
+}
+
+@Composable
+private fun ColumnScope.Start(what: String, why: String?, tokenPage: String, error: String?, onConnect: (String) -> Unit, onHaveOne: (() -> Unit)?) {
   val context = LocalContext.current
   var token by remember { mutableStateOf("") } // a secret: never saved into instance state
   var noBrowser by remember { mutableStateOf(false) }
@@ -162,7 +178,7 @@ private fun ColumnScope.Start(what: String, why: String?, tokenPage: String, err
     error?.let { SettingsNote(it, error = true) }
     PrimaryButton({ onConnect(token) }, Modifier.fillMaxWidth(), enabled = token.isNotEmpty()) { Text("Set up") }
   }
-  TextButton(onHaveOne) { Text("I have a server already") }
+  onHaveOne?.let { TextButton(it) { Text("I have a server already") } }
 }
 
 /** For CocoAccountScreen's `ownServer`: null when the app didn't set up the server itself. */
