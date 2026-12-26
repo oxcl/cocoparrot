@@ -57,7 +57,7 @@ import kotlinx.serialization.builtins.serializer
 /** Every agent, what it may do and when it was last seen; the revoked ones below, because history names them. */
 @Composable
 fun AgentsScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val known by control.agents.collectAsStateWithLifecycle()
   val error = rememberLoading(Unit) { control.refreshAgents() }
   val time = use24Hour()
@@ -90,7 +90,7 @@ private fun AgentCard(a: Agent, time: Boolean, onOpen: () -> Unit) = ItemCard(
 /** Makes an agent (then shows what to give to the assistant, once), or changes and revokes [agentId]. */
 @Composable
 fun AgentScreen(agentId: String?, go: (NavKey) -> Unit, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val created by control.newKey.collectAsStateWithLifecycle()
   val key = created.takeIf { agentId == null }
   if (key != null) {
@@ -110,7 +110,7 @@ fun AgentScreen(agentId: String?, go: (NavKey) -> Unit, onBack: () -> Unit) {
 
 @Composable
 private fun ColumnScope.AgentForm(existing: Agent?, go: (NavKey) -> Unit, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
@@ -219,7 +219,7 @@ private const val SENSITIVE = "android.content.extra.IS_SENSITIVE"
 @Composable
 fun ConnectScreen(onBack: () -> Unit) {
   val context = LocalContext.current
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   var how by remember { mutableStateOf<Connecting?>(null) }
   val error = rememberLoading(Unit) { how = control.connecting() }
   FormScaffold("Connect through MCP", onBack) {
@@ -247,7 +247,7 @@ private fun copyText(context: Context, text: String) = context.getSystemService(
 /** What agents read before they start: as [agentId] reads it, or as a key with every right. */
 @Composable
 fun GuideScreen(agentId: String?, onBack: () -> Unit) {
-  val data = LocalData.current.control
+  val data = LocalServer.current.control
   val known by data.agents.collectAsStateWithLifecycle()
   var shown by rememberSaveable { mutableStateOf(agentId) }
   var guide by remember { mutableStateOf<String?>(null) }

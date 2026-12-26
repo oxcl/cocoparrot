@@ -79,7 +79,7 @@ import kotlinx.coroutines.launch
 /** What the agents look for: a card per search with its switch. What holds for all of them has a page of its own. */
 @Composable
 fun SearchScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   val search by control.search.collectAsStateWithLifecycle()
@@ -123,7 +123,7 @@ private fun NoSearches(modifier: Modifier, onAdd: () -> Unit) = Column(
 /** The lists that hold for every search. */
 @Composable
 fun SearchListsScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val search by control.search.collectAsStateWithLifecycle()
   val error = rememberLoading(Unit) { control.refreshSearch() }
   ListScreen("For all searches", onBack, error) {
@@ -154,7 +154,7 @@ private fun SearchCard(s: SavedSearch, onOpen: () -> Unit, onSwitch: (Boolean) -
  */
 @Composable
 fun SearchWizardScreen(searchId: String?, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val known by control.search.collectAsStateWithLifecycle()
   LaunchedEffect(known == null) { if (known == null) failure { control.refreshSearch() } }
   val now = known
@@ -165,7 +165,7 @@ fun SearchWizardScreen(searchId: String?, onBack: () -> Unit) {
 
 @Composable
 private fun Wizard(existing: SavedSearch?, hints: List<PayHint>, others: List<SavedSearch>, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   val isNew = existing == null

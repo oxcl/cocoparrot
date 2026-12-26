@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the jobs that are on this phone alone: it may be the only copy. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="tracker.db" />
+        <include domain="database" path="tracker.db-wal" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="tracker.db" />
+        <include domain="database" path="tracker.db-wal" />
+    </device-transfer>
+</data-extraction-rules>

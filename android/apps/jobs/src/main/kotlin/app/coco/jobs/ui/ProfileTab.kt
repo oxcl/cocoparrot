@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileTab(selection: ListSelection, go: (NavKey) -> Unit) {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val undo = LocalUndo.current
   val profile by repo.profile.collectAsStateWithLifecycle()
   val resumes by repo.resumes.collectAsStateWithLifecycle()
@@ -155,7 +155,7 @@ fun MaterialCard(m: Material, selection: ListSelection, onOpen: () -> Unit) = It
 /** Adds the language [id], or changes [existing]. */
 @Composable
 private fun LanguageDialog(id: String, existing: Language?, onDismiss: () -> Unit) {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   var name by rememberSaveable { mutableStateOf(existing?.language.orEmpty()) }

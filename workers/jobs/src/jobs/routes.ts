@@ -1,4 +1,4 @@
-import { isOwner, type Caller } from "../caller";
+import { isOwner, type Caller, type Owner } from "../caller";
 import { deleteRun, idOf, made, readWrite, type Route } from "../router";
 import { list, oneOf, text, uuid } from "../validation";
 import { HttpError } from "../lib";
@@ -6,6 +6,7 @@ import { cvFile } from "./application";
 import { setPriority, updateJob } from "./edit";
 import { FACTS, jobRow, type JobRow } from "./facts";
 import { deleteNote, updateNote } from "./notes";
+import { MOVE_FIELDS, moveJob } from "./move";
 import { say } from "./talk";
 import { SAVE_FIELDS, saveJob } from "./save";
 import { setStatus, STATUSES } from "./status";
@@ -98,6 +99,16 @@ export const jobRoutes: Route[] = [
 		handle: async (c) => {
 			const { id } = await jobRow(c.env, idOf(c));
 			await setStatus(c.env, c.var.caller, [id], "submitted", "", null);
+			return c.json({ ok: true });
+		},
+	},
+	{
+		method: "POST",
+		path: "/jobs/move",
+		access: "owner",
+		takes: MOVE_FIELDS,
+		handle: async (c) => {
+			await moveJob(c.env, c.var.caller as Owner, (await readWrite(c)).body);
 			return c.json({ ok: true });
 		},
 	},

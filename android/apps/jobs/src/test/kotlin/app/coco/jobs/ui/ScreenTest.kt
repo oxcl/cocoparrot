@@ -82,7 +82,7 @@ abstract class ScreenTest {
     val scope = rememberCoroutineScope()
     val undo = remember { UndoBar(SnackbarHostState(), scope, data::undo) }
     CompositionLocalProvider(
-      LocalData provides data, LocalDrafts provides drafts, LocalNewJob provides newJob, LocalUndo provides undo,
+      LocalData provides data, LocalServer provides data, LocalDrafts provides drafts, LocalNewJob provides newJob, LocalUndo provides undo,
       LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f), content = content,
     )
   }

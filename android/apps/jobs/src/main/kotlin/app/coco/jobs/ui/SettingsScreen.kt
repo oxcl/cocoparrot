@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
   val context = LocalContext.current
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val settings by control.settings.collectAsStateWithLifecycle()
   val phones by control.phones.collectAsStateWithLifecycle()
   val error = rememberLoading(Unit) {
@@ -94,7 +94,7 @@ private fun Part(title: String, content: @Composable ColumnScope.() -> Unit) = C
 /** The phones that get notifications. [current] is the server's id of this one. */
 @Composable
 private fun ColumnScope.Phones(phones: List<Device>?, current: String?) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   if (phones == null) SettingsNote("Not loaded yet.")

@@ -42,11 +42,12 @@ fun rememberAccess(permission: AppPermission, why: String = permission.why, onGr
 }
 
 /** Notifications, the same in every app: Android asks for them from version 13 on, before that they are a switch in its settings. */
-fun notificationPermission(why: String, required: Boolean = false) = AppPermission(
+fun notificationPermission(why: String, required: Boolean = false, needed: () -> Boolean = { true }) = AppPermission(
   Icons.Outlined.Notifications, "Notifications", why,
   names = if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList(),
   required = required,
   page = if (Build.VERSION.SDK_INT >= 33) null else ::notificationSettings,
+  needed = needed,
   granted = { NotificationManagerCompat.from(it).areNotificationsEnabled() },
 )
 

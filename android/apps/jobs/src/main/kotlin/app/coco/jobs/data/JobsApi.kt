@@ -20,6 +20,7 @@ import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -40,7 +41,7 @@ class JobsApi(
   serverUrl: () -> String,
   auth: BearerTokenProvider?,
   engine: HttpClientEngine = OkHttp.create(),
-) : AutoCloseable {
+) : JobsSource, AutoCloseable {
   private val http = CocoHttp.client(
     baseUrl = { serverUrl().trimEnd('/') + "/api/" },
     engine = engine,
@@ -132,39 +133,48 @@ class JobsApi(
 
   // ---------------------------------------------------------------- Jobs
 
-  /** [filter]: `active`, `submitted`, `skipped` or `closed`. */
-  suspend fun jobs(filter: String, query: String = "", cursor: String? = null): JobsPage = http.get("jobs") {
+  override suspend fun jobs(filter: String, query: String, cursor: String?): JobsPage = http.get("jobs") {
     parameter("filter", filter)
     if (query.isNotBlank()) parameter("q", query)
     parameter("cursor", cursor)
   }.body()
 
-  suspend fun addJob(job: NewJob): Changed<SavedJob> = http.post("jobs") { setBody(job) }.changed()
+  override suspend fun addJob(job: NewJob): Changed<SavedJob> = http.post("jobs") { setBody(job) }.changed()
 
-  suspend fun job(id: String): Job = http.get("jobs/$id").body()
+  override suspend fun job(id: String): Job = http.get("jobs/$id").body()
 
-  /** Only the fields in [changes] change; a null empties one. */
-  suspend fun saveJob(id: String, changes: JsonObject): Changed<Job> = http.put("jobs/$id") { setBody(changes) }.changed()
+  override suspend fun saveJob(id: String, changes: JsonObject): Changed<Job> = http.put("jobs/$id") { setBody(changes) }.changed()
 
-  suspend fun setJobStatus(change: StatusChange): Changed<StatusChanged> = http.post("jobs/status") { setBody(change) }.changed()
+  override suspend fun setJobStatus(change: StatusChange): Changed<StatusChanged> = http.post("jobs/status") { setBody(change) }.changed()
 
-  /** The owner sent the application. */
-  suspend fun submitted(jobId: String): Changed<Unit> = http.post("jobs/$jobId/submitted").done()
+  override suspend fun submitted(jobId: String): Changed<Unit> = http.post("jobs/$jobId/submitted").done()
+
+  /** A job that was only on the phone, with everything on it. Sent again, it is there once. */
+  suspend fun moveJob(job: Job) {
+    http.post("jobs/move") {
+      setBody(buildJsonObject {
+        val fields = CocoJson.encodeToJsonElement(Job.serializer(), job).jsonObject
+        for (name in MOVED) fields[name]?.let { put(name, it) }
+        put("contacts", JsonArray(job.contacts.map { c -> buildJsonObject { put("id", c.id); put("name", c.name); put("role", c.role); put("link", c.link); put("facts", c.facts) } }))
+        put("notes", JsonArray(job.notes.map { n -> buildJsonObject { put("id", n.id); put("text", n.text); put("createdAt", n.createdAt) } }))
+        put("history", JsonArray(job.activity.reversed().map { a -> buildJsonObject { put("at", a.at); put("summary", a.summary) } }))
+      })
+    }
+  }
 
   suspend fun cvPdf(jobId: String): ByteArray = http.get("jobs/$jobId/cv.pdf") { longCall() }.bodyAsBytes()
 
-  suspend fun addNote(jobId: String, note: NewNote): Changed<Note> = http.post("jobs/$jobId/notes") { setBody(note) }.changed()
+  override suspend fun addNote(jobId: String, note: NewNote): Changed<Note> = http.post("jobs/$jobId/notes") { setBody(note) }.changed()
 
-  suspend fun saveNote(id: String, text: String): Changed<Note> = http.put("notes/$id") { setBody(TextBody(text)) }.changed()
+  override suspend fun saveNote(id: String, text: String): Changed<Note> = http.put("notes/$id") { setBody(TextBody(text)) }.changed()
 
-  suspend fun deleteNote(id: String): Changed<Unit> = http.delete("notes/$id").done()
+  override suspend fun deleteNote(id: String): Changed<Unit> = http.delete("notes/$id").done()
 
   // ---------------------------------------------------------------- Today
 
-  suspend fun today(): Today = http.get("today").body()
+  override suspend fun today(): Today = http.get("today").body()
 
-  /** The next batch, once the current one is empty. */
-  suspend fun moreToday(): Today = http.post("today/more").body()
+  override suspend fun moreToday(): Today = http.post("today/more").body()
 
   suspend fun rewrite(itemId: String, text: String): Changed<Unit> = http.post("today/$itemId/rewrite") { setBody(TextBody(text)) }.done()
 
@@ -172,7 +182,7 @@ class JobsApi(
   suspend fun answer(itemId: String, text: String): Changed<Answered> = http.post("today/$itemId/answer") { setBody(TextBody(text)) }.changed()
 
   /** The actions without words: `accept`, `drop`, `dismiss`, `done`, `retry`. */
-  suspend fun act(itemId: String, action: String): Changed<Unit> = http.post("today/$itemId/$action").done()
+  override suspend fun act(itemId: String, action: String): Changed<Unit> = http.post("today/$itemId/$action").done()
 
   // ---------------------------------------------------------------- Control
 
@@ -185,7 +195,7 @@ class JobsApi(
       parameter("before", before)
     }.body()
 
-  suspend fun undo(activityId: Long): Changed<Unit> = http.post("activity/$activityId/undo").done()
+  override suspend fun undo(activityId: Long): Changed<Unit> = http.post("activity/$activityId/undo").done()
 
   suspend fun run(id: String): Run = http.get("runs/$id").body()
 
@@ -246,6 +256,8 @@ class JobsApi(
   override fun close() = http.close()
 
   private companion object {
+    /** What a job from the phone is sent with as it is. */
+    val MOVED = listOf("id", "title", "company", "location", "salary", "language", "visa", "postedOn", "deadline", "url", "posting", "status", "statusReason", "createdAt", "submittedAt", "followUpAt")
     const val LONG_CALL_MS = 300_000L
     const val ACTIVITY_HEADER = "X-Activity"
 

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +33,7 @@ import app.coco.jobs.data.CLOSED
 import app.coco.jobs.data.FOUND
 import app.coco.jobs.data.JobSummary
 import app.coco.jobs.data.JobsRepository
+import app.coco.jobs.data.PhoneData
 import app.coco.jobs.data.SKIPPED
 
 /** What the server takes in one change of status. */
@@ -76,6 +79,23 @@ private fun ReasonField(reason: String, onChange: (String) -> Unit) = CocoTextFi
   keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 )
 
+/** On this phone alone a job is there because the person put it there, so they can also delete it. */
+@Composable
+private fun trackerActions(jobs: List<JobSummary>, chosen: List<JobSummary>, selection: ListSelection, phone: PhoneData): List<SelectionAction> {
+  val undo = LocalUndo.current
+  var choosing by remember { mutableStateOf(false) }
+  if (choosing) StatusSheet(chosen, phone) { choosing = false; selection.clear() }
+  return listOf(
+    selection.allAction(jobs.map { it.id }),
+    SelectionAction("Status", Icons.Outlined.Flag) { choosing = true },
+    SelectionAction("Delete", Icons.Outlined.Delete) {
+      val ids = chosen.map { it.id }
+      undo.each(listOf(ids), if (ids.size == 1) "Deleted" else "${jobCount(ids.size)} deleted", "Not deleted") { phone.change(it) { delete(it) } }
+      selection.clear()
+    },
+  )
+}
+
 private enum class Asking { Skip, More, Status }
 
 /**
@@ -88,6 +108,7 @@ fun rememberJobActions(jobs: List<JobSummary>, selection: ListSelection, repo: J
   val undo = LocalUndo.current
   var asking by remember { mutableStateOf<Asking?>(null) }
   val chosen = jobs.filter { it.id in selection }
+  phoneAlone()?.let { return trackerActions(jobs, chosen, selection, it) }
 
   fun set(targets: List<JobSummary>, status: String, reason: String, done: String) {
     val rest = chosen.size - targets.size

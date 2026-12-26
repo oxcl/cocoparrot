@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -24,16 +25,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.CalDate
 import app.coco.core.calendar.Calendar
+import app.coco.core.ui.ActionBar
 import app.coco.core.ui.CalendarDateField
 import app.coco.core.ui.ChipChoice
 import app.coco.core.ui.FormScaffold
 import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PickedDate
 import app.coco.core.ui.PrimaryButton
-import app.coco.jobs.data.newId
+import app.coco.jobs.data.Change
+import app.coco.jobs.data.DUE_HOUR
+import app.coco.jobs.data.FOUND
+import app.coco.jobs.data.INTERVIEW
 import app.coco.jobs.data.Job
+import app.coco.jobs.data.OFFER
+import app.coco.jobs.data.SUBMITTED
 import app.coco.jobs.data.SavedJob
 import app.coco.jobs.data.failure
+import app.coco.jobs.data.newId
 import app.coco.jobs.data.sharedAddress
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -43,7 +51,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** A job as it was opened, or as last seen; loaded when it isn't known yet. */
 @Composable
-private fun rememberJob(id: String): Job? {
+fun rememberJob(id: String): Job? {
   val repo = LocalData.current.jobs
   val jobs by repo.details.collectAsStateWithLifecycle()
   val job = jobs[id]
@@ -60,6 +68,25 @@ fun PostingScreen(jobId: String, onBack: () -> Unit) = FormScaffold("The ad", on
     if (job.company.isNotBlank()) Text(job.company, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
   PaddedCard { SelectionContainer { Text(job.posting) } }
+}
+
+/** A note the person keeps on a job: [noteId], or a new one. */
+@Composable
+fun OwnNoteScreen(jobId: String, noteId: String?, onBack: () -> Unit) = FormScaffold(if (noteId == null) "New note" else "Note", onBack) {
+  val repo = LocalData.current.jobs
+  val job = rememberJob(jobId) ?: return@FormScaffold Hint("Loading…")
+  val note = noteId?.let { id -> rememberOpened(job.notes.firstOrNull { it.id == id }) ?: return@FormScaffold Hint("It isn't here any more.") }
+  val id = rememberSaveable { noteId ?: newId() }
+  var text by rememberSaveable { mutableStateOf(note?.text.orEmpty()) }
+  Text(jobTitle(job.summary()), style = MaterialTheme.typography.titleMedium)
+  PaddedCard { LongText(text, { text = it }, "Note") }
+  FormEnd("Saved", note?.let { "Delete this note" }, note?.let { { repo.deleteNote(jobId, it.id) } }, onDone = onBack) { problem ->
+    when {
+      text.isBlank() -> { problem("Write something first"); null }
+      note == null -> repo.addNote(jobId, id, text.trim())
+      else -> repo.saveNote(jobId, id, text.trim())
+    }
+  }
 }
 
 /** Something that was said on a job, to be changed or deleted. */
@@ -95,9 +122,13 @@ data class JobFacts(
   val deadline: String? = null,
   val url: String = "",
   val posting: String = "",
+  /** Only on a phone without a server, as the next. */
+  val appliedOn: String? = null,
+  val followUpOn: String? = null,
 )
 
-fun factsOf(j: Job) = JobFacts(j.title, j.company, j.location, j.salary, j.language, j.visa, j.postedOn, j.deadline, j.url.orEmpty(), j.posting)
+fun factsOf(j: Job) =
+  JobFacts(j.title, j.company, j.location, j.salary, j.language, j.visa, j.postedOn, j.deadline, j.url.orEmpty(), j.posting, j.submittedAt?.let { dayIso(it) }, j.followUpAt?.let { dayIso(it) })
 
 /** What of [now] differs from [before], as it is sent: only that, and null for what was emptied. Null when the address isn't one. */
 fun changedFacts(before: JobFacts, now: JobFacts): JsonObject? {
@@ -114,6 +145,8 @@ fun changedFacts(before: JobFacts, now: JobFacts): JsonObject? {
   day("deadline", before.deadline, now.deadline)
   if (now.url.trim() != before.url) changed["url"] = if (now.url.isBlank()) JsonNull else JsonPrimitive(webAddress(now.url) ?: return null)
   text("posting", before.posting, now.posting)
+  if (now.appliedOn != before.appliedOn) changed["submittedAt"] = now.appliedOn?.let { JsonPrimitive(dayMillis(it)) } ?: JsonNull
+  if (now.followUpOn != before.followUpOn) changed["followUpAt"] = now.followUpOn?.let { JsonPrimitive(dayMillis(it, DUE_HOUR)) } ?: JsonNull
   return JsonObject(changed)
 }
 
@@ -125,7 +158,8 @@ fun JobFormScreen(jobId: String, onBack: () -> Unit) = FormScaffold("The facts",
   // Compared with what the form opened with: what an agent changes meanwhile isn't put back.
   val before by rememberDraft(JobFacts.serializer()) { factsOf(job) }
   var f by rememberDraft(JobFacts.serializer()) { factsOf(job) }
-  PaddedCard {
+  if (phoneAlone() != null) TrackerFacts(f, job.status) { f = it }
+  else PaddedCard {
   Line(f.title, { f = f.copy(title = it) }, "Title")
   Line(f.company, { f = f.copy(company = it) }, "Company")
   Line(f.location, { f = f.copy(location = it) }, "Location")
@@ -146,16 +180,83 @@ fun JobFormScreen(jobId: String, onBack: () -> Unit) = FormScaffold("The facts",
   }
 }
 
-/** A day that may be unknown (null). */
+/** What the person writes down about a job themselves. Nothing of it is needed. [status]: before it is sent there is nothing to follow up on. */
 @Composable
-private fun DayField(label: String, iso: String?, onChange: (String?) -> Unit) = Column {
+private fun TrackerFacts(f: JobFacts, status: String, onChange: (JobFacts) -> Unit) {
+  PaddedCard {
+    Line(f.title, { onChange(f.copy(title = it)) }, "Title")
+    Line(f.company, { onChange(f.copy(company = it)) }, "Company")
+    Line(f.url, { onChange(f.copy(url = it)) }, "Web address", keyboard = KeyboardType.Uri)
+    Line(f.location, { onChange(f.copy(location = it)) }, "Place")
+    Line(f.salary, { onChange(f.copy(salary = it)) }, "Pay")
+  }
+  PaddedCard {
+    DayField("Apply until", f.deadline) { onChange(f.copy(deadline = it)) }
+    if (status != FOUND) DayField("Applied on", f.appliedOn) { onChange(f.copy(appliedOn = it)) }
+    if (status in setOf(SUBMITTED, INTERVIEW, OFFER)) DayField("Follow up on", f.followUpOn) { onChange(f.copy(followUpOn = it)) }
+  }
+  PaddedCard { LongText(f.posting, { onChange(f.copy(posting = it)) }, "The text of the ad", hint = "Ads disappear. Keep a copy for the interview.") }
+}
+
+/** A day that may be unknown (null), unless it isn't [optional]. */
+@Composable
+fun DayField(label: String, iso: String?, optional: Boolean = true, onChange: (String?) -> Unit) = Column {
   CalendarDateField(
     iso?.let(CalDate::parseIso)?.let { PickedDate(Calendar.Gregorian, it.m, it.d, it.y) },
     { picked -> onChange(picked.year?.let { Cal.convert(CalDate(it, picked.month, picked.day), picked.calendar, Calendar.Gregorian).iso() }) },
     label = label,
     allowNoYear = false,
   )
-  if (iso != null) TextButton(onClick = { onChange(null) }) { Text("Clear") }
+  if (iso != null && optional) TextButton(onClick = { onChange(null) }) { Text("Clear") }
+}
+
+/**
+ * Adds a job to the ones on this phone, typed here or shared from another app: then its address, or the text of the ad,
+ * is filled in. Leaving throws it away.
+ */
+@Composable
+fun TrackJobScreen(onBack: () -> Unit, onAdded: (SavedJob, Change) -> Unit) {
+  val drafts = LocalNewJob.current
+  val phone = phoneAlone() ?: return
+  val scope = rememberCoroutineScope()
+  val state by drafts.state.collectAsStateWithLifecycle()
+  LaunchedEffect(Unit) { if (state == null) drafts.start() }
+  val leave = {
+    drafts.clear()
+    onBack()
+  }
+  BackHandler(onBack = leave)
+
+  val draft = state ?: return
+  val undo = LocalUndo.current
+  // Another one was shared: the form starts over with it.
+  key(draft.id) {
+    var f by rememberDraft(JobFacts.serializer()) {
+      val address = if (draft.asLink) sharedAddress(draft.text) else null
+      JobFacts(title = draft.title, url = address.orEmpty(), posting = if (address == null) draft.text else "")
+    }
+    var busy by remember { mutableStateOf(false) }
+    val add: () -> Unit = add@{
+      val address = webAddress(f.url)
+      if (f.url.isNotBlank() && address == null) return@add undo.tell("That isn't a web address", problem = true)
+      if (f.title.isBlank() && f.company.isBlank() && address == null) return@add undo.tell("Write a title or a company first", problem = true)
+      busy = true
+      val job = Job(draft.id, f.title.trim(), f.company.trim(), f.location.trim(), f.salary.trim(), url = address, deadline = f.deadline, posting = f.posting.trim())
+      scope.launch {
+        failure {
+          var saved: SavedJob? = null
+          val change = phone.change(listOf(job.id)) { add(job).also { saved = it.value } }
+          drafts.clear()
+          onAdded(saved!!, change)
+        }?.let { undo.tell("Not added: $it", problem = true) }
+        busy = false
+      }
+    }
+    FormScaffold("Add a job", leave, bottomBar = { ActionBar { PrimaryButton(add, Modifier.weight(1f), enabled = !busy) { Text("Add the job") } } }, snackbarHost = { undo.Host() }) {
+      Hint("A title or a company is enough. Everything else can wait.")
+      TrackerFacts(f, FOUND) { f = it }
+    }
+  }
 }
 
 /**

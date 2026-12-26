@@ -54,6 +54,8 @@ import app.coco.jobs.data.Entry
 import app.coco.jobs.data.Link
 import app.coco.jobs.data.NewJobDraft
 import app.coco.jobs.data.ProfileResponse
+import app.coco.jobs.data.JobsData
+import app.coco.jobs.data.PhoneData
 import app.coco.jobs.data.ServerData
 import app.coco.jobs.data.failure
 import app.coco.jobs.data.reason
@@ -61,15 +63,22 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 
-/** The app's data for the screens below, or a test's. */
-val LocalData = staticCompositionLocalOf<ServerData> { error("No ServerData provided") }
+/** The jobs the screens below show: those on the server, or those on this phone alone. */
+val LocalData = staticCompositionLocalOf<JobsData> { error("No JobsData provided") }
+
+/** For the screens there are only with a server. */
+val LocalServer = staticCompositionLocalOf<ServerData> { error("No ServerData provided") }
+
+/** The jobs on this phone when they are only there, so that a screen leaves out what takes a server; else null. */
+@Composable
+fun phoneAlone(): PhoneData? = LocalData.current as? PhoneData
 val LocalDrafts = staticCompositionLocalOf<Drafts> { error("No Drafts provided") }
 val LocalNewJob = staticCompositionLocalOf<NewJobDraft> { error("No NewJobDraft provided") }
 
 /** The profile as last seen; loaded when nothing is known yet (a form reopened after the app was killed). */
 @Composable
 fun rememberProfile(): ProfileResponse? {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val profile by repo.profile.collectAsStateWithLifecycle()
   LaunchedEffect(profile == null) { if (profile == null) runCatching { repo.refresh() } }
   return profile
@@ -78,7 +87,7 @@ fun rememberProfile(): ProfileResponse? {
 /** An entry with everything in it, as last seen; loaded when it isn't known yet. */
 @Composable
 fun rememberEntry(id: String): Entry? {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val entries by repo.entries.collectAsStateWithLifecycle()
   val entry = entries[id]
   LaunchedEffect(id, entry == null) { if (entry == null) runCatching { repo.refreshEntry(id) } }

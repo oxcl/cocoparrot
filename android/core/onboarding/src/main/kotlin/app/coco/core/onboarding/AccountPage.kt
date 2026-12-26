@@ -59,9 +59,10 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
     signedOut = {
       if (sync == null || onboarding.syncs == null) LaunchedEffect(Unit) { onBack() }
       else PaddedCard {
-        Text(if (onboarding.needsServer != null) "No server yet" else "Sync is off", style = MaterialTheme.typography.bodyLarge)
-        SettingsNote(onboarding.needsServer ?: "Everything is on this phone alone. Turn it on to have ${onboarding.syncs} on your other phones and in the browser.")
-        PrimaryButton({ page = SYNC }, Modifier.fillMaxWidth()) { Text(if (onboarding.needsServer != null) "Set up a server" else "Set up sync") }
+        Text("Sync is off", style = MaterialTheme.typography.bodyLarge)
+        SettingsNote("Everything is on this phone alone. Turn it on to have ${onboarding.syncs} on your other phones and in the browser.")
+        onboarding.serverNote?.let { SettingsNote(it) }
+        PrimaryButton({ page = SYNC }, Modifier.fillMaxWidth()) { Text("Set up sync") }
       }
     },
   )

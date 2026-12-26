@@ -28,7 +28,7 @@ import app.coco.jobs.data.VOLUNTEER
 @Composable
 fun EntryFormScreen(type: String, entryId: String?, onBack: () -> Unit, onAdded: (String) -> Unit) =
   FormScaffold(entryType(type).one.let { if (entryId == null) "New: $it" else "Change: $it" }, onBack) {
-    val repo = LocalData.current.profile
+    val repo = LocalServer.current.profile
     val existing = entryId?.let { rememberEntry(it) ?: return@FormScaffold Hint("Loading…") }
     val id = rememberSaveable { entryId ?: newId() }
     var data by rememberDraft(EntryData.serializer()) { existing?.data ?: EntryData() }

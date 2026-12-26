@@ -32,7 +32,7 @@ import kotlinx.serialization.builtins.serializer
 /** One piece of material: [materialId], or a new one. [entryId] says where it is (or goes); null: in general. */
 @Composable
 fun MaterialScreen(entryId: String?, materialId: String?, onBack: () -> Unit) = FormScaffold(if (materialId == null) "New material" else "Material", onBack) {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val profile = rememberProfile() ?: return@FormScaffold Hint("Loading…")
   val existing = materialId?.let { id ->
     val known = if (entryId == null) profile.general else rememberEntry(entryId)?.material ?: return@FormScaffold Hint("Loading…")
@@ -80,7 +80,7 @@ fun OpenLink(url: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BulletScreen(entryId: String, bulletId: String?, onBack: () -> Unit) = FormScaffold(if (bulletId == null) "New bullet" else "Bullet", onBack) {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val entry = rememberEntry(entryId) ?: return@FormScaffold Hint("Loading…")
   val general = rememberProfile()?.general.orEmpty()
   val existing: Bullet? = bulletId?.let { id -> rememberOpened(entry.bullets.firstOrNull { it.id == id }) ?: return@FormScaffold Hint("It isn't here any more.") }

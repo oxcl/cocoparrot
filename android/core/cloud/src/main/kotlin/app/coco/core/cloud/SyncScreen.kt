@@ -75,8 +75,8 @@ fun SyncRow(account: CocoAccount, what: String, onSetUp: () -> Unit, onAccount: 
 
 /**
  * Turning on sync: a server on the person's own Cloudflare account, or signing in to one they have. [onDone] is called
- * once signed in; [afterSignIn] is the app's own part of signing in. [title] and [why] are for an app that needs
- * its server for more than sync: [why] then also says what it may cost.
+ * once signed in; [afterSignIn] is the app's own part of signing in. [title] and [why] are for an app
+ * whose server is more than sync, or may cost something: [why] says so.
  */
 @Composable
 fun SyncScreen(

@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 /** Where the public part of the profile is sent when it changes, the secret the website checks it with, and how the last try went. */
 @Composable
 fun WebsiteHookScreen(onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   var hook by remember { mutableStateOf<WebsiteHook?>(null) }
   val error = rememberLoading(Unit) { hook = control.websiteHook() }
   FormScaffold("Your website", onBack) {
@@ -39,7 +39,7 @@ fun WebsiteHookScreen(onBack: () -> Unit) {
 @Composable
 private fun HookForm(now: WebsiteHook, onChange: (WebsiteHook) -> Unit) {
   val context = LocalContext.current
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val scope = rememberCoroutineScope()
   var url by rememberSaveable { mutableStateOf(now.url) }
   var busy by remember { mutableStateOf(false) }

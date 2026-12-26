@@ -28,6 +28,12 @@ fun filterOf(status: String): String = when (status) {
   else -> FILTER_ACTIVE
 }
 
+/** Whether every word of [query] is in one of [texts], however they are spelled. */
+fun matches(query: String, vararg texts: String?): Boolean {
+  val text = TextFold.normalize(texts.joinToString("\n") { it.orEmpty() })
+  return CocoQuery.parse(query).terms.all { it in text }
+}
+
 /** The jobs the Jobs tab shows: those of [filter] in which [query] is found, as far as they are loaded. */
 @Serializable
 data class JobList(
@@ -43,13 +49,13 @@ data class JobList(
 
 /**
  * The jobs on this phone: the list the Jobs tab shows and the jobs that were opened, as last seen (from [seen]) and
- * refreshed from the server. Everything is saved on the server first, and every change can be undone ([ServerData.undo]).
+ * refreshed from where they are kept. Everything is saved there first, and every change can be undone ([JobsData.undo]).
  */
 class JobsRepository(
-  private val seen: SeenStore,
+  private val seen: Seen,
   private val scope: CoroutineScope,
   private val io: CoroutineContext = Dispatchers.IO,
-  private val api: () -> JobsApi,
+  private val api: () -> JobsSource,
 ) {
   private val _list = MutableStateFlow(JobList())
   private val _details = MutableStateFlow<Map<String, Job>>(emptyMap())
@@ -69,7 +75,7 @@ class JobsRepository(
       val kept = seen.get(listKey(filter), JobList.serializer()) ?: JobList(filter)
       val terms = CocoQuery.parse(query).terms
       _list.value = if (terms.isEmpty()) kept.copy(query = query)
-      else JobList(filter, query, kept.jobs.filter { job -> TextFold.normalize(listOf(job.title, job.company, job.location, job.url.orEmpty()).joinToString("\n")).let { text -> terms.all { it in text } } }, counts = now.counts)
+      else JobList(filter, query, kept.jobs.filter { matches(query, it.title, it.company, it.location, it.url) }, counts = now.counts)
     }
     refresh()
   }
@@ -122,9 +128,6 @@ class JobsRepository(
       throw e
     }
   }
-
-  /** The file of a job's CV. */
-  suspend fun cvFile(jobId: String): ByteArray = api().cvPdf(jobId)
 
   // ---------------------------------------------------------------- Changes
 

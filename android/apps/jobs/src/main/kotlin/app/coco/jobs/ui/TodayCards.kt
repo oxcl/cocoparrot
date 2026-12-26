@@ -48,11 +48,15 @@ import app.coco.core.ui.Tones
 import app.coco.jobs.OpenAgents
 import app.coco.jobs.OpenHistory
 import app.coco.jobs.OpenJob
+import app.coco.jobs.data.ANSWER_OFFER
 import app.coco.jobs.data.Change
+import app.coco.jobs.data.DEADLINE
 import app.coco.jobs.data.Detail
 import app.coco.jobs.data.Draft
 import app.coco.jobs.data.DraftState
+import app.coco.jobs.data.FOLLOW_UP
 import app.coco.jobs.data.FormAnswer
+import app.coco.jobs.data.JobSummary
 import app.coco.jobs.data.Material
 import app.coco.jobs.data.TodayItem
 import kotlinx.coroutines.Dispatchers
@@ -91,11 +95,24 @@ fun TodoCard(item: TodayItem, open: Boolean, onToggle: () -> Unit, go: (NavKey) 
             Done(item, "I wrote to them")
             Buttons { NotNeeded(item); OpenItsJob(item, go) }
           }
+          DEADLINE -> Deadline(item, go)
+          ANSWER_OFFER -> {
+            Text("Once you have answered them, say what you said. The job is closed then.")
+            Buttons {
+              Doing(item, "accept", "I accepted", "Congratulations! The job is closed")
+              Doing(item, "decline", "I declined", "Closed")
+              OpenItsJob(item, go)
+            }
+          }
           FOLLOW_UP -> {
-            item.data.submittedAt?.let { Fact("Submitted", momentText(it, use24Hour())) }
+            item.data.submittedAt?.let { if (phoneAlone() != null) Fact("Applied", bothDates(dayIso(it))) else Fact("Submitted", momentText(it, use24Hour())) }
             item.data.contacts.forEach { Inset("Person there") { ContactFacts(it) } }
             Done(item, "I followed up")
-            Buttons { NotNeeded(item); OpenItsJob(item, go) }
+            Buttons {
+              if (phoneAlone() != null) Doing(item, "later", "Remind me in a week", "You are reminded in a week")
+              NotNeeded(item)
+              OpenItsJob(item, go)
+            }
           }
           PREPARE -> {
             Text("Everything about the job, the company and its people, and what you sent them, is on the job's page.")
@@ -143,13 +160,14 @@ private const val NOT_DONE = "Not done"
 /** The draft, what it rests on, and room for the owner's words right below, so both stay in view while they write. */
 @Composable
 private fun ColumnScope.Rewriting(item: TodayItem, go: (NavKey) -> Unit) {
+  val server = LocalServer.current
   val repo = LocalData.current.today
   val undo = LocalUndo.current
   val answer = item.data.kind == "answer"
   item.data.draft?.let { draft -> Inset("The draft", tone = Tones.Blue) { SelectionContainer { Text(draft) } } }
   if (item.data.sources.isNotEmpty()) Inset("What it rests on") { item.data.sources.forEach { SourceText(it) } }
   OwnWords(
-    item, "In your words", "Save my words", "Saved in your words", send = { repo.rewrite(item, it) },
+    item, "In your words", "Save my words", "Saved in your words", send = { server.rewrite(item, it) },
     also = { if (answer) SecondaryButton(onClick = { undo.each(listOf("accept"), "Accepted as it is", NOT_DONE) { repo.act(item, it) } }) { Text("Accept it as it is") } },
   ) {
     TextButton(onClick = { undo.each(listOf("drop"), "Dropped", NOT_DONE) { repo.act(item, it) } }) {
@@ -161,27 +179,57 @@ private fun ColumnScope.Rewriting(item: TodayItem, go: (NavKey) -> Unit) {
 
 @Composable
 private fun ColumnScope.Answering(item: TodayItem, go: (NavKey) -> Unit) {
-  val repo = LocalData.current.today
+  val server = LocalServer.current
   OwnWords(
-    item, "Your answer", "Save the answer", "Answer saved", send = { repo.answer(item, it) },
+    item, "Your answer", "Save the answer", "Answer saved", send = { server.answer(item, it) },
     below = { Hint("It is kept in your profile where it belongs, so nobody asks again.") }, also = { NotNeeded(item) },
   ) { OpenItsJob(item, go) }
+}
+
+/** A job that can be applied to for only a little longer. */
+@Composable
+private fun Deadline(item: TodayItem, go: (NavKey) -> Unit) {
+  val job = item.job ?: return
+  val phone = phoneAlone() ?: return
+  var applying by rememberSaveable { mutableStateOf(false) }
+  item.data.deadline?.let { Fact("Apply until", bothDates(it)) }
+  item.data.url?.let { OpenOnItsSite(it) }
+  PrimaryButton(onClick = { applying = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text("I applied") }
+  Buttons {
+    Doing(item, "dismiss", "I won't apply", "Closed")
+    OpenItsJob(item, go)
+  }
+  if (applying) AppliedDialog(listOf(JobSummary(job.id, job.title, job.company, url = job.url)), phone) { applying = false }
+}
+
+/** The page of the job, or of its form. */
+@Composable
+private fun OpenOnItsSite(address: String) {
+  val undo = LocalUndo.current
+  val browser = LocalUriHandler.current
+  if (webAddress(address) == address) SecondaryButton(
+    onClick = { runCatching { browser.openUri(address) }.onFailure { undo.tell("No app on this phone opens web addresses", problem = true) } },
+    modifier = Modifier.fillMaxWidth(),
+    icon = Icons.AutoMirrored.Outlined.OpenInNew,
+  ) { Text("Open on ${hostOf(address) ?: "the web"}") }
+}
+
+@Composable
+private fun Doing(item: TodayItem, action: String, label: String, done: String) {
+  val undo = LocalUndo.current
+  val repo = LocalData.current.today
+  SecondaryButton(onClick = { undo.each(listOf(action), done, NOT_DONE) { repo.act(item, it) } }) { Text(label) }
 }
 
 @Composable
 private fun ColumnScope.Submitting(item: TodayItem, go: (NavKey) -> Unit) {
   val repo = LocalData.current.today
   val undo = LocalUndo.current
-  val browser = LocalUriHandler.current
   val job = item.job ?: return
   var asking by rememberSaveable { mutableStateOf(false) }
   item.data.deadline?.let { Fact("Apply until", bothDates(it)) }
   val url = item.data.url?.takeIf { webAddress(it) == it }
-  if (url != null) SecondaryButton(
-    onClick = { runCatching { browser.openUri(url) }.onFailure { undo.tell("No app on this phone opens web addresses", problem = true) } },
-    modifier = Modifier.fillMaxWidth(),
-    icon = Icons.AutoMirrored.Outlined.OpenInNew,
-  ) { Text("Open on ${hostOf(url) ?: "the web"}") }
+  if (url != null) OpenOnItsSite(url)
   else Hint("The address of the form isn't known. Look where you saw the ad.")
   if (item.data.details.isNotEmpty()) Inset("Your details") { item.data.details.forEach { DetailToCopy(it) } }
   Inset("The CV") { CvFile(job.id, job.company, item.data.pdf) }

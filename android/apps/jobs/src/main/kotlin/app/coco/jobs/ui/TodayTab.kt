@@ -43,9 +43,10 @@ fun rememberItem(id: String): TodayItem? {
 /**
  * What needs the owner: what can't wait on top, then at most five to-dos at a time, then what happened. A tap opens an
  * item where it is, with everything needed to do it. [onBack]: it lies over another screen (opened by a notification).
+ * [above] comes before the items, [nothing] in place of them when there are none.
  */
 @Composable
-fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null) {
+fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Composable () -> Unit> = emptyList(), nothing: (@Composable () -> Unit)? = null) {
   val repo = LocalData.current.today
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
@@ -70,7 +71,7 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null) {
       // The card that closes for it may have been above: what was opened is shown from its start.
       if (open != null) scope.launch {
         withFrameNanos {}
-        val row = (if (failed == null) 0 else 1) + (today.top + today.todo).indexOfFirst { it.id == id }
+        val row = (if (failed == null) 0 else 1) + above.size + (today.top + today.todo).indexOfFirst { it.id == id }
         if (row < list.firstVisibleItemIndex || row == list.firstVisibleItemIndex && list.firstVisibleItemScrollOffset > 0) list.scrollToItem(row)
       }
     }
@@ -88,10 +89,12 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null) {
         }
       },
       cards = true,
-      emptyText = emptyText(today),
+      emptyText = if (nothing != null) null else emptyText(today),
+      empty = nothing,
       state = list,
       header = {
         failed?.let { item(key = "offline") { Offline(it) } }
+        items(above.size, key = { "above:$it" }) { above[it]() }
         items(today.top, key = { it.id }) { card(it) }
       },
       footer = {

@@ -68,7 +68,7 @@ fun HistoryScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
 /** One round of an agent's work: what it was for, what came out of it, and everything it did. */
 @Composable
 fun RunScreen(runId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val runs by control.runs.collectAsStateWithLifecycle()
   val run = runs[runId]
   FeedScreen("Run", "all", runId, go, onBack, alsoLoad = { control.refreshRun(runId) }) {
@@ -110,7 +110,7 @@ private fun SkippedFacts(s: SkippedJob) = PaddedCard {
 /** History page by page, with [header] above it: all of it narrowed to [filter], or that of one run. */
 @Composable
 private fun FeedScreen(title: String, filter: String, runId: String?, go: (NavKey) -> Unit, onBack: () -> Unit, alsoLoad: suspend () -> Unit = {}, header: LazyListScope.() -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val scope = rememberCoroutineScope()
   val feed = remember(filter, runId) { control.feed(filter, runId) }
   val page by feed.state.collectAsStateWithLifecycle()
@@ -153,7 +153,7 @@ private fun FeedScreen(title: String, filter: String, runId: String?, go: (NavKe
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ActivityScreen(id: Long, go: (NavKey) -> Unit, onBack: () -> Unit) {
-  val data = LocalData.current
+  val data = LocalServer.current
   val undo = LocalUndo.current
   val rows by data.control.rows.collectAsStateWithLifecycle()
   val row = rows[id]

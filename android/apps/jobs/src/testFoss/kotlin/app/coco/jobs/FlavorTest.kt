@@ -10,6 +10,7 @@ class FlavorTest {
     assertEquals(listOf("unified"), PushTransport.discover().map { it.id })
     assertEquals("", BuildConfig.DEFAULT_SERVER_URL)
     assertEquals("", BuildConfig.DEFAULT_AUTH_URL)
+    assertEquals("", BuildConfig.CALENDAR_DOWNLOAD)
     for (name in listOf("com.google.firebase.FirebaseApp", "com.google.android.gms.common.GoogleApiAvailability")) {
       try {
         Class.forName(name)

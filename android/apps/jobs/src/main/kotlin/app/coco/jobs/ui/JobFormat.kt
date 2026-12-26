@@ -1,5 +1,6 @@
 package app.coco.jobs.ui
 
+import androidx.compose.runtime.Composable
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.CalDate
 import app.coco.core.calendar.Calendar
@@ -44,6 +45,10 @@ val JOB_STATUSES = listOf(
   JobStatus(CLOSED, "Closed", "It is over, or the job is gone. Nothing more is done for it."),
 )
 
+/** What a status is called here: fewer of them on a phone without a server. */
+@Composable
+fun statusLabel(id: String): String = if (phoneAlone() != null) trackerStatus(id).label else jobStatus(id).label
+
 fun jobStatus(id: String): JobStatus = JOB_STATUSES.firstOrNull { it.id == id } ?: JobStatus(id, id, "")
 
 val JOB_FILTERS = listOf(FILTER_ACTIVE to "Active", FILTER_SUBMITTED to "Submitted", FILTER_SKIPPED to "Skipped", FILTER_CLOSED to "Closed")
@@ -54,7 +59,7 @@ fun canSkip(j: JobSummary): Boolean = j.status in setOf(FOUND, SHORTLISTED, PREP
 /** "Bring back" is for jobs that ended. */
 fun canBringBack(j: JobSummary): Boolean = j.status in setOf(SKIPPED, REJECTED, CLOSED)
 
-fun Job.summary() = JobSummary(id, title, company, location, salary, status, statusReason, verdict, verdictLine, priority, postedOn, createdAt, needsDetails, url)
+fun Job.summary() = JobSummary(id, title, company, location, salary, status, statusReason, verdict, verdictLine, priority, postedOn, createdAt, needsDetails, url, deadline)
 
 /** "example.org" of an address; null when it has none. */
 fun hostOf(url: String?): String? = url?.let { runCatching { URI(it).host }.getOrNull() }?.removePrefix("www.")

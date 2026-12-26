@@ -9,5 +9,6 @@ class FlavorTest {
     assertEquals(listOf("fcm", "unified"), PushTransport.discover().map { it.id })
     assertEquals("https://jobs.cocoparrot.com", BuildConfig.DEFAULT_SERVER_URL)
     assertEquals("https://auth.cocoparrot.com", BuildConfig.DEFAULT_AUTH_URL)
+    assertEquals("https://github.com/oxcl/cocoparrot/releases/download/calendar/coco-calendar.apk", BuildConfig.CALENDAR_DOWNLOAD)
   }
 }

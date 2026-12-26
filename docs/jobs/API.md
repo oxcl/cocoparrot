@@ -129,6 +129,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `PUT /jobs/:id` M | any subset of title, company, location, salary, language, visa, deadline, postedOn, url, posting → Job. 409 for another job's address, and for another company while it is being researched (`shortlisted`) |
 | `POST /jobs/status` M | `{ ids: [..100], status, reason? }` → `{ changed }`: all of them or, when one can't have it, none. Jobs that have it already don't count |
 | `POST /jobs/:id/submitted` | the owner sent it → `{ ok: true }` |
+| `POST /jobs/move` | see "Jobs from the phone" → `{ ok: true }` |
 | `GET /jobs/:id/cv.pdf` | the exact file: the one that was sent, else the one that would be sent now. 409 saying what is missing while there can't be one, 404 when none was sent from here |
 | `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. The owner's is a message to Coco, and mostly answered when this returns ("Talking to Coco"). `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |
 | `GET /today`, `POST /today/more`, `POST /today/:id/…` | see "Today" |
@@ -249,6 +250,20 @@ without `manage` get `job` in the shape of the list.
 (host lowercased, `utm_*`, `gclid`, `fbclid` and a trailing slash ignored) or, without a URL, the same company, title and
 posting (what the owner's bare text doesn't say yet makes no difference). The owner's app repeating its own `id` gets
 `duplicate: false`. Only exact duplicates are dropped; everything else is the agents' to judge. Every new job gets Judge work.
+
+### Jobs from the phone
+
+Without a server the app keeps jobs on the phone alone, in the shapes and statuses of this document (`found submitted interview
+offer rejected closed`, read as Saved, Applied, …). After signing in it sends them here one at a time with `POST /jobs/move`, and
+lets go of each once it was answered; what is refused stays on the phone, and the Jobs tab says why. Nothing may be lost:
+
+- the body is the job: `id, title, company, location, salary, language, visa, postedOn, deadline, url, posting, status,
+  statusReason, createdAt, submittedAt, followUpAt, contacts: [{id, name, role, link, facts}], notes: [{id, text, createdAt}],
+  history: [{at, summary}]`. No fact is needed. Sent again, it is there once;
+- its notes keep their dates and count as heard: Coco doesn't answer them. Contacts become notes, because the ones here are the
+  company's and give way to what research finds. Its history becomes `activity` rows that can't be undone;
+- a saved one starts work as an added one does;
+- a job with the same address that is here already stays as it is; what the phone had goes onto it as notes.
 
 ## Work
 

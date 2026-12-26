@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 /** The Control tab: what the agents did, what they look for, who they are and what they are told; each on its own page. */
 @Composable
 fun ControlTab(go: (NavKey) -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val latest by control.latest.collectAsStateWithLifecycle()
   val search by control.search.collectAsStateWithLifecycle()
   val agents by control.agents.collectAsStateWithLifecycle()

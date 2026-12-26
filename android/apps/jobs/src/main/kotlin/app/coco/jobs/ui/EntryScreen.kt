@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun EntryScreen(entryId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   val context = LocalContext.current
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   val entries by repo.entries.collectAsStateWithLifecycle()

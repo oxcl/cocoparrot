@@ -19,12 +19,14 @@ android {
     create("full") {
       dimension = "distribution"
       isDefault = true
+      buildConfigField("String", "CALENDAR_DOWNLOAD", "\"https://github.com/oxcl/cocoparrot/releases/download/calendar/coco-calendar.apk\"")
     }
     // For F-Droid and GitHub: no Google code, and no servers (whoever installs it enters their own when signing in).
     create("foss") {
       dimension = "distribution"
       buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
       buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
+      buildConfigField("String", "CALENDAR_DOWNLOAD", "\"\"")
     }
   }
   // No block of dependency metadata (signed for Google) in the APK.
@@ -51,6 +53,8 @@ dependencies {
   implementation(project(":core:ui"))
   implementation(project(":core:update"))
   implementation(project(":core:push"))
+  implementation(project(":core:handover"))
+  implementation(project(":core:alarm"))
   implementation(project(":core:push-socket"))
   implementation(project(":core:push-unified"))
 
