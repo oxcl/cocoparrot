@@ -64,7 +64,7 @@ fun CocoAccountRow(account: CocoAccount, onClick: () -> Unit) {
  * product's cleanup and then calls [CocoAccount.signOut]. [onBack] leaves the page; it is also called when nobody is
  * signed in any more, so that the page doesn't stay behind. [what] is what the app also has without an account
  * ("birthdays"): signing out then asks whether it stays on the phone, else `remove` is true; [unsent] is whether some
- * of it is only on this phone yet, which removing would lose. [ownServer] is about a server the app set up itself
+ * of it is only on this phone yet, which removing, or signing out without [what], would lose. [ownServer] is about a server the app set up itself
  * (core:cloud), whose owner has no password. [more] are further sections. With [signedOut] the page is also there without an
  * account, and shows that instead.
  */
@@ -124,6 +124,7 @@ private fun AccountContents(
   var changingPassword by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
   var askingWhat by remember { mutableStateOf(false) }
+  var losingAll by remember { mutableStateOf(false) }
 
   fun signOut(remove: Boolean) {
     busy = true
@@ -145,7 +146,7 @@ private fun AccountContents(
       SettingsNote("Server: ${account.servers.authUrl}")
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (hasPassword) SecondaryButton(onClick = { changingPassword = true }) { Text("Change password") }
-        SecondaryButton(enabled = !busy, onClick = { if (what == null) signOut(remove = true) else askingWhat = true }) { Text(if (busy) "Signing out…" else "Sign out") }
+        SecondaryButton(enabled = !busy, onClick = { if (what != null) askingWhat = true else scope.launch { if (unsent()) losingAll = true else signOut(remove = true) } }) { Text(if (busy) "Signing out…" else "Sign out") }
       }
       message?.let { SettingsNote(it) }
     },
@@ -184,6 +185,15 @@ private fun AccountContents(
     text = "Your $what stop syncing with this phone. Keep the ones that are on it, or remove them from it? " + if (losing) UNSENT else "On the server nothing changes.",
     onDismiss = { askingWhat = false },
   ) { keep -> askingWhat = false; signOut(remove = !keep) }
+
+  // An app that has nothing without an account: there is no keeping, only waiting until it is sent.
+  if (losingAll) AlertDialog(
+    onDismissRequest = { losingAll = false },
+    title = { Text("Sign out?") },
+    text = { Text("Some changes haven't reached the server yet: signing out loses them.") },
+    confirmButton = { TextButton({ losingAll = false; signOut(remove = true) }) { Text("Sign out", color = MaterialTheme.colorScheme.error) } },
+    dismissButton = { TextButton({ losingAll = false }) { Text("Cancel") } },
+  )
 
   if (changingPassword) {
     ChangePasswordDialog(
