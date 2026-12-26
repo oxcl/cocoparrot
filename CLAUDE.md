@@ -52,7 +52,9 @@ Read these before changing anything in this repository. They apply to the whole 
 
 - Everything that waits for the owner is a task in **Today**, with everything needed to do it, and nowhere else. A button on
   a job's page is never the only sign that something is theirs to do (the owner's rule).
-- Don't ask the owner for steps an agent can take. The judge's verdict counts; nobody approves it.
+- With an assistant connected, don't ask the owner for steps it can take. The judge's verdict counts; nobody approves it.
+- Coco Jobs is becoming a job tracker for anyone, without AI, account or server; assistants are something one adds
+  ([`docs/jobs/TRACKER.md`](docs/jobs/TRACKER.md)). Nothing new may need an assistant to be of use.
 
 ## Android application ids
 
