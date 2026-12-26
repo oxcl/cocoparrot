@@ -31,7 +31,7 @@ An app opens to its content. No sign-in wall, no question about servers, no empt
   in place of the account row while there is no account.
 
 What can't be done without a server: Mail (it works on the mailboxes for you), and the assistants and CVs of Jobs. Mail
-opens to a short explanation and the set-up; Jobs still does, until it is a tracker of its own ([`jobs/TRACKER.md`](jobs/TRACKER.md)).
+opens to a short explanation and the set-up; Jobs is a tracker of its own without them ([`jobs/TRACKER.md`](jobs/TRACKER.md)).
 
 ## 2. Your own server, set up by the app
 
@@ -118,7 +118,7 @@ Google Play. Only Coco Push has a second one, with Google's push.
 - **Order matters.** The owner's installed apps kept the addresses of the servers only in the build until 25 December 2026;
   since then they are stored with the session (`SecureTokenStore.keepServers`). The defaults may go only once the owner's phones
   have run such a version.
-- **Our signature everywhere.** The apps recognise each other by their key (`CocoApps.isOurs`: reminders of Pills and Birthday
+- **Our signature everywhere.** The apps recognise each other by their key (`CocoApps.isOurs`: reminders of Pills, Birthday and Jobs
   in Calendar, one tap sign-in). F-Droid signs with keys of its own unless it can build the same APK byte for byte, and
   then ships ours. So builds have to be reproducible.
 

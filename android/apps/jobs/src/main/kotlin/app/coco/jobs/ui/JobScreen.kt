@@ -53,6 +53,7 @@ import app.coco.jobs.OpenRun
 import app.coco.jobs.data.Activity
 import app.coco.jobs.data.BY_BASICS
 import app.coco.jobs.data.BY_OWNER
+import app.coco.jobs.data.CLOSED
 import app.coco.jobs.data.Contact
 import app.coco.jobs.data.Documents
 import app.coco.jobs.data.FOUND
@@ -60,7 +61,9 @@ import app.coco.jobs.data.FormAnswer
 import app.coco.jobs.data.Job
 import app.coco.jobs.data.PdfInfo
 import app.coco.jobs.data.READY
+import app.coco.jobs.data.REJECTED
 import app.coco.jobs.data.SKIPPED
+import app.coco.jobs.data.ServerData
 import app.coco.jobs.data.failure
 import kotlinx.coroutines.launch
 
@@ -90,6 +93,7 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   var skipping by remember { mutableStateOf(false) }
   var choosing by remember { mutableStateOf(false) }
   var submitting by remember { mutableStateOf(false) }
+  val phone = phoneAlone()
 
   /** What is on its way to Coco. */
   var sending by remember { mutableStateOf<String?>(null) }
@@ -103,7 +107,8 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   ListScreen(
     "Job", onBack, error,
     bottomBar = {
-      if (job != null && part == JobPart.Talk) TalkComposer(job) { sending = it }
+      if (job != null && phone != null) TrackerActions(job, onApplied = { submitting = true }, onBringBack = { set(FOUND, done = "Saved again") })
+      else if (job != null && part == JobPart.Talk) TalkComposer(job) { sending = it }
       else if (job != null) JobActions(
         job,
         onSkip = { skipping = true },
@@ -119,6 +124,17 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
       return@ListScreen
     }
     item { Head(job, onStatus = { choosing = true }, onEdit = { go(EditJob(jobId)) }) }
+    if (phone != null) {
+      item { KeyFacts(job) }
+      posting(job) { go(OpenPosting(jobId)) }
+      kept(job, go)
+      item {
+        SecondaryButton(danger = true, onClick = {
+          undo.each(listOf(jobId), "Deleted", "Not deleted") { id -> phone.change(listOf(id)) { delete(listOf(id)) }.also { onBack() } }
+        }) { Text("Delete this job") }
+      }
+      return@ListScreen
+    }
     item { PartTabs(JobPart.entries.map { it to it.label }, part) { part = it } }
     if (part == JobPart.Resume) return@ListScreen resume(job, go)
     if (part == JobPart.Talk) return@ListScreen talk(job, sending) { go(EditNote(jobId, it.id)) }
@@ -129,10 +145,15 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
     contacts(job)
     answers(job)
     origin(job, go)
-    history(job, onOpen = { row -> data.control.open(row); go(OpenActivity(row.id)) })
+    history(job) { row -> (data as? ServerData)?.control?.open(row); go(OpenActivity(row.id)) }
   }
 
   if (skipping && job != null) SkipDialog("Skip ${jobTitle(job.summary())}?", { skipping = false }) { skipping = false; set(SKIPPED, it, "Skipped") }
+  if (job != null && phone != null) {
+    if (submitting) AppliedDialog(listOf(job.summary()), phone) { submitting = false }
+    if (choosing) StatusSheet(listOf(job.summary()), phone) { choosing = false }
+    return
+  }
   if (submitting && job != null) SubmittedDialog(jobTitle(job.summary()), { submitting = false }) {
     submitting = false
     undo.each(listOf(jobId), "Marked as submitted", "Not changed") { data.jobs.submitted(it) }
@@ -141,6 +162,17 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
     choosing = false
     set(status, reason, "Now ${jobStatus(status).label}")
   }
+}
+
+/** The same for a job that is only on this phone. */
+@Composable
+private fun TrackerActions(job: Job, onApplied: () -> Unit, onBringBack: () -> Unit) {
+  val (label, act) = when (trackerStatus(job.status).id) {
+    FOUND -> "I applied" to onApplied
+    REJECTED, CLOSED -> "Bring back" to onBringBack
+    else -> return
+  }
+  ActionBar { PrimaryButton(act, Modifier.weight(1f)) { Text(label) } }
 }
 
 /** What usually comes next for a job in this status, within the thumb's reach. */
@@ -178,14 +210,14 @@ private fun Head(job: Job, onStatus: () -> Unit, onEdit: () -> Unit) {
       if (job.company.isNotBlank()) SelectionContainer { Text(job.company, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      LabelPill(jobStatus(job.status).label, tone = statusTone(job.status))
+      LabelPill(statusLabel(job.status), tone = statusTone(job.status))
       verdictWord(job.verdict)?.let { LabelPill(it, tone = verdictTone(job.verdict)) }
       priorityWord(job.priority)?.let { LabelPill(it, tone = Tones.Neutral) }
     }
     statusReason(summary)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       SecondaryButton(onClick = onStatus) { Text("Change status") }
-      SecondaryButton(onClick = onEdit) { Text("Change the facts") }
+      SecondaryButton(onClick = onEdit) { Text(if (phoneAlone() != null) "Edit" else "Change the facts") }
       job.url?.takeIf { webAddress(it) == it }?.let { url ->
         SecondaryButton(onClick = { runCatching { browser.openUri(url) } }, icon = Icons.AutoMirrored.Outlined.OpenInNew) { Text("Open on ${hostOf(url) ?: "the web"}") }
       }
@@ -197,10 +229,11 @@ private fun Head(job: Job, onStatus: () -> Unit, onEdit: () -> Unit) {
 @Composable
 private fun KeyFacts(job: Job) {
   val time = use24Hour()
+  val phone = phoneAlone() != null
   FactGroup(
     jobFacts(job) + listOfNotNull(
-      job.submittedAt?.let { "Submitted" to momentText(it, time) },
-      job.followUpAt?.let { "Follow up" to momentText(it, time) },
+      job.submittedAt?.let { if (phone) "Applied" to bothDates(dayIso(it)) else "Submitted" to momentText(it, time) },
+      job.followUpAt?.let { "Follow up" to if (phone) bothDates(dayIso(it)) else momentText(it, time) },
       job.nextStep.ifBlank { null }?.let { "Next step" to it },
       if (job.items.isEmpty()) null else "Waiting for you in Today" to job.items.joinToString("\n") { it.title },
     ),
@@ -329,7 +362,7 @@ private fun LazyListScope.resume(job: Job, go: (NavKey) -> Unit) {
 @Composable
 fun CvFile(jobId: String, company: String, pdf: PdfInfo?) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
   val context = LocalContext.current
-  val data = LocalData.current
+  val server = LocalServer.current
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   val name = cvName(rememberProfile()?.basics?.name.orEmpty(), company)
@@ -338,7 +371,7 @@ fun CvFile(jobId: String, company: String, pdf: PdfInfo?) = Column(verticalArran
   fun fetch(failed: String = "The PDF can't be opened", use: suspend (Uri) -> Unit) {
     busy = true
     scope.launch {
-      failure { use(Documents.file(context, "cv-${pdf!!.hash}", name) { data.jobs.cvFile(jobId) }) }?.let { undo.tell("$failed: $it", problem = true) }
+      failure { use(Documents.file(context, "cv-${pdf!!.hash}", name) { server.cvFile(jobId) }) }?.let { undo.tell("$failed: $it", problem = true) }
       busy = false
     }
   }

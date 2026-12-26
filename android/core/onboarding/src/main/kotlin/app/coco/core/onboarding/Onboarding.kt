@@ -34,7 +34,8 @@ class Slide(val title: String, val text: String, val picture: @Composable (shown
 
 /**
  * Something Android lets only the person allow. [names] are asked for together with everyone else's; one that Android has a
- * page of its own for has [page] instead. Without a [required] one the app has nothing to do.
+ * page of its own for has [page] instead. Without a [required] one the app has nothing to do. One that isn't [needed] yet, such as
+ * notifications before there is a server to send them, is asked for once it is.
  */
 class AppPermission(
   val icon: ImageVector,
@@ -43,6 +44,7 @@ class AppPermission(
   val names: List<String> = emptyList(),
   val required: Boolean = false,
   val page: ((Context) -> Intent)? = null,
+  val needed: () -> Boolean = { true },
   val granted: (Context) -> Boolean = { c -> names.all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
 )
 
@@ -55,7 +57,7 @@ class OwnStep(val id: String, val needed: (Context) -> Boolean, val content: @Co
  *
  * [syncs] is what would be synced ("your birthdays"), null for an app without a server; [afterSignIn] the app's own part of
  * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing.
- * [needsServer] is for an app that can do nothing without its server: what the server does there and what it may cost.
+ * [serverNote] is for an app whose server is more than sync, or may cost something: what to know before setting one up.
  * [notifications] says what they are about in this app, null when none come from a server.
  */
 class Onboarding(
@@ -64,7 +66,7 @@ class Onboarding(
   val permissions: List<AppPermission> = emptyList(),
   val own: List<OwnStep> = emptyList(),
   val syncs: String? = null,
-  val needsServer: String? = null,
+  val serverNote: String? = null,
   val afterSignIn: suspend (AuthUser) -> Unit = {},
   val ai: String? = null,
   val notifications: String? = null,
@@ -103,11 +105,12 @@ fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
     visits++
     onPauseOrDispose {}
   }
-  val stuck = remember(visits) { onboarding.permissions.filter { it.required && !it.granted(context) } }
+  val stuck = remember(visits) { onboarding.permissions.filter { it.required && it.needed() && !it.granted(context) } }
 
   if (!done) {
     Steps(onboarding) {
-      store.asked += onboarding.permissions.map { it.id }
+      // Those that were allowed all along had no page to be asked on.
+      store.asked += onboarding.permissions.filter { it.needed() && it.granted(context) }.map { it.id }
       store.done = true
       done = true
       visits++
@@ -118,8 +121,8 @@ fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
     NotificationSetupScreen(onboarding.notifications!!, onDone = {})
   } else {
     content()
-    // One at a start, so that an update doesn't begin with a row of questions.
-    var new by remember { mutableStateOf(onboarding.permissions.firstOrNull { it.id !in store.asked && !it.granted(context) }) }
+    // One at a start, so that an update doesn't begin with a row of questions. Signing in may need another.
+    var new by remember(CocoAuth.account.isSignedIn, choice) { mutableStateOf(onboarding.permissions.firstOrNull { it.needed() && it.id !in store.asked && !it.granted(context) }) }
     new?.let { AskAccess(it) { _ -> store.asked += it.id; new = null } }
   }
 }
@@ -135,7 +138,7 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
 
   fun open(step: String): Boolean = when (step) {
     SLIDES -> onboarding.slides.isNotEmpty()
-    PERMISSIONS -> onboarding.permissions.any { !it.granted(context) }
+    PERMISSIONS -> onboarding.permissions.any { it.needed() && !it.granted(context) }
     TAKE_OVER -> !account.isSignedIn && elsewhere?.let { it.cloud != null || it.account != null } == true
     SYNC -> sync != null && !account.isSignedIn
     // Set up together with the server, so only for one an app set up; and once for all apps.
@@ -154,7 +157,10 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
   Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     when (now) {
       SLIDES -> SlidesPage(onboarding.slides, next)
-      PERMISSIONS -> PermissionsPage(onboarding.permissions, next)
+      PERMISSIONS -> {
+        val asked = remember { onboarding.permissions.filter { it.needed() } }
+        PermissionsPage(asked, onDone = { store.asked += asked.map { it.id }; next() })
+      }
       TAKE_OVER -> elsewhere?.let { TakeOverPage(it, onboarding, sync!!, onDone = next, onOwn = next) } ?: LaunchedEffect(Unit) { next() }
       SYNC -> {
         var wanted by rememberSaveable { mutableStateOf(false) }
@@ -172,7 +178,7 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
 @Composable
 internal fun SetUpServer(onboarding: Onboarding, sync: CloudSync, onBack: () -> Unit, onDone: () -> Unit) = SyncScreen(
   CocoAuth.account, onboarding.appName, onboarding.syncs!!, sync, onBack, onDone, onboarding.afterSignIn,
-  title = if (onboarding.needsServer != null) "Your server" else "Sync", why = onboarding.needsServer,
+  why = onboarding.serverNote,
 )
 
 /** Whether this app was started before. An app that was updated to its first version with this page has been. */

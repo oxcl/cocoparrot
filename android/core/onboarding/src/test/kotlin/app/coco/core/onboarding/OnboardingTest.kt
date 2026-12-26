@@ -110,12 +110,11 @@ class OnboardingTest {
     compose.onNodeWithText("Not now").assertIsDisplayed()
   }
 
-  @Test fun anAppThatNeedsItsServer_saysSoAndWhatItCosts() {
-    showSyncPage(Onboarding("Test", emptyList(), syncs = "your cakes", needsServer = "The server bakes. It may cost something."))
-    compose.onNodeWithText("Test needs a server").assertIsDisplayed()
+  @Test fun whatAServerMayCost_isSaidWithoutMakingItNeeded() {
+    showSyncPage(Onboarding("Test", emptyList(), syncs = "your cakes", serverNote = "The server bakes. It may cost something."))
+    compose.onNodeWithText("Everything works on this phone alone.", substring = true).assertIsDisplayed()
     compose.onNodeWithText("The server bakes. It may cost something.").assertIsDisplayed()
     compose.onNodeWithText("Not now").assertIsDisplayed()
-    compose.onNodeWithText("on this phone alone", substring = true).assertDoesNotExist()
     compose.onNodeWithText("free", substring = true).assertDoesNotExist()
   }
 

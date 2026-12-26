@@ -7,6 +7,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -140,5 +143,23 @@ class AccessTest {
     press("Not now")
     compose.onNodeWithText("For names.").assertDoesNotExist()
     assertTrue(contacts.id in OnboardingStore(app).asked)
+  }
+
+  @Test fun whatIsNotNeededYet_isAskedForOnceItIs() {
+    var needed = false
+    val later = AppPermission(Icons.Outlined.Contacts, "Contacts", "For names.", listOf(CONTACTS), needed = { needed })
+    var shown by mutableStateOf(true)
+    compose.setContent {
+      CocoTheme(CocoBrand("Test", Icons.Outlined.Contacts, Accents.Blue)) { if (shown) OnboardingGate(Onboarding("Test", emptyList(), listOf(later))) { Text("The app") } }
+    }
+    // The first start is over without a question.
+    compose.onNodeWithText("The app").assertExists()
+    compose.onNodeWithText("For names.").assertDoesNotExist()
+    assertTrue(later.id !in OnboardingStore(app).asked)
+    shown = false
+    compose.waitForIdle()
+    needed = true
+    shown = true
+    compose.onNodeWithText("For names.").assertIsDisplayed()
   }
 }

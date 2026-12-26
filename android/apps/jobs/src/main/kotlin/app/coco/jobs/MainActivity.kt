@@ -12,9 +12,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
+import app.coco.core.handover.CalendarReminders
 import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
@@ -24,9 +27,12 @@ import app.coco.jobs.ui.JobsOnboarding
 import app.coco.jobs.ui.LocalData
 import app.coco.jobs.ui.LocalDrafts
 import app.coco.jobs.ui.LocalNewJob
-import app.coco.jobs.ui.WithoutServer
+import app.coco.jobs.ui.LocalServer
+import app.coco.jobs.ui.LocalToServer
+import app.coco.jobs.ui.ToServer
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
   /** A notification was tapped while the app was open (a fresh start shows Today anyway). */
@@ -37,20 +43,24 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     val app = JobsApp.of(this)
+    val toServer = ToServer(app.tracker.left) { app.scope.launch { app.moveToServer() } }
     if (savedInstanceState == null) takeShared(intent)
     setContent {
       CocoTheme(JobsBrand) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           UnseenCrashDialog(JobsBrand.appName)
           NewVersionDialog(JobsBrand.appName)
-          CompositionLocalProvider(LocalData provides app.data, LocalDrafts provides app.drafts, LocalNewJob provides app.newJob) {
-            OnboardingGate(JobsOnboarding) {
-              val state by CocoAuth.account.state.collectAsStateWithLifecycle()
-              when (val now = state) {
-                is AccountState.SignedIn -> MainNavigation(toToday = showToday)
-                is AccountState.SignedOut -> WithoutServer(now.ended)
-              }
-            }
+          OnboardingGate(JobsOnboarding) {
+            // Coming back to the app: Calendar hears what to ring (the day or the time zone may have changed).
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { CalendarReminders.requestPublish() }
+            val account by CocoAuth.account.state.collectAsStateWithLifecycle()
+            CompositionLocalProvider(
+              LocalData provides if (account is AccountState.SignedIn) app.data else app.phone,
+              LocalServer provides app.data,
+              LocalToServer provides toServer,
+              LocalDrafts provides app.drafts,
+              LocalNewJob provides app.newJob,
+            ) { MainNavigation(showToday, (account as? AccountState.SignedOut)?.ended) }
           }
         }
       }
@@ -69,13 +79,13 @@ class MainActivity : ComponentActivity() {
     takeShared(intent)
   }
 
-  /** Text shared from another app is a job to add. It waits in the draft until the owner has signed in and confirmed it. */
+  /** Text shared from another app is a job to add. It waits in the draft until it is added or left. */
   private fun takeShared(intent: Intent) {
     // Reopened from the recent apps, Android hands over the same intent again.
     if (intent.action != Intent.ACTION_SEND || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
     // Browsers and mail apps may send styled text, which isn't a String.
     val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-    if (!text.isNullOrBlank()) JobsApp.of(this).newJob.start(text.trim())
+    if (!text.isNullOrBlank()) JobsApp.of(this).newJob.start(text.trim(), intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty())
   }
 
   companion object {

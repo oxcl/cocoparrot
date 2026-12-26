@@ -245,6 +245,8 @@ data class JobSummary(
   /** Added as a bare link or text; an agent fills in the rest. */
   val needsDetails: Boolean = false,
   val url: String? = null,
+  /** Only of a job that is on this phone alone: the server's list leaves it out. */
+  val deadline: String? = null,
 )
 
 @Serializable data class JobsPage(val jobs: List<JobSummary> = emptyList(), val next: String? = null, val counts: Map<String, Int> = emptyMap())

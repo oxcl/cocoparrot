@@ -2,6 +2,9 @@ package app.coco.jobs.ui
 
 import app.coco.core.ui.Tone
 import app.coco.core.ui.Tones
+import app.coco.jobs.data.ANSWER_OFFER
+import app.coco.jobs.data.DEADLINE
+import app.coco.jobs.data.FOLLOW_UP
 import app.coco.jobs.data.JobRef
 import app.coco.jobs.data.JobSummary
 import app.coco.jobs.data.TodayItem
@@ -12,7 +15,6 @@ const val REWRITE = "rewrite"
 const val ANSWER = "answer"
 const val SUBMIT = "submit"
 const val MESSAGE = "message"
-const val FOLLOW_UP = "followup"
 const val PREPARE = "prepare"
 const val FAILED = "failed"
 
@@ -26,6 +28,8 @@ fun itemType(type: String): String = when (type) {
   SUBMIT -> "Submit"
   MESSAGE -> "Message"
   FOLLOW_UP -> "Follow up"
+  DEADLINE -> "Deadline"
+  ANSWER_OFFER -> "Offer"
   PREPARE -> "Prepare"
   "reply" -> "Reply"
   "rejected" -> "Rejected"
@@ -37,8 +41,8 @@ fun itemType(type: String): String = when (type) {
 }
 
 fun itemTone(type: String): Tone = when (type) {
-  REWRITE, ANSWER, "interview" -> Tones.Amber
-  SUBMIT, "confirmed" -> Tones.Green
+  REWRITE, ANSWER, DEADLINE, "interview" -> Tones.Amber
+  SUBMIT, ANSWER_OFFER, "confirmed" -> Tones.Green
   MESSAGE, FOLLOW_UP -> Tones.Blue
   PREPARE, "reply" -> Tones.Blue
   "rejected", FAILED -> Tones.Red

@@ -19,20 +19,20 @@ import app.coco.core.ui.rememberListSelection
 import app.coco.jobs.data.ProfileRepository
 import app.coco.jobs.data.ProfileResponse
 
-internal val TABS = listOf(
+private val TABS = listOf(
   BottomTab("Today", Icons.Outlined.Today),
   BottomTab("Jobs", Icons.Outlined.WorkOutline),
   BottomTab("Profile", Icons.Outlined.Person),
   BottomTab("Control", Icons.Outlined.Tune),
 )
 const val TODAY = 0
-private const val JOBS = 1
+internal const val JOBS = 1
 private const val PROFILE = 2
 
-/** The four tabs, [tab] shown. A selection in a list puts its actions where the tabs are. */
+/** The four tabs of a server, [tab] shown. A selection in a list puts its actions where the tabs are. */
 @Composable
 fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
-  val data = LocalData.current
+  val data = LocalServer.current
   val profile by data.profile.profile.collectAsStateWithLifecycle()
   val jobs by data.jobs.list.collectAsStateWithLifecycle()
 

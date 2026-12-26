@@ -9,6 +9,7 @@ import app.coco.core.cloud.CloudSync
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.KeyValueStore
 import app.coco.core.common.SharedPreferencesStore
+import app.coco.core.handover.CalendarReminders
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.ItemApp
@@ -19,10 +20,15 @@ import app.coco.core.store.CocoStore
 import app.coco.jobs.data.Drafts
 import app.coco.jobs.data.JobsApi
 import app.coco.jobs.data.NewJobDraft
+import app.coco.jobs.data.PhoneData
 import app.coco.jobs.data.RegisterWorker
 import app.coco.jobs.data.Registration
 import app.coco.jobs.data.SeenStore
 import app.coco.jobs.data.ServerData
+import app.coco.jobs.data.Tracker
+import app.coco.jobs.data.TrackerDb
+import app.coco.jobs.data.TrackerReminders
+import app.coco.jobs.data.failure
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +51,10 @@ class JobsApp : Application() {
 
   /** What was last seen of the server, readable offline, and changing it. */
   val data: ServerData by lazy { ServerData(SeenStore(CocoStore.get(this)), scope) { api } }
+
+  /** The jobs of somebody without a server. */
+  val tracker: Tracker by lazy { Tracker({ TrackerDb.open(this) }, onChange = { CalendarReminders.requestPublish() }) }
+  val phone: PhoneData by lazy { PhoneData(tracker, scope) }
   val newJob: NewJobDraft by lazy { NewJobDraft(kv) }
   val drafts: Drafts by lazy { Drafts(File(noBackupFilesDir, "drafts")) }
 
@@ -99,6 +109,7 @@ class JobsApp : Application() {
       ),
       safeMode = safeMode,
     )
+    CalendarReminders.install(this, TrackerReminders { tracker })
     RegisterWorker.schedule(this)
     scope.launch {
       account.state.collect {
@@ -114,8 +125,17 @@ class JobsApp : Application() {
         if (it is AccountState.SignedIn) {
           // Every start (and every sign-in): the server hears of this phone, and the app what the server can do.
           runCatching { Registration.register(this@JobsApp) }
+          moveToServer()
         }
       }
+    }
+  }
+
+  /** What was kept on this phone goes to the server; what it doesn't take stays here, and the Jobs tab says so. */
+  suspend fun moveToServer() {
+    if (tracker.handOver(api::moveJob)) {
+      failure { data.jobs.refresh() }
+      failure { data.today.refresh() }
     }
   }
 

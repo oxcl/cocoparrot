@@ -1,16 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- No backup: everything is on the server, and private entries stay out of other clouds. -->
+    <!-- Backed up are only the jobs of somebody without a server (res/xml/backup_*.xml): what is on a server stays out of other clouds. -->
     <application
         android:name=".JobsApp"
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/backup_rules"
+        android:fullBackupContent="@xml/backup_rules_old"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Coco">
+        android:theme="@style/Theme.Coco"
+        tools:replace="android:dataExtractionRules,android:fullBackupContent">
+
+        <!-- Coco Calendar rings for this app, with this icon (docs/SHARED.md §11). -->
+        <meta-data android:name="app.coco.notification_icon" android:resource="@drawable/ic_stat_jobs" />
+
+        <!-- Coco Calendar rings the reminders and calls here for a new list (core:handover). -->
+        <provider
+            android:name="app.coco.core.handover.ReminderAppProvider"
+            android:authorities="${applicationId}.reminders"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.coco.action.REMINDER_APP" />
+            </intent-filter>
+        </provider>
 
         <activity
             android:name=".MainActivity"

@@ -56,7 +56,7 @@ fun FieldCard(field: OwnerField, value: String, onOpen: () -> Unit) =
 /** One of the lists that hold for every search. Only that one is sent, so nothing else is overwritten. */
 @Composable
 fun SearchListScreen(fieldId: String, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val search by control.search.collectAsStateWithLifecycle()
   val field = SEARCH_LISTS.first { it.id == fieldId }
   LaunchedEffect(search == null) { if (search == null) failure { control.refreshSearch() } }
@@ -69,7 +69,7 @@ fun SearchListScreen(fieldId: String, onBack: () -> Unit) {
 /** One of the settings that are text. */
 @Composable
 fun SettingFieldScreen(fieldId: String, onBack: () -> Unit) {
-  val control = LocalData.current.control
+  val control = LocalServer.current.control
   val settings by control.settings.collectAsStateWithLifecycle()
   val field = SETTING_FIELDS.first { it.id == fieldId }
   LaunchedEffect(settings == null) { if (settings == null) failure { control.refreshSettings() } }

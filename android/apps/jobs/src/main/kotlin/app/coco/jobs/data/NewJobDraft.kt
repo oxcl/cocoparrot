@@ -14,6 +14,8 @@ data class DraftJob(
   val text: String = "",
   /** It goes in as the web address in the text, not as the text of the ad. */
   val asLink: Boolean = false,
+  /** What the page is called, when the app that shared it said so. */
+  val title: String = "",
 ) {
   /** What is sent, or null while there is nothing to send. */
   fun ready(): NewJob? = if (asLink) sharedAddress(text)?.let { NewJob(id, url = it) } else text.trim().ifEmpty { null }?.let { NewJob(id, posting = it) }
@@ -30,14 +32,14 @@ class NewJobDraft(private val kv: KeyValueStore) {
   val state: StateFlow<DraftJob?> = _state.asStateFlow()
 
   /** Starts over with [text]; what it is (an address, or the ad itself) is worked out from it. */
-  fun start(text: String = "") = set(DraftJob(newId(), text, isLink(text)))
+  fun start(text: String = "", title: String = "") = set(DraftJob(newId(), text, isLink(text), title.trim().take(TITLE_MAX)))
 
   /** The text was changed. A new id, because a try before may have added the old text already. */
   fun edit(text: String) {
     val now = _state.value ?: return start(text)
     // How it goes in follows the text, unless the owner chose otherwise.
     val chosen = now.asLink != isLink(now.text)
-    set(DraftJob(newId(), text, if (chosen) now.asLink else isLink(text)))
+    set(now.copy(id = newId(), text = text, asLink = if (chosen) now.asLink else isLink(text)))
   }
 
   fun sendAs(link: Boolean) {
@@ -53,6 +55,7 @@ class NewJobDraft(private val kv: KeyValueStore) {
 
   private companion object {
     const val KEY = "newJob"
+    const val TITLE_MAX = 300
   }
 }
 

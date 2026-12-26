@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,6 +17,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.coco.core.auth.EndedSession
 import app.coco.core.onboarding.AccountPage
 import app.coco.jobs.ui.ActivityScreen
 import app.coco.jobs.ui.AddJobScreen
@@ -24,6 +26,7 @@ import app.coco.jobs.ui.AgentsScreen
 import app.coco.jobs.ui.BasicsScreen
 import app.coco.jobs.ui.BulletScreen
 import app.coco.jobs.ui.ConnectScreen
+import app.coco.jobs.ui.ContactScreen
 import app.coco.jobs.ui.EntryFormScreen
 import app.coco.jobs.ui.EntryScreen
 import app.coco.jobs.ui.GuideScreen
@@ -38,6 +41,8 @@ import app.coco.jobs.ui.LocalNewJob
 import app.coco.jobs.ui.LocalUndo
 import app.coco.jobs.ui.MaterialScreen
 import app.coco.jobs.ui.NoteScreen
+import app.coco.jobs.ui.OwnNoteScreen
+import app.coco.jobs.ui.PhoneHome
 import app.coco.jobs.ui.PostingScreen
 import app.coco.jobs.ui.ResumeEntryScreen
 import app.coco.jobs.ui.ResumeFormScreen
@@ -50,11 +55,14 @@ import app.coco.jobs.ui.SearchScreen
 import app.coco.jobs.ui.SearchWizardScreen
 import app.coco.jobs.ui.SettingFieldScreen
 import app.coco.jobs.ui.SettingsScreen
+import app.coco.jobs.ui.SignInAgainScreen
 import app.coco.jobs.ui.SkillsScreen
 import app.coco.jobs.ui.TODAY
 import app.coco.jobs.ui.TodayTab
+import app.coco.jobs.ui.TrackJobScreen
 import app.coco.jobs.ui.UndoBar
 import app.coco.jobs.ui.WebsiteHookScreen
+import app.coco.jobs.ui.phoneAlone
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -99,8 +107,11 @@ import kotlinx.serialization.Serializable
 /** The whole text of a job's ad. */
 @Serializable data class OpenPosting(val jobId: String) : NavKey
 
-/** A message on a job. */
-@Serializable data class EditNote(val jobId: String, val noteId: String) : NavKey
+/** A note or a message on a job; a new note without [noteId]. */
+@Serializable data class EditNote(val jobId: String, val noteId: String? = null) : NavKey
+
+/** Somebody to do with a job; a new one without [contactId]. */
+@Serializable data class EditContact(val jobId: String, val contactId: String? = null) : NavKey
 
 /** A job being added, typed or shared: what it holds so far is in data/NewJobDraft.kt. */
 @Serializable data object AddJob : NavKey
@@ -144,11 +155,15 @@ import kotlinx.serialization.Serializable
 /** The account, the server, AI and notifications, from Settings. */
 @Serializable data object OpenAccount : NavKey
 
+/** Signing in to the server that ended the session. */
+@Serializable data object SignInAgain : NavKey
+
 /**
- * Everything behind the sign-in. [toToday] gets a value whenever Today is to be shown (a tap on a notification).
+ * The app, with a server or without. [toToday] gets a value whenever Today is to be shown (a tap on a notification).
+ * [ended]: the server ended the session.
  */
 @Composable
-fun MainNavigation(toToday: Flow<Unit>) {
+fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
   val backStack = rememberNavBackStack(Home)
   var tab by rememberSaveable { mutableIntStateOf(TODAY) }
   val back: () -> Unit = { backStack.removeLastOrNull() }
@@ -158,7 +173,16 @@ fun MainNavigation(toToday: Flow<Unit>) {
   val draftJob = LocalNewJob.current
   // Outlives the screens: what was saved or deleted on one can be undone on the one it leads back to.
   val scope = rememberCoroutineScope()
-  val undo = remember { UndoBar(SnackbarHostState(), scope, data::undo) }
+  val undo = remember(data) { UndoBar(SnackbarHostState(), scope, data::undo) }
+  val phone = phoneAlone()
+  // Signed in or out: the jobs are others, so what was open of them closes. A page of the account finishes what it does.
+  var alone by rememberSaveable { mutableStateOf(phone != null) }
+  LaunchedEffect(phone) {
+    if (alone == (phone != null)) return@LaunchedEffect
+    alone = phone != null
+    tab = TODAY
+    backStack.removeAll { it != Home && (alone || it != OpenAccount) }
+  }
   // A job shared from another app, now or before signing in, waits for an answer.
   val newJob by draftJob.state.collectAsStateWithLifecycle()
   LaunchedEffect(newJob?.id) { if (newJob != null && AddJob !in backStack) go(AddJob) }
@@ -173,7 +197,7 @@ fun MainNavigation(toToday: Flow<Unit>) {
       backStack = backStack,
       onBack = back,
       entryProvider = entryProvider {
-        entry<Home> { HomeScreen(tab, { tab = it }, go) }
+        entry<Home> { if (phone != null) PhoneHome(phone, tab, { tab = it }, ended, go) else HomeScreen(tab, { tab = it }, go) }
         entry<ShowToday> { TodayTab(go, back) }
         entry<EditBasics> { BasicsScreen(back) }
         entry<EditIntro> { IntroScreen(it.introId, back) }
@@ -191,9 +215,14 @@ fun MainNavigation(toToday: Flow<Unit>) {
         entry<OpenJob> { JobScreen(it.jobId, go, back) }
         entry<EditJob> { JobFormScreen(it.jobId, back) }
         entry<OpenPosting> { PostingScreen(it.jobId, back) }
-        entry<EditNote> { NoteScreen(it.jobId, it.noteId, back) }
+        entry<EditNote> { if (phone != null || it.noteId == null) OwnNoteScreen(it.jobId, it.noteId, back) else NoteScreen(it.jobId, it.noteId, back) }
+        entry<EditContact> { ContactScreen(it.jobId, it.contactId, back) }
         entry<AddJob> {
-          AddJobScreen(back, onAdded = { saved ->
+          if (phone != null) TrackJobScreen(back) { saved, change ->
+            back()
+            go(OpenJob(saved.job.id))
+            if (saved.duplicate) undo.tell("This job was here already") else undo.offer("Added", change)
+          } else AddJobScreen(back, onAdded = { saved ->
             back()
             go(OpenJob(saved.job.id))
             undo.tell(if (saved.duplicate) "This job was here already" else "Added. An agent judges it next")
@@ -213,6 +242,7 @@ fun MainNavigation(toToday: Flow<Unit>) {
         entry<OpenWebsiteHook> { WebsiteHookScreen(back) }
         entry<OpenSettings> { SettingsScreen(go, back) }
         entry<EditSetting> { SettingFieldScreen(it.field, back) }
+        entry<SignInAgain> { SignInAgainScreen(back) }
         entry<OpenAccount> {
           AccountPage(JobsOnboarding, onBack = back, onSignOut = { JobsApp.of(app).signOut() }, unsent = { JobsApp.of(app).unsent() })
         }

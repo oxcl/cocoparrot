@@ -15,7 +15,7 @@ import app.coco.jobs.data.Intro
 /** Name, contact details, links, what forms always ask, and the photo. Languages and introductions are edited on their own. */
 @Composable
 fun BasicsScreen(onBack: () -> Unit) = FormScaffold("Basics", onBack) {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val now = rememberProfile()?.basics ?: return@FormScaffold Hint("Loading…")
   var b by rememberDraft(Basics.serializer()) { now }
   PaddedCard {
@@ -46,7 +46,7 @@ fun BasicsScreen(onBack: () -> Unit) = FormScaffold("Basics", onBack) {
 /** One introduction, written by the owner: [introId], or a new one. */
 @Composable
 fun IntroScreen(introId: String?, onBack: () -> Unit) = FormScaffold(if (introId == null) "New introduction" else "Introduction", onBack) {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val now = rememberProfile()?.basics ?: return@FormScaffold Hint("Loading…")
   val id = rememberSaveable { introId ?: newId() }
   val existing = now.intros.firstOrNull { it.id == id }

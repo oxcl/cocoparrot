@@ -39,25 +39,27 @@ class TodayRepositoryTest {
   }
 
   @Test fun anItemIsGoneWhileItIsSentAndComesBackInItsPlaceWhenThatFails() = runBlocking {
-    val repo = data().today
+    val data = data()
+    val repo = data.today
     repo.refresh()
     var meanwhile: List<String>? = null
     server.onChange = {
       meanwhile = repo.todo()
       throw IOException("no route")
     }
-    assertThrows(IOException::class.java) { runBlocking { repo.rewrite(REWRITE_LINE, "Mine") } }
+    assertThrows(IOException::class.java) { runBlocking { data.rewrite(REWRITE_LINE, "Mine") } }
     assertEquals(listOf("t3", "t4"), meanwhile)
     assertEquals(listOf("t3", "t1", "t4"), repo.todo())
     assertTrue(repo.state.value.going.isEmpty())
   }
 
   @Test fun eachActionSendsWhatTheContractAsksFor() = runBlocking {
-    val repo = data().today
+    val data = data()
+    val repo = data.today
     repo.refresh()
-    assertEquals(Change(listOf(1), entries = setOf("e1")), repo.answer(QUESTION, "About 200"))
+    assertEquals(Change(listOf(1), entries = setOf("e1")), data.answer(QUESTION, "About 200"))
     assertEquals("""{"text":"About 200"}""", server.sent)
-    repo.rewrite(REWRITE_LINE, "My words")
+    data.rewrite(REWRITE_LINE, "My words")
     assertEquals("""{"text":"My words"}""", server.sent)
     repo.act(WORK_FAILED, "retry")
     assertEquals("POST today/t8/retry", server.calls.last())
@@ -68,17 +70,19 @@ class TodayRepositoryTest {
   }
 
   @Test fun anAnswerAboutTheOwnerInGeneralChangesNoEntry() = runBlocking {
-    val repo = data().today
+    val data = data()
+    val repo = data.today
     repo.refresh()
     server.answerKeptWith = null
-    assertEquals(Change(listOf(1)), repo.answer(QUESTION, "About 200"))
+    assertEquals(Change(listOf(1)), data.answer(QUESTION, "About 200"))
   }
 
   @Test fun whatWasDoneElsewhereStaysAwayAndIsToldInTheServersWords() = runBlocking {
-    val repo = data().today
+    val data = data()
+    val repo = data.today
     repo.refresh()
     server.today = server.today.copy(todo = listOf(TO_SUBMIT))
-    val e = assertThrows(Overtaken::class.java) { runBlocking { repo.rewrite(REWRITE_LINE, "Mine") } }
+    val e = assertThrows(Overtaken::class.java) { runBlocking { data.rewrite(REWRITE_LINE, "Mine") } }
     assertEquals("This is done already", e.message)
     assertEquals(listOf("t4"), repo.todo())
   }

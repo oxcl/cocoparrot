@@ -22,7 +22,7 @@ Everything here works on the phone alone, offline, like Pills and Birthday (rule
 ## With a server
 
 Sync with the web page and other phones, asked like in every app. The tracker's part has to work on Cloudflare's free plan and
-**without R2**, which wants a card: files and made CVs are what needs R2 (and Workers Paid), and only they say so. `needsServer` goes.
+**without R2**, which wants a card: files and made CVs are what needs R2 (and Workers Paid), and only they say so.
 
 ## With an assistant
 
@@ -43,7 +43,18 @@ Sync with the web page and other phones, asked like in every app. The tracker's 
 
 Each step is released by itself and leaves the owner's app working.
 
-1. The tracker on the phone: local data, statuses, Today, reminders, first start without `needsServer`.
+1. The tracker on the phone: local data, statuses, Today, reminders, first start without a server. **Done**, see below.
 2. Assistants as something one adds; what belongs to them is hidden until then, in the app and on the web.
 3. Sync of local data, and the server without R2 (core:cloud: an optional bucket; ask the Coco Master Chief session).
-4. Interviews, files, overview, CSV.
+4. Interviews, files, overview, CSV, and the profile on the phone.
+
+## How it is built (step 1)
+
+- `JobsSource` is what the screens of jobs and Today need. `JobsApi` is the server, `Tracker` the phone: one row per job in
+  `tracker.db`, the job as the API writes it, and a history whose newest row can be undone. The same screens show both; where one
+  differs it asks `phoneAlone()`.
+- `tracker.db` may be the only copy: a new version brings its upgrade, and it alone is in the phone's backup (what was seen of a
+  server isn't).
+- Reminders ring at 9:00: the day before a deadline and on the day, and when a follow-up is due.
+- Until step 3 the jobs are either on the phone or on the server. Signing in moves them there (`API.md`, "Jobs from the phone");
+  signing out leaves them there. The set-up says so before it starts.

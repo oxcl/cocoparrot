@@ -59,6 +59,8 @@ export interface Entered {
 	runId?: string | null;
 	before?: Fields;
 	after?: Fields;
+	/** When it happened, if that wasn't just now. */
+	at?: number;
 }
 
 /** The statement that writes one or more of them down, in their order; it answers the rows. */
@@ -72,7 +74,7 @@ export function record(env: AppEnv, actor: Actor, entered: Entered | readonly En
 	const each = ["action", "kind", "targetType", "targetId", "jobId", "runId", "summary", "before", "after"].map((name) => `value ->> '$.${name}'`).join(", ");
 	return env.DB.prepare(
 		`INSERT INTO activity (at, actor, agent_id, action, kind, target_type, target_id, job_id, run_id, summary, before, after)
-		 SELECT ?, ?, ?, ${each} FROM json_each(?) ORDER BY key RETURNING ${COLUMNS}`,
+		 SELECT COALESCE(value ->> '$.at', ?), ?, ?, ${each} FROM json_each(?) ORDER BY key RETURNING ${COLUMNS}`,
 	).bind(at, actor.name, agentId(actor), JSON.stringify(rows));
 }
 

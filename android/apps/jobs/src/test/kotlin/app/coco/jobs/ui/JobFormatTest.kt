@@ -29,6 +29,7 @@ class JobFormatTest {
       jobLines(LINK_ONLY.summary()),
     )
     assertEquals("A job on example.com", jobTitle(LINK_ONLY.summary()))
+    assertEquals("A job at Bakery", jobTitle(LINK_ONLY.copy(company = "Bakery").summary()))
     assertEquals("A job added as text", jobTitle(LINK_ONLY.copy(url = null).summary()))
   }
 

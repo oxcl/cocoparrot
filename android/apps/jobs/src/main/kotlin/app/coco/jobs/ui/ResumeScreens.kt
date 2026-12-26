@@ -56,7 +56,7 @@ import kotlinx.serialization.builtins.ListSerializer
 /** A resume as last seen, also after it is deleted, until its screen has closed. */
 @Composable
 private fun rememberResume(id: String?): Resume? {
-  val resumes by LocalData.current.profile.resumes.collectAsStateWithLifecycle()
+  val resumes by LocalServer.current.profile.resumes.collectAsStateWithLifecycle()
   rememberProfile()
   return rememberOpened(resumes?.firstOrNull { it.id == id })
 }
@@ -65,7 +65,7 @@ private fun rememberResume(id: String?): Resume? {
 @Composable
 fun ResumeScreen(resumeId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   val context = LocalContext.current
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   val profile = rememberProfile()
@@ -177,7 +177,7 @@ private fun Up(what: String, enabled: Boolean = true, onClick: () -> Unit) =
 @Composable
 fun ResumeFormScreen(resumeId: String?, onBack: () -> Unit, onAdded: (String) -> Unit, onDeleted: () -> Unit) =
   FormScaffold(if (resumeId == null) "New resume" else "Change the resume", onBack) {
-    val repo = LocalData.current.profile
+    val repo = LocalServer.current.profile
     val basics = rememberProfile()?.basics
     val existing = rememberResume(resumeId)
     if (basics == null || (resumeId != null && existing == null)) return@FormScaffold Hint("Loading…")
@@ -212,7 +212,7 @@ fun ResumeFormScreen(resumeId: String?, onBack: () -> Unit, onAdded: (String) ->
 /** What a resume shows of one entry. */
 @Composable
 fun ResumeEntryScreen(resumeId: String, entryId: String, onBack: () -> Unit) = FormScaffold("On this resume", onBack) {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val resume = rememberResume(resumeId)
   val entry = rememberEntry(entryId)
   if (resume == null || entry == null) return@FormScaffold Hint("Loading…")
@@ -258,7 +258,7 @@ fun ResumeEntryScreen(resumeId: String, entryId: String, onBack: () -> Unit) = F
 /** The skills a resume shows. */
 @Composable
 fun ResumeSkillsScreen(resumeId: String, onBack: () -> Unit) = FormScaffold("Skills on this resume", onBack) {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val resume = rememberResume(resumeId)
   val groups = rememberProfile()?.basics?.skillGroups
   if (resume == null || groups == null) return@FormScaffold Hint("Loading…")
@@ -306,7 +306,7 @@ private fun <T> Order(title: String, list: List<T>, name: (T) -> String, onChang
 /** A group of skills in the profile: [groupId], or a new one. */
 @Composable
 fun SkillsScreen(groupId: String?, onBack: () -> Unit) = FormScaffold(if (groupId == null) "New group of skills" else "Skills", onBack) {
-  val repo = LocalData.current.profile
+  val repo = LocalServer.current.profile
   val now = rememberProfile()?.basics ?: return@FormScaffold Hint("Loading…")
   val id = rememberSaveable { groupId ?: newId() }
   val existing = now.skillGroups.firstOrNull { it.id == id }
