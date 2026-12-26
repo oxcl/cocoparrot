@@ -1,6 +1,5 @@
 package app.coco.mail
 
-import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.MarkEmailRead
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.MaterialTheme
@@ -36,15 +34,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import app.coco.core.auth.CocoSignInScreen
-import app.coco.core.onboarding.AppPermission
 import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.Slide
 import app.coco.core.onboarding.SlidePicture
-import app.coco.core.push.CocoNotifier
+import app.coco.core.onboarding.notificationPermission
 import app.coco.core.ui.BrandName
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
+
+val ForNewMail = notificationPermission("To tell you when new mail arrives.")
 
 /** What Coco Mail says and asks at its first start. It can't set up its server itself yet, so there is nothing about sync. */
 val MailOnboarding = Onboarding(
@@ -60,12 +59,7 @@ val MailOnboarding = Onboarding(
             SlidePicture(Icons.Outlined.NotificationsActive, listOf(Icons.Outlined.Archive, Icons.Outlined.MarkEmailRead, Icons.Outlined.Bolt), it)
         },
     ),
-    permissions = listOf(
-        AppPermission(
-            Icons.Outlined.Notifications, "Notifications", "To tell you when new mail arrives.",
-            listOf(Manifest.permission.POST_NOTIFICATIONS), granted = CocoNotifier::canPost,
-        ),
-    ),
+    permissions = listOf(ForNewMail),
     ai = "translates your mail",
     notifications = NOTIFICATIONS_ABOUT,
 )
