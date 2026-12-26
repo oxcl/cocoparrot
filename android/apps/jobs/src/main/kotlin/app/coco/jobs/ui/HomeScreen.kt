@@ -19,7 +19,7 @@ import app.coco.core.ui.rememberListSelection
 import app.coco.jobs.data.ProfileRepository
 import app.coco.jobs.data.ProfileResponse
 
-private val TABS = listOf(
+internal val TABS = listOf(
   BottomTab("Today", Icons.Outlined.Today),
   BottomTab("Jobs", Icons.Outlined.WorkOutline),
   BottomTab("Profile", Icons.Outlined.Person),

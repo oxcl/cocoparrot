@@ -99,6 +99,26 @@ class OnboardingTest {
     assertEquals(listOf(SLIDES, "own", PERMISSIONS, SYNC, AI, NOTIFICATIONS), seen)
   }
 
+  private fun showSyncPage(onboarding: Onboarding) = compose.setContent {
+    CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { SyncPage(onboarding, onWanted = {}, onSkip = {}) }
+  }
+
+  @Test fun sync_isAnExtraForAnAppThatWorksWithoutIt() {
+    showSyncPage(Onboarding("Test", emptyList(), syncs = "your cakes"))
+    compose.onNodeWithText("Everything works on this phone alone.", substring = true).assertIsDisplayed()
+    compose.onNodeWithText("A free one is enough.", substring = true).assertIsDisplayed()
+    compose.onNodeWithText("Not now").assertIsDisplayed()
+  }
+
+  @Test fun anAppThatNeedsItsServer_saysSoAndWhatItCosts() {
+    showSyncPage(Onboarding("Test", emptyList(), syncs = "your cakes", needsServer = "The server bakes. It may cost something."))
+    compose.onNodeWithText("Test needs a server").assertIsDisplayed()
+    compose.onNodeWithText("The server bakes. It may cost something.").assertIsDisplayed()
+    compose.onNodeWithText("Not now").assertIsDisplayed()
+    compose.onNodeWithText("on this phone alone", substring = true).assertDoesNotExist()
+    compose.onNodeWithText("free", substring = true).assertDoesNotExist()
+  }
+
   @Test fun whatOtherAppsSettled_isPutTogether() {
     val access = CloudAccess("t", "acc", "Mine")
     val account = PhoneAccount::class.java.declaredConstructors.first { it.parameterCount == 3 }.apply { isAccessible = true }.newInstance("me", "Coco Mail", "a") as PhoneAccount

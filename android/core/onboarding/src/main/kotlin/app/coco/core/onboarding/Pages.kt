@@ -216,17 +216,18 @@ internal fun PermissionsPage(permissions: List<AppPermission>, onDone: () -> Uni
 
 /** Whether to sync at all; how is on the next page (SyncScreen). */
 @Composable
-internal fun SyncPage(syncs: String, onWanted: () -> Unit, onSkip: () -> Unit) {
+internal fun SyncPage(onboarding: Onboarding, onWanted: () -> Unit, onSkip: () -> Unit) {
+  val needed = onboarding.needsServer
   Page(buttons = {
     PrimaryButton(onWanted, Modifier.fillMaxWidth()) { Text("Set up with Cloudflare") }
     TextButton(onSkip) { Text("Not now") }
   }) {
-    Text("Also on your other phones?", style = MaterialTheme.typography.headlineSmall)
-    Text("Everything works on this phone alone. With sync you also have $syncs on your other phones and in the browser.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(if (needed != null) "${onboarding.appName} needs a server" else "Also on your other phones?", style = MaterialTheme.typography.headlineSmall)
+    Text(needed ?: "Everything works on this phone alone. With sync you also have ${onboarding.syncs} on your other phones and in the browser.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     PaddedCard {
-      Settled(Icons.Outlined.CloudSync, "A server of your own", "The app sets it up on your Cloudflare account. A free one is enough.")
+      Settled(Icons.Outlined.CloudSync, "A server of your own", "The app sets it up on your Cloudflare account." + if (needed == null) " A free one is enough." else "")
       Settled(Icons.Outlined.Lock, "Yours alone", "The makers of this app can't see what is on it.")
-      Settled(Icons.Outlined.Settings, "Any time", "You can turn it on or off in Settings.")
+      if (needed == null) Settled(Icons.Outlined.Settings, "Any time", "You can turn it on or off in Settings.")
     }
   }
 }

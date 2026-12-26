@@ -112,17 +112,19 @@ await owner("PUT", "/settings", { websiteUrl: "https://robin.example.com", mailD
 
 // ---------- The agent ----------
 
-const { agent, key } = await owner("POST", "/agents", { name: "Scout", rights: ["jobs", "judge", "research", "write", "material"] });
+const { agent, key } = await owner("POST", "/agents", { name: "Scout", rights: ["search", "work"] });
 const scout = (method, path, body) => call(args.jobs, key, method, `/api${path}`, body);
 const { run } = await scout("POST", "/runs", { key: "first run", purpose: "Look for new backend jobs and prepare what was approved" });
 
-/** Takes the waiting work of a kind for a job, and hands in what `result` makes of it. */
+/** Asks for what is next, which has to be this one piece: below, every job is finished before the next one waits for something. */
+async function nextWork(kind, job) {
+	const next = await scout("POST", "/work/next");
+	if (next.kind !== kind || next.work.length !== 1) throw new Error(`Expected ${kind} work for ${job.title}, got ${next.work.length} of ${next.kind}`);
+	return next.work[0];
+}
 async function doWork(kind, job, result) {
-	const { work: waiting } = await scout("GET", "/work");
-	const w = waiting.find((x) => x.kind === kind && (x.job?.id === job.id || (!x.job && x.company === job.company)));
-	if (!w) throw new Error(`There is no ${kind} work for ${job.title}`);
-	const given = await scout("POST", `/work/${w.id}/claim`);
-	return scout("POST", `/work/${w.id}/complete`, { claim: given.claim, runId: run.id, ...result(given) });
+	const { id, claim } = await nextWork(kind, job);
+	return scout("POST", `/work/${id}/complete`, { claim, runId: run.id, ...result });
 }
 
 const posting = (company, title, asks) =>
@@ -133,9 +135,9 @@ async function found(company, title, over = {}) {
 	const job = { url: `https://jobs.example.com/${slug}`, company, title, location: "Berlin, or remote in Germany", source: "Local job board", posting: posting(company, title, ["TypeScript or Kotlin", "SQL", "You have run what you wrote"]), postedOn: dayAgo(2), salary: "68,000 to 78,000 euros a year", language: "English", visa: "unknown", runId: run.id, ...over };
 	return (await scout("POST", "/jobs", job)).job;
 }
-const judge = (job, verdict, priority, line, reasons) => doWork("judge", job, () => ({ verdict, ...(priority && { priority }), line, reasons }));
+const judge = (job, verdict, priority, line, reasons) => doWork("judge", job, { verdict, ...(priority && { priority }), line, reasons });
 const research = (job) =>
-	doWork("research", job, () => ({
+	doWork("research", job, {
 		product: `${job.company} makes maps and timetables for people on their way, sold to cities and transport companies.`,
 		stack: "TypeScript, Kotlin, Postgres with PostGIS (from the postings and the public code)",
 		news: `${dayAgo(60)}: a second city signed up. ${dayAgo(200)}: the app was rewritten.`,
@@ -146,12 +148,12 @@ const research = (job) =>
 			{ name: "Mika Muster", role: "Engineering lead", link: "https://example.com/team/mika", facts: "Gave a talk about offline maps last spring.", matching: "Radkarte solves the same problem: tiles without a connection." },
 			{ name: "Sascha Beispiel", role: "Recruiter", link: "https://example.com/team/sascha", facts: "Named in the posting as the one to ask.", matching: "Asks for people who ran what they built; the on-call years fit." },
 		],
-	}));
+	});
 const WHY = "Why do you want to work with us?";
 const TEAM = "How many people worked on the largest project you were part of?";
 /** An application with one draft to rewrite, one answer to check and one question. */
 const write = (job, over = {}) =>
-	doWork("write", job, () => ({
+	doWork("write", job, {
 		cv: { introId: intro, entries: [{ id: work.id, bullets: [planner.id, "alarms"] }, { id: app.id, bullets: [offline.id] }] },
 		drafts: [{ key: "alarms", entryId: work.id, text: "Reduced alert volume by over 90% through systematic root-cause remediation across the on-call rotation", sources: [onCall.id], skills: ["Operations"], angle: "Reliability" }],
 		letter: { text: `Dear ${job.company} team,\n\nYou make maps for people who are outside. In my own time I built Radkarte, a map that works without a connection.\n\nI would like to do that work with you.\n\nKind regards,`, sources: [tiles.id] },
@@ -162,7 +164,7 @@ const write = (job, over = {}) =>
 		],
 		questions: [{ question: TEAM, why: "The posting asks for work in a team of your size, and the material doesn't say", entryId: work.id }],
 		...over,
-	}));
+	});
 /** An application that needs nothing from the owner. */
 const writeAll = (job) => write(job, { cv: { introId: intro, entries: [{ id: work.id, bullets: [planner.id] }, { id: app.id, bullets: [offline.id] }] }, drafts: [], questions: [], answers: [{ question: "Your full name", basics: "name" }, { question: "When can you start?", basics: "earliestStart" }] });
 
@@ -194,7 +196,6 @@ const open = await found("Gleisblick", "Software engineer for live timetables", 
 await judge(open, "apply", 5, ...approve("Live data about trains, asked for by name in your search"));
 await research(open);
 await write(open);
-await owner("POST", `/jobs/${open.id}/notes`, { text: "I know their app. The delay display is good, the map isn't. Worth a sentence." });
 
 const ready = await found("Wetterhaus Nord", "Backend engineer (Kotlin)", { location: "Hamburg", postedOn: dayAgo(3), deadline: dayAgo(-20) });
 await judge(ready, "apply", 4, ...approve("Weather for sailors, Kotlin on the server"));
@@ -209,28 +210,29 @@ await owner("POST", `/jobs/${interview.id}/submitted`);
 await owner("POST", "/jobs/status", { ids: [interview.id], status: "interview" });
 
 const rejected = await found("Fahrplan & Söhne", "Platform engineer", { postedOn: dayAgo(30) });
-await judge(rejected, "apply", 3, ...approve("Timetables again, with a larger team"));
+await judge(rejected, "apply", 4, ...approve("Timetables again, with a larger team"));
 await research(rejected);
 await writeAll(rejected);
 await owner("POST", `/jobs/${rejected.id}/submitted`);
 const { key: clerk } = await owner("POST", "/agents", { name: "Clerk", rights: ["manage"] });
 await call(args.jobs, clerk, "POST", "/api/jobs/status", { ids: [rejected.id], status: "rejected", reason: "They chose someone with more years in Kubernetes" });
 
-const doubtful = await found("Gesellschaft für angewandte Geoinformatik und Verkehrsforschung", "Senior backend engineer for the planning and simulation of public transport networks", { location: "Amsterdam, two days a week in the office", salary: "unknown", postedOn: dayAgo(4) });
-await judge(doubtful, "apply", 1, "It fits the work, but the office is in Amsterdam two days a week and the salary isn't said: is that worth a call?", ["The work is what the search asks for", "Two days a week in Amsterdam", "The posting doesn't say what it pays"]);
-await found("Pegelstand", "Software engineer", { location: "Remote in Germany", postedOn: dayAgo(0) });
 const no = await found("Glückspilz Gaming", "Backend engineer", { location: "Malta", salary: "90,000 euros a year", postedOn: dayAgo(5) });
 await judge(no, "skip", null, "Online gambling, which you want to avoid", ["The company runs betting sites"]);
-await owner("POST", "/jobs", { url: "https://careers.example.org/openings/4711" });
 
 const stuck = await found("Funkloch Mobil", "Network engineer", { postedOn: dayAgo(6) });
 await judge(stuck, "apply", 3, ...approve("Maps of where there is no reception"));
 for (let i = 0; i < 3; i++) {
-	const { work: waiting } = await scout("GET", "/work");
-	const { id } = waiting.find((w) => w.company === stuck.company);
-	const { claim } = await scout("POST", `/work/${id}/claim`);
+	const { id, claim } = await nextWork("research", stuck);
 	await scout("POST", `/work/${id}/release`, { claim, problem: "The company's website doesn't answer" });
 }
+
+// What is left waiting: research, judging, and an application the owner said something about.
+const doubtful = await found("Gesellschaft für angewandte Geoinformatik und Verkehrsforschung", "Senior backend engineer for the planning and simulation of public transport networks", { location: "Amsterdam, two days a week in the office", salary: "unknown", postedOn: dayAgo(4) });
+await judge(doubtful, "apply", 1, "It fits the work, but the office is in Amsterdam two days a week and the salary isn't said: is that worth a call?", ["The work is what the search asks for", "Two days a week in Amsterdam", "The posting doesn't say what it pays"]);
+await found("Pegelstand", "Software engineer", { location: "Remote in Germany", postedOn: dayAgo(0) });
+await owner("POST", "/jobs", { url: "https://careers.example.org/openings/4711" });
+await owner("POST", `/jobs/${open.id}/notes`, { text: "I know their app. The delay display is good, the map isn't. Worth a sentence." });
 
 await scout("POST", "/profile/material", { entryId: app.id, text: "The repository has 412 commits over two years. Region files are built by a nightly job and signed.", source: { repository: "example/radkarte", commit: "4f2a9c1", link: "https://github.com/example/radkarte" }, runId: run.id });
 await scout("POST", `/runs/${run.id}/close`, {

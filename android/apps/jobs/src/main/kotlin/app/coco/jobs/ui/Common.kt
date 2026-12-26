@@ -115,11 +115,11 @@ fun rememberLoading(key: Any?, load: suspend () -> Unit): String? {
   return error
 }
 
-/** A screen that is one scrolling list, with a back arrow (none without [onBack]: a tab) and why it couldn't be refreshed. */
+/** A screen that is one scrolling list, with a back arrow (none without [onBack]: a tab) and why it couldn't be refreshed. [undo] is where "Undo" is offered. */
 @Composable
-fun ListScreen(title: String, onBack: (() -> Unit)?, offline: String? = null, bottomBar: @Composable () -> Unit = {}, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) = CocoScaffold(
+fun ListScreen(title: String, onBack: (() -> Unit)?, offline: String? = null, bottomBar: @Composable () -> Unit = {}, state: LazyListState = rememberLazyListState(), undo: @Composable () -> Unit = { LocalUndo.current.Host() }, content: LazyListScope.() -> Unit) = CocoScaffold(
   topBar = { CocoTopBar(title, onBack) },
-  snackbarHost = { LocalUndo.current.Host() },
+  snackbarHost = undo,
   bottomBar = bottomBar,
 ) { padding ->
   LazyColumn(

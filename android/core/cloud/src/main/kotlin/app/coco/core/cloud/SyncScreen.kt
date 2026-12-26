@@ -75,8 +75,8 @@ fun SyncRow(account: CocoAccount, what: String, onSetUp: () -> Unit, onAccount: 
 
 /**
  * Turning on sync: a server on the person's own Cloudflare account, or signing in to one they have. [onDone] is called
- * once signed in; [afterSignIn] is the app's own part of signing in. [title] and [why] are for an app whose server isn't
- * there to sync.
+ * once signed in; [afterSignIn] is the app's own part of signing in. [title] and [why] are for an app that needs
+ * its server for more than sync: [why] then also says what it may cost.
  */
 @Composable
 fun SyncScreen(
@@ -88,7 +88,7 @@ fun SyncScreen(
   onDone: () -> Unit,
   afterSignIn: suspend (AuthUser) -> Unit = {},
   title: String = "Sync",
-  why: String = "Have $what on your other phones and in the browser. They go to a server of your own.",
+  why: String? = null,
 ) {
   val state by sync.state.collectAsStateWithLifecycle()
   val signedIn by account.state.collectAsStateWithLifecycle()
@@ -100,7 +100,7 @@ fun SyncScreen(
     when {
       state.busy -> Working(state.step!!)
       state.choices.isNotEmpty() -> ChooseAccount(state.choices, sync::choose)
-      else -> Start(why, sync.tokenPage, state.error, onConnect = { sync.connect(it, afterSignIn) }, onHaveOne = { sync.dismiss(); haveOne = true })
+      else -> Start(what, why, sync.tokenPage, state.error, onConnect = { sync.connect(it, afterSignIn) }, onHaveOne = { sync.dismiss(); haveOne = true })
     }
   }
 }
@@ -125,13 +125,13 @@ private fun ChooseAccount(accounts: List<CloudflareAccount>, onChoose: (Cloudfla
 }
 
 @Composable
-private fun ColumnScope.Start(why: String, tokenPage: String, error: String?, onConnect: (String) -> Unit, onHaveOne: () -> Unit) {
+private fun ColumnScope.Start(what: String, why: String?, tokenPage: String, error: String?, onConnect: (String) -> Unit, onHaveOne: () -> Unit) {
   val context = LocalContext.current
   var token by remember { mutableStateOf("") } // a secret: never saved into instance state
   var noBrowser by remember { mutableStateOf(false) }
-  Text(why, style = MaterialTheme.typography.bodyLarge)
+  Text(why ?: "Have $what on your other phones and in the browser. They go to a server of your own.", style = MaterialTheme.typography.bodyLarge)
   Text(
-    "The app sets the server up on your Cloudflare account, and a free one is enough. The makers of this app can't see it.",
+    "The app sets the server up on your Cloudflare account${if (why == null) ", and a free one is enough" else ""}. The makers of this app can't see it.",
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
   SettingsSection("1. Let the app in") {

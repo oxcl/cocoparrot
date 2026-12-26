@@ -5,6 +5,7 @@ import android.content.Context
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
+import app.coco.core.cloud.CloudSync
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.KeyValueStore
 import app.coco.core.common.SharedPreferencesStore
@@ -28,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The app id of Coco Auth sessions and of push payloads. */
 const val APP_ID = "jobs"
@@ -65,6 +67,7 @@ class JobsApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
+    CloudSync.init(this, account, APP_ID).check()
     CocoNotifier.install(
       this,
       ItemApp(
@@ -99,15 +102,16 @@ class JobsApp : Application() {
     RegisterWorker.schedule(this)
     scope.launch {
       account.state.collect {
-        // Text that isn't saved yet (an answer, a job being added) stays: a session can end on its own. Signing out on
-        // purpose drops it too (SettingsScreen).
+        // It says SignedOut at every start without an account too, and when the server ended the session. What was seen
+        // of the server goes; what wasn't sent yet (an answer, a job being added) stays, also when the next sign-in is to
+        // another server. Only signing out on purpose drops it (signOut).
         if (it is AccountState.SignedOut) {
           data.clear()
+          Registration.clear(this@JobsApp)
           File(cacheDir, DOCUMENTS_DIR).deleteRecursively()
           CocoPush.signedOut(this@JobsApp)
         }
         if (it is AccountState.SignedIn) {
-          leaveOtherServer(account.servers.serverUrl)
           // Every start (and every sign-in): the server hears of this phone, and the app what the server can do.
           runCatching { Registration.register(this@JobsApp) }
         }
@@ -115,24 +119,20 @@ class JobsApp : Application() {
     }
   }
 
-  /** Signed in to another server than before: nothing of the old one goes there, not even what wasn't saved yet. */
-  private fun leaveOtherServer(server: String) {
-    val before = kv.getString(KEY_SERVER)
-    if (before == server) return
-    kv.putString(KEY_SERVER, server)
-    if (before == null) return
+  /** Whether something the owner wrote is only on this phone. */
+  suspend fun unsent(): Boolean = withContext(Dispatchers.IO) { newJob.state.value?.text?.isNotBlank() == true || drafts.unsaved() }
+
+  /** Signing out on purpose: nothing of the account stays. */
+  suspend fun signOut() {
+    Registration.forget(this)
     drafts.clear()
     newJob.clear()
-    data.clear()
-    Registration.clear(this)
-    File(cacheDir, DOCUMENTS_DIR).deleteRecursively()
+    CocoAuth.account.signOut()
+    CloudSync.shared.forget()
   }
 
   companion object {
     private const val CHANNEL_NOTICES = "notices"
-
-    /** The server last signed in to. */
-    private const val KEY_SERVER = "server"
 
     /** Under the cache: documents and CVs fetched for another app (res/xml/document_paths.xml). */
     const val DOCUMENTS_DIR = "documents"

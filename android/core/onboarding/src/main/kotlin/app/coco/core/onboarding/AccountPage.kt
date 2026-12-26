@@ -23,7 +23,6 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.AiScreen
 import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.SyncScreen
 import app.coco.core.cloud.ownServer
 import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.PaddedCard
@@ -45,7 +44,7 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
   BackHandler(page != null) { sync?.dismiss(); home() }
 
   when (page) {
-    SYNC -> return SyncScreen(account, onboarding.appName, onboarding.syncs!!, sync!!, onBack = home, onDone = home, afterSignIn = onboarding.afterSignIn)
+    SYNC -> return SetUpServer(onboarding, sync!!, onBack = home, onDone = home)
     AI -> return AiScreen(sync!!, onboarding.ai!!, onBack = { sync.dismiss(); home() }, onDone = home)
   }
   CocoAccountScreen(
@@ -60,9 +59,9 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
     signedOut = {
       if (sync == null || onboarding.syncs == null) LaunchedEffect(Unit) { onBack() }
       else PaddedCard {
-        Text("Sync is off", style = MaterialTheme.typography.bodyLarge)
-        SettingsNote("Everything is on this phone alone. Turn it on to have ${onboarding.syncs} on your other phones and in the browser.")
-        PrimaryButton({ page = SYNC }, Modifier.fillMaxWidth()) { Text("Set up sync") }
+        Text(if (onboarding.needsServer != null) "No server yet" else "Sync is off", style = MaterialTheme.typography.bodyLarge)
+        SettingsNote(onboarding.needsServer ?: "Everything is on this phone alone. Turn it on to have ${onboarding.syncs} on your other phones and in the browser.")
+        PrimaryButton({ page = SYNC }, Modifier.fillMaxWidth()) { Text(if (onboarding.needsServer != null) "Set up a server" else "Set up sync") }
       }
     },
   )

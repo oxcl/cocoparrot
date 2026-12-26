@@ -16,9 +16,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import app.coco.core.auth.CocoAccountScreen
-import app.coco.core.auth.CocoAuth
-import app.coco.jobs.data.Registration
+import app.coco.core.onboarding.AccountPage
 import app.coco.jobs.ui.ActivityScreen
 import app.coco.jobs.ui.AddJobScreen
 import app.coco.jobs.ui.AgentScreen
@@ -34,8 +32,8 @@ import app.coco.jobs.ui.HomeScreen
 import app.coco.jobs.ui.IntroScreen
 import app.coco.jobs.ui.JobFormScreen
 import app.coco.jobs.ui.JobScreen
+import app.coco.jobs.ui.JobsOnboarding
 import app.coco.jobs.ui.LocalData
-import app.coco.jobs.ui.LocalDrafts
 import app.coco.jobs.ui.LocalNewJob
 import app.coco.jobs.ui.LocalUndo
 import app.coco.jobs.ui.MaterialScreen
@@ -143,7 +141,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class EditSetting(val field: String) : NavKey
 
-/** The Coco account, from Settings. */
+/** The account, the server, AI and notifications, from Settings. */
 @Serializable data object OpenAccount : NavKey
 
 /**
@@ -157,7 +155,6 @@ fun MainNavigation(toToday: Flow<Unit>) {
   val go: (NavKey) -> Unit = { backStack.add(it) }
   val data = LocalData.current
   val app = LocalContext.current.applicationContext
-  val drafts = LocalDrafts.current
   val draftJob = LocalNewJob.current
   // Outlives the screens: what was saved or deleted on one can be undone on the one it leads back to.
   val scope = rememberCoroutineScope()
@@ -217,12 +214,7 @@ fun MainNavigation(toToday: Flow<Unit>) {
         entry<OpenSettings> { SettingsScreen(go, back) }
         entry<EditSetting> { SettingFieldScreen(it.field, back) }
         entry<OpenAccount> {
-          CocoAccountScreen(CocoAuth.account, onBack = back, onSignOut = {
-            Registration.forget(app)
-            drafts.clear()
-            draftJob.clear()
-            CocoAuth.account.signOut()
-          })
+          AccountPage(JobsOnboarding, onBack = back, onSignOut = { JobsApp.of(app).signOut() }, unsent = { JobsApp.of(app).unsent() })
         }
       },
     )

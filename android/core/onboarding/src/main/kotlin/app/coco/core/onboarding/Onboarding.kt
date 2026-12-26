@@ -54,7 +54,9 @@ class OwnStep(val id: String, val needed: (Context) -> Boolean, val content: @Co
  * sync and how notifications arrive. What the person settled in another Coco app is offered as it is there ([PhoneSettings]).
  *
  * [syncs] is what would be synced ("your birthdays"), null for an app without a server; [afterSignIn] the app's own part of
- * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing. [notifications] says what they are about in this app, null when none come from a server.
+ * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing.
+ * [needsServer] is for an app that can do nothing without its server: what the server does there and what it may cost.
+ * [notifications] says what they are about in this app, null when none come from a server.
  */
 class Onboarding(
   val appName: String,
@@ -62,6 +64,7 @@ class Onboarding(
   val permissions: List<AppPermission> = emptyList(),
   val own: List<OwnStep> = emptyList(),
   val syncs: String? = null,
+  val needsServer: String? = null,
   val afterSignIn: suspend (AuthUser) -> Unit = {},
   val ai: String? = null,
   val notifications: String? = null,
@@ -155,8 +158,8 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
       TAKE_OVER -> elsewhere?.let { TakeOverPage(it, onboarding, sync!!, onDone = next, onOwn = next) } ?: LaunchedEffect(Unit) { next() }
       SYNC -> {
         var wanted by rememberSaveable { mutableStateOf(false) }
-        if (!wanted) SyncPage(onboarding.syncs!!, onWanted = { wanted = true }, onSkip = next)
-        else SyncScreen(account, onboarding.appName, onboarding.syncs!!, sync!!, onBack = { wanted = false }, onDone = next, afterSignIn = onboarding.afterSignIn)
+        if (!wanted) SyncPage(onboarding, onWanted = { wanted = true }, onSkip = next)
+        else SetUpServer(onboarding, sync!!, onBack = { wanted = false }, onDone = next)
       }
       AI -> AiScreen(sync!!, onboarding.ai!!, onBack = null, onDone = { store.noAi = sync.state.value.ai == null; next() })
       NOTIFICATIONS -> NotificationSetupScreen(onboarding.notifications!!, onDone = next)
@@ -164,6 +167,13 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
     }
   }
 }
+
+/** SyncScreen in the words of this app. */
+@Composable
+internal fun SetUpServer(onboarding: Onboarding, sync: CloudSync, onBack: () -> Unit, onDone: () -> Unit) = SyncScreen(
+  CocoAuth.account, onboarding.appName, onboarding.syncs!!, sync, onBack, onDone, onboarding.afterSignIn,
+  title = if (onboarding.needsServer != null) "Your server" else "Sync", why = onboarding.needsServer,
+)
 
 /** Whether this app was started before. An app that was updated to its first version with this page has been. */
 internal class OnboardingStore(context: Context) {

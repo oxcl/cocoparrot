@@ -70,6 +70,9 @@ class Drafts(private val dir: File) {
   @Synchronized
   fun forItem(itemId: String): Draft = open.getOrPut(itemId) { Draft(File(dir, "$itemId.json")) }
 
+  /** Whether any holds a text that wasn't sent. Reads files. */
+  fun unsaved(): Boolean = dir.listFiles().orEmpty().any { it.extension == "json" && forItem(it.nameWithoutExtension).state.value.unsaved }
+
   /** Signing out on purpose: what isn't sent goes too. */
   @Synchronized
   fun clear() {

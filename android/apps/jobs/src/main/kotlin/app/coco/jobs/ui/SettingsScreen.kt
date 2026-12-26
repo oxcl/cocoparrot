@@ -20,12 +20,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
-import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.SyncRow
+import app.coco.core.onboarding.rememberAccess
 import app.coco.core.update.AboutSection
 import app.coco.core.ui.IconTile
 import app.coco.core.ui.ItemCard
-import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsSection
@@ -42,7 +42,7 @@ import app.coco.jobs.data.failure
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-/** Website, words for agents, notifications, phones, the account and the app itself. */
+/** Website, words for agents, phones, the account with everything about the server, and the app itself. */
 @Composable
 fun SettingsScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
   val context = LocalContext.current
@@ -59,20 +59,11 @@ fun SettingsScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
   ListScreen("Settings", onBack, error) {
     settings?.let { now -> SETTING_FIELDS.forEach { field -> item { FieldCard(field, now.text(field.id)) { go(EditSetting(field.id)) } } } }
     item { ItemCard("Keep your website up to date", { go(OpenWebsiteHook) }, snippet = "Your website is sent your resumes whenever they change.") }
-    item {
-      Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        NotificationSettingsSection(NOTIFICATIONS_ABOUT)
-        TestNotification()
-      }
-    }
-    item { Part("Phones") { Phones(phones?.devices, Registration.deviceId(context)) } }
-    item { CocoAccountRow(CocoAuth.account, onClick = { go(OpenAccount) }) }
+    item { Part("Phones") { Phones(phones?.devices, Registration.deviceId(context)); TestNotification() } }
+    item { SyncRow(CocoAuth.account, "your jobs", onSetUp = { go(OpenAccount) }, onAccount = { go(OpenAccount) }) }
     item { AboutSection(JobsBrand.appName, BuildConfig.VERSION_NAME) }
   }
 }
-
-/** What the notifications are for, on the first start and in Settings. */
-const val NOTIFICATIONS_ABOUT = "You are told when there is something to write, a job is ready to submit, a follow-up is due, or an agent failed or went quiet."
 
 /** Has the server notify every phone, to see that it arrives. */
 @Composable
@@ -80,7 +71,7 @@ private fun TestNotification() {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var said by remember { mutableStateOf<String?>(null) }
-  SecondaryButton(onClick = {
+  SecondaryButton(rememberAccess(ForNotices) {
     said = "Sending…"
     scope.launch {
       said = failure {

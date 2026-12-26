@@ -1,39 +1,30 @@
 package app.coco.jobs
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
-import app.coco.core.auth.CocoSignInScreen
-import app.coco.core.push.CocoNotifier
+import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
-import app.coco.core.ui.NotificationSetupScreen
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
+import app.coco.jobs.ui.JobsOnboarding
 import app.coco.jobs.ui.LocalData
 import app.coco.jobs.ui.LocalDrafts
 import app.coco.jobs.ui.LocalNewJob
-import app.coco.jobs.ui.NOTIFICATIONS_ABOUT
+import app.coco.jobs.ui.WithoutServer
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
@@ -52,21 +43,12 @@ class MainActivity : ComponentActivity() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           UnseenCrashDialog(JobsBrand.appName)
           NewVersionDialog(JobsBrand.appName)
-          val state by CocoAuth.account.state.collectAsStateWithLifecycle()
-          // Kept until the setup screen is done with its questions, which come after the choice.
-          var chosen by rememberSaveable { mutableStateOf(CocoPush.choice.value != null) }
-          when {
-            state !is AccountState.SignedIn -> CocoSignInScreen(CocoAuth.account, JobsBrand.appName, onSignedIn = {})
-            !chosen -> NotificationSetupScreen(NOTIFICATIONS_ABOUT, onDone = { chosen = true })
-            else -> {
-              val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-              LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33 && !CocoNotifier.canPost(this@MainActivity)) permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-              CompositionLocalProvider(
-                LocalData provides app.data,
-                LocalDrafts provides app.drafts,
-                LocalNewJob provides app.newJob,
-              ) {
-                MainNavigation(toToday = showToday)
+          CompositionLocalProvider(LocalData provides app.data, LocalDrafts provides app.drafts, LocalNewJob provides app.newJob) {
+            OnboardingGate(JobsOnboarding) {
+              val state by CocoAuth.account.state.collectAsStateWithLifecycle()
+              when (val now = state) {
+                is AccountState.SignedIn -> MainNavigation(toToday = showToday)
+                is AccountState.SignedOut -> WithoutServer(now.ended)
               }
             }
           }

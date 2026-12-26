@@ -45,6 +45,14 @@ class DraftsTest {
     assertEquals("what was begun since stays", "Something new", draft.state.value.text)
   }
 
+  @Test fun aTextFromBeforeTheLastStartCountsAsUnsent() {
+    assertFalse(drafts().unsaved())
+    drafts().forItem("t1").edit("Something")
+    assertTrue(drafts().unsaved())
+    drafts().forItem("t1").edit(" ")
+    assertFalse(drafts().unsaved())
+  }
+
   @Test fun signingOutDropsEverything() {
     val all = drafts()
     all.forItem("t1").edit("Something")

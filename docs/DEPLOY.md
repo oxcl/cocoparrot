@@ -347,7 +347,7 @@ https://messenger.cocoparrot.com with the same account: the mail accounts and th
 - **Coco Dialer**: install the APK, choose it as the phone app, go through what Settings says about calls, sign in.
 - **Birthday**: install the APK and sign in; its reminders come from Calendar, below.
 - **Assistant**: install the APK, sign in, connect ChatGPT, choose it as the phone's assistant.
-- **Jobs**: install the APK, sign in, choose how notifications arrive and send the test from Control → Settings.
+- **Jobs**: install the APK, sign in, choose how notifications arrive and send the test from Control → Settings → Phones.
 - **Calendar**: install the APK, sign in, allow notifications (and full-screen alarms in Settings); the Google and
   Outlook calendars appear a few minutes after the first sync.
 - **Pills**: install Calendar (above) and go through what it asks the phone for, then install the APK, sign in, add a pill.
