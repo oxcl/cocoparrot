@@ -62,6 +62,34 @@ internal fun AskAccess(permission: AppPermission, why: String = permission.why, 
     closed = true
     onClose(allowed)
   }
+  val question = rememberQuestion(permission, ::close)
+  // Back from a page: allowed there, or the sheet stays to try again.
+  LifecycleResumeEffect(Unit) {
+    if (permission.granted(context)) close(true)
+    onPauseOrDispose {}
+  }
+
+  AccessSheet(
+    permission.icon,
+    "Allow ${permission.inSentence}?",
+    if (question.silent) "$why\n\nAndroid doesn't ask for this any more. Open its settings for this app and allow it there${if (permission.isNotifications) "" else ", under Permissions"}." else why,
+    if (question.silent || (permission.names.isEmpty() && permission.page == null)) "Open settings" else "OK",
+    onAllow = question.ask,
+    onDismiss = { close(false) },
+  )
+}
+
+/** Android's question for one permission. [silent]: Android doesn't ask any more, so [ask] opens its settings. */
+internal class Question(val silent: Boolean, val ask: () -> Unit)
+
+/**
+ * [onAnswer] hears what they said to Android. What is allowed on a page of the settings shows when the app is back: whoever uses
+ * this looks again then.
+ */
+@Composable
+internal fun rememberQuestion(permission: AppPermission, onAnswer: (allowed: Boolean) -> Unit): Question {
+  val context = LocalContext.current
+  val activity = LocalActivity.current
   // Android asks twice at most, and then answers "no" by itself.
   var silent by rememberSaveable { mutableStateOf(false) }
   // Whether they said no once: Android tells only this, not whether it will ask.
@@ -69,39 +97,25 @@ internal fun AskAccess(permission: AppPermission, why: String = permission.why, 
   var before by rememberSaveable { mutableStateOf(false) }
   val question = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
     when {
-      permission.granted(context) -> close(true)
-      before || refusedOnce() -> close(false) // they were asked, and said no
+      permission.granted(context) -> onAnswer(true)
+      before || refusedOnce() -> onAnswer(false) // they were asked, and said no
       else -> silent = true
     }
   }
   // For a result, as the question for a role (the phone app, the SMS app) works only so.
   val page = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
-  // Back from a page: allowed there, or the sheet stays to try again.
-  LifecycleResumeEffect(Unit) {
-    if (permission.granted(context)) close(true)
-    onPauseOrDispose {}
-  }
-
-  val asks = permission.names.isNotEmpty() && !silent
-  AccessSheet(
-    permission.icon,
-    "Allow ${permission.inSentence}?",
-    if (silent) "$why\n\nAndroid doesn't ask for this any more. Open its settings for this app and allow it there${if (permission.isNotifications) "" else ", under Permissions"}." else why,
-    if (silent || (!asks && permission.page == null)) "Open settings" else "OK",
-    onAllow = {
-      if (asks) {
-        before = refusedOnce()
-        question.launch(permission.names.toTypedArray())
-      } else {
-        try {
-          page.launch(permission.page?.invoke(context) ?: permission.settings(context))
-        } catch (_: ActivityNotFoundException) {
-          page.launch(appSettings(context)) // a phone without this page
-        }
+  return Question(silent) {
+    if (permission.names.isNotEmpty() && !silent) {
+      before = refusedOnce()
+      question.launch(permission.names.toTypedArray())
+    } else {
+      try {
+        page.launch(permission.page?.invoke(context) ?: permission.settings(context))
+      } catch (_: ActivityNotFoundException) {
+        page.launch(appSettings(context)) // a phone without this page
       }
-    },
-    onDismiss = { close(false) },
-  )
+    }
+  }
 }
 
 /** What tells whether this was asked before; one that asks for more than it did is new. */

@@ -1,5 +1,6 @@
 package app.coco.core.onboarding
 
+import androidx.activity.ComponentActivity
 import android.app.Application
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cake
@@ -7,8 +8,9 @@ import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsNotEnabled
+
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -34,7 +36,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp")
 class OnboardingTest {
-  @get:Rule val compose = createComposeRule()
+  @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
   private val app = ApplicationProvider.getApplicationContext<Application>()
   private fun slide(title: String) = Slide(title, "") { SlidePicture(Icons.Outlined.Cake, listOf(Icons.Outlined.Cake), it) }
   private val contacts = AppPermission(Icons.Outlined.Contacts, "Contacts", "For names.", listOf("android.permission.READ_CONTACTS"), required = true)
@@ -57,11 +59,30 @@ class OnboardingTest {
     assertTrue(OnboardingStore(app).done)
   }
 
+  @Test fun back_goesThroughThePagesAgain() {
+    val optional = AppPermission(Icons.Outlined.Contacts, "Contacts", "For names.", listOf("android.permission.READ_CONTACTS"))
+    show(Onboarding("Test", listOf(slide("One"), slide("Two")), listOf(optional), own = listOf(OwnStep("own", { true }) { next -> TextButton(next) { Text("Own") } })))
+    fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+    compose.onNodeWithText("Next").performClick()
+    compose.onNodeWithText("Get started").performClick()
+    compose.onNodeWithText("Own").performClick()
+    compose.onNodeWithText("Contacts (optional)").assertIsDisplayed()
+    back()
+    compose.onNodeWithText("Own").assertIsDisplayed()
+    back()
+    compose.onNodeWithText("Two").assertIsDisplayed()
+    back()
+    compose.onNodeWithText("One").assertIsDisplayed()
+    compose.onNodeWithText("Next").performClick()
+    compose.onNodeWithText("Get started").performClick()
+    compose.onNodeWithText("Own").assertIsDisplayed()
+  }
+
   @Test fun aRequiredPermission_comesBeforeTheApp_anOwnStepBeforeIt() {
     show(Onboarding("Test", emptyList(), listOf(contacts), own = listOf(OwnStep("own", { true }) { next -> TextButton(next) { Text("Own") } })))
     compose.onNodeWithText("Own").performClick()
     compose.onNodeWithText("Contacts").assertIsDisplayed()
-    compose.onNodeWithText("Continue").assertIsEnabled()
+    compose.onNodeWithText("Continue").assertIsNotEnabled()
     compose.onNodeWithText("The app").assertDoesNotExist()
   }
 

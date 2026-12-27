@@ -2,8 +2,6 @@ package app.coco.core.onboarding
 
 import android.animation.ValueAnimator
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -49,11 +47,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,9 +71,9 @@ import app.coco.core.cloud.TakeOver
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.BrandName
 import app.coco.core.ui.CocoTheme
+import app.coco.core.ui.CocoCard
 import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
-import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -98,15 +96,15 @@ private fun Page(buttons: @Composable ColumnScope.() -> Unit, content: @Composab
 }
 
 @Composable
-internal fun SlidesPage(slides: List<Slide>, onDone: () -> Unit) {
-  val pager = rememberPagerState { slides.size }
+internal fun SlidesPage(slides: List<Slide>, start: Int, onDone: (at: Int) -> Unit) {
+  val pager = rememberPagerState(start) { slides.size }
   val scope = rememberCoroutineScope()
   val last = pager.currentPage == slides.lastIndex
   BackHandler(pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
   Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
       BrandName(Modifier.weight(1f))
-      if (!last) TextButton(onDone) { Text("Skip") }
+      if (!last) TextButton({ onDone(pager.currentPage) }) { Text("Skip") }
     }
     HorizontalPager(pager, Modifier.weight(1f)) { page ->
       val slide = slides[page]
@@ -136,7 +134,7 @@ internal fun SlidesPage(slides: List<Slide>, onDone: () -> Unit) {
       }
     }
     PrimaryButton(
-      { if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+      { if (last) onDone(pager.currentPage) else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
       Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
     ) { Text(if (last) "Get started" else "Next") }
   }
@@ -179,41 +177,40 @@ internal fun PermissionsPage(permissions: List<AppPermission>, onDone: () -> Uni
     onPauseOrDispose {}
   }
   val granted = remember(visits) { permissions.map { it.granted(context) } }
-  var asked by rememberSaveable { mutableStateOf(false) }
-  val names = permissions.filterIndexed { i, _ -> !granted[i] }.flatMap { it.names }
   val stuck = permissions.filterIndexed { i, p -> p.required && !granted[i] }
-  val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-    asked = true
-    visits++
-    if (permissions.none { it.required && !it.granted(context) } && permissions.none { it.page != null && !it.granted(context) }) onDone()
-  }
-
-  // For a result, as the question for a role (the phone app, the SMS app) works only so.
-  val page = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { visits++ }
 
   Page(buttons = {
-    val asks = names.isNotEmpty() && !asked
-    PrimaryButton({ if (asks) ask.launch(names.toTypedArray()) else onDone() }, Modifier.fillMaxWidth(), enabled = asks || stuck.isEmpty()) { Text("Continue") }
+    PrimaryButton(onDone, Modifier.fillMaxWidth(), enabled = stuck.isEmpty()) { Text("Continue") }
   }) {
     Text("What it needs from your phone", style = MaterialTheme.typography.headlineSmall)
-    Text(if (names.isNotEmpty() && !asked) "Android asks you about each of them next." else "You can change this in Android's settings at any time.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    permissions.forEachIndexed { i, p ->
-      PaddedCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-          Icon(p.icon, null, Modifier.padding(top = 2.dp).size(22.dp))
-          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(if (p.required) p.title else "${p.title} (optional)", style = MaterialTheme.typography.bodyLarge)
-            Text(p.why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          if (granted[i]) Icon(Icons.Outlined.CheckCircle, "Allowed", tint = MaterialTheme.colorScheme.primary)
+    Text(
+      when {
+        granted.all { it } -> "All set. You can change this in Android's settings at any time."
+        stuck.isEmpty() -> "Touch what you want to allow."
+        else -> "Touch each to allow it. Without ${stuck.joinToString(" and ") { it.inSentence }} the app can't work."
+      },
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    permissions.forEachIndexed { i, p -> key(p.id) { PermissionCard(p, granted[i]) { visits++ } } }
+  }
+}
+
+/** Touched, it brings Android's question for [p]; once allowed it says so. */
+@Composable
+private fun PermissionCard(p: AppPermission, granted: Boolean, onAnswer: () -> Unit) {
+  val question = rememberQuestion(p) { onAnswer() }
+  CocoCard(onClick = question.ask.takeIf { !granted }, accent = granted) {
+    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+      Icon(p.icon, null, Modifier.padding(top = 2.dp).size(22.dp))
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(if (p.required) p.title else "${p.title} (optional)", style = MaterialTheme.typography.bodyLarge)
+        Text(p.why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (question.silent && !granted) SettingsNote("Android doesn't ask for this any more. Allow it in its settings.")
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          if (granted) Icon(Icons.Outlined.CheckCircle, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+          Text(if (granted) "Allowed" else if (question.silent) "Open settings" else "Allow", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
-        if (!granted[i] && p.page != null) SecondaryButton({ page.launch(p.page.invoke(context)) }) { Text("Allow") }
       }
-    }
-    // Android asks only twice; from then on its settings are the only way.
-    if (asked && stuck.isNotEmpty()) {
-      SettingsNote("Without ${stuck.joinToString(" and ") { it.inSentence }} the app can't work.", error = true)
-      SecondaryButton({ context.startActivity(appSettings(context)) }) { Text("Open Android's settings") }
     }
   }
 }
