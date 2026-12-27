@@ -52,8 +52,9 @@ build() {
     cp "apps/$app/build/outputs/apk/full/release/"*.apk "$dir/coco-$app.apk"
     cp "apps/$app/build/outputs/apk/foss/release/"*.apk "$dir/coco-$app-foss.apk"
     for unwanted in com/google/firebase com/google/android/gms cocoparrot.com; do
+      # The page that leads back from Cloudflare (workers/login) is the one address of ours there.
       # Class names in the code, and addresses anywhere: `unzip -p` puts out every file of the APK. No early end (-q): pipefail.
-      if [ "$(unzip -p "$dir/coco-$app-foss.apk" | grep -acF "$unwanted")" != 0 ]; then echo "$unwanted is in the foss build of $app" >&2; exit 1; fi
+      if [ "$(unzip -p "$dir/coco-$app-foss.apk" | sed 's/login\.cocoparrot\.com//g' | grep -acF "$unwanted")" != 0 ]; then echo "$unwanted is in the foss build of $app" >&2; exit 1; fi
     done
   else
     cp "apps/$app/build/outputs/apk/release/"*.apk "$dir/coco-$app.apk"

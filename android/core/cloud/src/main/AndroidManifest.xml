@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Back from signing in at Cloudflare (CloudLogin.kt). Open to every app, so what it is given is checked there. -->
+        <activity
+            android:name="app.coco.core.cloud.CloudReturnActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:host="cloudflare" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

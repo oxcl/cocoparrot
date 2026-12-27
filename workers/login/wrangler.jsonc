@@ -1,0 +1,10 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	// Only files, no code: Cloudflare's sign-in page sends the browser here, and this page sends it back into the app
+	// (docs/OPEN.md, "Access to Cloudflare"). Nothing is kept or logged.
+	"name": "coco-login",
+	"compatibility_date": "2026-12-01",
+	"routes": [{ "pattern": "login.cocoparrot.com", "custom_domain": true }],
+	"workers_dev": false,
+	"assets": { "directory": "./public" },
+}

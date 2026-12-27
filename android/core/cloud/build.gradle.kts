@@ -16,4 +16,6 @@ dependencies {
   implementation(libs.androidx.compose.material.icons.extended)
   testImplementation(libs.ktor.client.mock)
   testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.test.core)
 }

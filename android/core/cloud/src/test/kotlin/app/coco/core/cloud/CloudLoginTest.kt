@@ -29,7 +29,7 @@ class CloudLoginTest {
     assertEquals("account-settings.read workers-scripts.edit d1.write offline_access", asked.parameters["scope"])
     assertEquals("S256", asked.parameters["code_challenge_method"])
     assertFalse(asked.parameters.contains("client_secret"))
-    assertEquals(1, page.closed)
+    assertTrue(asked.parameters["state"]!!.startsWith("com.cocoparrot.test."))
     assertEquals("good", login.token())
     assertTrue("workers-r2.write" in CloudLogin.scopes(files = true))
   }
