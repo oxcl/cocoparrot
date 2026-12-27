@@ -17,6 +17,7 @@ let ended = "";
 let logins = 0;
 let renewable = true;
 let joins = 0;
+let talks = false;
 let current = "";
 beforeEach(() => {
 	refused = ended = "";
@@ -66,7 +67,8 @@ beforeEach(() => {
 				answered.push(said);
 				if (said.type === "delegation.context.append") server.close(1000);
 			});
-			for (const e of [
+			if (talks) server.send(JSON.stringify({ type: "output_transcript.added", item: { text: "It is far away" } }));
+			else for (const e of [
 				{ type: "input_transcript.added", item: { text: "How " } },
 				{ type: "turn.done", turn: { role: "user", transcript: "How far?" } },
 				{ type: "delegation.created", item: { id: "d1", target: "client", content: [{ type: "input_text", text: "The moon" }] } },
@@ -163,6 +165,26 @@ it("calls GPT Live on the user's ChatGPT plan, and does what it hands over", asy
 	expect(begun.session.instructions).toContain("You are Jarvis");
 	expect(helped.input.map((i: any) => i.content[0].text)).toEqual(["How far?", "The moon"]);
 	expect(spoken).toMatchObject({ delegation_item_id: "d1", channel: "speakable", content: [{ text: "Hi" }] });
+
+	const heard = (body: object) => api("/gpt-live/heard", { method: "POST", body: JSON.stringify(body) });
+	expect((await heard({})).status).toBe(400);
+	expect((await heard({ heard: "It is" })).status).toBe(204); // no call is running: nothing happens
+	// While one is, GPT Live is told, and so is the model that helps it.
+	talks = true;
+	answered = [];
+	const reader = (await call()).body!.getReader();
+	const read = async (count: number) => {
+		let text = "";
+		while (text.split("\n").filter(Boolean).length < count) text += new TextDecoder().decode((await reader.read()).value);
+		return text;
+	};
+	expect(await read(2)).toContain('"text":"It is far away"');
+	expect((await heard({ heard: "It is" })).status).toBe(204);
+	await vi.waitFor(() => expect(answered.at(-1)).toMatchObject({ type: "session.context.append", channel: "commentary" }));
+	expect(answered.at(-1).content[0].text).toContain('heard only: "It is"');
+	await reader.cancel();
+	await vi.waitFor(() => expect(answered.at(-1)).toEqual({ type: "session.close" }));
+	talks = false;
 
 	// ChatGPT can end a login before its time: it is renewed.
 	ended = current;

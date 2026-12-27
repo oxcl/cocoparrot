@@ -40,3 +40,6 @@ export async function askWith(login: Login, ask: (headers: Record<string, string
 	login.headers = await login.renew();
 	return ask(login.headers);
 }
+export const notConnected = (): never => {
+	throw new Error("The ChatGPT login ended. Connect it again.");
+};
