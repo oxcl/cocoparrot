@@ -1,10 +1,17 @@
 // Says the answers aloud with ElevenLabs' Eleven v4 Turbo: the words go there as they are written, and the sound is played as it comes.
+import { Faster } from "./faster.js";
+
 const RATE = 24_000;
 const KEEP_MS = 15_000; // it closes after 20 s without a word
 /** So long after the last sound the microphone may still bring it. */
 const ECHO_MS = 1500;
-/** The end of a sentence. It says nothing before it has some 40 characters, so the first sentence is asked for as soon as it is there. */
-const SENTENCE = /[.!?؟։…]\s/;
+/** How much faster it speaks; the model itself has no such setting. */
+const SPEED = 1.2;
+/** Whole sentences, so many characters at least: from half a sentence it makes a whole one, and "for you" comes after a pause. The first
+ *  ones are said at once; the rest is one piece, unless it gets long. */
+const FIRST = 20;
+const MORE = 250;
+const SENTENCES = /^[\s\S]*[.!?؟։…]["”»)]?\s/;
 
 /** One answer said aloud. The connection is made before there is anything to say, so that nobody waits for it then. */
 class Utterance {
@@ -16,7 +23,9 @@ class Utterance {
 	#waiting = [];
 	#sources = [];
 	#half = []; // the first byte of a sample whose second one hasn't come
-	#flushed = false;
+	#unsent = "";
+	#began = false;
+	#faster = new Faster(SPEED);
 	#keep;
 	constructor(context, { pass, voice, onFailed }) {
 		this.context = context;
@@ -42,15 +51,22 @@ class Utterance {
 	add(text) {
 		if (this.over) return;
 		this.text += text;
+		this.#unsent += text;
+		const [whole = ""] = SENTENCES.exec(this.#unsent) ?? [];
+		if (whole.trim().length < (this.#began ? MORE : FIRST)) return;
+		this.#began = true;
+		this.#say(whole);
+		this.#unsent = this.#unsent.slice(whole.length);
+		this.#send({ flush: true });
+	}
+	#say(text) {
 		this.#send({ inputs: [{ text, voice_id: this.voice }] });
-		if (!this.#flushed && SENTENCE.test(this.text)) {
-			this.#flushed = true;
-			this.#send({ flush: true });
-		}
 	}
 	/** That was all of it. */
 	finish() {
-		if (!this.over) this.#send({ close_socket: true });
+		if (this.over) return;
+		if (this.#unsent.trim()) this.#say(this.#unsent);
+		this.#send({ close_socket: true });
 	}
 	stop() {
 		for (const source of this.#sources) source.stop();
@@ -61,16 +77,21 @@ class Utterance {
 	#hears(m) {
 		if (this.over) return;
 		if (m.error) return this.#end(`${m.message ?? m.error} (voice, ${m.error})`);
-		if (m.audio) this.#play(m.audio);
-		if (m.is_final) this.#end();
+		if (m.audio) this.#play(this.#faster.push(this.#samples(m.audio)));
+		if (m.is_final) {
+			this.#play(this.#faster.end());
+			this.#end();
+		}
 	}
-	#play(audio) {
+	#samples(audio) {
 		const bytes = [...this.#half, ...Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))];
 		this.#half = bytes.length % 2 ? [bytes.pop()] : [];
-		if (!bytes.length) return;
-		const samples = new Int16Array(Uint8Array.from(bytes).buffer);
+		return Float32Array.from(new Int16Array(Uint8Array.from(bytes).buffer), (s) => s / 32768);
+	}
+	#play(samples) {
+		if (!samples.length) return;
 		const buffer = this.context.createBuffer(1, samples.length, RATE);
-		buffer.getChannelData(0).set(Float32Array.from(samples, (s) => s / 32768));
+		buffer.getChannelData(0).set(samples);
 		const source = new AudioBufferSourceNode(this.context, { buffer });
 		source.connect(this.context.destination);
 		const at = Math.max(this.until, this.context.currentTime + 0.04);

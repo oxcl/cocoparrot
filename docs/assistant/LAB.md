@@ -34,7 +34,8 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
   fast mode on their ChatGPT plan (`src/chatgpt.ts`, the Codex sign-in). It gets only what was said to the assistant and its own answers,
   never what others said. It can do nothing on a phone.
 - **Speaking** (`public/speak.js`): ElevenLabs' Eleven v4 Turbo ($0.04 a minute, all five languages, on the same key, which needs Text to Speech).
-  The page streams the words there as they are written, over a connection that is open before there is anything to say
+  The page streams whole sentences there as they are written (from half of one it makes a whole one), makes the sound 1.2 times faster itself
+  (`faster.js`), over a connection that is open before there is anything to say
   (`POST /api/pass/speak` gives a single-use pass), and plays the sound as it comes. The user's voice stops it (`Live.#listenIn`, on the sound since
   it began), others don't. What the microphone brings back of its own words is left out (`#isEcho`). ElevenLabs' free voices end on
   31 December 2026; those it names in their place can't be used through the API on its free plan.
