@@ -77,7 +77,7 @@ export const LabPage = () => (
 	<Document ui={ui} title="Coco Lab">
 		<body class="lab">
 			<link rel="stylesheet" href="/lab.css" />
-			<script src="/lab.js" type="module" />
+			<script src="/start.js" type="module" />
 			<header>
 				<select id="answerer" class="input" aria-label="Who answers" />
 				<button id="forget" class="round" type="button" aria-label="New conversation" title="New conversation">
@@ -88,7 +88,9 @@ export const LabPage = () => (
 				</button>
 			</header>
 			<main>
-				<div id="start" />
+				<div id="start">
+					<p>Loading…</p>
+				</div>
 				<div id="feed" />
 			</main>
 			<footer>

@@ -2,6 +2,7 @@ import { env, SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../src/api";
 import { RIGHTS } from "../src/caller";
+import { KINDS } from "../src/work/claims";
 import { BASE, agent, call, job, ok, posting, signIn, unique } from "./helpers";
 
 const MCP = `${BASE}/mcp`;
@@ -25,6 +26,17 @@ async function use(key: string, name: string, args: object = {}): Promise<{ text
 }
 
 describe("the MCP server", () => {
+	it("says of every field of a result what it is", async () => {
+		const { properties } = (await toolsOf((await agent(["work"])).key)).find((x) => x.name === "complete_work").inputSchema;
+		for (const [kind, { example }] of Object.entries(KINDS)) {
+			for (const [name, value] of Object.entries(example)) {
+				const is = Array.isArray(value) ? "array" : Number.isInteger(value) ? "integer" : typeof value;
+				expect(properties[name].type, `${kind}.${name}`).toBe(is);
+				if (Array.isArray(value)) expect(properties[name].items.type, `${kind}.${name}`).toBe(typeof value[0]);
+			}
+		}
+	});
+
 	it("greets both kinds of assistants", async () => {
 		const { key, name } = await agent(["search"]);
 		const hello = await rpc(key, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
