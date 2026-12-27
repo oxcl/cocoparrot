@@ -324,7 +324,7 @@
 	gap: 0.75rem;
 	min-height: 2.75rem;
 }
-.lab .row input {
+.lab .row :is(input, select) {
 	flex: 1;
 	min-width: 0;
 }

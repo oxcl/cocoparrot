@@ -20,7 +20,8 @@ beforeEach(() => {
 			case "https://api.elevenlabs.io/v1/user":
 				return Response.json({ detail: { status: request.headers.get("xi-api-key") === KEY ? "missing_permissions" : "invalid_api_key" } }, { status: 401 });
 			case "https://api.elevenlabs.io/v1/single-use-token/realtime_scribe":
-				return request.headers.get("xi-api-key") === KEY ? Response.json({ token: "pass" }) : Response.json({ detail: { message: "No" } }, { status: 401 });
+			case "https://api.elevenlabs.io/v1/single-use-token/tts_websocket":
+				return request.headers.get("xi-api-key") === KEY ? Response.json({ token: request.url.split("/").at(-1) }) : Response.json({ detail: { message: "No" } }, { status: 401 });
 			case "https://api.deepseek.com/models":
 				return new Response("{}", { status: allowed ? 200 : 401 });
 			case "https://api.deepseek.com/chat/completions":
@@ -67,10 +68,12 @@ it("keeps the user's keys, and never gives them out", async () => {
 	expect((await saveKey(KEY, "nobody")).status).toBe(404);
 });
 
-it("lets the page listen through ElevenLabs without knowing the key", async () => {
-	expect((await api("/live", { method: "POST" })).status).toBe(409);
+it("lets the page listen and speak through ElevenLabs without knowing the key", async () => {
+	expect((await api("/pass/live", { method: "POST" })).status).toBe(409);
 	await saveKey(KEY, "elevenlabs");
-	expect(await (await api("/live", { method: "POST" })).json()).toEqual({ token: "pass" });
+	expect(await (await api("/pass/live", { method: "POST" })).json()).toEqual({ token: "realtime_scribe" });
+	expect(await (await api("/pass/speak", { method: "POST" })).json()).toEqual({ token: "tts_websocket" });
+	expect((await api("/pass/clone", { method: "POST" })).status).toBe(404);
 });
 
 it("decides whether a sentence was for the assistant, from the conversation", async () => {

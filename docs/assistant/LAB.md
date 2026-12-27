@@ -11,7 +11,7 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
 in `live.js` and `lab.js` that Claude sets from what the owner sends back.
 
 - **Live** (`public/live.js`): ElevenLabs' Scribe v3 Live, which the owner chose to go on with after liking Scribe v3. The page streams the
-  microphone straight to ElevenLabs with a single-use pass from `POST /api/live`, so the key stays on the server. Turn prediction ends a
+  microphone straight to ElevenLabs with a single-use pass from `POST /api/pass/live`, so the key stays on the server. Turn prediction ends a
   sentence, or a pause. Every word comes with its speaker.
 - **"You"** (`public/voice.js`, `embed.js`): a small model in the browser (WeSpeaker's CAM++, 28 MB, through `GET /api/voice-model`, kept
   there) turns a voice into numbers and compares each sentence with a sample of the user's, which never leaves the browser. On people reading
@@ -32,10 +32,15 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
 - **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash, on Cloudflare (10,000 neurons
   a day are free, some 400 short answers) or on the user's DeepSeek key, or to GPT-6 Luna in
   fast mode on their ChatGPT plan (`src/chatgpt.ts`, the Codex sign-in). It gets only what was said to the assistant and its own answers,
-  never what others said. Written only, not spoken yet, and it can do nothing on a phone.
+  never what others said. It can do nothing on a phone.
+- **Speaking** (`public/speak.js`): ElevenLabs' Eleven v4 Turbo ($0.04 a minute, all five languages, on the same key, which needs Text to Speech).
+  The page streams the words there as they are written, over a connection that is open before there is anything to say
+  (`POST /api/pass/speak` gives a single-use pass), and plays the sound as it comes. The user's voice stops it (`Live.#listenIn`, on the sound since
+  it began), others don't. What the microphone brings back of its own words is left out (`#isEcho`). ElevenLabs' free voices end on
+  31 December 2026; those it names in their place can't be used through the API on its free plan.
 - **The page** (`src/web.tsx`, `public/lab.js`): a conversation with the microphone under it; what one sets once is behind the button at the
   top. Under each answer a chart shows where the time went, from the user's last word on: noticing the end (ElevenLabs, with the pause),
-  the voice check, the gate, the model's first word, the rest. Those are times in the browser, with the way there and back.
+  the voice check, the gate, the model's first word, the voice's first sound. Those are times in the browser, with the way there and back.
 - The user's own keys are given on the page, checked with the service (`src/services.ts`) and kept in their Durable Object (`src/lab.ts`).
 
 Other speech models (Whisper, Nova 3, OpenRouter's) could be compared here until the owner chose Scribe v3 Live; that is in the history
