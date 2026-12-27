@@ -1,5 +1,6 @@
 import { MOST } from "./embed.js";
 import { Live } from "./live.js";
+import { note, recordHeard, startRecording, stopRecording } from "./record.js";
 import { Mouth } from "./speak.js";
 import { join, loud, openMicrophone, pack, Speech, unpack, wav } from "./sound.js";
 
@@ -47,6 +48,7 @@ const set = {
 	gate: "@cf/cloudflare/clef-2",
 	answerer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 	thinking: "none",
+	recorded: true,
 	speaker: "JBFqnCBsd6RMkjVDRZzb",
 };
 for (const key in set) set[key] = stored[key] ?? set[key];
@@ -139,11 +141,12 @@ function showSound(piece, state) {
 	$("mic").style.boxShadow = `0 0 0 ${(level * 0.9).toFixed(2)}rem color-mix(in srgb, var(--accent) 30%, transparent)`;
 	if ($("state").textContent !== state) $("state").textContent = state;
 }
+const listening = () => (set.recorded ? "Listening and recording, tap to stop" : "Listening, tap to stop");
 function drawMic() {
 	$("mic").setAttribute("aria-pressed", String(!!stopListening));
 	$("mic").setAttribute("aria-label", stopListening ? "Stop listening" : "Start listening");
 	$("mic").style.boxShadow = "";
-	$("state").textContent = stopListening ? "Listening, tap to stop" : "Tap to talk";
+	$("state").textContent = stopListening ? listening() : "Tap to talk";
 }
 
 /** Everything to Scribe v3 Live, while it is said. */
@@ -157,14 +160,15 @@ async function live() {
 	pass.catch(() => {});
 	const close = await openMicrophone((piece) => {
 		speech.hear(piece);
+		recordHeard(piece);
 		if (session) session.hear(piece);
 		else early.push(piece);
-		showSound(piece, speech.going ? "Hearing you" : "Listening, tap to stop");
+		showSound(piece, speech.going ? "Hearing you" : listening());
 		if (performance.now() - Math.max(opened, speech.spoke) > FORGOTTEN_MS) {
 			stopListening?.();
 			problem("Nobody spoke for three minutes, so the microphone was turned off.");
 		}
-	});
+	}, (settings) => note("microphone", { settings, browser: navigator.userAgent }));
 	const { token } = await pass.catch((e) => {
 		close();
 		throw e;
@@ -210,8 +214,10 @@ $("mic").addEventListener("click", tried(async () => {
 	$("mic").disabled = true;
 	$("state").textContent = "Starting…";
 	try {
+		if (set.recorded) startRecording((path, body) => ask(path, { method: "PUT", body }));
 		mouth.ready(true);
 		const stop = await live().catch((e) => {
+			stopRecording();
 			mouth.ready(false);
 			throw e;
 		});
@@ -219,6 +225,7 @@ $("mic").addEventListener("click", tried(async () => {
 			stopListening = undefined;
 			stop();
 			mouth.ready(false);
+			stopRecording();
 			drawMic();
 		};
 	} finally {
@@ -391,6 +398,7 @@ async function decide(now, line, others = []) {
 
 /** `why`: what the gate says, or words. */
 function showVerdict(line, why) {
+	note("verdict", { why, parts: line.said.parts() });
 	const { called: name } = set;
 	const show = (why) => {
 		line.card.classList.toggle("for", line.forIt);
@@ -398,6 +406,7 @@ function showVerdict(line, why) {
 			// The next sentences are judged by what it really was.
 			line.forIt = !line.forIt;
 			line.corrected = true;
+			note("corrected", { forIt: line.forIt, text: textOf(line) });
 			line.times = {}; // how long it took says nothing now
 			show("you said so");
 			reply(line);
@@ -470,6 +479,7 @@ async function reply(line) {
 	const chart = el("div", { class: "times", hidden: true });
 	const { times } = line;
 	times.asked = performance.now();
+	note("answer", { model, turns });
 	times.first = times.heard = times.done = undefined;
 	// If it is said aloud, the first sound is what one waits for.
 	const draw = () => times.done && (!spoken || times.heard || spoken.over) && atEnd(() => drawTimes(chart, times, called));
@@ -492,6 +502,7 @@ async function reply(line) {
 		spoken?.finish();
 		times.done = performance.now();
 		line.answer = answer;
+		note("answered", { answer });
 		line.answered = Date.now();
 		draw();
 	} catch (e) {
@@ -565,6 +576,16 @@ $("try").addEventListener("click", tried(() => {
 	const said = mouth.begin();
 	said?.add(`Hi, I'm ${set.called}. This is how I sound.`);
 	said?.finish();
+}));
+$("recorded").checked = set.recorded;
+$("recorded").addEventListener("change", (e) => {
+	change({ recorded: e.target.checked });
+	if (!set.recorded) stopRecording();
+	drawMic();
+});
+$("erase").addEventListener("click", tried(async () => {
+	await ask("/recordings", { method: "DELETE" });
+	$("erased").textContent = "All deleted.";
 }));
 $("name").value = set.called;
 $("name").addEventListener("change", (e) => {

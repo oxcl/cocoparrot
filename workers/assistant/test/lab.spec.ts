@@ -112,3 +112,19 @@ it("answers with DeepSeek or on the user's ChatGPT plan, piece by piece", async 
 
 	for (const wrong of [{ turns: [] }, { turns: [{ role: "assistant", text: "Hi" }] }, { model: "another" }, { thinking: "max" }]) expect((await ask(wrong)).status).toBe(400);
 });
+
+it("keeps recordings for a week, or until the user deletes them", async () => {
+	const at = (kind: string, part: number) => `/recordings/3f0c5b0e-0000-4000-8000-000000000001/${kind}/${part}`;
+	const put = (path: string, body: BodyInit = "x") => api(path, { method: "PUT", body });
+	const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM recordings").first("n");
+	await env.DB.prepare("INSERT INTO recordings VALUES ('old', 1, 'mic', 0, ?, x'00'), ('other', 2, 'mic', 0, ?, x'00')").bind(Date.now() - 8 * 86_400_000, Date.now()).run();
+	expect((await put(at("mic", 0), new Uint8Array([1, 2]))).status).toBe(204);
+	expect((await put(at("notes", 0), "{}\n")).status).toBe(204);
+	expect(await count()).toBe(3);
+	expect((await put(at("mic", 1440))).status).toBe(413);
+	expect((await put(at("mic", 1), new Uint8Array(1_000_001))).status).toBe(413);
+	expect((await put(at("video", 0))).status).toBe(404);
+	expect((await SELF.fetch(`${URL}/api${at("mic", 0)}`, { method: "PUT", body: "x" })).status).toBe(401);
+	expect((await api("/recordings", { method: "DELETE" })).status).toBe(204);
+	expect(await count()).toBe(1);
+});

@@ -328,6 +328,17 @@
 	flex: 1;
 	min-width: 0;
 }
+.lab .check {
+	display: flex;
+	gap: 0.65rem;
+}
+.lab input[type="checkbox"] {
+	flex: none;
+	width: 1.25rem;
+	height: 1.25rem;
+	margin: 0.15rem;
+	accent-color: var(--accent);
+}
 .lab .words {
 	display: flex;
 	flex-wrap: wrap;

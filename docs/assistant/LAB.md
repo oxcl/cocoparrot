@@ -39,6 +39,9 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
   (`POST /api/pass/speak` gives a single-use pass), and plays the sound as it comes. The user's voice stops it (`Live.#listenIn`, on the sound since
   it began), others don't. What the microphone brings back of its own words is left out (`#isEcho`). ElevenLabs' free voices end on
   31 December 2026; those it names in their place can't be used through the API on its free plan.
+- **Recordings** (`public/record.js`, `src/recordings.ts`): at the owner's wish every test is recorded while the microphone is on (a switch in the
+  settings): the microphone's sound, what the assistant plays and when, and each decision. For a week, in the D1 database `coco-assistant`.
+  `node scripts/recording.mjs list` and `node scripts/recording.mjs <folder> [id]` fetch them as WAV files and `notes.jsonl`, never into this repo.
 - **The page** (`src/web.tsx`, `public/lab.js`): a conversation with the microphone under it; what one sets once is behind the button at the
   top. Under each answer a chart shows where the time went, from the user's last word on: noticing the end (ElevenLabs, with the pause),
   the voice check, the gate, the model's first word, the voice's first sound. Those are times in the browser, with the way there and back.

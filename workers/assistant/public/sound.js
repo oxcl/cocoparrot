@@ -23,11 +23,12 @@ export class Speech {
 	}
 }
 
-/** Opens the microphone and hands over its pieces of 10 ms. Gives back what closes it. Quiet sound isn't made louder: people far away would be too. */
-export async function openMicrophone(onPiece) {
+/** Opens the microphone and hands over its pieces of 10 ms. Gives back what closes it. `onSettings`: gets what the browser really does to the sound. Quiet sound isn't made louder: people far away would be too. */
+export async function openMicrophone(onPiece, onSettings) {
 	const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 } }).catch(() => {
 		throw new Error("The browser doesn't give the microphone. Allow it for this page and try again.");
 	});
+	onSettings?.(stream.getAudioTracks()[0].getSettings());
 	const context = new AudioContext({ sampleRate: RATE });
 	const close = () => {
 		stream.getTracks().forEach((t) => t.stop());

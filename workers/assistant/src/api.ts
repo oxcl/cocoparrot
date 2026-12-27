@@ -4,9 +4,11 @@ import { Hono } from "hono";
 import { answer, ANSWERERS, THINKING, type Answerer, type Turn } from "./answer";
 import { GATES, isForIt, type Line } from "./gate";
 import type { AppEnv, HonoEnv } from "./lib";
+import { recordings } from "./recordings";
 import { isKey, passFor, SERVICES, type Service } from "./services";
 
 export const api = new Hono<HonoEnv>();
+api.route("/recordings", recordings);
 const mine = (c: { env: AppEnv; var: HonoEnv["Variables"] }) => c.env.LAB.getByName(String(c.var.identity.userId));
 
 const serviceOf = (name: string): Service => {

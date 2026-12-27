@@ -175,6 +175,22 @@ export const LabPage = () => (
 						</form>
 					</div>
 				</details>
+				<details name="settings">
+					<summary>Recordings</summary>
+					<div class="fields">
+						<label class="check">
+							<input id="recorded" type="checkbox" />
+							<span>
+								Record while the microphone is on
+								<small>Everything it hears, also other people, what the assistant says and what was decided. Kept for 7 days in this Cloudflare account, so that Claude can find out what went wrong.</small>
+							</span>
+						</label>
+						<button id="erase" class="button small" type="button">
+							Delete all recordings
+						</button>
+						<p id="erased" role="status" />
+					</div>
+				</details>
 				<LogoutForm action="/logout" />
 			</dialog>
 		</body>

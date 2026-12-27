@@ -1,6 +1,7 @@
 // Scribe v3 Live: the microphone goes straight to ElevenLabs, and the words come back while someone speaks. Whether it is the user
 // who speaks is found out here, from the same sound.
 import { alike } from "./embed.js";
+import { note } from "./record.js";
 import { join, pack, RATE } from "./sound.js";
 
 const LANGUAGES = ["en", "fa", "hy", "de", "ru"];
@@ -153,6 +154,7 @@ export class Live {
 		if (heard && !said.voices.get(undefined).is) return;
 		said.settle();
 		this.#early = said;
+		note("early", { text: said.text, silent, still });
 		onDraft("");
 		onSaid(said, { ...verdict, drafted: this.#drafted });
 	}
@@ -165,7 +167,7 @@ export class Live {
 		// Once more when they stop: a short sentence is over before there was enough of it.
 		if (fresh < (quiet() < PAUSE_MS || this.#heard?.whole ? RATE * FIRST_SECONDS : RATE / 10)) return;
 		const from = this.#speaks;
-		this.#following = this.#listen(from, this.#sent, quiet() >= PAUSE_MS).then((heard) => {
+		this.#following = this.#listen(from, this.#sent, quiet() >= PAUSE_MS, "follow").then((heard) => {
 			this.#following = undefined;
 			if (from === this.#speaks) this.#heard = heard;
 			return heard;
@@ -181,12 +183,13 @@ export class Live {
 		const to = (this.#checkedTo = this.#sent);
 		const from = Math.max(this.#answerFrom, to - INTERRUPT_SECONDS * RATE);
 		if (to - from < INTERRUPT_LEAST_SECONDS * RATE) return;
-		this.#checked = this.#listen(from, to, false).then((heard) => {
+		this.#checked = this.#listen(from, to, false, "interrupt").then((heard) => {
 			this.#checked = undefined;
 			if (!heard || heard.alikeness < ALIKE || saying() !== answer) return;
 			this.#speaks = Math.max(this.#from, from);
 			this.#heard = heard;
 			this.#interrupted = answer;
+			note("interrupted", { alikeness: heard.alikeness });
 			onInterrupted();
 		});
 	}
@@ -195,15 +198,20 @@ export class Live {
 		const own = new Set(bare(this.#options.saying()?.text ?? "").split(" "));
 		if (!own.has("") && text && !this.#early && !(this.#heard?.alikeness >= ALIKE)) {
 			const words = bare(text).split(" ");
-			return words.filter((w) => own.has(w)).length >= words.length * 0.7;
+			const share = words.filter((w) => own.has(w)).length / words.length;
+			note("echo", { text, share });
+			return share >= 0.7;
 		}
 		return false;
 	}
-	async #listen(from, to, whole) {
+	async #listen(from, to, whole, why) {
 		const { me, embed, onUnknown } = this.#options;
 		try {
 			const { seconds, voice } = await embed(join(this.#cut(from, to)));
-			return { seconds, whole, to, alikeness: voice ? alike(voice, await me) : 0 };
+			const alikeness = voice ? alike(voice, await me) : 0;
+			// Both in seconds before now.
+			note("voice", { why, from: (from - this.#sent) / RATE, to: (to - this.#sent) / RATE, seconds, alikeness });
+			return { seconds, whole, to, alikeness };
 		} catch (e) {
 			onUnknown(e.message);
 			return undefined;
@@ -255,6 +263,7 @@ export class Live {
 
 	#hears(m) {
 		if (this.#over) return;
+		note("scribe", { message: m });
 		if (m.message_type === "session_started") {
 			this.ready = true;
 			if (this.#finishing) this.#sendLast();
@@ -312,6 +321,7 @@ export class Live {
 	/** What was given out early wasn't all of it. */
 	#takeBack(text) {
 		if (!this.#early || same(this.#early.text, text)) return;
+		note("taken back", { text });
 		this.#options.onTakenBack(this.#early);
 		this.#early = undefined;
 	}

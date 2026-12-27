@@ -1,4 +1,4 @@
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { fakeAuthWorker } from "@coco/auth-sdk/testing/vitest";
 import { defineConfig } from "vitest/config";
 
@@ -20,12 +20,13 @@ export class Models extends WorkerEntrypoint {
 }
 export default { fetch: () => new Response("no") };`;
 
-export default defineConfig({
+export default defineConfig(async () => ({
 	plugins: [
 		cloudflareTest({
 			wrangler: { configPath: "./wrangler.jsonc" },
 			remoteBindings: false,
 			miniflare: {
+				bindings: { TEST_MIGRATIONS: await readD1Migrations("./migrations") },
 				// What stops a model reaches the pretend one too.
 				compatibilityFlags: ["enable_abortsignal_rpc"],
 				// The real one can only be reached with an account.
@@ -38,4 +39,5 @@ export default defineConfig({
 			},
 		}),
 	],
-});
+	test: { setupFiles: ["./test/apply-migrations.ts"] },
+}));

@@ -14,6 +14,8 @@
 	// Coco Auth (users, sessions) over RPC. Deploy coco-auth first. docs/auth/API.md
 	"services": [{ "binding": "AUTH", "service": "coco-auth", "entrypoint": "AuthService" }],
 	"ai": { "binding": "AI" },
+	// Recordings of tests, for a week.
+	"d1_databases": [{ "binding": "DB", "database_name": "coco-assistant", "database_id": "bb5d98e3-874b-4b19-86a8-eefa4f476e4b", "migrations_dir": "migrations" }],
 	// One object per user: their keys.
 	"durable_objects": { "bindings": [{ "name": "LAB", "class_name": "Lab" }] },
 	"migrations": [

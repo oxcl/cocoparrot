@@ -1,5 +1,6 @@
 // Says the answers aloud with ElevenLabs' Eleven v4 Turbo: the words go there as they are written, and the sound is played as it comes.
 import { Faster } from "./faster.js";
+import { note, recordPlayed } from "./record.js";
 
 const RATE = 24_000;
 const KEEP_MS = 15_000; // it closes after 20 s without a word
@@ -60,6 +61,7 @@ class Utterance {
 		this.#send({ flush: true });
 	}
 	#say(text) {
+		note("say", { text });
 		this.#send({ inputs: [{ text, voice_id: this.voice }] });
 	}
 	/** That was all of it. */
@@ -69,6 +71,7 @@ class Utterance {
 		this.#send({ close_socket: true });
 	}
 	stop() {
+		if (this.until > this.context.currentTime) note("stopped");
 		for (const source of this.#sources) source.stop();
 		this.until = Math.min(this.until, this.context.currentTime);
 		this.#end();
@@ -96,6 +99,7 @@ class Utterance {
 		source.connect(this.context.destination);
 		const at = Math.max(this.until, this.context.currentTime + 0.04);
 		source.start(at);
+		recordPlayed(samples, performance.now() + (at - this.context.currentTime) * 1000);
 		if (!this.#sources.length) this.onSound?.(performance.now() + 40);
 		this.#sources.push(source);
 		this.until = at + buffer.duration;
@@ -151,6 +155,7 @@ export class Mouth {
 		if (!now) return undefined;
 		this.#next = undefined;
 		now.begun = true;
+		note("speaker", { voice: now.voice, latency: this.#context.outputLatency, base: this.#context.baseLatency });
 		now.onSound = onSound;
 		this.#now = now;
 		if (this.#ready) this.#prepare();

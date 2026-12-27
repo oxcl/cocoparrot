@@ -210,11 +210,11 @@ with the id `com.cocoparrot.pills`, put its `google-services.json` into the repo
 
 ## 6. Coco Lab
 
-The experiments for the next Coco Assistant (`docs/assistant/LAB.md`). No database and no secret: the user gives their own keys
+The experiments for the next Coco Assistant (`docs/assistant/LAB.md`). A database for recordings of tests (`coco-assistant`, migrations as for the others) and no secret: the user gives their own keys
 (ElevenLabs, DeepSeek) or their ChatGPT login on the page. One small model runs on Workers AI, on the account's daily free neurons, and costs money beyond them.
 
 ```sh
-cd workers/assistant && npx wrangler deploy && cd ../..
+cd workers/assistant && npx wrangler d1 migrations apply coco-assistant --remote && npx wrangler deploy && cd ../..
 ```
 
 Deploy `coco-auth` first (its `APPS` has `assistant`).
