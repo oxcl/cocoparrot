@@ -5,15 +5,17 @@ import type { Owner } from "../caller";
 import { again, must, mustChange } from "../db";
 import type { ItemType } from "../items";
 import { answerTarget, droppingAnswer, settling, type Answer } from "../jobs/answers";
+import { MESSAGE_MAX, syncMessages, wording } from "../jobs/messages";
 import { HttpError, now, type AppEnv } from "../lib";
 import { dropping, getBullet, rewriting } from "../profile/bullets";
 import { answering } from "../profile/material";
 import { FOLLOW_UP_MS } from "../jobs/status";
 import { proofread } from "../profile/proofread";
 import type { Fields } from "../target";
+import { requiredText } from "../validation";
 import { restartWork, startNextRound } from "../work/lifecycle";
 import { answerDue, dueOf } from "./due";
-import { ITEM_COLUMNS, readItem, type ItemRow } from "./read";
+import { contactOf, ITEM_COLUMNS, readItem, type ItemRow } from "./read";
 
 interface Doing {
 	env: AppEnv;
@@ -29,6 +31,8 @@ export interface Action {
 	/** The fields of its body. */
 	takes: readonly string[];
 	run(doing: Doing): Promise<D1PreparedStatement[]>;
+	/** The item stays open: there is more to do for it. */
+	stays?: true;
 	/** What the app is told besides that it is done. */
 	gives?(env: AppEnv, itemId: string): Promise<Record<string, unknown>>;
 }
@@ -75,6 +79,16 @@ export const ACTIONS = {
 			return bullet ? dropping(env, owner, bullet, item.job_id, at) : droppingAnswer(env, owner, answer, item.job_id!, at);
 		},
 	},
+	/** The owner's words for a message, which is still to be sent then. */
+	write: {
+		for: ["message"],
+		takes: ["text"],
+		stays: true,
+		async run({ env, owner, item, body, at }) {
+			const words = await proofread(env, requiredText(body.text, "text", MESSAGE_MAX));
+			return wording(env, owner, item, (await contactOf(env, item.ref_id!))!.name, words, at);
+		},
+	},
 	answer: {
 		for: ["answer"],
 		takes: ["text"],
@@ -92,14 +106,14 @@ export const ACTIONS = {
 			const { env, item, at } = doing;
 			// It may have been answered before, and the answer taken back.
 			const unanswered = env.DB.prepare("UPDATE items SET ref_id = NULL WHERE id = ? AND type = 'answer'").bind(item.id);
-			return [await noting(doing, "dismiss", "Not needed"), ...(item.type === "answer" ? [unanswered, startNextRound(env, "?", [item.job_id], at)] : [])];
+			return [await noting(doing, "dismiss", "Not needed"), ...(item.type === "answer" ? [unanswered, startNextRound(env, "?", [item.job_id], at)] : []), ...syncMessages(env, "?", [item.job_id], at)];
 		},
 	},
 	done: {
 		for: ["message", "followup", "prepare", "rejected", "confirmed", "interview", "quiet", "failed"],
 		takes: [],
 		// Having read an update changes nothing worth a line.
-		run: async (doing) => (doing.item.section === "update" ? [] : [await noting(doing, "done", "Done")]),
+		run: async (doing) => (doing.item.section === "update" ? [] : [await noting(doing, "done", "Done"), ...syncMessages(doing.env, "?", [doing.item.job_id], doing.at)]),
 	},
 	later: {
 		for: ["followup"],
@@ -147,8 +161,9 @@ export async function act(env: AppEnv, owner: Owner, id: string, name: ActionNam
 		}
 		const at = now();
 		await commitChange(env, owner, [
-			env.DB.prepare("UPDATE items SET state = 'done', closed_at = ?, done_with = ? WHERE id = ? AND state = 'open'").bind(at, doneWith, id),
-			mustChange(env),
+			...(action.stays
+				? [must(env, "(SELECT state FROM items WHERE id = ?) = 'open'", id)]
+				: [env.DB.prepare("UPDATE items SET state = 'done', closed_at = ?, done_with = ? WHERE id = ? AND state = 'open'").bind(at, doneWith, id), mustChange(env)]),
 			...(await action.run({ env, owner, item, body, at })),
 		]);
 	});

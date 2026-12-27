@@ -92,7 +92,7 @@ class FakeServer {
     if (req.method != HttpMethod.Get && path.startsWith("today/") && path != "today/more" && todayItem(path.split('/')[1]) == null) {
       return@MockEngine respond("""{"error":"This is done already"}""", HttpStatusCode.Conflict, JSON)
     }
-    val answer = jobsAnswer(req.method, path, query, body) ?: todayAnswer(path) ?: controlAnswer(req.method, path, query, body) ?: when {
+    val answer = jobsAnswer(req.method, path, query, body) ?: todayAnswer(path, body) ?: controlAnswer(req.method, path, query, body) ?: when {
       req.method == HttpMethod.Get && path == "profile" -> CocoJson.encodeToString(ProfileResponse.serializer(), listed())
       req.method == HttpMethod.Get && path.startsWith("profile/entries/") -> details[path.substringAfterLast('/')]?.let { CocoJson.encodeToString(Entry.serializer(), it) }
         ?: return@MockEngine respond("""{"error":"No such entry"}""", HttpStatusCode.NotFound, JSON)
@@ -246,7 +246,7 @@ class FakeServer {
     today = today.run { copy(top = top.filter { it.id != id }, todo = todo.filter { it.id != id }, updates = updates.filter { it.id != id }) }
   }
 
-  private fun todayAnswer(path: String): String? = when {
+  private fun todayAnswer(path: String, body: String): String? = when {
     path == "today/more" || path == "today" -> {
       if (path == "today/more" && today.todo.isEmpty()) {
         today = today.copy(todo = later.take(5))
@@ -256,7 +256,10 @@ class FakeServer {
       CocoJson.encodeToString(Today.serializer(), today)
     }
     path.startsWith("today/") -> {
-      done(path.split('/')[1])
+      val id = path.split('/')[1]
+      // Words for a message leave it there to be sent.
+      if (path.endsWith("/write")) today = today.copy(todo = today.todo.map { if (it.id == id) it.copy(data = it.data.copy(words = CocoJson.decodeFromString(TextBody.serializer(), body).text)) else it })
+      else done(id)
       if (path.endsWith("/answer")) """{"ok":true,"entryId":${answerKeptWith?.let { "\"$it\"" }}}""" else """{"ok":true}"""
     }
     else -> null
@@ -389,6 +392,7 @@ val TO_SUBMIT = TodayItem(
 val TO_WRITE_TO = TodayItem(
   "t5", "message", job = MAPS_REF, title = "Write to Robin Example, Lead developer", why = "You applied, and this person works there", data = ItemData(contact = MAPS.contacts.single()),
 )
+val TO_SAY = TO_WRITE_TO.copy(data = TO_WRITE_TO.data.copy(draft = "Hi Robin, I applied. How do you test maps?", reach = "https://www.linkedin.com/in/robin-example"))
 val TO_FOLLOW_UP = TodayItem(
   "t6", "followup", job = MAPS_REF, title = "Follow up on your application", why = "There was no answer for a week", data = ItemData(submittedAt = 1_766_100_000_000, contacts = MAPS.contacts),
 )

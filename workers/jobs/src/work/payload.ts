@@ -1,8 +1,19 @@
-import type { AppEnv } from "../lib";
+import { HttpError, type AppEnv } from "../lib";
 import type { JobRow } from "../jobs/facts";
 import { ESSENTIAL } from "../jobs/known";
 import { listNotes } from "../jobs/notes";
 import { readPosting } from "../jobs/posting";
+import { list, uuid } from "../validation";
+import { partExists } from "../visible";
+
+/** The material that a text of an agent uses, wherever in the profile it is. */
+export async function readMaterialIds(env: AppEnv, v: unknown, what: string): Promise<string[]> {
+	const ids = [...new Set(list(v ?? [], what, 50, uuid))];
+	const { results } = await env.DB.prepare(`SELECT id FROM material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("material")}`).bind(JSON.stringify(ids)).all<{ id: string }>();
+	const missing = ids.find((id) => !results.some((m) => m.id === id));
+	if (missing) throw new HttpError(400, `${what}: there is no material ${missing}`);
+	return ids;
+}
 
 /** What the owner's bare link or text doesn't say yet. */
 export function missingIn(job: JobRow): string[] {

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,7 +70,7 @@ private const val WHOLE = 800
 /** A to-do: what kind of thing it is, what is needed and for which job; when [open], also everything needed to do it. */
 @Composable
 fun TodoCard(item: TodayItem, open: Boolean, onToggle: () -> Unit, go: (NavKey) -> Unit) {
-  val writes = item.type == REWRITE || item.type == ANSWER
+  val writes = item.type == REWRITE || item.type == ANSWER || item.type == MESSAGE
   val begun = writes && LocalDrafts.current.forItem(item.id).collectState().unsaved
   ItemCard(
     // The server counts days its way; what is left of them is for this phone to say.
@@ -93,11 +94,7 @@ fun TodoCard(item: TodayItem, open: Boolean, onToggle: () -> Unit, go: (NavKey) 
           REWRITE -> Rewriting(item, go)
           ANSWER -> Answering(item, go)
           SUBMIT -> Submitting(item, go)
-          MESSAGE -> {
-            item.data.contact?.let { Inset("Whom to write to") { ContactFacts(it) } }
-            Done(item, "I wrote to them")
-            Buttons { NotNeeded(item); OpenItsJob(item, go) }
-          }
+          MESSAGE -> Messaging(item, go)
           DEADLINE -> Deadline(item, go)
           ANSWER_OFFER -> {
             Text("Once you have answered them, say what you said. The job is closed then.")
@@ -178,6 +175,54 @@ private fun ColumnScope.Rewriting(item: TodayItem, go: (NavKey) -> Unit) {
     }
     OpenItsJob(item, go)
   }
+}
+
+/** Someone to write to: the draft and room for the owner's words; once those are there, the text to copy and where to send it. */
+@Composable
+private fun ColumnScope.Messaging(item: TodayItem, go: (NavKey) -> Unit) {
+  val server = LocalServer.current
+  val written = LocalDrafts.current.forItem(item.id)
+  val d = item.data
+  var changing by rememberSaveable { mutableStateOf(false) }
+  d.contact?.let { Inset("Whom to write to") { ContactFacts(it) } }
+  if (d.words.isNotBlank() && !changing) {
+    Inset("Your message", tone = Tones.Blue) {
+      TextToCopy("Message", d.words, "Copy the message")
+      Hint("${d.words.length} characters")
+    }
+    Reach(d.reach)
+    Done(item, "I wrote to them")
+    Buttons {
+      SecondaryButton(onClick = { if (!written.state.value.unsaved) written.edit(d.words); changing = true }) { Text("Change it") }
+      NotNeeded(item)
+      OpenItsJob(item, go)
+    }
+    return
+  }
+  if (!d.draft.isNullOrBlank()) Inset("The draft", tone = Tones.Blue) { SelectionContainer { Text(d.draft) } }
+  else if (d.drafting) Hint("Your assistant drafts a message when it works next. You can also write your own now.")
+  if (d.sources.isNotEmpty()) Inset("What it rests on") { d.sources.forEach { SourceText(it) } }
+  OwnWords(
+    item, "In your words", "Save my words", "Saved. Now send it to them", send = { server.writeMessage(item, it).also { changing = false } },
+    also = { if (d.words.isNotBlank()) SecondaryButton(onClick = { written.drop(); changing = false }) { Text("Leave it as it was") } else Done(item, "I wrote to them already", main = false) },
+  ) {
+    NotNeeded(item)
+    OpenItsJob(item, go)
+  }
+}
+
+/** Opens where somebody can be written to: their page on the web, or a new mail to them. */
+@Composable
+private fun Reach(address: String) {
+  val undo = LocalUndo.current
+  val browser = LocalUriHandler.current
+  if (address.isBlank()) return
+  val mail = '@' in address && webAddress(address) != address
+  SecondaryButton(
+    onClick = { runCatching { browser.openUri(if (mail) "mailto:$address" else address) }.onFailure { undo.tell("No app on this phone opens this address", problem = true) } },
+    modifier = Modifier.fillMaxWidth(),
+    icon = if (mail) Icons.Outlined.MailOutline else Icons.AutoMirrored.Outlined.OpenInNew,
+  ) { Text(if (mail) "Write to $address" else "Open them on ${hostOf(address) ?: "the web"}") }
 }
 
 @Composable

@@ -14,7 +14,7 @@ import { RULES } from "./work/rules";
 
 const RIGHT_MEANS: Record<Right, string> = {
 	search: "find jobs and save them",
-	work: "do the work: judge jobs, research companies, prepare applications",
+	work: "do the work: judge jobs, research companies, prepare applications, draft messages",
 	manage: "change what the owner can, except what the rules below keep for the owner; includes search",
 };
 

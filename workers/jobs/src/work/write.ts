@@ -27,7 +27,7 @@ import { partExists } from "../visible";
 import type { Kind } from "./kind";
 import { startNextRound } from "./lifecycle";
 import { overlap } from "./overlap";
-import { jobForWork } from "./payload";
+import { jobForWork, readMaterialIds } from "./payload";
 
 /** What a CV may hold at most, far above any real one. A job may have as many drafts as fit on it. */
 const MAX_ENTRIES = 60;
@@ -207,11 +207,7 @@ async function readLetter(env: AppEnv, v: unknown) {
 	if (max && long > max) {
 		throw new HttpError(400, `letter.text has ${long} characters with the owner's name under it, and the form takes ${max}. Write it anew with at most ${Math.floor(max / 8)} words in all: say one thing well instead of shortening everything`);
 	}
-	const sources = [...new Set(list(l.sources ?? [], "letter.sources", 50, uuid))];
-	const { results } = await env.DB.prepare(`SELECT id FROM material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("material")}`).bind(JSON.stringify(sources)).all<{ id: string }>();
-	const missing = sources.find((id) => !results.some((m) => m.id === id));
-	if (missing) throw new HttpError(400, `letter.sources: there is no material ${missing}`);
-	return { text: letter, sources };
+	return { text: letter, sources: await readMaterialIds(env, l.sources, "letter.sources") };
 }
 
 async function readQuestions(env: AppEnv, agent: Agent, v: unknown) {

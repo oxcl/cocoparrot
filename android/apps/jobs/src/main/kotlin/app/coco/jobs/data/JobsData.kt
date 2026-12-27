@@ -50,6 +50,9 @@ class ServerData(private val seen: SeenStore, scope: CoroutineScope, private val
   /** The owner's own words in place of an assistant's draft. */
   suspend fun rewrite(item: TodayItem, text: String): Change = today.doing(item) { Change(api().rewrite(item.id, text).undoOrder) }
 
+  /** The owner's words for a message. It stays on Today until they have sent it. */
+  suspend fun writeMessage(item: TodayItem, text: String): Change = today.changing { Change(api().writeMessage(item.id, text).undoOrder) }
+
   /** The answer becomes material where the server finds that it belongs. */
   suspend fun answer(item: TodayItem, text: String): Change =
     today.doing(item) { api().answer(item.id, text).let { Change(it.undoOrder, entries = setOfNotNull(it.value.entryId)) } }

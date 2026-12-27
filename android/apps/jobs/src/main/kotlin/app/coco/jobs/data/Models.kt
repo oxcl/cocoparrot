@@ -421,6 +421,12 @@ data class ItemData(
   val answers: List<FormAnswer> = emptyList(),
   val deadline: String? = null,
   val contact: Contact? = null,
+  /** message: where to write to them, a web or mail address; "" while nobody knows one. */
+  val reach: String = "",
+  /** message: what the owner wrote; "" until then. */
+  val words: String = "",
+  /** message: an assistant is about to draft it. */
+  val drafting: Boolean = false,
   val submittedAt: Long? = null,
   val contacts: List<Contact> = emptyList(),
   val text: String? = null,
