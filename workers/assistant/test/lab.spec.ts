@@ -11,7 +11,11 @@ const KEY = "sk-test-key";
 const saveKey = (key: string, service: string) => api(`/keys/${service}`, { method: "PUT", body: JSON.stringify({ key }) });
 
 let answered: any[];
+let refused = "";
+let joins = 0;
 beforeEach(() => {
+	refused = "";
+	joins = 0;
 	answered = [];
 	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
 		const request = new Request(input as string, { method: init?.method, headers: init?.headers, body: init?.body });
@@ -38,6 +42,27 @@ beforeEach(() => {
 			case "https://chatgpt.com/backend-api/codex/responses":
 				answered.push({ account: request.headers.get("chatgpt-account-id"), ...(await request.json<object>()) });
 				return new Response([{ type: "response.output_text.delta", delta: "Hi" }, { type: "response.completed" }].map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""));
+		}
+		if (request.url.startsWith("https://chatgpt.com/backend-api/codex/realtime/calls?")) {
+			answered.push(await request.json());
+			return refused ? new Response(refused, { status: 429 }) : new Response("v=0 answer", { status: 201, headers: { location: "/v1/realtime/calls/rtc_1" } });
+		}
+		if (request.url === "https://api.openai.com/v1/live/rtc_1") {
+			// It takes a moment to exist.
+			if (!joins++) return new Response("not yet", { status: 404 });
+			const { 0: client, 1: server } = new WebSocketPair();
+			server.accept();
+			server.addEventListener("message", (m) => {
+				const said = JSON.parse(String(m.data));
+				answered.push(said);
+				if (said.type === "delegation.context.append") server.close(1000);
+			});
+			for (const e of [
+				{ type: "input_transcript.added", item: { text: "How " } },
+				{ type: "turn.done", turn: { role: "user", transcript: "How far?" } },
+				{ type: "delegation.created", item: { id: "d1", target: "client", content: [{ type: "input_text", text: "The moon" }] } },
+			]) server.send(JSON.stringify(e));
+			return new Response(null, { status: 101, webSocket: client });
 		}
 		throw new Error(`Unexpected request to ${request.url}`);
 	});
@@ -114,6 +139,23 @@ it("answers with DeepSeek or on the user's ChatGPT plan, piece by piece", async 
 	expect((await ask(luna)).status).toBe(409);
 
 	for (const wrong of [{ turns: [] }, { turns: [{ role: "assistant", text: "Hi" }] }, { model: "another" }, { thinking: "max" }]) expect((await ask(wrong)).status).toBe(400);
+});
+
+it("calls GPT Live on the user's ChatGPT plan, and does what it hands over", async () => {
+	const call = (sdp = "v=0 offer") => api("/gpt-live", { method: "POST", body: JSON.stringify({ name: "Jarvis", sdp, timeZone: "Europe/Berlin" }) });
+	const said = async () => (await (await call()).text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
+	expect((await call("nonsense")).status).toBe(400);
+	expect((await call()).status).toBe(409);
+	await api("/chatgpt/connect", { method: "POST" });
+	await api("/chatgpt/poll", { method: "POST" });
+	expect(await said()).toEqual([{ sdp: "v=0 answer" }, { role: "user", text: "How " }, { role: "user", whole: "How far?" }]);
+	const [begun, helped, spoken] = answered;
+	expect(begun).toMatchObject({ sdp: "v=0 offer", session: { model: "gpt-live-1.1-codex", delegation: { type: "client" } } });
+	expect(begun.session.instructions).toContain("You are Jarvis");
+	expect(helped.input.map((i: any) => i.content[0].text)).toEqual(["How far?", "The moon"]);
+	expect(spoken).toMatchObject({ delegation_item_id: "d1", channel: "speakable", content: [{ text: "Hi" }] });
+	refused = JSON.stringify({ error: { type: "usage_limit_reached" } });
+	expect(await said()).toEqual([{ failed: "Your ChatGPT plan's limit is used up for now" }]);
 });
 
 it("keeps recordings for a week, or until the user deletes them", async () => {

@@ -46,6 +46,10 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
   what was played tells it from the user's (`public/echo.js`). That fails now and then, so the pause settles it:
   its own voice is gone from the microphone 0.2 s later, a person's isn't. Until then Scribe gets silence. An interrupted answer is remembered as far as it was heard. ElevenLabs' free voices end on
   31 December 2026; those it names in their place can't be used through the API on its free plan.
+- **GPT Live instead of all this** (`src/gptlive.ts`, `public/gpt.js`, `POST /api/gpt-live`): one of the choices at the top, to compare. One model of
+  OpenAI hears, decides, thinks and speaks, on the user's ChatGPT plan the way Codex calls it. The sound goes straight between the page and OpenAI over WebRTC;
+  the worker begins the call and follows its control socket for what is said. What it hands over GPT-6 Luna answers. It listens to anyone, not only to
+  the user, and has no settings for pauses. It is recorded and timed like the rest.
 - **Recordings** (`public/record.js`, `src/recordings.ts`): at the owner's wish every test is recorded while the microphone is on (a switch in the
   settings): the microphone's sound, what the assistant plays and when, and each decision. For a week, in the D1 database `coco-assistant`.
   `node scripts/recording.mjs list` and `node scripts/recording.mjs <folder> [id]` fetch them as WAV files and `notes.jsonl`, never into this repo.
