@@ -6,7 +6,7 @@ import { callGptLive, GPT_LIVE } from "./gptlive";
 import { GATES, isForIt, type Line } from "./gate";
 import type { AppEnv, HonoEnv } from "./lib";
 import { recordings } from "./recordings";
-import { isKey, passFor, SERVICES, type Service } from "./services";
+import { isKey, passFor, SERVICES, type Login, type Service } from "./services";
 
 export const api = new Hono<HonoEnv>();
 api.route("/recordings", recordings);
@@ -101,7 +101,7 @@ api.post("/gpt-live", async (c) => {
 	const name = short(asked.name, 40);
 	const { sdp } = asked;
 	if (!name || typeof sdp !== "string" || !sdp.startsWith("v=0") || sdp.length > 50_000) throw new HttpError(400, "Expected a name and a WebRTC offer");
-	const login = await mine(c).login().catch(orSay);
+	const login = await chatGpt(c).catch(orSay);
 	if (!login) throw new HttpError(409, "Connect ChatGPT first");
 	return new Response(callGptLive(c.env, { name, sdp, login, timeZone: timeZoneOf(asked.timeZone) }), { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store, no-transform" } });
 });
@@ -140,12 +140,27 @@ api.post("/answer", async (c) => {
 	c.executionCtx.waitUntil(work().then(() => writer.close()).catch(() => {}));
 	return new Response(readable, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
 });
-/** The headers that say whose account an answer is on; undefined if the user has to give it first. */
-async function loginFor(c: Parameters<typeof mine>[0], { from }: Answerer): Promise<Record<string, string> | undefined> {
-	if (from === "cloudflare") return {};
-	if (from === "chatgpt") return mine(c).login();
+/** The user's ChatGPT plan; undefined if it has to be connected first. */
+async function chatGpt(c: Parameters<typeof mine>[0]): Promise<Login | undefined> {
+	const lab = mine(c);
+	const headers = await lab.login();
+	if (!headers) return undefined;
+	const login: Login = {
+		headers,
+		renew: async () => {
+			const fresh = await lab.login(login.headers.authorization);
+			if (!fresh) throw new Error("The ChatGPT login ended. Connect it again.");
+			return fresh;
+		},
+	};
+	return login;
+}
+/** Whose account an answer is on; undefined if the user has to give it first. */
+async function loginFor(c: Parameters<typeof mine>[0], { from }: Answerer): Promise<Login | undefined> {
+	if (from === "cloudflare") return { headers: {} };
+	if (from === "chatgpt") return chatGpt(c);
 	const { deepseek } = await mine(c).keys();
-	return deepseek ? { authorization: `Bearer ${deepseek}` } : undefined;
+	return deepseek ? { headers: { authorization: `Bearer ${deepseek}` } } : undefined;
 }
 function timeZoneOf(v: unknown): string {
 	try {

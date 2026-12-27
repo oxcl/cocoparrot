@@ -87,11 +87,12 @@ export class ChatGpt {
 		return true;
 	}
 
-	/** Headers of a call on the user's plan; undefined if ChatGPT must be connected first. */
-	async headers(): Promise<Record<string, string> | undefined> {
+	/** Headers of a call on the user's plan; undefined if ChatGPT must be connected first. `refused`: the `authorization` that ChatGPT didn't take,
+	 *  which can happen long before its time is over. */
+	async headers(refused?: string): Promise<Record<string, string> | undefined> {
 		let t = await this.storage.get<Tokens>("tokens");
 		if (!t) return undefined;
-		if (t.expiresAt - Date.now() < REFRESH_BEFORE_MS) {
+		if (t.expiresAt - Date.now() < REFRESH_BEFORE_MS || refused === `Bearer ${t.access}`) {
 			// A refresh token works once: everyone who needs a fresh login waits for the same refresh.
 			this.#refreshing ??= this.#refresh(t).finally(() => (this.#refreshing = undefined));
 			t = await this.#refreshing;

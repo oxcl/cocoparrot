@@ -27,3 +27,16 @@ export async function passFor(key: string, use: "realtime_scribe" | "ttd_websock
 	if (!r.ok || !token) throw new Error(detail?.message ? `${detail.message} (${use}, ${detail.status ?? r.status})` : `ElevenLabs answered ${r.status}`);
 	return token;
 }
+
+/** Whose account something is asked on: the headers that say so, and for a login that can end, how to get new ones. */
+export interface Login {
+	headers: Record<string, string>;
+	renew?: () => Promise<Record<string, string>>;
+}
+/** Asks with the login, and once more with a new one if it is refused. */
+export async function askWith(login: Login, ask: (headers: Record<string, string>) => Promise<Response>): Promise<Response> {
+	const r = await ask(login.headers);
+	if (r.status !== 401 || !login.renew) return r;
+	login.headers = await login.renew();
+	return ask(login.headers);
+}

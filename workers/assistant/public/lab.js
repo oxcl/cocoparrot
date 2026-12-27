@@ -300,9 +300,10 @@ const listen = tried(async () => {
 	try {
 		if (set.recorded) startRecording((path, body) => ask(path, { method: "PUT", body }));
 		mouth.ready(!alone);
-		const stop = await (alone ? gpt : live)().catch((e) => {
+		const stop = await (alone ? gpt : live)().catch(async (e) => {
 			stopRecording();
 			mouth.ready(false);
+			if (alone) await checkChatGpt();
 			throw e;
 		});
 		stopListening = () => {
@@ -742,6 +743,12 @@ $("name").addEventListener("change", (e) => {
 	drawStart();
 });
 
+/** The login may have ended: then the page asks for it again. */
+async function checkChatGpt() {
+	const now = await ask("/lab").then((r) => r.json(), () => lab);
+	lab.connected = now.connected;
+	drawChatGpt();
+}
 /** `code`: a sign-in at ChatGPT that has begun. */
 function drawChatGpt(code) {
 	const button = (name, onclick) => el("button", { type: "button", class: "button small", onclick: () => onclick().catch((e) => ($("chatgpt").lastChild.textContent = e.message)) }, name);

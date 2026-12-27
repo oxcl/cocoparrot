@@ -49,7 +49,7 @@ export async function callGpt({ begin, onPiece, onOpen, onConnected, onText, onW
 		link.createDataChannel("oai-events");
 		const opening = openMicrophone(onPiece, (stream) => {
 			onOpen(stream);
-			void microphone.sender.replaceTrack(stream.getAudioTracks()[0]);
+			if (!stop.signal.aborted) void microphone.sender.replaceTrack(stream.getAudioTracks()[0]);
 		}).then((c) => (stop.signal.aborted ? c() : (closeMicrophone = c)));
 		opening.catch(() => {});
 		// It needn't wait for this device's addresses: OpenAI's are public.

@@ -29,7 +29,7 @@ export class Lab extends DurableObject<AppEnv> {
 	disconnect() {
 		return this.#chatgpt.disconnect();
 	}
-	login() {
-		return this.#chatgpt.headers();
+	login(refused?: string) {
+		return this.#chatgpt.headers(refused);
 	}
 }

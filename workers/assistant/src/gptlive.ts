@@ -2,6 +2,7 @@
 // page and OpenAI; here the call is begun, and what is said in it is followed.
 import { answer, ANSWERERS, CHATGPT, why, type Turn } from "./answer";
 import type { AppEnv } from "./lib";
+import { askWith, type Login } from "./services";
 
 export const GPT_LIVE = { id: "gpt-live-1.1-codex", name: "GPT Live, all by itself" };
 /** Does what GPT Live hands over. */
@@ -15,7 +16,7 @@ export interface Call {
 	timeZone: string;
 	/** The page's WebRTC offer. */
 	sdp: string;
-	login: Record<string, string>;
+	login: Login;
 }
 
 const instructions = ({ name, timeZone }: Call) =>
@@ -113,7 +114,7 @@ export function callGptLive(env: AppEnv, call: Call): ReadableStream<Uint8Array>
 
 	const begin = async () => {
 		const id = crypto.randomUUID();
-		const headers = { ...call.login, originator: "coco_assistant", "openai-alpha": "quicksilver=v2", "session-id": id, "thread-id": id, "x-session-id": id, "voice-session-id": crypto.randomUUID() };
+		const headers = { originator: "coco_assistant", "openai-alpha": "quicksilver=v2", "session-id": id, "thread-id": id, "x-session-id": id, "voice-session-id": crypto.randomUUID() };
 		const told = instructions(call);
 		const session = {
 			model: GPT_LIVE.id,
@@ -122,7 +123,7 @@ export function callGptLive(env: AppEnv, call: Call): ReadableStream<Uint8Array>
 			initial_items: [{ type: "message", role: "developer", content: [{ type: "input_text", text: told }] }],
 			delegation: { type: "client" },
 		};
-		const r = await fetch(`${CHATGPT}/realtime/calls?intent=quicksilver&architecture=avas`, { method: "POST", signal: stop.signal, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ sdp: call.sdp, session }) });
+		const r = await askWith(call.login, (account) => fetch(`${CHATGPT}/realtime/calls?intent=quicksilver&architecture=avas`, { method: "POST", signal: stop.signal, headers: { ...account, ...headers, "content-type": "application/json" }, body: JSON.stringify({ sdp: call.sdp, session }) }));
 		const sdp = await r.text();
 		if (!r.ok) {
 			console.error("gpt live refused", r.status, sdp.slice(0, 500));
@@ -131,7 +132,7 @@ export function callGptLive(env: AppEnv, call: Call): ReadableStream<Uint8Array>
 		const callId = r.headers.get("location")?.split("?")[0]?.split("/").pop();
 		if (!callId) throw new Error("OpenAI's answer has no call id");
 		tell({ sdp }); // at once: the page connects meanwhile
-		control = await join(callId, headers);
+		control = await join(callId, { ...call.login.headers, ...headers });
 		control.accept();
 		if (stop.signal.aborted) return hangUp();
 		control.addEventListener("message", (m) => onEvent(JSON.parse(String(m.data))));
