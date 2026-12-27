@@ -1,3 +1,4 @@
+// Not named after GPT: ad blockers take gpt.js for Google's ads, and then the page has nothing.
 // GPT Live: one model that hears, decides, thinks and speaks. The sound goes straight to and from OpenAI (WebRTC); src/gptlive.ts begins the call and
 // tells what is said.
 import { recordPlayed } from "./record.js";
