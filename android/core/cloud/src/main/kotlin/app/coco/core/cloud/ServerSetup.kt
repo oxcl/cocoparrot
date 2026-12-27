@@ -90,6 +90,22 @@ class ServerSetup(
     return ServerAddresses(auth, address(bundles[1].name))
   }
 
+  /**
+   * The servers for [worker] as they are, when all are there, whatever their version: enough to sign in at once. Null: something
+   * is missing, so it is for [setUp].
+   */
+  suspend fun find(worker: String): ServerAddresses? = coroutineScope {
+    val names = listOf(files.bundle(AUTH).name, files.bundle(worker).name)
+    val subdomain = async { api.subdomain(account) }
+    if (!api.workers(account).keys.containsAll(names)) return@coroutineScope null
+    val marks = names.map { name -> async { api.bindings(account, name) } }
+    val domains = names.map { name -> async { api.domains(account, name) } }
+    if (!takeOver && marks.awaitAll().any { mark(it) == null }) throw SetUpByHandException()
+    val at = subdomain.await()
+    val (auth, server) = names.zip(domains.awaitAll()).map { (name, own) -> own.firstOrNull() ?: "$name.${at ?: return@coroutineScope null}.workers.dev" }
+    ServerAddresses("https://$auth", "https://$server")
+  }
+
   /** Whether the servers are older than the ones this app brings. Null: they aren't there, or were set up by hand. */
   suspend fun isOutdated(worker: String): Boolean? {
     val existing = api.workers(account).keys

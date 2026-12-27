@@ -63,9 +63,9 @@ class PhoneTest {
   @Test fun itOffersTheOneSignIn_andAnAppThatAsksComesFirst() {
     compose.onNodeWithText("Sign in with Cloudflare").performScrollTo().assertIsDisplayed()
     compose.runOnUiThread { app.cloudflare.ask(app.packageName) }
-    compose.onNodeWithText("Sync Coco?").assertIsDisplayed()
+    compose.onNodeWithText("Sync Coco").assertIsDisplayed()
     compose.onNodeWithText("Not now").performScrollTo().performClick()
-    compose.onNodeWithText("Sync Coco?").assertDoesNotExist()
+    compose.onNodeWithText("Sync Coco").assertDoesNotExist()
   }
 
   /** The way every other app goes: found by its action, asked through Android. Robolectric doesn't say who asks, and then nobody gets in. */

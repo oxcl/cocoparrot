@@ -52,7 +52,7 @@ that fails, after which the database is put back.
 - **No password.** Whoever may write to the database is the owner: the app adds a session there and uses it like any other.
   Coco Auth itself is unchanged. (Checking a password also takes more CPU time than the Free plan gives.)
 - **Access to Cloudflare** is Coco's alone. An app asks it (`CocoHub` in `core:cloud`, answered by `HubProvider`, only between apps with our
-  signature); Coco asks the person once per app, then gives what Cloudflare accepts for the next hour or so. What renews it never leaves Coco.
+  signature); signed in, it gives them what Cloudflare accepts for the next hour or so without asking. What renews it never leaves Coco.
   An app that isn't let in goes on syncing and says that its server isn't kept up to date.
 - **"Sign in with Cloudflare"** (`CloudLogin` in `apps/coco`): OAuth with PKCE, no secret in the app and nothing to copy. The browser
   comes back to `https://login.cocoparrot.com/cloudflare` (`workers/login`, files only), which opens Coco: Cloudflare takes no address
@@ -101,7 +101,7 @@ Every app starts the same way: `core:onboarding`. An app says what is its own (`
 2. **The app's own steps** (`OwnStep`), such as becoming the phone's app for SMS.
 3. **Permissions** on one page, each a card with its reason. Touching a card brings Android's question for it, and then it says
    "Allowed". Only what the app can't do without is `required`; Continue waits for that alone.
-4. **Sync**, with "Not now". **Turn on sync** opens Coco, or offers to get it; an app that Coco let in before goes on at once. "I have a
+4. **Sync**, with "Not now". **Turn on sync** opens Coco, or offers to get it; signed in there, the app goes on at once. "I have a
    server already" signs in to one that somebody set up, without Coco.
 5. **AI**, in apps that use it (`Onboarding.ai` says for what): Cloudflare's own models, any service that speaks OpenAI's protocol
    with one's own key, or none. The app sets up Coco AI on the person's account and tells it whom to ask, so all apps on that

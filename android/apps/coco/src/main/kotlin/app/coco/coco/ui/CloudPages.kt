@@ -82,7 +82,7 @@ private fun ChooseAccount(accounts: List<CloudflareAccount>, onChoose: (Cloudfla
   PrimaryButton({ onChoose(chosen) }, Modifier.fillMaxWidth()) { Text("Use this one") }
 }
 
-/** An app wants to sync. Once it is let in, it comes to the front again and goes on by itself. */
+/** An app wants to sync and nobody is signed in to Cloudflare yet. Afterwards it comes to the front again and goes on by itself. */
 @Composable
 fun AskPage(app: HubApp, packageName: String) {
   val cloudflare = app.cloudflare
@@ -95,21 +95,12 @@ fun AskPage(app: HubApp, packageName: String) {
     openApp(context, packageName)
   }
   BackHandler(onBack = back)
-  FormScaffold("Sync $name?", back) {
-    val account = state.account
-    Text(
-      if (account == null) "$name gets a server of its own on your Cloudflare account. Sign in once, for all Coco apps on this phone."
-      else "$name gets a server of its own on your Cloudflare account ${account.name}, and keeps it up to date.",
-      style = MaterialTheme.typography.bodyLarge,
-    )
+  FormScaffold("Sync $name", back) {
+    Text("$name gets a server of its own on your Cloudflare account. Sign in once, for all Coco apps on this phone.", style = MaterialTheme.typography.bodyLarge)
     Text("The makers of these apps can't see what is on it.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     state.error?.let { SettingsNote(it, error = true) }
-    if (account == null) {
-      PrimaryButton({ cloudflare.signIn(browser, packageName) }, Modifier.fillMaxWidth()) { Text("Sign in with Cloudflare") }
-      SettingsNote("No account there yet? You can make one on the same page. A free one is enough.")
-    } else {
-      PrimaryButton({ cloudflare.letIn(packageName) }, Modifier.fillMaxWidth()) { Text("Sync $name") }
-    }
+    PrimaryButton({ cloudflare.signIn(browser, packageName) }, Modifier.fillMaxWidth()) { Text("Sign in with Cloudflare") }
+    SettingsNote("No account there yet? You can make one on the same page. A free one is enough.")
     TextButton(back) { Text("Not now") }
   }
 }

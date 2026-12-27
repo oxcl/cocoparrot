@@ -19,7 +19,8 @@ does what is left in its app.
 
 - **An app works without Coco.** What needs it says so where it is used, with a button that gets it: sync by the app's own set-up, and
   reminders. Signing in to a server that somebody else set up needs no Coco.
-- **Coco asks once per app** ("Sync Birthday?"), then never again. Taking it back is in Coco, next to the app's name.
+- **Signed in to Coco, an app needs one tap**: Turn on sync, and nothing is asked (the owner's rule). It signs in to the server that is there
+  and brings it up to date unseen afterwards. Taking an app's access back is in Coco, next to its name, and holds until sync is turned on there again.
 - **Only apps with our signature** (`CocoApps.isOurs`, checked on both sides) get an answer. What renews the sign-in never leaves Coco.
 - **Without Coco, or signed out there**: apps go on syncing; only their servers aren't updated, and the account page says so.
 - **Alarms need no account and no connection.** Coco alone, never signed in to anything, rings.

@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Pages(app: HubApp) {
   val context = LocalContext.current
-  LaunchedEffect(Unit) { app.cloudflare.letIn.collect { openApp(context, it) } }
+  LaunchedEffect(Unit) { app.cloudflare.goesOn.collect { openApp(context, it) } }
   val asking = app.cloudflare.state.collectAsStateWithLifecycle().value.asking
   if (asking != null) return CloudSteps(app.cloudflare, CloudSync.shared) { AskPage(app, asking) }
   val backStack = rememberNavBackStack(Home)
