@@ -47,7 +47,7 @@ api.get("/voice-model", async (c) => {
 });
 
 /** `live`: to have the microphone written down; `speak`: to have an answer said. */
-const PASSES = { live: "realtime_scribe", speak: "tts_websocket" } as const;
+const PASSES = { live: "realtime_scribe", speak: "ttd_websocket" } as const;
 api.post("/pass/:for{live|speak}", async (c) => {
 	const { elevenlabs } = await mine(c).keys();
 	if (!elevenlabs) throw new HttpError(409, "It needs your ElevenLabs key");

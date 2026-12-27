@@ -21,7 +21,7 @@ export async function isKey(service: Service, key: string): Promise<boolean> {
 }
 
 /** Lets the page open one connection to ElevenLabs without knowing the key: to have speech written down, or text spoken. */
-export async function passFor(key: string, use: "realtime_scribe" | "tts_websocket"): Promise<string> {
+export async function passFor(key: string, use: "realtime_scribe" | "ttd_websocket"): Promise<string> {
 	const r = await fetch(`${ELEVENLABS}/single-use-token/${use}`, { method: "POST", headers: { "xi-api-key": key }, signal: AbortSignal.timeout(10_000) });
 	const { token, detail } = await r.json<{ token?: string; detail?: { message?: string; status?: string } }>().catch(() => ({ token: undefined, detail: undefined }));
 	if (!r.ok || !token) throw new Error(detail?.message ? `${detail.message} (${use}, ${detail.status ?? r.status})` : `ElevenLabs answered ${r.status}`);
