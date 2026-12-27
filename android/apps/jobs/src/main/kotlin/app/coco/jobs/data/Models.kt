@@ -448,7 +448,6 @@ data class TodayItem(
 data class Today(
   val top: List<TodayItem> = emptyList(),
   val todo: List<TodayItem> = emptyList(),
-  val remaining: Int = 0,
   val updates: List<TodayItem> = emptyList(),
 )
 

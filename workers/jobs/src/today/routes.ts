@@ -9,7 +9,6 @@ const owner = (c: Ctx) => c.var.caller as Owner;
 
 export const todayRoutes: Route[] = [
 	{ method: "GET", path: "/today", access: "owner", handle: async (c) => c.json(await getToday(c.env, owner(c))) },
-	{ method: "POST", path: "/today/more", access: "owner", handle: async (c) => c.json(await getToday(c.env, owner(c), true)) },
 	{ method: "GET", path: "/reminders", access: "owner", handle: async (c) => c.json({ jobs: await reminders(c.env) }) },
 	...ACTION_NAMES.map(
 		(name): Route => ({

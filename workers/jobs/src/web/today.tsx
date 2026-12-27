@@ -1,4 +1,4 @@
-// Today: what to do now, at most five things at a time, and what happened.
+// Today: all there is to do, and what happened.
 import { Act, backTo, Columns, Empty, Section, textOf, View } from "@coco/web-ui/pages";
 import { useContext } from "hono/jsx";
 import { now } from "../lib";
@@ -40,7 +40,7 @@ const Items = ({ items }: { items: Item[] }) => (
 );
 
 async function todayPage(c: Ctx): Promise<Response> {
-	const { top, todo, remaining, updates } = await getToday(c.env, c.var.owner);
+	const { top, todo, updates } = await getToday(c.env, c.var.owner);
 	const main = (
 		<>
 			{top.length > 0 && (
@@ -48,15 +48,9 @@ async function todayPage(c: Ctx): Promise<Response> {
 					<Items items={top} />
 				</Section>
 			)}
-			<Section title="To do">
+			<Section title="To do" count={todo.length}>
 				<Items items={todo} />
-				{!todo.length && remaining > 0 && (
-					<Empty action={<Act action="/today/more" label={remaining === 1 ? "The last one" : `${Math.min(5, remaining)} more`} kind="primary" />}>
-						These are done. {count(remaining, "more thing waits", "more things wait")}.
-					</Empty>
-				)}
-				{!todo.length && !remaining && <Empty>{c.var.assisted ? "Nothing to do. When an agent needs your words, or an application is ready to send, it will be here." : "Nothing is due. What there is to follow up on or to prepare for will be here."}</Empty>}
-				{todo.length > 0 && remaining > 0 && <p class="muted">{count(remaining, "more")} after these.</p>}
+				{!todo.length && <Empty>{c.var.assisted ? "Nothing to do. When an agent needs your words, or an application is ready to send, it will be here." : "Nothing is due. What there is to follow up on or to prepare for will be here."}</Empty>}
 			</Section>
 		</>
 	);
@@ -84,10 +78,6 @@ const Now = () => <>{dayText(now(), useContext(View).zone)}</>;
 
 export function todayPages(web: Web): void {
 	web.get("/", todayPage);
-	web.post("/today/more", async (c) => {
-		await getToday(c.env, c.var.owner, true);
-		return c.redirect("/", 303);
-	});
 	for (const name of ACTION_NAMES) {
 		onPost(
 			web,

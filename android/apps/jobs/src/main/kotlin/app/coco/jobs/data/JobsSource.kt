@@ -41,9 +41,6 @@ interface JobsSource {
 
   suspend fun today(): Today
 
-  /** The next batch, once the current one is empty. */
-  suspend fun moreToday(): Today
-
   /** The actions without words, by the item's type. */
   suspend fun act(itemId: String, action: String): Changed<Unit>
 

@@ -19,6 +19,12 @@ export const must = (env: AppEnv, condition: string, ...binds: unknown[]): D1Pre
 /** Rolls the batch back when the statement before it changed no row. */
 export const mustChange = (env: AppEnv): D1PreparedStatement => must(env, "changes() > 0");
 
+/** The rows of `sql` for all these ids at once, given to it as one JSON list; asks nothing when there are none. */
+export async function rowsFor<T>(env: AppEnv, sql: string, ids: readonly (string | null)[]): Promise<T[]> {
+	const some = [...new Set(ids.filter((id) => id !== null))];
+	return some.length ? (await env.DB.prepare(sql).bind(JSON.stringify(some)).all<T>()).results : [];
+}
+
 /** Runs a batch; a `must` that didn't hold is a {@link Conflict} and nothing was written. */
 export async function commit(env: AppEnv, statements: D1PreparedStatement[]): Promise<D1Result[]> {
 	try {

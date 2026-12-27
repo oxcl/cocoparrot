@@ -1,4 +1,4 @@
-// Which to-dos come first, and which of them are shown: plain functions of what is there. docs/jobs/API.md "Today".
+// Which to-dos come first: a plain function of what is there. docs/jobs/API.md "Today".
 import type { ItemType } from "../items";
 import { NO_PRIORITY } from "../jobs/known";
 
@@ -42,19 +42,4 @@ export function rank(todos: readonly Todo[], at: number): Todo[] {
 			a.todo.createdAt - b.todo.createdAt,
 	);
 	return keyed.map((k) => k.todo);
-}
-
-export const BATCH = 5;
-
-/**
- * The batch as it is now: `batch` are the ids it was loaded with, `ranked` all that is open, best first. What is done
- * keeps its place in the batch, so nothing moves up; only a batch that was never full is topped up.
- */
-export function topUp(batch: readonly string[], ranked: readonly string[]): string[] {
-	return [...batch, ...ranked.filter((id) => !batch.includes(id)).slice(0, Math.max(0, BATCH - batch.length))];
-}
-
-/** The batch after "5 more": the next ones once nothing of it is left to do, else as it is (a retry loads nothing twice). */
-export function nextBatch(batch: readonly string[], ranked: readonly string[]): string[] {
-	return batch.some((id) => ranked.includes(id)) ? topUp(batch, ranked) : ranked.slice(0, BATCH);
 }

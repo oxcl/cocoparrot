@@ -46,13 +46,6 @@ class TodayRepository(
     show(changes.latest { api().today() })
   }
 
-  /** The next to-dos, once those shown are done. */
-  suspend fun more() = withContext(io) {
-    val next = api().moreToday()
-    changes.note()
-    show(next)
-  }
-
   // ---------------------------------------------------------------- Doing an item
 
   /** An action without words, like `done`. */

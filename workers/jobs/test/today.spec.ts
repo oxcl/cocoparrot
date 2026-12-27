@@ -2,17 +2,18 @@ import { env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { runTasks } from "../src/cron";
 import type { AppEnv } from "../src/lib";
-import { BATCH, nextBatch, rank, topUp, type Todo } from "../src/today/rank";
+import type { Owner } from "../src/caller";
+import { rank, type Todo } from "../src/today/rank";
+import { getToday } from "../src/today/today";
 import { act, agent, application, call, capturePushes, job, lastActivity, ok, phone, signIn, undo, uuid, workFor } from "./helpers";
 
 const t = signIn();
 const e = env as unknown as AppEnv;
 const DAY = 86_400_000;
 const today = () => ok(t, "GET", "/today");
-const more = () => ok(t, "POST", "/today/more");
 const ids = (items: { id: string }[]) => items.map((i) => i.id);
-/** Starts with nothing to do, no application that could become ready, and a batch that was never filled. */
-const clear = () => env.DB.batch([env.DB.prepare("UPDATE jobs SET status = 'closed'"), env.DB.prepare("UPDATE items SET state = 'cancelled' WHERE state = 'open'"), env.DB.prepare("UPDATE settings SET today_batch = '[]'")]);
+/** Starts with nothing to do, no application that could become ready. */
+const clear = () => env.DB.batch([env.DB.prepare("UPDATE jobs SET status = 'closed'"), env.DB.prepare("UPDATE items SET state = 'cancelled' WHERE state = 'open'")]);
 
 beforeAll(() => ok(t, "PUT", "/profile/basics", { name: "Mika Beispiel" }));
 
@@ -60,42 +61,46 @@ describe("the order", () => {
 	});
 });
 
-describe("the batch", () => {
-	const all = Array.from({ length: 12 }, (_, i) => `i${i}`);
-
-	it("fills up to five, keeps the places of what is done, and loads the next only when it is empty", () => {
-		expect(topUp([], all)).toEqual(all.slice(0, BATCH));
-		expect(topUp(["a", "b"], ["b", "c", "d", "e", "f"])).toEqual(["a", "b", "c", "d", "e"]);
-		const batch = all.slice(0, 5);
-		expect(topUp(batch, all.slice(3))).toEqual(batch);
-		expect(nextBatch(batch, all.slice(4))).toEqual(batch);
-		expect(nextBatch(batch, all.slice(5))).toEqual(all.slice(5, 10));
-		expect(nextBatch(batch, [])).toEqual([]);
+describe("the list", () => {
+	it("is all there is to do, and doing one leaves the rest where it was", async () => {
+		await clear();
+		expect(await today()).toEqual({ top: [], todo: [], updates: [] });
+		await questions(12);
+		const first = await today();
+		expect(first.todo.map((i: { title: string }) => i.title)).toEqual(Array.from({ length: 12 }, (_, n) => `Question ${n}`));
+		await act(first.todo[7].id, "dismiss");
+		expect(ids((await today()).todo)).toEqual(ids(first.todo).filter((id: string) => id !== first.todo[7].id));
 	});
 
-	it("is five; nothing moves up; five more follow when they are done, once", async () => {
+	it("takes as many queries for a long list as for a short one", async () => {
 		await clear();
-		expect(await today()).toEqual({ top: [], todo: [], remaining: 0, updates: [] });
-		await questions(7);
-		const first = await today();
-		expect(first.todo.map((i: { title: string }) => i.title)).toEqual([0, 1, 2, 3, 4].map((n) => `Question ${n}`));
-		expect(first.remaining).toBe(2);
-		expect(ids((await today()).todo)).toEqual(ids(first.todo));
-
-		await act(first.todo[1].id, "dismiss");
-		expect(await today()).toMatchObject({ remaining: 2, todo: [{}, {}, {}, {}] });
-		// Not while something is left.
-		expect(ids((await more()).todo)).toEqual(ids((await today()).todo));
-		for (const i of [0, 2, 3, 4]) await act(first.todo[i].id, "dismiss");
-		expect(await today()).toMatchObject({ todo: [], remaining: 2 });
-		const [one, two] = await Promise.all([more(), more()]);
-		expect(one.todo.map((i: { title: string }) => i.title)).toEqual(["Question 5", "Question 6"]);
-		expect(ids(two.todo)).toEqual(ids(one.todo));
-		expect(one.remaining).toBe(0);
-
-		// A batch that isn't full takes what comes.
-		await questions(5);
-		expect(await today()).toMatchObject({ remaining: 2, todo: [{}, {}, {}, {}, {}] });
+		const asked = async () => {
+			let n = 0;
+			const DB = new Proxy(e.DB, {
+				get(db, name) {
+					if (name === "prepare") n++;
+					const v = Reflect.get(db, name);
+					return typeof v === "function" ? v.bind(db) : v;
+				},
+			});
+			const { todo } = await getToday({ ...e, DB }, { kind: "owner" } as Owner);
+			return { n, items: todo.length };
+		};
+		const fill = async () => {
+			const a = await application();
+			await a.complete({ cv: a.cv(), drafts: [], answers: [], questions: [] });
+			await questions(3);
+			const sent = await job();
+			await ok(t, "POST", "/jobs/status", { ids: [sent.id], status: "submitted" });
+			await env.DB.prepare("INSERT INTO items (id, key, type, section, job_id, data, state, created_at) VALUES (?, ?, 'followup', 'todo', ?, '{}', 'open', ?)").bind(uuid(), uuid(), sent.id, Date.now()).run();
+		};
+		await fill();
+		const short = await asked();
+		for (let i = 0; i < 4; i++) await fill();
+		const long = await asked();
+		expect(long.items).toBeGreaterThanOrEqual(short.items * 4);
+		expect(long.n).toBe(short.n);
+		expect(long.n).toBeLessThan(30);
 	});
 
 	it("shows an item again that was reopened, in its place", async () => {
@@ -103,26 +108,26 @@ describe("the batch", () => {
 		await questions(6);
 		const before = await today();
 		await act(before.todo[2].id, "answer", { text: "Yes" });
-		expect((await today()).todo).toHaveLength(4);
+		expect((await today()).todo).toHaveLength(5);
 		await undo((await lastActivity()).id);
 		expect(ids((await today()).todo)).toEqual(ids(before.todo));
 	});
 
-	it("doesn't count what is on top", async () => {
+	it("has what is on top apart", async () => {
 		await clear();
 		const j = await job();
 		await ok(t, "POST", "/jobs/status", { ids: [j.id], status: "interview" });
 		await questions(6);
 		const r = await today();
-		expect(r).toMatchObject({ remaining: 1, top: [{ type: "prepare", job: { id: j.id }, title: "Prepare for the interview" }] });
-		expect(r.todo).toHaveLength(5);
+		expect(r).toMatchObject({ top: [{ type: "prepare", job: { id: j.id }, title: "Prepare for the interview" }] });
+		expect(r.todo).toHaveLength(6);
 		expect((await act(r.top[0].id, "done")).data).toEqual({ ok: true });
 		expect((await today()).top).toEqual([]);
 	});
 
 	it("is only the owner's", async () => {
 		const { key } = await agent();
-		for (const [method, path] of [["GET", "/today"], ["POST", "/today/more"], ["POST", `/today/${uuid()}/done`]]) expect((await call(key, method, path, method === "GET" ? undefined : {})).status, path).toBe(403);
+		for (const [method, path] of [["GET", "/today"], ["POST", `/today/${uuid()}/done`]]) expect((await call(key, method, path, method === "GET" ? undefined : {})).status, path).toBe(403);
 	});
 });
 

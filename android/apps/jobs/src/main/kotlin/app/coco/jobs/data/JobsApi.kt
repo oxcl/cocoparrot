@@ -192,8 +192,6 @@ class JobsApi(
 
   override suspend fun today(): Today = http.get("today").body()
 
-  override suspend fun moreToday(): Today = http.post("today/more").body()
-
   suspend fun rewrite(itemId: String, text: String): Changed<Unit> = http.post("today/$itemId/rewrite") { setBody(TextBody(text)) }.done()
 
   /** The owner's words for a message, which is still to be sent then. */

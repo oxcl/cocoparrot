@@ -1,7 +1,6 @@
 package app.coco.jobs.ui
 
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
@@ -17,13 +16,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.CocoTopBar
-import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SectionHeading
 import app.coco.jobs.data.Today
 import app.coco.jobs.data.TodayItem
@@ -41,7 +38,7 @@ fun rememberItem(id: String): TodayItem? {
 }
 
 /**
- * What needs the owner: what can't wait on top, then at most five to-dos at a time, then what happened. A tap opens an
+ * What needs the owner: what can't wait on top, then everything there is to do, then what happened. A tap opens an
  * item where it is, with everything needed to do it. [onBack]: it lies over another screen (opened by a notification).
  * [above] comes before the items, [nothing] in place of them when there are none.
  */
@@ -56,11 +53,10 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
   /** The to-do that is open; one at a time. */
   var open by rememberSaveable { mutableStateOf<String?>(null) }
   var refreshing by remember { mutableStateOf(false) }
-  var loadingMore by remember { mutableStateOf(false) }
 
   CocoScaffold(
     topBar = {
-      val count = state.shown?.let { it.top.size + it.todo.size + it.remaining } ?: 0
+      val count = state.shown?.let { it.top.size + it.todo.size } ?: 0
       CocoTopBar("Today", onBack, if (count > 0) "$count to do" else null)
     },
     snackbarHost = { undo.Host() },
@@ -98,21 +94,6 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
         items(today.top, key = { it.id }) { card(it) }
       },
       footer = {
-        if (today.todo.isEmpty() && today.remaining > 0) item(key = "more") {
-          PrimaryButton(
-            // What is still being sent counts as open there: the next ones only come when it has arrived.
-            enabled = !loadingMore && state.going.isEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-              loadingMore = true
-              scope.launch {
-                failure { repo.more() }?.let { undo.tell("Not loaded: $it", problem = true) }
-                loadingMore = false
-              }
-            },
-          ) { Text(if (loadingMore) "Loading…" else moreLabel(today.remaining)) }
-        }
-        if (today.todo.isNotEmpty() && today.remaining > 0) item(key = "waiting") { Hint("${today.remaining} more after these.", Modifier.padding(horizontal = 4.dp)) }
         if (today.updates.isNotEmpty()) item(key = "updates") { SectionHeading("Updates") }
         items(today.updates, key = { it.id }) { UpdateCard(it, go) }
       },
@@ -122,9 +103,8 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
 
 /** Said in place of the to-dos when there are none. */
 private fun emptyText(today: Today, assisted: Boolean): String? = when {
-  today.remaining > 0 -> "These are done."
   today.top.isNotEmpty() -> null
   today.updates.isNotEmpty() -> "Nothing to do right now."
   !assisted -> "Nothing is due. What there is to follow up on or to prepare for will be here."
-  else -> "Nothing to do. When there is something to write, to send or to answer, it will be here, a few at a time."
+  else -> "Nothing to do. When there is something to write, to send or to answer, it will be here."
 }

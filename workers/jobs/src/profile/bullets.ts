@@ -2,7 +2,7 @@
 // from then on no agent touches it.
 import { isOwner, type Caller, type Owner } from "../caller";
 import { add, edit, editing, once, remove, removing, type About } from "../change";
-import { insert } from "../db";
+import { insert, rowsFor } from "../db";
 import { syncRewrites } from "../items";
 import { HttpError, now, type AppEnv } from "../lib";
 import { deleted, json, plain, type Fields, type Target } from "../target";
@@ -84,6 +84,10 @@ async function find(env: AppEnv, id: string): Promise<Bullet | null> {
 	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM bullets WHERE id = ? AND ${partExists("bullets")}`).bind(id).first<BulletRow>();
 	return row && toBullet(row);
 }
+
+/** Those of these ids that are there. */
+export const bulletsOf = async (env: AppEnv, ids: readonly string[]): Promise<Bullet[]> =>
+	(await rowsFor<BulletRow>(env, `SELECT ${COLUMNS} FROM bullets WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("bullets")}`, ids)).map(toBullet);
 
 export async function getBullet(env: AppEnv, id: string): Promise<Bullet> {
 	const b = await find(env, id);
