@@ -1,20 +1,14 @@
 package app.coco.jobs.ui
 
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -22,6 +16,7 @@ import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.SectionHeading
+import app.coco.jobs.OpenTask
 import app.coco.jobs.data.Today
 import app.coco.jobs.data.TodayItem
 import app.coco.jobs.data.failure
@@ -39,7 +34,7 @@ fun rememberItem(id: String): TodayItem? {
 
 /**
  * What needs the owner: what can't wait on top, then everything there is to do, then what happened. A tap opens an
- * item where it is, with everything needed to do it. [onBack]: it lies over another screen (opened by a notification).
+ * item on a page of its own, with everything needed to do it. [onBack]: it lies over another screen (opened by a notification).
  * [above] comes before the items, [nothing] in place of them when there are none.
  */
 @Composable
@@ -48,10 +43,7 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   val state by repo.state.collectAsStateWithLifecycle()
-  val list = rememberLazyListState()
   val failed = rememberLoading(Unit) { repo.refresh() }
-  /** The to-do that is open; one at a time. */
-  var open by rememberSaveable { mutableStateOf<String?>(null) }
   var refreshing by remember { mutableStateOf(false) }
 
   CocoScaffold(
@@ -62,20 +54,11 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
     snackbarHost = { undo.Host() },
   ) { padding ->
     val today = state.shown ?: return@CocoScaffold Waiting(failed, Modifier.padding(padding))
-    val toggle = { id: String ->
-      open = if (open == id) null else id
-      // The card that closes for it may have been above: what was opened is shown from its start.
-      if (open != null) scope.launch {
-        withFrameNanos {}
-        val row = (if (failed == null) 0 else 1) + above.size + (today.top + today.todo).indexOfFirst { it.id == id }
-        if (row < list.firstVisibleItemIndex || row == list.firstVisibleItemIndex && list.firstVisibleItemScrollOffset > 0) list.scrollToItem(row)
-      }
-    }
-    val card: @Composable (TodayItem) -> Unit = { item -> TodoCard(item, open == item.id, { toggle(item.id) }, go) }
+    val card: @Composable (TodayItem) -> Unit = { item -> TodoCard(item) { go(OpenTask(item.id)) } }
     CocoPagedList(
       today.todo,
       key = { it.id },
-      modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding(),
+      modifier = Modifier.padding(padding),
       refreshing = refreshing,
       onRefresh = {
         scope.launch {
@@ -87,7 +70,6 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
       cards = true,
       emptyText = if (nothing != null) null else emptyText(today, assisted()),
       empty = nothing,
-      state = list,
       header = {
         failed?.let { item(key = "offline") { Offline(it) } }
         items(above.size, key = { "above:$it" }) { above[it]() }

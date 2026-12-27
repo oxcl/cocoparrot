@@ -1,12 +1,13 @@
 // An item of Today: a card that says what is needed, and opens in place into everything needed to do it.
-import { Act, Actions, Area, Avatar, Away, Button, Copyable, Facts, FileLink, Form, hostOf, IconTile, isWebAddress, OpenCard, Pill, Prose, Row, Rows, useRefused, type IconName, type Tone } from "@coco/web-ui/pages";
+import { Act, Actions, Area, Avatar, Away, Button, Card, Copyable, Facts, FileLink, Fold, Form, hostOf, IconTile, isWebAddress, OpenCard, Pill, Prose, Row, Rows, Section, useRefused, type IconName, type Tone } from "@coco/web-ui/pages";
 import type { Child } from "hono/jsx";
 import type { Contact } from "../companies";
 import type { Material } from "../profile/material";
 import type { Item } from "../today/read";
 import { bothDates } from "./dates";
 import { MaterialText, When } from "./pieces";
-import { jobTitle } from "./words";
+import type { Job } from "../jobs/view";
+import { jobFacts, jobTitle, researchParts } from "./words";
 
 const KINDS: Record<Item["type"], { label: string; tone: Tone; icon: IconName }> = {
 	rewrite: { label: "Rewrite", tone: "yellow", icon: "edit" },
@@ -261,6 +262,76 @@ function Body({ item }: { item: Item }): Child {
 			);
 	}
 }
+
+/** What is to do, each leading to its page. */
+export const TaskRows = ({ items }: { items: readonly Item[] }) => (
+	<Rows>
+		{items.map((item) => {
+			const kind = KINDS[item.type];
+			return (
+				<Row href={`/today/${item.id}`} lead={<IconTile name={kind.icon} tone={kind.tone} />} title={item.title} end={<Pill tone={kind.tone}>{kind.label}</Pill>}>
+					{item.why && <div class="muted">{item.why}</div>}
+					{item.job && (
+						<div class="muted">
+							{jobTitle(item.job)}
+							{item.job.company && <div>{item.job.company}</div>}
+						</div>
+					)}
+				</Row>
+			);
+		})}
+	</Rows>
+);
+
+/** The facts of a job that are told without asking. */
+const MAIN_FACTS = ["Location", "Salary", "Apply until"];
+
+/** What one has to know before doing something for a job: who they are, what the job is and why it fits. */
+export function Brief({ job }: { job: Job }) {
+	const company = job.research ? researchParts(job.research) : [];
+	const facts = jobFacts(job);
+	const main = facts.filter((f) => MAIN_FACTS.includes(f.label));
+	const more = [...facts.filter((f) => !main.includes(f)), ...company.slice(1)];
+	return (
+		<Section title={jobTitle(job)}>
+			<Card class="pad">
+				<Facts long facts={[...(job.company ? [{ label: "Company", value: job.company }] : []), ...company.slice(0, 1), ...(job.verdictLine ? [{ label: "Why this job", value: job.verdictLine }] : []), ...main]} />
+				{more.length > 0 && (
+					<Fold label="Tell me more">
+						<Facts long facts={more} />
+					</Fold>
+				)}
+				{job.reasons.length > 0 && (
+					<Fold label="For and against">
+						<ul>
+							{job.reasons.map((r) => (
+								<li>{r}</li>
+							))}
+						</ul>
+					</Fold>
+				)}
+				{job.posting && (
+					<Fold label="The ad">
+						<Prose>{job.posting}</Prose>
+					</Fold>
+				)}
+				<p>
+					<a href={`/jobs/${job.id}`}>Open the job</a>
+				</p>
+			</Card>
+		</Section>
+	);
+}
+
+/** Everything needed to do it, below its {@link Brief}. */
+export const TaskBody = ({ item }: { item: Item }) => (
+	<Section title={KINDS[item.type].label}>
+		<Card class="pad">
+			{item.why && <p class="muted">{item.why}</p>}
+			<Body item={item} />
+		</Card>
+	</Section>
+);
 
 /** `job`: the card says which job it is about, where that isn't clear from the page. */
 export function ItemCard({ item, job = true }: { item: Item; job?: boolean }) {

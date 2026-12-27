@@ -62,6 +62,13 @@ class JobScreensTest : ScreenTest() {
   private fun app(tab: String) {
     show { MainNavigation(toToday = toToday) }
     rule.onNodeWithText(tab).performClick()
+    // The jobs here have no application yet but one, which was sent.
+    if (tab == "Jobs") {
+      waitFor("Applications 1")
+      waitFor("Example Bank")
+      waitFor("Collected ")
+      rule.onNode(hasText("Collected ", substring = true)).performClick()
+    }
   }
 
   @Test fun theListShowsEveryFactAndIsNarrowedByChips() {
@@ -72,7 +79,7 @@ class JobScreensTest : ScreenTest() {
     listOf("Yerevan or remote", "Salary unknown", "Found", "Apply", "Maps, Kotlin and a small team, which is what you asked for").forEach {
       rule.onNode(hasText("Kotlin developer for the maps team") and hasText(it)).assertExists()
     }
-    click("Submitted 1")
+    click("Applications 1")
     waitFor("Example Bank")
     rule.onNodeWithText("Example Maps").assertDoesNotExist()
   }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -18,11 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.WorkOutline
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,63 +63,54 @@ import kotlinx.coroutines.Dispatchers
 /** Text an agent may make this long is shown whole at once; of longer text there is a button to see the rest. */
 private const val WHOLE = 800
 
-/** A to-do: what kind of thing it is, what is needed and for which job; when [open], also everything needed to do it. */
+/** What there is to do. The server counts days its way; what is left of them is for this phone to say. */
+fun taskTitle(item: TodayItem): String = item.data.deadline?.takeIf { item.type == DEADLINE }?.let { deadlineTitle(LocalDate.parse(it), LocalDate.now()) } ?: item.title
+
+/** A to-do in the list: what kind of thing it is, what is needed and for which job. A tap opens its page (ui/TaskScreen.kt). */
 @Composable
-fun TodoCard(item: TodayItem, open: Boolean, onToggle: () -> Unit, go: (NavKey) -> Unit) {
+fun TodoCard(item: TodayItem, onOpen: () -> Unit) {
   val writes = item.type == REWRITE || item.type == ANSWER || item.type == MESSAGE
   val begun = writes && LocalDrafts.current.forItem(item.id).collectState().unsaved
   ItemCard(
-    // The server counts days its way; what is left of them is for this phone to say.
-    title = item.data.deadline?.takeIf { item.type == DEADLINE }?.let { deadlineTitle(LocalDate.parse(it), LocalDate.now()) } ?: item.title,
-    onClick = onToggle,
-    above = {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        LabelPill(itemType(item.type), tone = itemTone(item.type))
-        Spacer(Modifier.weight(1f))
-        Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-    },
+    title = taskTitle(item),
+    onClick = onOpen,
+    above = { LabelPill(itemType(item.type), tone = itemTone(item.type)) },
     body = {
       About(item)
-      if (begun && !open) LabelPill("What you wrote so far is kept.", tone = Tones.Blue)
-    },
-    expansion = if (!open) null else {
-      {
-        HorizontalDivider()
-        when (item.type) {
-          REWRITE -> Rewriting(item, go)
-          ANSWER -> Answering(item, go)
-          SUBMIT -> Submitting(item, go)
-          MESSAGE -> Messaging(item, go)
-          DEADLINE -> Deadline(item, go)
-          ANSWER_OFFER -> {
-            Text("Once you have answered them, say what you said. The job is closed then.")
-            Buttons {
-              Doing(item, "accept", "I accepted", "Congratulations! The job is closed")
-              Doing(item, "decline", "I declined", "Closed")
-              OpenItsJob(item, go)
-            }
-          }
-          FOLLOW_UP -> {
-            item.data.submittedAt?.let { if (!assisted()) Fact("Applied", bothDates(dayIso(it))) else Fact("Submitted", momentText(it, use24Hour())) }
-            item.data.contacts.forEach { Inset("Person there") { ContactFacts(it) } }
-            Done(item, "I followed up")
-            Buttons {
-              Doing(item, "later", "Remind me in a week", "You are reminded in a week")
-              NotNeeded(item)
-              OpenItsJob(item, go)
-            }
-          }
-          PREPARE -> {
-            Text("Everything about the job, the company and its people, and what you sent them, is on the job's page.")
-            item.job?.let { job -> PrimaryButton(onClick = { go(OpenJob(job.id)) }, modifier = Modifier.fillMaxWidth()) { Text("Open the job") } }
-            Done(item, "I'm prepared", main = false)
-          }
-          else -> Buttons { OpenItsJob(item, go) }
-        }
-      }
+      if (begun) LabelPill("What you wrote so far is kept.", tone = Tones.Blue)
     },
   )
+}
+
+/** Everything needed to do [item]. */
+@Composable
+fun ColumnScope.TaskBody(item: TodayItem) = when (item.type) {
+  REWRITE -> Rewriting(item)
+  ANSWER -> Answering(item)
+  SUBMIT -> Submitting(item)
+  MESSAGE -> Messaging(item)
+  DEADLINE -> Deadline(item)
+  ANSWER_OFFER -> {
+    Text("Once you have answered them, say what you said. The job is closed then.")
+    Buttons {
+      Doing(item, "accept", "I accepted", "Congratulations! The job is closed")
+      Doing(item, "decline", "I declined", "Closed")
+    }
+  }
+  FOLLOW_UP -> {
+    item.data.submittedAt?.let { if (!assisted()) Fact("Applied", bothDates(dayIso(it))) else Fact("Submitted", momentText(it, use24Hour())) }
+    item.data.contacts.forEach { Inset("Person there") { ContactFacts(it) } }
+    Done(item, "I followed up")
+    Buttons {
+      Doing(item, "later", "Remind me in a week", "You are reminded in a week")
+      NotNeeded(item)
+    }
+  }
+  PREPARE -> {
+    Text("Everything about the job, the company and its people, and what you sent them, is on the job's page.")
+    Done(item, "I'm prepared")
+  }
+  else -> Unit
 }
 
 /** The job an item is about and, below it, why it is there (or all that happened). */
@@ -159,7 +146,7 @@ private const val NOT_DONE = "Not done"
 
 /** The draft, what it rests on, and room for the owner's words right below, so both stay in view while they write. */
 @Composable
-private fun ColumnScope.Rewriting(item: TodayItem, go: (NavKey) -> Unit) {
+private fun ColumnScope.Rewriting(item: TodayItem) {
   val server = LocalServer.current
   val repo = LocalData.current.today
   val undo = LocalUndo.current
@@ -173,13 +160,12 @@ private fun ColumnScope.Rewriting(item: TodayItem, go: (NavKey) -> Unit) {
     TextButton(onClick = { undo.each(listOf("drop"), "Dropped", NOT_DONE) { repo.act(item, it) } }) {
       Text(if (answer) "Leave this answer out" else "Drop this line", color = MaterialTheme.colorScheme.error)
     }
-    OpenItsJob(item, go)
   }
 }
 
 /** Someone to write to: the draft and room for the owner's words; once those are there, the text to copy and where to send it. */
 @Composable
-private fun ColumnScope.Messaging(item: TodayItem, go: (NavKey) -> Unit) {
+private fun ColumnScope.Messaging(item: TodayItem) {
   val server = LocalServer.current
   val written = LocalDrafts.current.forItem(item.id)
   val d = item.data
@@ -195,7 +181,6 @@ private fun ColumnScope.Messaging(item: TodayItem, go: (NavKey) -> Unit) {
     Buttons {
       SecondaryButton(onClick = { if (!written.state.value.unsaved) written.edit(d.words); changing = true }) { Text("Change it") }
       NotNeeded(item)
-      OpenItsJob(item, go)
     }
     return
   }
@@ -207,7 +192,6 @@ private fun ColumnScope.Messaging(item: TodayItem, go: (NavKey) -> Unit) {
     also = { if (d.words.isNotBlank()) SecondaryButton(onClick = { written.drop(); changing = false }) { Text("Leave it as it was") } else Done(item, "I wrote to them already", main = false) },
   ) {
     NotNeeded(item)
-    OpenItsJob(item, go)
   }
 }
 
@@ -226,17 +210,17 @@ private fun Reach(address: String) {
 }
 
 @Composable
-private fun ColumnScope.Answering(item: TodayItem, go: (NavKey) -> Unit) {
+private fun ColumnScope.Answering(item: TodayItem) {
   val server = LocalServer.current
   OwnWords(
     item, "Your answer", "Save the answer", "Answer saved", send = { server.answer(item, it) },
     below = { Hint("It is kept in your profile where it belongs, so nobody asks again.") }, also = { NotNeeded(item) },
-  ) { OpenItsJob(item, go) }
+  )
 }
 
 /** A job that can be applied to for only a little longer. */
 @Composable
-private fun Deadline(item: TodayItem, go: (NavKey) -> Unit) {
+private fun Deadline(item: TodayItem) {
   val job = item.job ?: return
   var applying by rememberSaveable { mutableStateOf(false) }
   item.data.deadline?.let { Fact("Apply until", bothDates(it)) }
@@ -244,7 +228,6 @@ private fun Deadline(item: TodayItem, go: (NavKey) -> Unit) {
   PrimaryButton(onClick = { applying = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text("I applied") }
   Buttons {
     Doing(item, "dismiss", "I won't apply", "Closed")
-    OpenItsJob(item, go)
   }
   if (applying) AppliedDialog(listOf(JobSummary(job.id, job.title, job.company, url = job.url))) { applying = false }
 }
@@ -269,7 +252,7 @@ private fun Doing(item: TodayItem, action: String, label: String, done: String) 
 }
 
 @Composable
-private fun ColumnScope.Submitting(item: TodayItem, go: (NavKey) -> Unit) {
+private fun ColumnScope.Submitting(item: TodayItem) {
   val repo = LocalData.current.today
   val undo = LocalUndo.current
   val job = item.job ?: return
@@ -284,7 +267,6 @@ private fun ColumnScope.Submitting(item: TodayItem, go: (NavKey) -> Unit) {
   if (item.data.answers.isNotEmpty()) Text("Answers for the form", style = MaterialTheme.typography.titleSmall)
   item.data.answers.forEach { AnswerToCopy(it) }
   PrimaryButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text("I submitted it") }
-  Buttons { OpenItsJob(item, go) }
   if (asking) SubmittedDialog(jobAndCompany(job), { asking = false }) {
     asking = false
     undo.each(listOf(item), "Marked as submitted", "Not changed") { repo.submitted(it) }
@@ -298,9 +280,9 @@ private fun ColumnScope.Submitting(item: TodayItem, go: (NavKey) -> Unit) {
 private fun Draft.collectState(): DraftState = state.collectAsStateWithLifecycle(context = Dispatchers.Main.immediate).value
 
 /**
- * What the owner writes for [item]. It is kept as it grows and stays until it is sent, also when the card is closed or
- * the app is killed. [below] comes under the text, [also] and [links], which lead away from the item, under
- * the button that sends it.
+ * What the owner writes for [item]. It is kept as it grows and stays until it is sent, also when the page is left or
+ * the app is killed. [below] comes under the text, [also] and [links], for those who won't write it, under the button
+ * that sends it.
  */
 @Composable
 private fun ColumnScope.OwnWords(
@@ -311,7 +293,7 @@ private fun ColumnScope.OwnWords(
   send: suspend (text: String) -> Change,
   below: @Composable () -> Unit = {},
   also: @Composable () -> Unit = {},
-  links: @Composable () -> Unit,
+  links: @Composable () -> Unit = {},
 ) {
   val undo = LocalUndo.current
   val draft = LocalDrafts.current.forItem(item.id)
@@ -392,9 +374,4 @@ private fun NotNeeded(item: TodayItem) {
   val undo = LocalUndo.current
   val repo = LocalData.current.today
   SecondaryButton(onClick = { undo.each(listOf("dismiss"), "Not needed: noted", NOT_DONE) { repo.act(item, it) } }) { Text("Not needed") }
-}
-
-@Composable
-private fun OpenItsJob(item: TodayItem, go: (NavKey) -> Unit) {
-  item.job?.let { job -> TextButton(onClick = { go(OpenJob(job.id)) }) { Text("Open the job") } }
 }

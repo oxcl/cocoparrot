@@ -106,12 +106,20 @@ export const statusFor = (assisted: boolean, id: Status) => statusesFor(assisted
 export const statusTone = (id: Status): Tone => JOB_STATUSES.find((s) => s.id === id)!.tone;
 export const statusName = (id: string): string => JOB_STATUSES.find((s) => s.id === id)?.label ?? id;
 
-export const JOB_FILTERS = [["active", "Active"], ["submitted", "Submitted"], ["skipped", "Skipped"], ["closed", "Closed"]] as const;
+export const JOB_FILTERS = [["running", "Applications"], ["collected", "Collected"], ["skipped", "Skipped"], ["closed", "Closed"]] as const;
 /** The lists to choose from. What was skipped while there was an assistant can still be found. */
 export const filtersFor = (assisted: boolean, counts: Record<string, number>): readonly Pair[] =>
 	assisted ? JOB_FILTERS : [["active", "Saved"], ["submitted", "Applied"], ...(counts.skipped ? [["skipped", "Skipped"] as const] : []), ["closed", "Closed"]];
-/** The list a job is in. */
-export const filterOf = (status: Status): string => (["submitted", "interview", "offer"].includes(status) ? "submitted" : status === "skipped" ? "skipped" : ["rejected", "closed"].includes(status) ? "closed" : "active");
+/** The list that opens first. */
+export const firstFilter = (assisted: boolean): string => (assisted ? "running" : "active");
+/** The list a job is in. `begun`: there is a CV for it. */
+export const filterOf = (assisted: boolean, { status, begun }: { status: Status; begun: boolean }): string => {
+	if (status === "skipped") return "skipped";
+	if (["rejected", "closed"].includes(status)) return "closed";
+	const sent = ["submitted", "interview", "offer"].includes(status);
+	if (!assisted) return sent ? "submitted" : "active";
+	return sent || status === "ready" || (status === "preparing" && begun) ? "running" : "collected";
+};
 
 /** "Skip" is for jobs that weren't sent. */
 export const canSkip = (j: Pick<JobSummary, "status">): boolean => ["found", "shortlisted", "preparing", "ready"].includes(j.status);

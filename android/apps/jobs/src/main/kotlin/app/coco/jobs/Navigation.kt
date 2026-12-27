@@ -60,6 +60,7 @@ import app.coco.jobs.ui.SettingsScreen
 import app.coco.jobs.ui.SignInAgainScreen
 import app.coco.jobs.ui.SkillsScreen
 import app.coco.jobs.ui.TODAY
+import app.coco.jobs.ui.TaskScreen
 import app.coco.jobs.ui.TodayTab
 import app.coco.jobs.ui.TrackJobScreen
 import app.coco.jobs.ui.UndoBar
@@ -74,6 +75,9 @@ import kotlinx.serialization.Serializable
 
 /** Today on top of whatever was open, so a tap on a notification takes no half-filled form away. */
 @Serializable data object ShowToday : NavKey
+
+/** One thing to do in Today. [briefed]: what its job is was just told. */
+@Serializable data class OpenTask(val itemId: String, val briefed: Boolean = false) : NavKey
 
 @Serializable data object EditBasics : NavKey
 
@@ -203,6 +207,10 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
       entryProvider = entryProvider {
         entry<Home> { if (phone != null) PhoneHome(phone, tab, { tab = it }, ended, go) else HomeScreen(tab, { tab = it }, go) }
         entry<ShowToday> { TodayTab(go, back) }
+        entry<OpenTask> { key ->
+          // Only while it is the page in front: what is done on another page moves on when one comes back to it.
+          TaskScreen(key.itemId, key.briefed, go, back) { next, briefed -> if (backStack.last() == key) backStack[backStack.lastIndex] = OpenTask(next, briefed) }
+        }
         entry<EditBasics> { BasicsScreen(back) }
         entry<EditIntro> { IntroScreen(it.introId, back) }
         entry<EditSkills> { SkillsScreen(it.groupId, back) }

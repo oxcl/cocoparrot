@@ -109,7 +109,7 @@ describe("web pages", () => {
 	it("all open", async () => {
 		const cookie = await login();
 		const a = await application(2);
-		const pages = ["/", "/jobs", "/jobs?filter=submitted", "/jobs?filter=skipped", "/jobs?filter=closed", "/jobs?q=engineer", "/jobs/new", `/jobs/${a.job.id}`, `/jobs/${a.job.id}/edit`, `/jobs/${a.job.id}/status`, "/profile", "/profile/basics", "/profile/intros/new", `/profile/entries/${a.entry.id}`, `/profile/entries/${a.entry.id}/edit`, `/profile/material/${a.material.id}`, `/profile/bullets/${a.bullet.id}`, "/control", "/control/search", "/control/search/new", "/control/search/lists", "/control/agents", "/control/agents/new", "/control/guide", "/control/settings"];
+		const pages = ["/", "/jobs", "/jobs?filter=collected", "/jobs?filter=skipped", "/jobs?filter=closed", "/jobs?q=engineer", "/jobs/new", `/jobs/${a.job.id}`, `/jobs/${a.job.id}/edit`, `/jobs/${a.job.id}/status`, "/profile", "/profile/basics", "/profile/intros/new", `/profile/entries/${a.entry.id}`, `/profile/entries/${a.entry.id}/edit`, `/profile/material/${a.material.id}`, `/profile/bullets/${a.bullet.id}`, "/control", "/control/search", "/control/search/new", "/control/search/lists", "/control/agents", "/control/agents/new", "/control/guide", "/control/settings"];
 		for (const type of ["job", "volunteer", "project", "education", "writing"]) pages.push(`/profile/entries/new?type=${type}`);
 		for (const filter of ["all", "runs", "found", "skipped", "emails", "errors"]) pages.push(`/control/activity?filter=${filter}`);
 		for (const path of pages) await html(cookie, path);
@@ -120,7 +120,7 @@ describe("web pages", () => {
 		const evil = `<script>alert(1)</script>"><img src=x onerror=alert(2)>`;
 		const j = await job({ title: `Engineer ${evil}`, location: evil, posting: `</textarea>${evil}` });
 		await ok(signIn(), "POST", `/jobs/${j.id}/notes`, { text: `javascript:alert(3) ${evil}` });
-		for (const path of ["/jobs", `/jobs/${j.id}`, `/jobs/${j.id}/edit`, "/control/activity"]) {
+		for (const path of ["/jobs?filter=collected", `/jobs/${j.id}`, `/jobs/${j.id}/edit`, "/control/activity"]) {
 			const text = await html(cookie, path);
 			expect(text, path).toContain("&lt;script&gt;alert(1)");
 			expect(text, path).not.toContain("<script>alert");
@@ -191,8 +191,8 @@ describe("jobs on the web", () => {
 		const cookie = await login();
 		const j = await job();
 		const box = new RegExp(`<input type="checkbox" name="ids" value="${j.id}"[^>]*>`);
-		expect(box.exec(await html(cookie, "/jobs"))![0]).not.toContain("checked");
-		expect(box.exec(await html(cookie, "/jobs?all=1"))![0]).toContain("checked");
+		expect(box.exec(await html(cookie, "/jobs?filter=collected"))![0]).not.toContain("checked");
+		expect(box.exec(await html(cookie, "/jobs?filter=collected&all=1"))![0]).toContain("checked");
 	});
 
 	it("takes the photo for CVs, shows it and takes it away", async () => {
@@ -221,6 +221,27 @@ describe("jobs on the web", () => {
 });
 
 describe("Today on the web", () => {
+	it("opens a task on a page that tells who they are, and leads on to the next", async () => {
+		const cookie = await login();
+		const a = await application();
+		await a.complete({ cv: a.cv(), questions: [{ question: "How many users?", why: "Scale" }, { question: "How many people?", why: "Lead" }] });
+		const ids = [...(await html(cookie, "/")).matchAll(/href="\/today\/([^"?]+)"/g)].map((m) => m[1]);
+		const { items } = await a.get();
+		const at = ids.findIndex((id) => items.some((i: { id: string }) => i.id === id));
+		const text = await html(cookie, `/today/${ids[at]}`);
+		expect(text).toContain(`${at + 1} of ${ids.length}`);
+		expect(text).toMatch(/What they make[^]*Maps[^]*Your answer/);
+		expect(text).toContain(`/today/${ids[at + 1]}`);
+		const done = await post(cookie, `/today/${ids[at]}/dismiss`, { back: `/today/${ids[at]}?next=${ids[at + 1]}` });
+		const note = done.headers.getSetCookie().find((c) => c.startsWith("note="))!.split(";")[0];
+		const on = await page(`${cookie}; ${note}`, done.headers.get("location")!);
+		expect(on.headers.get("location")).toBe(`/today/${ids[at + 1]}`);
+		const said = await html(`${cookie}; ${note}`, on.headers.get("location")!);
+		expect(said).toContain("Marked as not needed");
+		expect(said).toContain(`${at + 1} of ${ids.length - 1}`);
+		expect((await page(cookie, `/today/${uuid()}`)).headers.get("location")).toBe("/");
+	});
+
 	it("shows the draft of a message, then the owner's words and where to send them", async () => {
 		const cookie = await login();
 		const a = await application(1);

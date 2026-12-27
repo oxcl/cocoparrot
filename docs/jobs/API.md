@@ -123,7 +123,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `GET`/`DELETE /profile/documents/:id` | the file (always as a download) |
 | `GET /resumes` (any key), `POST /resumes`, `PUT`/`DELETE /resumes/:id` M | see "Resumes" |
 | `GET /resumes/:id/cv.pdf` | the resume as a file, made now; 409 when there is nothing on it |
-| `GET /jobs?filter=active\|submitted\|skipped\|closed\|all&q=&cursor=` M, `judge` | `{ jobs, next, counts }`, 50 a page, newest found first; `active`: the highest priority first, then the newest. `active` (when left out): found to ready; `submitted`: also interview, offer; `closed`: also rejected. `q` looks in title, company, location and address, however they are spelled. `counts` is `{active, submitted, skipped, closed, all}` of what `q` finds |
+| `GET /jobs?filter=active\|running\|collected\|submitted\|skipped\|closed\|all&q=&cursor=` M, `judge` | `{ jobs, next, counts }`, 50 a page, newest found first; `active`: the highest priority first, then the newest. `active` (when left out): found to ready. Of those not at an end, `running` has the ones whose application is begun (`preparing` with a CV) or further, the nearest to an end first, and `collected` the others, the highest priority first; `submitted`: also interview, offer; `closed`: also rejected. `q` looks in title, company, location and address, however they are spelled. `counts` is `{running, collected, active, submitted, skipped, closed, all}` of what `q` finds |
 | `POST /jobs` M, `jobs` | see "Saving a job" |
 | `GET /jobs/:id` M, `judge` (others see jobs through their work) | |
 | `PUT /jobs/:id/priority` M, `judge` | `{ priority }` → `{ id, priority }`; 409 for a job that isn't active |
@@ -285,8 +285,7 @@ Only agents call these.
 - The order: messages for what was sent; applications that the owner answered or said something about; new applications; research for jobs of priority 4 or 5
   (`WRITES_FROM`); judging; other research. In each the highest priority first, then the freshest job (by `postedOn`, else when it was found);
   what failed before comes last.
-- A new application is only written for a job of priority 4 or 5, and only while fewer than 3 (`AT_ONCE`) are with the owner
-  (`preparing` with a CV, or `ready`): more would pile up in Today.
+- A new application is only written for a job of priority 4 or 5, however many are with the owner already.
 - A claim lasts 2 hours. Another agent never gets what is claimed.
 - An expired claim or a release is a failed attempt. After 3 the work is `failed` and a `failed` update is made, with
   "Try again" (`POST /today/:id/retry`), which starts over.

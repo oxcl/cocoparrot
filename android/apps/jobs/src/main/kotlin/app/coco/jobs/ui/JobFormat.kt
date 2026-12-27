@@ -8,10 +8,10 @@ import app.coco.core.ui.Tone
 import app.coco.core.ui.Tones
 import app.coco.jobs.data.BY_OWNER
 import app.coco.jobs.data.CLOSED
-import app.coco.jobs.data.FILTER_ACTIVE
 import app.coco.jobs.data.FILTER_CLOSED
+import app.coco.jobs.data.FILTER_COLLECTED
+import app.coco.jobs.data.FILTER_RUNNING
 import app.coco.jobs.data.FILTER_SKIPPED
-import app.coco.jobs.data.FILTER_SUBMITTED
 import app.coco.jobs.data.FOUND
 import app.coco.jobs.data.INTERVIEW
 import app.coco.jobs.data.Job
@@ -51,7 +51,7 @@ fun statusLabel(id: String): String = if (assisted()) jobStatus(id).label else t
 
 fun jobStatus(id: String): JobStatus = JOB_STATUSES.firstOrNull { it.id == id } ?: JobStatus(id, id, "")
 
-val JOB_FILTERS = listOf(FILTER_ACTIVE to "Active", FILTER_SUBMITTED to "Submitted", FILTER_SKIPPED to "Skipped", FILTER_CLOSED to "Closed")
+val JOB_FILTERS = listOf(FILTER_RUNNING to "Applications", FILTER_COLLECTED to "Collected", FILTER_SKIPPED to "Skipped", FILTER_CLOSED to "Closed")
 
 /** "Skip" is for jobs that weren't sent. */
 fun canSkip(j: JobSummary): Boolean = j.status in setOf(FOUND, SHORTLISTED, PREPARING, READY)

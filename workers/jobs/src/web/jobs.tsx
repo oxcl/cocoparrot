@@ -14,10 +14,11 @@ import { postedText } from "./dates";
 import { FactFields, factsIn, JobView, type JobPart } from "./job";
 import { StatusPill, VerdictPill } from "./pieces";
 import { Assisted, onPost, show, ui, type Ctx, type Web } from "./view";
-import { canBringBack, canSkip, count, filtersFor, JOB_STATUSES, jobTitle, known, priorityName, statusesFor, statusFor, statusReason } from "./words";
+import { canBringBack, canSkip, count, filtersFor, firstFilter, JOB_STATUSES, jobTitle, known, priorityName, statusesFor, statusFor, statusReason } from "./words";
 
 const NOTHING: Record<string, string> = {
-	active: "No jobs yet. The ones agents find, and the ones you add, will be here.",
+	running: "No applications yet. A job is here from the moment its application is written until it comes to an end.",
+	collected: "Nothing is waiting. The jobs that agents find, and the ones you add, are here until their application is written.",
 	submitted: "No applications sent yet.",
 	skipped: "No skipped jobs. The ones you or an agent decide against will be here, with the reason.",
 	closed: "Nothing here yet. Rejected and closed jobs will be.",
@@ -109,7 +110,7 @@ export interface Where {
 export const whereIn = (c: Ctx, filter: string): Where => ({ filter: c.req.query("filter") ?? filter, q: c.req.query("q"), cursor: c.req.query("cursor") });
 const search = (where: Where, more: Record<string, string> = {}) => new URLSearchParams(Object.entries({ ...where, ...more }).filter((e): e is [string, string] => !!e[1])).toString();
 const listAt = (where: Where, more?: Record<string, string>) => {
-	const params = search({ ...where, filter: where.filter === "active" ? "" : where.filter }, more);
+	const params = search(where, more);
 	return params ? `/jobs?${params}` : "/jobs";
 };
 const partPath = (id: string, part: JobPart) => `/jobs/${id}${part === "job" ? "" : `/${part}`}`;
@@ -152,7 +153,7 @@ export async function jobsPage(c: Ctx, where: Where, job?: Job, part: JobPart = 
 			head: false,
 			full: true,
 			main: !job,
-			...(!job && { search: { value: q, fields: filter === "active" ? {} : { filter } } }),
+			...(!job && { search: { value: q, fields: { filter } } }),
 		},
 		<Split list={list} open={!!job}>
 			{beside && (
@@ -221,7 +222,7 @@ async function newPage(c: Ctx): Promise<Response> {
 }
 
 export function jobListPages(web: Web): void {
-	web.get("/jobs", (c) => jobsPage(c, whereIn(c, "active")));
+	web.get("/jobs", (c) => jobsPage(c, whereIn(c, firstFilter(c.var.assisted))));
 	web.get("/jobs/new", newPage);
 
 	onPost(

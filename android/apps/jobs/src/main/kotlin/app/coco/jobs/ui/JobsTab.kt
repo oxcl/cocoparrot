@@ -56,8 +56,8 @@ import app.coco.core.ui.Tones
 import app.coco.core.ui.colors
 import app.coco.jobs.AddJob
 import app.coco.jobs.OpenJob
-import app.coco.jobs.data.FILTER_ACTIVE
 import app.coco.jobs.data.FILTER_CLOSED
+import app.coco.jobs.data.FILTER_RUNNING
 import app.coco.jobs.data.FILTER_SKIPPED
 import app.coco.jobs.data.FILTER_SUBMITTED
 import app.coco.jobs.data.JobSummary
@@ -78,13 +78,17 @@ fun JobsTab(selection: ListSelection, go: (NavKey) -> Unit) {
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
   val list by repo.list.collectAsStateWithLifecycle()
-  var filter by rememberSaveable { mutableStateOf(FILTER_ACTIVE) }
+  var chosen by rememberSaveable { mutableStateOf<String?>(null) }
   var searching by rememberSaveable { mutableStateOf(false) }
   var typed by rememberSaveable { mutableStateOf("") }
   var opened by remember { mutableIntStateOf(0) }
   var refreshing by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   val query = typed.trim()
+
+  val parts = if (assisted) JOB_FILTERS else trackerFilters(list.counts)
+  // An assistant that comes or goes changes what there is to choose from.
+  val filter = chosen?.takeIf { it in parts.map { (id, _) -> id } } ?: parts.first().first
 
   LifecycleResumeEffect(Unit) {
     opened++
@@ -145,7 +149,7 @@ fun JobsTab(selection: ListSelection, go: (NavKey) -> Unit) {
       },
       header = {
         item(key = "filters") {
-          ChipChoice(null, (if (assisted) JOB_FILTERS else trackerFilters(list.counts)).map { (id, name) -> id to (list.counts[id]?.let { "$name $it" } ?: name) }, filter) { filter = it }
+          ChipChoice(null, parts.map { (id, name) -> id to (list.counts[id]?.let { "$name $it" } ?: name) }, filter) { chosen = it }
         }
         error?.let { item(key = "offline") { Offline(it) } }
         if (phone == null) item(key = "moving") { StillOnThisPhone() }
@@ -163,10 +167,10 @@ private fun trackerEmptyText(filter: String): String = when (filter) {
 }
 
 private fun emptyText(filter: String): String = when (filter) {
-  FILTER_SUBMITTED -> "No applications sent yet."
+  FILTER_RUNNING -> "No applications yet. A job is here from the moment its application is written until it comes to an end."
   FILTER_SKIPPED -> "No skipped jobs. The ones you or an agent decide against will be here, with the reason."
   FILTER_CLOSED -> "Nothing here yet. Rejected and closed jobs will be."
-  else -> "No jobs yet. The ones agents find, and the ones you add, will be here. Tap + to add one, or share it to Coco Jobs from another app."
+  else -> "Nothing is waiting. The jobs that agents find, and the ones you add, are here until their application is written. Tap + to add one, or share it to Coco Jobs from another app."
 }
 
 @Composable

@@ -15,17 +15,24 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
+/** Without an assistant: what can still be applied to, and what was applied to. */
 const val FILTER_ACTIVE = "active"
 const val FILTER_SUBMITTED = "submitted"
+
+/** With one: the applications that are written or sent, and the jobs nobody wrote one for yet. */
+const val FILTER_RUNNING = "running"
+const val FILTER_COLLECTED = "collected"
 const val FILTER_SKIPPED = "skipped"
 const val FILTER_CLOSED = "closed"
 
-/** The part of the Jobs tab that shows jobs of this status. */
-fun filterOf(status: String): String = when (status) {
-  SUBMITTED, INTERVIEW, OFFER -> FILTER_SUBMITTED
-  SKIPPED -> FILTER_SKIPPED
-  REJECTED, CLOSED -> FILTER_CLOSED
-  else -> FILTER_ACTIVE
+/** The parts of the Jobs tab that show jobs of this status. [begun]: an application is being written for it. */
+fun filtersOf(status: String, begun: Boolean): Set<String> = when (status) {
+  SUBMITTED, INTERVIEW, OFFER -> setOf(FILTER_SUBMITTED, FILTER_RUNNING)
+  READY -> setOf(FILTER_ACTIVE, FILTER_RUNNING)
+  PREPARING -> setOf(FILTER_ACTIVE, if (begun) FILTER_RUNNING else FILTER_COLLECTED)
+  SKIPPED -> setOf(FILTER_SKIPPED)
+  REJECTED, CLOSED -> setOf(FILTER_CLOSED)
+  else -> setOf(FILTER_ACTIVE, FILTER_COLLECTED)
 }
 
 /** Whether every word of [query] is in one of [texts], however they are spelled. */
@@ -45,7 +52,10 @@ data class JobList(
   val counts: Map<String, Int> = emptyMap(),
   /** The server answered for this filter and query, now or before. */
   val loaded: Boolean = false,
-)
+) {
+  /** The parts one of these jobs is in when it has this status. */
+  fun listing(status: String): Set<String> = filtersOf(status, begun = filter == FILTER_RUNNING)
+}
 
 /** A job that was [saved], and how to take that back. */
 data class Added(val saved: SavedJob, val change: Change)
@@ -151,7 +161,7 @@ class JobsRepository(
     withContext(io) {
       _list.update { now ->
         val counts = now.counts.toMutableMap()
-        now.jobs.filter { it.id in gone }.forEach { job -> counts.computeIfPresent(filterOf(job.status)) { _, n -> n - 1 } }
+        now.jobs.filter { it.id in gone }.forEach { job -> now.listing(job.status).forEach { f -> counts.computeIfPresent(f) { _, n -> n - 1 } } }
         now.copy(jobs = now.jobs.filter { it.id !in gone }, counts = counts)
       }
       keepList()
@@ -220,9 +230,9 @@ class JobsRepository(
         val counts = now.counts.toMutableMap()
         val jobs = now.jobs.mapNotNull { job ->
           if (job.id !in ids) return@mapNotNull job
-          counts.computeIfPresent(filterOf(job.status)) { _, n -> n - 1 }
-          counts.computeIfPresent(filterOf(status)) { _, n -> n + 1 }
-          job.copy(status = status, statusReason = reason).takeIf { filterOf(status) == now.filter }
+          now.listing(job.status).forEach { f -> counts.computeIfPresent(f) { _, n -> n - 1 } }
+          now.listing(status).forEach { f -> counts.computeIfPresent(f) { _, n -> n + 1 } }
+          job.copy(status = status, statusReason = reason).takeIf { now.filter in now.listing(status) }
         }
         now.copy(jobs = jobs, counts = counts)
       }

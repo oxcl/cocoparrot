@@ -150,6 +150,7 @@ class AloneOnAServerTest : ScreenTest() {
     server.agents = listOf(Agent("a9", "Claude", listOf("work"), 1_766_300_000_000))
     rule.onNodeWithContentDescription("Back").performSemanticsAction(SemanticsActions.OnClick)
     waitFor("Control")
+    click("Collected 1")
     waitFor("Fits you")
   }
 }

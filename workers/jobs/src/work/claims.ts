@@ -9,7 +9,7 @@ import type { Fields } from "../target";
 import { text, uuid } from "../validation";
 import { judge } from "./judge";
 import type { Kind } from "./kind";
-import { AT_ONCE, CLAIM_MS, endAttempt, expireClaims, MAX_ATTEMPTS, SELECT_WORK, workName, WRITES_FROM, type WorkKind, type WorkRow } from "./lifecycle";
+import { CLAIM_MS, endAttempt, expireClaims, MAX_ATTEMPTS, SELECT_WORK, workName, WRITES_FROM, type WorkKind, type WorkRow } from "./lifecycle";
 import { message } from "./message";
 import { research } from "./research";
 import { RULES } from "./rules";
@@ -24,26 +24,20 @@ export const BATCH: Record<WorkKind, number> = { judge: 5, research: 3, write: 1
 /** SQL: when the job was posted, or else found. */
 const freshnessOf = (jobs: string): string => `COALESCE(unixepoch(${jobs}.posted_on) * 1000, ${jobs}.created_at)`;
 
-/** How many applications are with the owner. */
-const openApplications = async (env: AppEnv): Promise<number> =>
-	(await env.DB.prepare("SELECT COUNT(*) AS n FROM cvs JOIN jobs ON jobs.id = cvs.job_id WHERE jobs.status IN ('preparing', 'ready')").first<number>("n"))!;
-
 /**
  * What can be done now, first things first: messages for what was sent, while it is fresh, applications (those the owner
- * said something about before new ones, and new ones only while there is `room` with the owner), research that leads to one, judging, other research. In each the best
+ * said something about before new ones), research that leads to one, judging, other research. In each the best
  * job first, then the freshest; what failed before comes last. Research counts as the best of the jobs waiting for it.
  */
-async function waiting(env: AppEnv, room: boolean): Promise<{ id: string; kind: WorkKind; stage: number }[]> {
+async function waiting(env: AppEnv): Promise<{ id: string; kind: WorkKind; stage: number }[]> {
 	const best = (what: string) => `(SELECT MAX(${what}) FROM jobs j WHERE j.id = work.job_id OR (j.company_id = work.company_id AND j.status = 'shortlisted'))`;
 	const { results } = await env.DB.prepare(
 		`SELECT id, kind, CASE WHEN kind = 'message' THEN 0 WHEN kind = 'write' THEN IIF(begun, 1, 2) WHEN kind = 'judge' THEN 4 WHEN priority >= ${WRITES_FROM} THEN 3 ELSE 5 END AS stage
 		 FROM (SELECT work.id, work.kind, work.attempts, work.created_at, cvs.job_id IS NOT NULL AS begun, ${best(priorityOf("j"))} AS priority, ${best(freshnessOf("j"))} AS fresh
 		       FROM work LEFT JOIN cvs ON cvs.job_id = work.job_id WHERE work.status = 'waiting')
-		 WHERE kind <> 'write' OR begun OR (? AND priority >= ${WRITES_FROM})
+		 WHERE kind <> 'write' OR begun OR priority >= ${WRITES_FROM}
 		 ORDER BY stage, attempts, priority DESC, fresh DESC, created_at, id`,
-	)
-		.bind(room ? 1 : 0)
-		.all<{ id: string; kind: WorkKind; stage: number }>();
+	).all<{ id: string; kind: WorkKind; stage: number }>();
 	return results;
 }
 
@@ -85,12 +79,10 @@ export async function handOut(env: AppEnv, agent: Agent, rows: readonly WorkRow[
 export async function nextWork(env: AppEnv, agent: Agent): Promise<Record<string, unknown>> {
 	await expireClaims(env);
 	return again(async () => {
-		const [mine, applications] = await Promise.all([heldBy(env, agent), openApplications(env)]);
-		const waits = await waiting(env, applications < AT_ONCE);
+		const [mine, waits] = await Promise.all([heldBy(env, agent), waiting(env)]);
 		const batch = mine.length ? [] : waits.filter((w) => w.stage === waits[0].stage).slice(0, BATCH[waits[0]?.kind]);
 		if (!mine.length && !batch.length) {
-			const full = applications >= AT_ONCE ? ` ${applications} applications are with the owner, in Today. New ones are written once fewer than ${AT_ONCE} are.` : "";
-			return { kind: null, work: [], left: 0, then: `Nothing is left to do. Stop here, and tell the owner in a few sentences what you did.${full}` };
+			return { kind: null, work: [], left: 0, then: "Nothing is left to do. Stop here, and tell the owner in a few sentences what you did." };
 		}
 		if (batch.length) await hold(env, agent, batch.map((w) => w.id));
 		const held = mine.length ? mine : await heldBy(env, agent);

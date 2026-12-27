@@ -95,8 +95,8 @@ class Tracker(
   override suspend fun jobs(filter: String, query: String, cursor: String?): JobsPage = io {
     val found = all().filter { matches(query, it.title, it.company, it.location, it.url) }
     JobsPage(
-      found.filter { filterOf(it.status) == filter }.map { it.summary() },
-      counts = TRACKER_FILTERS.associateWith { f -> found.count { filterOf(it.status) == f } },
+      found.filter { filter in filtersOf(it.status, begun = false) }.map { it.summary() },
+      counts = TRACKER_FILTERS.associateWith { f -> found.count { f in filtersOf(it.status, begun = false) } },
     )
   }
 

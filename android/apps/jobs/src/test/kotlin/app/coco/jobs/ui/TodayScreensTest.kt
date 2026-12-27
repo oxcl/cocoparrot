@@ -2,7 +2,6 @@ package app.coco.jobs.ui
 
 import android.content.ClipboardManager
 import android.content.Intent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,8 +14,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import app.coco.jobs.MainActivity
 import app.coco.jobs.MainNavigation
 import app.coco.jobs.data.GOT_REJECTED
@@ -39,7 +36,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.robolectric.annotation.Config
 
 /** The Today tab and everything done from it. */
 class TodayScreensTest : ScreenTest() {
@@ -56,55 +52,69 @@ class TodayScreensTest : ScreenTest() {
   /** It may have been scrolled to where the tabs float over it, so it is clicked and not touched. */
   private fun press(text: String) = rule.onNodeWithText(text).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
   private fun gone(text: String) = rule.waitUntil(PATIENCE) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty() }
-  private fun open(item: TodayItem) = rule.onNode(hasText(item.title, substring = true)).performSemanticsAction(SemanticsActions.OnClick)
+  /** Opens its page from the list. */
+  private fun open(item: TodayItem) {
+    rule.onNode(hasText(item.title, substring = true)).performSemanticsAction(SemanticsActions.OnClick)
+    waitFor("Open the job")
+  }
 
   @Test fun withNothingToDoItSaysWhatWillBeHere() {
     today()
     rule.onNode(hasText("When there is something to write", substring = true)).assertExists()
   }
 
-  @Test fun aCardOpensWhereItIsAndClosesAgain() {
+  @Test fun aCardOpensAPageThatTellsWhoTheyAreAndWhatIsNeeded() {
     today(REWRITE_LINE, TO_SUBMIT)
     rule.onNodeWithText("Rewrite").assertExists()
     rule.onAllNodes(hasText("Kotlin developer for the maps team\nExample Maps")).onFirst().assertExists()
     rule.onNodeWithText("The draft").assertDoesNotExist()
     open(REWRITE_LINE)
-    listOf("Made checkout survive traffic peaks", "What it rests on", "Moved the checkout to a queue.", "In your words", "Drop this line").forEach { rule.onNodeWithText(it).performScrollTo() }
+    waitFor("1 of 2")
+    waitFor("Maps for hikers")
+    listOf("Maps, Kotlin and a small team, which is what you asked for", "Yerevan or remote", "Made checkout survive traffic peaks", "What it rests on", "Moved the checkout to a queue.", "In your words", "Drop this line").forEach { rule.onNodeWithText(it).performScrollTo() }
     rule.onNodeWithText("Accept it as it is").assertDoesNotExist()
     rule.onNodeWithText("Save my words").assertIsNotEnabled()
-    open(REWRITE_LINE)
-    rule.onNodeWithText("The draft").assertDoesNotExist()
+    rule.onNodeWithText("Remote is fine").assertDoesNotExist()
+    press("Tell me more")
+    rule.onNodeWithText("Remote is fine").performScrollTo()
+    press("Read the ad")
+    waitFor("You write Kotlin.")
   }
 
-  @Config(qualifiers = "w411dp-h480dp")
-  @Test fun whatIsOpenedIsShownFromItsStartWhenTheOneAboveCloses() {
-    today(REWRITE_LINE, TO_WRITE_TO, TO_FOLLOW_UP, TO_SUBMIT, updates = listOf(WORK_FAILED, GOT_REJECTED))
-    open(REWRITE_LINE)
-    scrollTo(TO_WRITE_TO.title)
-    // Back a little, so that the end of the open card is on the screen above the next one.
-    rule.onNode(theList).performTouchInput { swipe(center, center + Offset(0f, 100f), 1_000) }
+  @Test fun whatIsDoneOrSkippedLeadsToTheNextAndTheLastBackToTheList() {
+    today(TO_WRITE_TO, REWRITE_ANSWER, TO_FOLLOW_UP)
     open(TO_WRITE_TO)
-    gone("Drop this line")
-    rule.onNode(hasText(TO_WRITE_TO.title)).assertIsDisplayed()
+    click("Skip for now")
+    waitFor("2 of 3")
+    // The same job as before: only what it is called, until one asks.
+    rule.onNodeWithText("Maps for hikers").assertDoesNotExist()
+    press("Tell me more")
+    rule.onNodeWithText("Maps for hikers").performScrollTo()
+    press("Accept it as it is")
+    waitFor("I followed up")
+    waitFor("2 of 2")
+    rule.onNodeWithText("Skip for now").assertDoesNotExist()
+    press("I followed up")
+    waitFor("1 to do")
+    rule.onNodeWithText(TO_WRITE_TO.title).assertExists()
   }
 
-  @Test fun wordsAreKeptWhileTheCardIsClosedAndSentFromIt() {
+  @Test fun wordsAreKeptWhileThePageIsClosedAndSentFromIt() {
     today(REWRITE_LINE, TO_SUBMIT)
     open(REWRITE_LINE)
     rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("I kept the checkout up")
-    scrollTo(TO_SUBMIT.title)
-    open(TO_SUBMIT)
-    scrollTo("What you wrote so far is kept.")
+    rule.onNodeWithContentDescription("Back").performClick()
+    waitFor("What you wrote so far is kept.")
     open(REWRITE_LINE)
-    rule.onNode(hasSetTextAction()).performScrollTo()
     press("Save my words")
     waitFor("Saved in your words")
     assertEquals("""{"text":"I kept the checkout up"}""", server.sent)
-    gone(REWRITE_LINE.title)
+    waitFor("I submitted it")
     assertTrue(!drafts.forItem("t1").state.value.unsaved)
     server.today = Today(todo = listOf(REWRITE_LINE))
     click("Undo")
     waitFor("Undone")
+    waitFor("In your words")
     rule.onNode(hasSetTextAction() and hasText("I kept the checkout up")).assertExists()
   }
 
@@ -171,8 +181,7 @@ class TodayScreensTest : ScreenTest() {
     open(TO_WRITE_TO)
     listOf("Gives talks about maps", "You both made a map", "https://example.org/robin").forEach { rule.onNodeWithText(it).performScrollTo() }
     press("Not needed")
-    gone(TO_WRITE_TO.title)
-    open(TO_FOLLOW_UP)
+    waitFor("I followed up")
     rule.onNodeWithText("Submitted").performScrollTo()
     rule.onNodeWithText("Robin Example").performScrollTo()
     press("I followed up")
@@ -214,20 +223,18 @@ class TodayScreensTest : ScreenTest() {
   @Test fun preparingLeadsToTheJob() {
     today(TO_SUBMIT, top = listOf(TO_PREPARE))
     open(TO_PREPARE)
-    click("Open the job")
+    press("Open the job")
     waitFor("Change status")
   }
 
-  @Test fun comingBackFromAJobLeavesTheListWhereItWas() {
+  @Test fun comingBackFromAPageLeavesTheListWhereItWas() {
     val others = (1..6).map { TO_FOLLOW_UP.copy(id = "o$it", title = "Follow up number $it") }
     today(*others.toTypedArray(), TO_WRITE_TO)
     scrollTo(TO_WRITE_TO.title)
     open(TO_WRITE_TO)
-    press("Open the job")
-    waitFor("Change status")
     rule.onNodeWithContentDescription("Back").performClick()
-    waitFor("Open the job")
-    rule.onNodeWithText("Open the job").assertIsDisplayed()
+    waitFor("7 to do")
+    rule.onNodeWithText(TO_WRITE_TO.title).assertIsDisplayed()
   }
 
   @Test fun oneThatIsLeftUndoneHoldsNothingBack() {

@@ -4,7 +4,7 @@ import { runTasks } from "../src/cron";
 import { commit, Conflict } from "../src/db";
 import type { AppEnv } from "../src/lib";
 import { BATCH, KINDS } from "../src/work/claims";
-import { AT_ONCE, SELECT_WORK, type WorkKind, type WorkRow } from "../src/work/lifecycle";
+import { SELECT_WORK, type WorkKind, type WorkRow } from "../src/work/lifecycle";
 import { agent, application, call, capturePushes, entry, given, job, JOB, lastActivity, material, ok, phone, posting, send, signIn, undo, unique, uuid, workFor } from "./helpers";
 
 const t = signIn();
@@ -75,18 +75,20 @@ describe("next work", () => {
 		expect(await get(low.id)).toMatchObject({ status: "preparing", nextStep: expect.stringContaining("Raise its priority") });
 	});
 
-	it("writes nothing new while enough waits for the owner, but goes on with what they answered", async () => {
+	it("writes one application after the other, however many wait for the owner, and first goes on with what they answered", async () => {
 		const { key } = await agent(["work"]);
 		const all = [];
-		for (let i = 0; i <= AT_ONCE; i++) {
+		for (let i = 0; i < 6; i++) {
 			const a = await application();
 			await call(key, "PUT", `/jobs/${a.job.id}/priority`, { priority: 5 });
 			all.push(a);
 		}
 		for (const a of all.slice(1)) await a.complete({ cv: a.cv(), questions: [{ question: "How many users?", why: "Scale" }] });
-		expect(await next(key)).toMatchObject({ kind: null, then: expect.stringContaining(`${AT_ONCE} applications are with the owner`) });
 		await ok(t, "POST", `/today/${(await all[1].item("answer")).id}/answer`, { text: "Ten" });
-		expect(await next(key)).toMatchObject({ kind: "write", work: [{ job: { id: all[1].job.id }, asked: [{ question: "How many users?" }] }] });
+		const first = await next(key);
+		expect(first).toMatchObject({ kind: "write", work: [{ job: { id: all[1].job.id }, asked: [{ question: "How many users?" }] }] });
+		await complete(key, first.work[0].id, { claim: first.work[0].claim, letter: { text: "Dear team,", sources: [] }, cv: { entries: [{ id: all[1].entry.id, bullets: [] }] } });
+		expect(await next(key)).toMatchObject({ kind: "write", work: [{ job: { id: all[0].job.id } }] });
 	});
 
 	it("gives each piece to one of two agents asking at once", async () => {
@@ -277,7 +279,7 @@ describe("Judge", () => {
 		// And by itself: any job, whatever became of it, and everything about one.
 		const found = await ok(key, "GET", `/jobs?filter=all&q=${encodeURIComponent(company)}`);
 		expect(found.jobs.map((j: { id: string }) => j.id).sort()).toEqual([refused.id, talked.id, undone.id, open.id].sort());
-		expect(found.counts).toEqual({ active: 1, submitted: 1, skipped: 0, closed: 2, all: 4 });
+		expect(found.counts).toEqual({ running: 1, collected: 1, active: 1, submitted: 1, skipped: 0, closed: 2, all: 4 });
 		const one = await ok(key, "GET", `/jobs/${talked.id}`);
 		expect(one).toMatchObject({ interviewed: true, posting: talked.posting });
 		expect(one).not.toHaveProperty("activity");

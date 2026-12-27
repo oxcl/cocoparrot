@@ -170,9 +170,9 @@ class FakeServer {
     return when {
       method == HttpMethod.Get && path == "jobs" -> {
         val found = jobs.values.reversed().filter { j -> query["q"].let { it == null || it.lowercase() in "${j.title} ${j.company}".lowercase() } }
-        val tab = found.filter { filterOf(it.status) == query["filter"] }
+        val tab = found.filter { query["filter"] in filtersOf(it.status, begun = it.cv != null) }
         val from = query["cursor"]?.toInt() ?: 0
-        val counts = listOf(FILTER_ACTIVE, FILTER_SUBMITTED, FILTER_SKIPPED, FILTER_CLOSED).associateWith { f -> found.count { filterOf(it.status) == f } }
+        val counts = listOf(FILTER_RUNNING, FILTER_COLLECTED, FILTER_ACTIVE, FILTER_SUBMITTED, FILTER_SKIPPED, FILTER_CLOSED).associateWith { f -> found.count { f in filtersOf(it.status, begun = it.cv != null) } }
         CocoJson.encodeToString(JobsPage.serializer(), JobsPage(tab.drop(from).take(pageSize).map { it.summary() }, (from + pageSize).takeIf { it < tab.size }?.toString(), counts))
       }
       method == HttpMethod.Post && path == "jobs" -> {

@@ -30,7 +30,7 @@ class JobsRepositoryTest {
     val repo = data().jobs
     repo.show(FILTER_ACTIVE)
     assertEquals(listOf("j3", "j1"), repo.shown())
-    assertEquals(mapOf("active" to 2, "submitted" to 1, "skipped" to 0, "closed" to 0), repo.list.value.counts)
+    assertEquals(mapOf("running" to 1, "collected" to 2, "active" to 2, "submitted" to 1, "skipped" to 0, "closed" to 0), repo.list.value.counts)
     repo.show(FILTER_SUBMITTED, "bank")
     assertEquals(listOf("j2"), repo.shown())
     assertEquals(0, repo.list.value.counts["active"])

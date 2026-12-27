@@ -395,7 +395,7 @@ const readJob = async (c: Ctx, id: string): Promise<Job> => getJob(c.env, c.var.
 
 export async function jobPage(c: Ctx, id = c.req.param("id")!, part: JobPart = "job"): Promise<Response> {
 	const job = await readJob(c, id);
-	return jobsPage(c, whereIn(c, filterOf(job.status)), job, part);
+	return jobsPage(c, whereIn(c, filterOf(c.var.assisted, { status: job.status, begun: !!job.cv })), job, part);
 }
 
 /** The page above the ones about one job. */

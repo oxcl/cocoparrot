@@ -178,6 +178,13 @@ async function ownWords(job) {
 		else if (item.type === "rewrite") await act("rewrite", { text: "I built an offline map for cyclists in my evenings. I would like to do that all day, with people who care about it too." });
 	}
 }
+/** The owner sends it, and the agent drafts what to write to the people there. */
+async function submit(job) {
+	await owner("POST", `/jobs/${job.id}/submitted`, {});
+	const { items } = await owner("GET", `/jobs/${job.id}`);
+	const to = items.filter((i) => i.type === "message");
+	if (to.length) await doWork("message", job, { messages: to.map((i) => ({ id: i.id, text: "Hi, I saw your talk about maps without a connection. My map for cyclists gave up on every update in the forest. How do you send only what changed?", sources: [], reach: "https://people.example.com/profile" })) });
+}
 const approve = (line) => [line, ["The posting asks for TypeScript and SQL; the last job used both", "It is a small team that runs what it builds", "The salary is above the minimum"]];
 
 // ---------- Jobs in every state ----------
@@ -190,7 +197,7 @@ await write(sent);
 await ownWords(sent);
 await write(sent, { drafts: [], questions: [], cv: { introId: intro, entries: [{ id: work.id, bullets: [planner.id] }, { id: app.id, bullets: [offline.id] }] } });
 await ownWords(sent);
-await owner("POST", `/jobs/${sent.id}/submitted`);
+await submit(sent);
 
 const open = await found("Gleisblick", "Software engineer for live timetables", { postedOn: dayAgo(1), deadline: dayAgo(-12) });
 await judge(open, "apply", 5, ...approve("Live data about trains, asked for by name in your search"));
@@ -206,14 +213,14 @@ const interview = await found("Stadtrad Leipzig", "Engineer for the rental platf
 await judge(interview, "apply", 4, ...approve("Bikes, and a service you would own alone"));
 await research(interview);
 await writeAll(interview);
-await owner("POST", `/jobs/${interview.id}/submitted`);
+await submit(interview);
 await owner("POST", "/jobs/status", { ids: [interview.id], status: "interview" });
 
 const rejected = await found("Fahrplan & Söhne", "Platform engineer", { postedOn: dayAgo(30) });
 await judge(rejected, "apply", 4, ...approve("Timetables again, with a larger team"));
 await research(rejected);
 await writeAll(rejected);
-await owner("POST", `/jobs/${rejected.id}/submitted`);
+await submit(rejected);
 const { key: clerk } = await owner("POST", "/agents", { name: "Clerk", rights: ["manage"] });
 await call(args.jobs, clerk, "POST", "/api/jobs/status", { ids: [rejected.id], status: "rejected", reason: "They chose someone with more years in Kubernetes" });
 

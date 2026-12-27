@@ -14,7 +14,7 @@ import { listNotes, type Note } from "./notes";
 import { listPeople } from "./people";
 import { readPosting } from "./posting";
 import { STATUSES, type Status } from "./status";
-import { AT_ONCE, WRITES_FROM } from "../work/lifecycle";
+import { WRITES_FROM } from "../work/lifecycle";
 
 export interface JobSummary {
 	id: string;
@@ -97,7 +97,7 @@ export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 			if (work) {
 				if (await env.DB.prepare("SELECT 1 FROM cvs WHERE job_id = ?").bind(r.id).first()) return "Your assistant writes its application anew when it works next.";
 				if ((r.priority ?? NO_PRIORITY) < WRITES_FROM) return "Applications are written for jobs of high and top priority. Raise its priority to have one written.";
-				return `Your assistant writes its application when it works next. The best jobs come first, and at most ${AT_ONCE} wait for you at a time.`;
+				return "Your assistant writes its application when it works next. The best jobs come first.";
 			}
 			const open = await env.DB.prepare("SELECT 1 FROM items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')").bind(r.id).first();
 			if (open) return "Write what Today asks for this job.";
@@ -156,8 +156,14 @@ export async function getJob(env: AppEnv, caller: Caller, r: JobRow): Promise<Jo
 	};
 }
 
-/** The tabs of the list. Every status is in one of them, and in `all`. */
+/**
+ * The parts of the list. With an assistant they are `running` (an application is written or was sent, and nothing came to an
+ * end), `collected` (nobody wrote one yet), skipped and closed; without one `active` takes the place of what wasn't sent and `submitted`
+ * of what was. A job that is `preparing` runs once there is a CV for it ({@link BEGUN}).
+ */
 export const FILTERS = {
+	running: ["preparing", "ready", "submitted", "interview", "offer"],
+	collected: ["found", "shortlisted", "preparing"],
 	active: ["found", "shortlisted", "preparing", "ready"],
 	submitted: ["submitted", "interview", "offer"],
 	skipped: ["skipped"],
@@ -165,6 +171,15 @@ export const FILTERS = {
 	all: STATUSES,
 } as const satisfies Record<string, readonly Status[]>;
 type Filter = keyof typeof FILTERS;
+
+/** SQL: somebody began to write the application. */
+const BEGUN = "EXISTS (SELECT 1 FROM cvs WHERE cvs.job_id = jobs.id)";
+/** What of the jobs that are being prepared is in it: those begun, the others, or (null) both. */
+const begunIn = (filter: Filter): 1 | 0 | null => (filter === "running" ? 1 : filter === "collected" ? 0 : null);
+
+/** What runs in the order in which it matters to the owner: an offer first, what only waits for an answer last. */
+const NEARNESS: Partial<Record<Status, number>> = { offer: 5, interview: 4, ready: 3, preparing: 2, submitted: 1 };
+const nearness = `CASE jobs.status ${Object.entries(NEARNESS).map(([status, n]) => `WHEN '${status}' THEN ${n}`).join(" ")} END`;
 
 const PAGE = 50;
 
@@ -179,33 +194,37 @@ async function matching(env: AppEnv, q: string): Promise<string[] | null> {
 	return results.filter((r) => terms.every((term) => normalize(r.words).includes(term))).map((r) => r.id);
 }
 
-/** One tab, newest first (what is active: the highest priority first), and how many there are in each tab (of what `q` finds). */
+/** One part, newest first (what wasn't sent: the highest priority first; what runs: the nearest to an end first), and how many there are in each tab (of what `q` finds). */
 export async function listJobs(env: AppEnv, query: { filter?: string; q?: string; cursor?: string }): Promise<{ jobs: JobSummary[]; next: string | null; counts: Record<Filter, number> }> {
 	const filter = (query.filter ?? "active") as Filter;
 	if (!Object.hasOwn(FILTERS, filter)) throw new HttpError(400, `filter must be one of: ${Object.keys(FILTERS).join(", ")}`);
 	if (query.q && query.q.length > 200) throw new HttpError(400, "q is too long: at most 200 characters");
 	const [level, at, after] = query.cursor ? decodeCursor(query.cursor, ["number", "number", "string"]) : [null, null, null];
 	// Not a bare 0: SQL takes that for the number of a column.
-	const order = filter === "active" ? priorityOf() : "(0 + 0)";
+	const order = filter === "running" ? nearness : filter === "active" || filter === "collected" ? priorityOf() : "(0 + 0)";
+	const levelOf = (job: JobRow) => (filter === "running" ? NEARNESS[job.status]! : filter === "active" || filter === "collected" ? (job.priority ?? NO_PRIORITY) : 0);
 	const ids = await matching(env, query.q ?? "");
 	const found = "(?1 IS NULL OR jobs.id IN (SELECT value FROM json_each(?1)))";
 	const list = ids && JSON.stringify(ids);
 	const [per, page] = await Promise.all([
-		env.DB.prepare(`SELECT status, COUNT(*) AS n FROM jobs WHERE jobs.deleted_at IS NULL AND ${found} GROUP BY status`).bind(list).all<{ status: Status; n: number }>(),
+		env.DB.prepare(`SELECT status, ${BEGUN} AS begun, COUNT(*) AS n FROM jobs WHERE jobs.deleted_at IS NULL AND ${found} GROUP BY 1, 2`).bind(list).all<{ status: Status; begun: number; n: number }>(),
 		env.DB.prepare(
-			`${SELECT_JOB} WHERE ${found} AND jobs.status IN (SELECT value FROM json_each(?2)) AND (?3 IS NULL OR (${order}, jobs.created_at, jobs.id) < (?3, ?4, ?5))
+			`${SELECT_JOB} WHERE ${found} AND jobs.status IN (SELECT value FROM json_each(?2)) AND (?6 IS NULL OR jobs.status <> 'preparing' OR ${BEGUN} = ?6) AND (?3 IS NULL OR (${order}, jobs.created_at, jobs.id) < (?3, ?4, ?5))
 			 ORDER BY ${order} DESC, jobs.created_at DESC, jobs.id DESC LIMIT ${PAGE + 1}`,
 		)
-			.bind(list, JSON.stringify(FILTERS[filter]), level, at, after)
+			.bind(list, JSON.stringify(FILTERS[filter]), level, at, after, begunIn(filter))
 			.all<JobRow>(),
 	]);
 	const jobs = page.results.slice(0, PAGE);
 	const last = jobs.at(-1);
-	const count = (statuses: readonly Status[]) => per.results.filter((r) => statuses.includes(r.status)).reduce((sum, r) => sum + r.n, 0);
+	const count = (part: Filter) => {
+		const [statuses, begun]: [readonly Status[], number | null] = [FILTERS[part], begunIn(part)];
+		return per.results.filter((r) => statuses.includes(r.status) && (begun === null || r.status !== "preparing" || r.begun === begun)).reduce((sum, r) => sum + r.n, 0);
+	};
 	return {
 		jobs: jobs.map(toSummary),
-		next: page.results.length > PAGE && last ? encodeCursor([filter === "active" ? (last.priority ?? NO_PRIORITY) : 0, last.created_at, last.id]) : null,
-		counts: Object.fromEntries(Object.entries(FILTERS).map(([name, statuses]) => [name, count(statuses)])) as Record<Filter, number>,
+		next: page.results.length > PAGE && last ? encodeCursor([levelOf(last), last.created_at, last.id]) : null,
+		counts: Object.fromEntries((Object.keys(FILTERS) as Filter[]).map((name) => [name, count(name)])) as Record<Filter, number>,
 	};
 }
 

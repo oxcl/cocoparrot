@@ -18,8 +18,6 @@ export const WORK_NAMES: Record<WorkKind, string> = { judge: "Judge", research: 
 
 export const CLAIM_MS = 2 * 60 * 60_000;
 export const MAX_ATTEMPTS = 3;
-/** Applications that are written before the owner has done what they need: more would only pile up in Today. */
-export const AT_ONCE = 3;
 /** The lowest priority an application is written for: High. */
 export const WRITES_FROM = 4;
 /** How long research about a company is used. */

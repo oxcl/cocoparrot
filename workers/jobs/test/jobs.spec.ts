@@ -116,6 +116,20 @@ describe("saving a job", () => {
 });
 
 describe("the list", () => {
+	it("tells what runs from what was only collected, the nearest to an end first", async () => {
+		const word = `Gyumri${unique()}`;
+		const [found, waits, begun, sent, talking, no] = [await job({ location: word }), await job({ location: word }), await job({ location: word }), await job({ location: word }), await job({ location: word }), await job({ location: word })];
+		for (const j of [waits, begun]) await set(j.id, "preparing");
+		await withCv(begun.id);
+		for (const j of [sent, talking, no]) await set(j.id, "submitted");
+		await set(talking.id, "interview");
+		await set(no.id, "rejected");
+		const list = async (filter: string) => (await ok(t, "GET", `/jobs?filter=${filter}&q=${word}`)).jobs.map((j: { id: string }) => j.id);
+		expect(await list("running")).toEqual([talking.id, begun.id, sent.id]);
+		expect((await list("collected")).sort()).toEqual([found.id, waits.id].sort());
+		expect((await ok(t, "GET", `/jobs?q=${word}`)).counts).toEqual({ running: 3, collected: 2, active: 3, submitted: 2, skipped: 0, closed: 1, all: 6 });
+	});
+
 	it("pages without overlap, finds folded words and counts every tab", async () => {
 		const word = `Zürich${unique()}`;
 		const ids: string[] = [];
@@ -125,7 +139,7 @@ describe("the list", () => {
 		await set(ids[2], "rejected");
 		const q = encodeURIComponent(word.replace("ü", "u").toUpperCase());
 		const first = await ok(t, "GET", `/jobs?q=${q}`);
-		expect(first.counts).toEqual({ active: 50, submitted: 1, skipped: 1, closed: 1, all: 53 });
+		expect(first.counts).toEqual({ running: 1, collected: 50, active: 50, submitted: 1, skipped: 1, closed: 1, all: 53 });
 		expect(first.next).toBeNull();
 		expect(first.jobs.map((j: { id: string }) => j.id).sort()).toEqual(ids.slice(3).sort());
 		expect((await ok(t, "GET", `/jobs?filter=closed&q=${q}`)).jobs.map((j: { id: string }) => j.id)).toEqual([ids[2]]);
