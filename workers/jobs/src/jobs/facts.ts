@@ -1,9 +1,11 @@
 // The facts about a job: what they may hold, how they are stored, edited and undone.
 import { companyKey, ensureCompany } from "../companies";
 import { must, mustChange } from "../db";
-import { HttpError, type AppEnv } from "../lib";
+import { closeFollowUps } from "../items";
+import { HttpError, now, type AppEnv } from "../lib";
 import { plain, type Field, type Fields, type Target } from "../target";
 import { date, requiredText, text, url } from "../validation";
+import { restoreDeleted } from "./deleting";
 import { ESSENTIAL, jobName, NEEDS_DETAILS } from "./known";
 import { storePosting } from "./posting";
 import { restoreStatus, type Status } from "./status";
@@ -85,12 +87,16 @@ export interface JobRow {
 const INTERVIEWED = `(jobs.submitted_at IS NOT NULL AND (jobs.status IN ('interview', 'offer') OR EXISTS (SELECT 1 FROM activity a
 	WHERE a.job_id = jobs.id AND a.target_type = 'job' AND a.undone_at IS NULL AND a.after ->> '$.status' IN ('interview', 'offer'))))`;
 
-/** Every reader of jobs starts from this. */
-export const SELECT_JOB = `
+const select = (jobs: string) => `
 	SELECT jobs.id, jobs.url, jobs.company_id, COALESCE(companies.name, '') AS company, companies.researched_at, jobs.title, jobs.location, jobs.source, jobs.posting_hash, jobs.posted_on,
 	       jobs.salary, jobs.language, jobs.visa, jobs.deadline, ${NEEDS_DETAILS} AS needs_details, jobs.status, jobs.status_reason, jobs.verdict, jobs.verdict_line, jobs.reasons, jobs.priority,
 	       jobs.found_by, jobs.run_id, jobs.created_at, jobs.submitted_at, jobs.follow_up_at, ${INTERVIEWED} AS interviewed
-	FROM jobs LEFT JOIN companies ON companies.id = jobs.company_id`;
+	FROM ${jobs} LEFT JOIN companies ON companies.id = jobs.company_id`;
+
+/** Every reader of jobs starts from this: deleted ones aren't there. */
+export const SELECT_JOB = select("(SELECT * FROM jobs WHERE deleted_at IS NULL) AS jobs");
+/** For bringing one back. */
+export const SELECT_ANY_JOB = select("jobs");
 
 export async function jobRow(env: AppEnv, id: string): Promise<JobRow> {
 	const row = await env.DB.prepare(`${SELECT_JOB} WHERE jobs.id = ?`).bind(id).first<JobRow>();
@@ -135,12 +141,18 @@ export const jobTarget: Target = {
 		url: plain("url"),
 		posting: plain("posting_hash"),
 		priority: plain("priority"),
+		submittedAt: plain("submitted_at"),
+		followUpAt: plain("follow_up_at"),
 	},
 	stamped: true,
-	mayRestore: checkFacts,
-	restore: (...change) => restoreStatus(...change),
+	mayRestore: async (env, id, to) => ("deleted" in to ? undefined : checkFacts(env, id, to)),
+	restore: (env, owner, id, from, to, at) => ("deleted" in to ? restoreDeleted : restoreStatus)(env, owner, id, from, to, at),
 	effects: (env, id, changed) => [
 		...("url" in changed ? [env.DB.prepare("UPDATE jobs SET url_key = ? WHERE id = ?").bind(changed.url ? urlKey(String(changed.url)) : null, id), mustChange(env)] : []),
+		// The file that was sent is known by that moment (application.ts freezeFiles).
+		...(changed.submittedAt ? [env.DB.prepare("UPDATE cvs SET sent = json_set(sent, '$.at', ?) WHERE job_id = ? AND sent IS NOT NULL").bind(changed.submittedAt, id)] : []),
+		// Another day to follow up: what Today asks now is over.
+		...("followUpAt" in changed ? [closeFollowUps(env, JSON.stringify([id]), now())] : []),
 		...("company" in changed ? [must(env, "(SELECT status FROM jobs WHERE id = ?) <> 'shortlisted'", id)] : []),
 	],
 };

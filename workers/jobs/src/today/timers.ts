@@ -1,21 +1,22 @@
 // What time alone puts on Today. Each finds what is due and marks it in the same batch, so it is said once.
 import { commit } from "../db";
 import { openItems } from "../items";
+import { SENT } from "../jobs/status";
 import { jobName } from "../jobs/known";
 import type { AppEnv } from "../lib";
 import { tell } from "../push";
 
 const DAY = 86_400_000;
 
-/** A week after submitting without an answer: time to ask. The timer is over then. */
+/** The day to follow up on an application: a week after submitting, or the one the owner chose. The timer is over then. */
 export async function followUps(env: AppEnv, at: number): Promise<void> {
-	const due = "jobs.status = 'submitted' AND jobs.follow_up_at <= ?";
+	const due = `jobs.deleted_at IS NULL AND jobs.status IN (${SENT.map((s) => `'${s}'`).join(", ")}) AND jobs.follow_up_at <= ?`;
 	const [, { results }] = await commit(env, [
 		openItems(env, "followup", "todo", { sql: `SELECT jobs.id AS about, jobs.id AS job_id, jobs.id AS ref_id, '{}' AS data FROM jobs WHERE ${due}`, binds: [at] }, at, true),
 		env.DB.prepare(`UPDATE jobs SET follow_up_at = NULL WHERE ${due} RETURNING title, url, (SELECT name FROM companies WHERE id = jobs.company_id) AS company`).bind(at),
 	]);
 	const jobs = results as { title: string; url: string | null; company: string | null }[];
-	if (jobs.length) await tell(env, "followup", jobs.length === 1 ? `No answer for a week: ${jobName(jobs[0])}. Follow up?` : `${jobs.length} applications had no answer for a week. Follow up?`);
+	if (jobs.length) await tell(env, "followup", jobs.length === 1 ? `Time to follow up on ${jobName(jobs[0])}` : `Time to follow up on ${jobs.length} applications`);
 }
 
 /** An agent that used to work on its own and stopped: it had runs on 3 days of the 14 before it was last seen, 2 days ago or more. */

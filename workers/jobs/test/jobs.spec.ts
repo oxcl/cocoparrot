@@ -277,8 +277,8 @@ describe("statuses", () => {
 		await set(j.id, "preparing");
 		await withCv(j.id);
 		await set(j.id, "ready");
-		expect((await call(t, "POST", `/jobs/${j.id}/submitted`)).data).toEqual({ ok: true });
-		expect((await call(t, "POST", `/jobs/${j.id}/submitted`)).data).toEqual({ ok: true });
+		expect((await call(t, "POST", `/jobs/${j.id}/submitted`, {})).data).toEqual({ ok: true });
+		expect((await call(t, "POST", `/jobs/${j.id}/submitted`, {})).data).toEqual({ ok: true });
 		const sent = await get(j.id);
 		expect(sent.submittedAt).toBeGreaterThan(Date.now() - 60_000);
 		expect(sent.followUpAt - sent.submittedAt).toBe(7 * 86_400_000);
@@ -402,7 +402,7 @@ describe("an agent with manage", () => {
 		const [a, b] = [await job(), await job()];
 		expect(await status([a.id], "submitted", undefined, key)).toEqual({ status: 403, data: { error: "Only the owner can mark a job submitted" } });
 		expect((await status([a.id, b.id], "submitted", "really", key)).status).toBe(403);
-		expect((await call(key, "POST", `/jobs/${a.id}/submitted`)).status).toBe(403);
+		expect((await call(key, "POST", `/jobs/${a.id}/submitted`, {})).status).toBe(403);
 		expect((await call(key, "PUT", `/jobs/${a.id}`, { status: "submitted" })).status).toBe(400);
 		expect((await call(key, "PUT", `/jobs/${a.id}`, { submittedAt: 1 })).status).toBe(400);
 		expect((await call(key, "POST", "/jobs", posting({ status: "submitted" }))).status).toBe(400);

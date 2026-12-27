@@ -59,6 +59,8 @@ import app.coco.jobs.data.FormAnswer
 import app.coco.jobs.data.JobSummary
 import app.coco.jobs.data.Material
 import app.coco.jobs.data.TodayItem
+import app.coco.jobs.data.deadlineTitle
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 
 /** Text an agent may make this long is shown whole at once; of longer text there is a button to see the rest. */
@@ -70,7 +72,8 @@ fun TodoCard(item: TodayItem, open: Boolean, onToggle: () -> Unit, go: (NavKey) 
   val writes = item.type == REWRITE || item.type == ANSWER
   val begun = writes && LocalDrafts.current.forItem(item.id).collectState().unsaved
   ItemCard(
-    title = item.title,
+    // The server counts days its way; what is left of them is for this phone to say.
+    title = item.data.deadline?.takeIf { item.type == DEADLINE }?.let { deadlineTitle(LocalDate.parse(it), LocalDate.now()) } ?: item.title,
     onClick = onToggle,
     above = {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,7 +112,7 @@ fun TodoCard(item: TodayItem, open: Boolean, onToggle: () -> Unit, go: (NavKey) 
             item.data.contacts.forEach { Inset("Person there") { ContactFacts(it) } }
             Done(item, "I followed up")
             Buttons {
-              if (phoneAlone() != null) Doing(item, "later", "Remind me in a week", "You are reminded in a week")
+              Doing(item, "later", "Remind me in a week", "You are reminded in a week")
               NotNeeded(item)
               OpenItsJob(item, go)
             }

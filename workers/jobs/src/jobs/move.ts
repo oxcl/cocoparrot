@@ -6,10 +6,11 @@ import { companyKey } from "../companies";
 import { Conflict, insert, mustChange } from "../db";
 import { now, type AppEnv } from "../lib";
 import type { Fields } from "../target";
-import { date, list, number, object, oneOf, requiredText, text, url, uuid } from "../validation";
+import { date, list, moment, object, oneOf, requiredText, text, url, uuid } from "../validation";
 import { startWork } from "../work/lifecycle";
 import { storeFacts, urlKey } from "./facts";
 import { jobName } from "./known";
+import { readPerson, type Person } from "./people";
 
 /** The statuses of the phone's own tracker. */
 const KEPT = ["found", "submitted", "interview", "offer", "rejected", "closed"] as const;
@@ -19,8 +20,6 @@ const TEXTS = { title: 300, company: 200, location: 300, salary: 500, language: 
 
 export const MOVE_FIELDS = ["id", ...Object.keys(TEXTS), ...DAYS, "url", "status", "statusReason", "createdAt", "submittedAt", "followUpAt", "contacts", "notes", "history"];
 
-/** A moment in milliseconds. */
-const moment = (v: unknown, what: string): number => number(v, what, 0, 8e15, true);
 const maybe = <T>(v: unknown, what: string, read: (v: unknown, what: string) => T): T | null => (v === undefined || v === null ? null : read(v, what));
 
 interface Words {
@@ -36,11 +35,9 @@ function readJob(body: Fields) {
 		const n = object(v, w, ["id", "text", "createdAt"]);
 		return { id: uuid(n.id, `${w}.id`), text: requiredText(n.text, `${w}.text`, 10_000), at: moment(n.createdAt, `${w}.createdAt`) };
 	});
-	// People belong to a company here and give way to what research finds, so the person's own are written down as notes.
-	const people: Words[] = list(body.contacts ?? [], "contacts", 200, (v, w) => {
+	const people: Person[] = list(body.contacts ?? [], "contacts", 200, (v, w) => {
 		const c = object(v, w, ["id", "name", "role", "link", "facts"]);
-		const [name, role, link, facts] = [requiredText(c.name, `${w}.name`, 200), text(c.role, `${w}.role`, 300), text(c.link, `${w}.link`, 500), text(c.facts, `${w}.facts`, 5000)];
-		return { id: uuid(c.id, `${w}.id`), text: [[name, role].filter(Boolean).join(", "), link, facts].filter(Boolean).join("\n"), at: createdAt };
+		return { id: uuid(c.id, `${w}.id`), ...readPerson(c) };
 	});
 	return {
 		id: uuid(body.id, "id"),
@@ -53,7 +50,8 @@ function readJob(body: Fields) {
 		createdAt,
 		submittedAt: maybe(body.submittedAt, "submittedAt", moment),
 		followUpAt: maybe(body.followUpAt, "followUpAt", moment),
-		words: [...people, ...notes],
+		people,
+		notes,
 		history: list(body.history ?? [], "history", 5000, (v, w) => {
 			const h = object(v, w, ["at", "summary"]);
 			return { at: moment(h.at, `${w}.at`), summary: requiredText(h.summary, `${w}.summary`, 1000) };
@@ -78,11 +76,17 @@ export async function moveJob(env: AppEnv, owner: Owner, body: Fields): Promise<
 type Moved = ReturnType<typeof readJob>;
 
 /** What was written about it. Nobody is to answer that: it was said before there was a server. */
-const notes = (env: AppEnv, owner: Owner, jobId: string, words: Words[], at: number): D1PreparedStatement =>
+const addNotes = (env: AppEnv, owner: Owner, jobId: string, words: Words[], at: number): D1PreparedStatement =>
 	env.DB.prepare(
 		`INSERT INTO notes (id, job_id, text, added_by, hash, heard_at, created_at, updated_at)
 		 SELECT value ->> '$.id', ?, value ->> '$.text', ?, '', ?, value ->> '$.at', value ->> '$.at' FROM json_each(?) WHERE 1 ON CONFLICT DO NOTHING`,
 	).bind(jobId, owner.name, at, JSON.stringify(words));
+
+const addPeople = (env: AppEnv, jobId: string, people: Person[], at: number): D1PreparedStatement =>
+	env.DB.prepare(
+		`INSERT INTO people (id, job_id, name, role, link, facts, created_at, updated_at)
+		 SELECT value ->> '$.id', ?, value ->> '$.name', value ->> '$.role', value ->> '$.link', value ->> '$.facts', ?, ? FROM json_each(?) WHERE 1 ORDER BY key ON CONFLICT DO NOTHING`,
+	).bind(jobId, at, at, JSON.stringify(people));
 
 const history = (env: AppEnv, owner: Owner, id: string, job: Moved, last: string, at: number) =>
 	record(
@@ -119,7 +123,8 @@ async function add(env: AppEnv, owner: Owner, key: string | null, job: Moved): P
 			follow_up_at: job.followUpAt,
 		}),
 		mustChange(env),
-		notes(env, owner, job.id, job.words, at),
+		addNotes(env, owner, job.id, job.notes, at),
+		addPeople(env, job.id, job.people, at),
 		...startWork(env, JSON.stringify([job.id]), at),
 		history(env, owner, job.id, job, `Moved ${jobName(job)} from the phone`, at),
 	]);
@@ -143,5 +148,5 @@ async function join(env: AppEnv, owner: Owner, id: string, job: Moved): Promise<
 	];
 	const said = `This job was on the phone too:\n${lines.filter(([, v]) => v).map(([name, v]) => `${name}: ${v}`).join("\n")}`;
 	const at = now();
-	await commitChange(env, owner, [notes(env, owner, id, [{ id: job.id, text: said, at }, ...job.words], at), history(env, owner, id, job, "Added what the phone had about it", at)]);
+	await commitChange(env, owner, [addNotes(env, owner, id, [{ id: job.id, text: said, at }, ...job.notes], at), addPeople(env, id, job.people, at), history(env, owner, id, job, "Added what the phone had about it", at)]);
 }

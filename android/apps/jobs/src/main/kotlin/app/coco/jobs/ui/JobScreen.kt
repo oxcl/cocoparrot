@@ -94,7 +94,7 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   var skipping by remember { mutableStateOf(false) }
   var choosing by remember { mutableStateOf(false) }
   var submitting by remember { mutableStateOf(false) }
-  val phone = phoneAlone()
+  val alone = phoneAlone() != null
   val assisted = assisted()
 
   /** What is on its way to Coco. */
@@ -126,17 +126,6 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
       return@ListScreen
     }
     item { Head(job, onStatus = { choosing = true }, onEdit = { go(EditJob(jobId)) }) }
-    if (phone != null) {
-      item { KeyFacts(job) }
-      posting(job) { go(OpenPosting(jobId)) }
-      kept(job, go)
-      item {
-        SecondaryButton(danger = true, onClick = {
-          undo.each(listOf(jobId), "Deleted", "Not deleted") { id -> phone.change(listOf(id)) { delete(listOf(id)) }.also { onBack() } }
-        }) { Text("Delete this job") }
-      }
-      return@ListScreen
-    }
     val parts = JobPart.entries.filter { assisted || it == JobPart.Job || it == JobPart.Resume && job.cv != null }
     if (parts.size > 1) item { PartTabs(parts.map { it to it.label }, part) { part = it } }
     if (part == JobPart.Resume && part in parts) return@ListScreen resume(job, go)
@@ -145,11 +134,15 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
     if (assisted) verdict(job)
     posting(job) { go(OpenPosting(jobId)) }
     company(job)
-    contacts(job)
+    people(job, go)
     answers(job)
     if (!assisted) notes(job, go)
-    if (assisted || job.foundBy != BY_OWNER) origin(job, go)
-    history(job, all = if (assisted) "Control, Activity" else "Settings, Activity") { row -> (data as? ServerData)?.control?.open(row); go(OpenActivity(row.id)) }
+    if (!alone && (assisted || job.foundBy != BY_OWNER)) origin(job, go)
+    if (alone) happened(job)
+    else history(job, all = if (assisted) "Control, Activity" else "Settings, Activity") { row -> (data as? ServerData)?.control?.open(row); go(OpenActivity(row.id)) }
+    if (!assisted) item {
+      SecondaryButton(danger = true, onClick = { undo.each(listOf(jobId), "Deleted", "Not deleted") { id -> data.jobs.delete(listOf(id)).also { onBack() } } }) { Text("Delete this job") }
+    }
   }
 
   if (skipping && job != null) SkipDialog("Skip ${jobTitle(job.summary())}?", { skipping = false }) { skipping = false; set(SKIPPED, it, "Skipped") }
@@ -279,14 +272,6 @@ private fun LazyListScope.company(job: Job) {
       Hint("Researched ${momentText(research.researchedAt, use24Hour())}", Modifier.padding(horizontal = 4.dp))
     }
   }
-}
-
-private fun LazyListScope.contacts(job: Job) {
-  val note = job.research?.contactsNote.orEmpty()
-  if (job.contacts.isEmpty() && note.isEmpty()) return
-  item { SectionHeading("People there") }
-  if (note.isNotEmpty()) item { Hint(note, Modifier.padding(horizontal = 4.dp)) }
-  items(job.contacts) { c -> PaddedCard { ContactFacts(c) } }
 }
 
 /** A person at the company: who they are, where to find them and what to talk about. */

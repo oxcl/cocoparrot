@@ -293,7 +293,7 @@ describe("before it is sent", () => {
 	it("submitting freezes the file, even when a bullet is edited later", async () => {
 		const a = await ready(2);
 		const before = await pdf(a.job.id);
-		expect((await call(t, "POST", `/jobs/${a.job.id}/submitted`)).status).toBe(200);
+		expect((await call(t, "POST", `/jobs/${a.job.id}/submitted`, {})).status).toBe(200);
 		const sent = await a.get();
 		await ok(t, "PUT", `/profile/bullets/${a.bullet.id}`, { text: "Written after sending" });
 		await ok(t, "PUT", `/profile/entries/${a.entry.id}`, { onCv: false });
@@ -329,29 +329,40 @@ describe("before it is sent", () => {
 
 	it("never shows the file of one submission as that of another", async () => {
 		const a = await ready();
-		await ok(t, "POST", `/jobs/${a.job.id}/submitted`);
+		await ok(t, "POST", `/jobs/${a.job.id}/submitted`, {});
 		await ok(t, "POST", "/jobs/status", { ids: [a.job.id], status: "ready" });
 		const first = (await a.get()).activity[0].id;
 		await ok(t, "PUT", `/profile/bullets/${a.bullet.id}`, { text: "The second time" });
-		await ok(t, "POST", `/jobs/${a.job.id}/submitted`);
+		await ok(t, "POST", `/jobs/${a.job.id}/submitted`, {});
 		await ok(t, "POST", "/jobs/status", { ids: [a.job.id], status: "ready" });
 		expect((await undo(first)).status).toBe(200);
 		expect(await a.get()).toMatchObject({ status: "submitted", cv: { pdf: null } });
 		expect((await pdf(a.job.id)).status).toBe(404);
 	});
 
+	it("another day of sending keeps the file that was sent", async () => {
+		const a = await ready();
+		await ok(t, "POST", `/jobs/${a.job.id}/submitted`, {});
+		await ok(t, "PUT", `/jobs/${a.job.id}`, { submittedAt: Date.now() - 5 * 86_400_000 });
+		await ok(t, "POST", "/jobs/status", { ids: [a.job.id], status: "ready" });
+		const back = (await a.get()).activity[0].id;
+		await ok(t, "PUT", `/profile/bullets/${a.bullet.id}`, { text: "After it was sent" });
+		expect((await undo(back)).status).toBe(200);
+		expect((await pdf(a.job.id)).text).not.toContain("After it was sent");
+	});
+
 	it("submitting right after an edit sends the edit", async () => {
 		const a = await ready();
 		await env.DB.prepare("UPDATE bullets SET text = 'At the last moment' WHERE id = ?").bind(a.bullet.id).run();
 		await env.DB.prepare("INSERT INTO activity (at, actor, action, kind, target_type, target_id, summary) VALUES (1, 'owner', 'bullet.edit', 'other', 'bullet', ?, 'x')").bind(a.bullet.id).run();
-		await ok(t, "POST", `/jobs/${a.job.id}/submitted`);
+		await ok(t, "POST", `/jobs/${a.job.id}/submitted`, {});
 		expect((await pdf(a.job.id)).text).toContain("At the last moment");
 	});
 
 	it("a CV that isn't finished has no file when the job is marked submitted", async () => {
 		const a = await application();
 		await a.complete({ cv: a.cv("x"), drafts: [a.draft("x")] });
-		await ok(t, "POST", `/jobs/${a.job.id}/submitted`);
+		await ok(t, "POST", `/jobs/${a.job.id}/submitted`, {});
 		expect(await pdf(a.job.id)).toMatchObject({ status: 404 });
 		expect((await a.get()).cv.pdf).toBeNull();
 	});
@@ -360,7 +371,7 @@ describe("before it is sent", () => {
 		const a = await ready();
 		// New Write work is something open, though nothing that is printed changed.
 		await ok(t, "POST", "/jobs/status", { ids: [a.job.id], status: "preparing" });
-		await ok(t, "POST", `/jobs/${a.job.id}/submitted`);
+		await ok(t, "POST", `/jobs/${a.job.id}/submitted`, {});
 		expect((await pdf(a.job.id)).status).toBe(404);
 		expect((await a.get()).cv.pdf).toBeNull();
 		await ok(t, "POST", "/jobs/status", { ids: [a.job.id], status: "preparing" });
@@ -401,7 +412,7 @@ describe("before it is sent", () => {
 		expect(await a.get()).toMatchObject({ status: "preparing", answers: [{ text: "Maps", author: "ai" }], items: [{ type: "rewrite" }] });
 		const redo = (await a.get()).activity.find((x: { action: string }) => x.action === "answer.undo");
 		expect((await undo(redo.id)).status).toBe(200);
-		await ok(t, "POST", `/jobs/${a.job.id}/submitted`);
+		await ok(t, "POST", `/jobs/${a.job.id}/submitted`, {});
 		const undone = (await a.get()).activity.find((x: { action: string }) => x.action === "answer.redo");
 		expect((await undo(undone.id)).data.error).toContain("was sent");
 		expect((await a.get()).answers).toMatchObject([{ text: "I like maps", author: "owner" }]);

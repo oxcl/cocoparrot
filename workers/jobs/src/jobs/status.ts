@@ -3,7 +3,7 @@
 import { commitChange, record, type Entered } from "../activity";
 import type { Actor, Caller, Owner } from "../caller";
 import { again, Conflict, must } from "../db";
-import { closeStale, openItems } from "../items";
+import { closeFollowUps, closeStale, openItems } from "../items";
 import { HttpError, now, type AppEnv } from "../lib";
 import type { Fields, Restored } from "../target";
 import { cancelWork, RESEARCH_DAYS, researchedSince, startWork } from "../work/lifecycle";
@@ -20,8 +20,11 @@ const BEFORE_SENDING: readonly Status[] = ["found", "shortlisted", "preparing", 
 /** What an agent may still report about an application that was sent. */
 const NEWS: readonly Status[] = ["interview", "offer", "rejected", "closed"];
 
-/** After submitting, until the owner is reminded to follow up. */
-const FOLLOW_UP_MS = 7 * 86_400_000;
+/** Those an answer is waited for, or talked about: with a day to follow up, if the owner wants one. */
+export const SENT: readonly Status[] = ["submitted", "interview", "offer"];
+
+/** After submitting, until the owner is reminded to follow up, unless they choose a day. */
+export const FOLLOW_UP_MS = 7 * 86_400_000;
 
 const SAID: Record<Status, (name: string) => string> = {
 	found: (n) => `Brought back ${n}`,
@@ -39,7 +42,7 @@ const SAID: Record<Status, (name: string) => string> = {
 /** One job's change, checked and ready to be written. */
 export interface Move {
 	id: string;
-	from: { status: Status; reason: string; submittedAt: number | null };
+	from: { status: Status; reason: string; submittedAt: number | null; followUpAt: number | null };
 	to: { status: Status; reason: string; submittedAt: number | null; followUpAt: number | null };
 	/** What was asked for, which is what history says. */
 	asked: Status;
@@ -57,13 +60,17 @@ export interface Asked {
 	reason?: string;
 	/** Undo: when it was submitted the first time. */
 	submittedAt?: number | null;
+	/** When it was submitted, if that wasn't just now. */
+	sentAt?: number;
+	/** When to follow up on it; null: never. */
+	followUpAt?: number | null;
 }
 
 /** Whether the company's research can still be used. */
 export const isResearched = (researchedAt: number | null, at: number): boolean => researchedAt !== null && researchedAt > at - RESEARCH_DAYS * 86_400_000;
 
 /** Checks the change of each job, and what it comes to. Jobs that are there already are left out. */
-export async function plan(env: AppEnv, actor: Actor, jobs: readonly JobRow[], asked: Status, { reason = "", submittedAt }: Asked, at: number): Promise<Move[]> {
+export async function plan(env: AppEnv, actor: Actor, jobs: readonly JobRow[], asked: Status, { reason = "", submittedAt, sentAt, followUpAt }: Asked, at: number): Promise<Move[]> {
 	const agent = actor.kind === "agent";
 	if (agent && asked === "submitted") throw new HttpError(403, "Only the owner can mark a job submitted");
 	if (agent && asked === "skipped" && !reason) throw new HttpError(400, "reason is missing: say why the job is skipped");
@@ -92,12 +99,13 @@ export async function plan(env: AppEnv, actor: Actor, jobs: readonly JobRow[], a
 		const sentBefore = job.submitted_at === null && !!submittedAt;
 		// What is sent now is the CV as it is now.
 		if (status === "submitted" && job.submitted_at === null && !sentBefore && !(await gapsOf(env, job.id)).length) await makeFile(env, job.id);
-		const before = submittedAt ?? job.submitted_at;
+		const before = submittedAt ?? sentAt ?? job.submitted_at;
+		const waits = async () => ((await env.DB.prepare("SELECT 1 FROM items WHERE job_id = ? AND type = 'followup' AND state = 'open'").bind(job.id).first()) ? at : null);
 		const sent = status === "submitted" ? (before ?? at) : BEFORE_SENDING.includes(status) ? null : before;
 		moves.push({
 			id: job.id,
-			from: { status: job.status, reason: job.status_reason, submittedAt: job.submitted_at },
-			to: { status, reason, submittedAt: sent, followUpAt: status !== "submitted" ? null : status === job.status ? job.follow_up_at : sent! + FOLLOW_UP_MS },
+			from: { status: job.status, reason: job.status_reason, submittedAt: job.submitted_at, followUpAt: job.follow_up_at ?? (SENT.includes(job.status) ? await waits() : null) },
+			to: { status, reason, submittedAt: sent, followUpAt: status !== "submitted" ? null : status === job.status ? job.follow_up_at : followUpAt !== undefined ? followUpAt : sent! + FOLLOW_UP_MS },
 			asked,
 			goal,
 			companyId: job.company_id,
@@ -146,8 +154,14 @@ export function apply(env: AppEnv, actor: Actor, moves: readonly Move[], at: num
 		...(changed.some((m) => m.to.status === "ready") ? [readyGuard(env, ids, idsOf(changed.filter((m) => m.from.submittedAt !== null)))] : []),
 		...(sent.some((m) => !m.sentBefore) ? freezeFiles(env, idsOf(sent.filter((m) => !m.sentBefore))) : []),
 		...(sent.some((m) => m.sentBefore) ? [restoreFiles(env, idsOf(sent.filter((m) => m.sentBefore)))] : []),
+		// The file that was sent is known by that moment.
+		env.DB.prepare(
+			`UPDATE cvs SET sent = json_set(sent, '$.at', ${id("to.submittedAt")}) FROM json_each(?) m
+			 WHERE cvs.job_id = ${id("id")} AND cvs.sent ->> '$.at' = ${id("from.submittedAt")} AND ${id("to.submittedAt")} IS NOT NULL`,
+		).bind(json),
 		...cancelWork(env, ids, at),
 		closeStale(env, ids, at),
+		closeFollowUps(env, ids, at),
 		...startWork(env, idsOf(changed.filter((m) => !m.reopened)), at),
 		openItems(env, "submit", "todo", aboutJob("ready"), at, true),
 		openItems(env, "prepare", "todo", aboutJob("interview"), at, true),
@@ -178,6 +192,10 @@ function fieldsOf(m: Move, actor: Actor): { before?: Fields; after: Fields } {
 		both[0].submittedAt = m.from.submittedAt;
 		both[1].submittedAt = m.to.submittedAt;
 	}
+	if (m.from.followUpAt !== m.to.followUpAt) {
+		both[0].followUpAt = m.from.followUpAt;
+		both[1].followUpAt = m.to.followUpAt;
+	}
 	return m.to.status === "submitted" || actor.kind === "system" ? { after: both[1] } : { before: both[0], after: both[1] };
 }
 
@@ -190,7 +208,8 @@ export const recordMoves = (env: AppEnv, actor: Actor, moves: readonly Move[], r
 		at,
 	);
 
-async function rowsOf(env: AppEnv, ids: readonly string[]): Promise<JobRow[]> {
+/** These jobs, all of them. */
+export async function rowsOf(env: AppEnv, ids: readonly string[]): Promise<JobRow[]> {
 	const { results } = await env.DB.prepare(`${SELECT_JOB} WHERE jobs.id IN (SELECT value FROM json_each(?)) ORDER BY jobs.created_at, jobs.id`).bind(JSON.stringify(ids)).all<JobRow>();
 	const missing = ids.find((x) => !results.some((r) => r.id === x));
 	if (missing) throw new HttpError(404, `No such job: ${missing}`);
@@ -198,14 +217,14 @@ async function rowsOf(env: AppEnv, ids: readonly string[]): Promise<JobRow[]> {
 }
 
 /** Sets the status of all these jobs, or of none. Answers how many really changed. */
-export async function setStatus(env: AppEnv, caller: Caller, ids: readonly string[], to: Status, reason: string, runId: string | null): Promise<number> {
+export async function setStatus(env: AppEnv, caller: Caller, ids: readonly string[], to: Status, reason: string, runId: string | null, sent: Pick<Asked, "sentAt" | "followUpAt"> = {}): Promise<number> {
 	const read = await rowsOf(env, ids);
 	return again(async () => {
 		const jobs = await rowsOf(env, ids);
 		const other = jobs.find((j) => read.some((r) => r.id === j.id && r.status !== j.status));
 		if (other) throw new HttpError(409, `${jobName(other)} was set to ${other.status} at the same moment. Read it again before changing it`);
 		const at = now();
-		const moves = await plan(env, caller, jobs, to, { reason }, at);
+		const moves = await plan(env, caller, jobs, to, { reason, ...sent }, at);
 		if (moves.length) await commitChange(env, caller, [...apply(env, caller, moves, at), recordMoves(env, caller, moves, runId, at)]);
 		return moves.length;
 	});
@@ -216,7 +235,7 @@ export async function restoreStatus(env: AppEnv, owner: Owner, jobId: string, fr
 	if (!("status" in to)) return null;
 	const [job] = await rowsOf(env, [jobId]);
 	if (job.status !== from.status || job.status_reason !== from.statusReason) throw new Conflict();
-	const [move] = await plan(env, owner, [job], to.status as Status, { reason: String(to.statusReason), submittedAt: to.submittedAt as number | null | undefined }, at);
+	const [move] = await plan(env, owner, [job], to.status as Status, { reason: String(to.statusReason), submittedAt: to.submittedAt as number | null | undefined, followUpAt: to.followUpAt as number | null | undefined }, at);
 	if (!move) {
 		throw new HttpError(409, `This can't be undone: ${to.status === "found" ? "a judged job goes on by itself. Skip it if you don't want it" : "the company has been researched, so the job stays in preparation"}`);
 	}

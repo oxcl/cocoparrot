@@ -5,7 +5,7 @@ export type Keys = Partial<Record<Service, string>>;
 
 const ELEVENLABS = "https://api.elevenlabs.io/v1";
 export const DEEPSEEK = "https://api.deepseek.com";
-/** Where the page itself streams the microphone to (public/live.js). */
+/** Where the page itself streams the microphone to (public/live.js), and gets the voice from (public/speak.js). */
 export const LIVE_HOST = "wss://api.elevenlabs.io";
 
 /** Whether the service takes this key. */
@@ -20,10 +20,11 @@ export async function isKey(service: Service, key: string): Promise<boolean> {
 	throw new Error(`${service} answered ${r.status}`);
 }
 
-/** Lets the page open one live connection to ElevenLabs without knowing the key. */
-export async function livePass(key: string): Promise<string> {
-	const r = await fetch(`${ELEVENLABS}/single-use-token/realtime_scribe`, { method: "POST", headers: { "xi-api-key": key }, signal: AbortSignal.timeout(10_000) });
+/** Lets the page open one connection to ElevenLabs without knowing the key: to have speech written down, or text spoken. */
+export async function passFor(key: string, use: "realtime_scribe" | "tts_websocket"): Promise<string> {
+	const r = await fetch(`${ELEVENLABS}/single-use-token/${use}`, { method: "POST", headers: { "xi-api-key": key }, signal: AbortSignal.timeout(10_000) });
 	const { token, detail } = await r.json<{ token?: string; detail?: { message?: string } }>().catch(() => ({ token: undefined, detail: undefined }));
+	if (detail?.message?.includes("text_to_speech")) throw new Error("this key may not speak yet. Turn on Text to Speech for it in their settings");
 	if (!r.ok || !token) throw new Error(detail?.message ?? `ElevenLabs answered ${r.status}`);
 	return token;
 }

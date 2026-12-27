@@ -1,5 +1,6 @@
 import { MOST } from "./embed.js";
 import { Live } from "./live.js";
+import { Mouth } from "./speak.js";
 import { join, loud, openMicrophone, pack, Speech, unpack, wav } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
@@ -46,6 +47,7 @@ const set = {
 	gate: "@cf/cloudflare/clef-2",
 	answerer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 	thinking: "none",
+	speaker: "JBFqnCBsd6RMkjVDRZzb",
 };
 for (const key in set) set[key] = stored[key] ?? set[key];
 function change(changes) {
@@ -61,10 +63,28 @@ const FINISHED = 0.5;
 
 const lab = await (await ask("/lab")).json();
 const SERVICES = {
-	elevenlabs: { name: "ElevenLabs", about: "hears you", page: "https://elevenlabs.io/app/settings/api-keys" },
+	elevenlabs: { name: "ElevenLabs", about: "hears you and speaks", page: "https://elevenlabs.io/app/settings/api-keys" },
 	deepseek: { name: "DeepSeek", about: "for DeepSeek Flash with your own key", page: "https://platform.deepseek.com/api_keys" },
 };
 const answerer = () => lab.answerers.find((a) => a.id === set.answerer);
+
+/** ElevenLabs' own voices: the old ones, free but only until 31 December 2026, and the ones it names in their place. */
+const SPEAKERS = [
+	["", "None, it only writes"],
+	["JBFqnCBsd6RMkjVDRZzb", "George, British, free"],
+	["Xb7hH8MSUJpSbSDYk0k2", "Alice, British, free"],
+	["cjVigY5qzO86Huf0OWal", "Eric, American, free"],
+	["EXAVITQu4vr4xnSDxMaL", "Sarah, American, free"],
+	["6WwXjDDEMyNmFG95zycZ", "Eldrin, crisp British, paid"],
+	["BFd5oBc2DDna33pSi4Gf", "Alicia, polished, paid"],
+	["l7kNoIfnJKPg7779LI2t", "Eddie, natural, paid"],
+	["OZ0L6eISlOejga3XjDFt", "Talia, warm and soft, paid"],
+];
+const mouth = new Mouth({
+	pass: async () => (await (await ask("/pass/speak", { method: "POST" })).json()).token,
+	voice: () => lab.keys.includes("elevenlabs") && set.speaker,
+	onFailed: (why) => problem(`It can't speak: ${why}`),
+});
 
 // ---------- What is still missing ----------
 
@@ -133,7 +153,7 @@ async function live() {
 	quietFor = () => performance.now() - speech.spoke;
 	const early = []; // said before there is a connection
 	let session;
-	const pass = ask("/live", { method: "POST" }).then((r) => r.json());
+	const pass = ask("/pass/live", { method: "POST" }).then((r) => r.json());
 	pass.catch(() => {});
 	const close = await openMicrophone((piece) => {
 		speech.hear(piece);
@@ -166,6 +186,8 @@ async function live() {
 		onSaid: (said, verdict) => showSaid(said, speech.spoke, verdict),
 		onTakenBack: takeBack,
 		onDraft: showDraft,
+		saying: () => mouth.echo,
+		onInterrupted: () => mouth.stop(),
 		onLost: (why) => {
 			stopListening?.();
 			problem(why);
@@ -179,15 +201,24 @@ async function live() {
 }
 
 $("mic").addEventListener("click", tried(async () => {
-	if (stopListening) return stopListening();
+	mouth.wake();
+	if (stopListening) {
+		mouth.stop();
+		return stopListening();
+	}
 	if (!lab.keys.includes("elevenlabs")) return openSettings("accounts");
 	$("mic").disabled = true;
 	$("state").textContent = "Starting…";
 	try {
-		const stop = await live();
+		mouth.ready(true);
+		const stop = await live().catch((e) => {
+			mouth.ready(false);
+			throw e;
+		});
 		stopListening = () => {
 			stopListening = undefined;
 			stop();
+			mouth.ready(false);
 			drawMic();
 		};
 	} finally {
@@ -430,11 +461,19 @@ async function reply(line) {
 	// Whoever says more before the answer is there gets one answer to all of it.
 	answering?.abort();
 	const stop = (answering = line.reply = new AbortController());
+	const spoken = mouth.begin((when) => {
+		times.heard = when;
+		draw();
+	});
+	stop.signal.addEventListener("abort", () => spoken?.stop());
 	const text = el("p", { dir: "auto" }, "…");
 	const chart = el("div", { class: "times", hidden: true });
 	const { times } = line;
 	times.asked = performance.now();
-	times.first = undefined;
+	times.first = times.heard = times.done = undefined;
+	// If it is said aloud, the first sound is what one waits for.
+	const draw = () => times.done && (!spoken || times.heard || spoken.over) && atEnd(() => drawTimes(chart, times, called));
+	if (spoken) spoken.onEnd = draw;
 	atEnd(() => {
 		line.shown.replaceChildren(text, chart);
 		line.shown.hidden = false;
@@ -446,18 +485,21 @@ async function reply(line) {
 			if (m.failed) throw new Error(m.failed);
 			if (!m.text) continue;
 			times.first ??= performance.now();
+			spoken?.add(m.text);
 			atEnd(() => (text.textContent = answer += m.text));
 		}
 		if (!answer) throw new Error("It answered nothing");
+		spoken?.finish();
 		times.done = performance.now();
 		line.answer = answer;
 		line.answered = Date.now();
-		atEnd(() => drawTimes(chart, times, called));
+		draw();
 	} catch (e) {
 		if (stop.signal.aborted) {
 			if (line.reply === stop) text.textContent = answer ? `${answer} …` : "You went on, so it answers below.";
 			return;
 		}
+		spoken?.stop();
 		text.className = "failed";
 		text.textContent = `No answer: ${e.message}`;
 	} finally {
@@ -466,17 +508,20 @@ async function reply(line) {
 }
 
 /** Where the time went, one bar after the other; the one the first word waited for longest stands out. */
-function drawTimes(chart, { ended, drafted, written, known, asked, first, done }, called) {
+function drawTimes(chart, { ended, drafted, written, known, asked, first, done, heard }, called) {
 	const from = ended ?? asked;
 	const steps = [
 		...(ended === undefined ? [] : !written ? [["Scribe writes it", ended, drafted], ["Clef and pause", drafted, asked]] : [["Scribe writes it", ended, drafted], ["Scribe waits", drafted, written], ["Voice check", written, known], [`For ${called}?`, known, asked]]),
 		["First word", asked, first],
+		...(heard ? [["Voice", first, heard]] : []),
 	];
 	const slowest = steps.reduce((a, b) => (b[2] - b[1] > a[2] - a[1] ? b : a));
-	const whole = done - from;
+	const answered = heard ?? first;
+	const all = heard ? steps : [...steps, ["The rest", first, done]];
+	const whole = all.at(-1)[2] - from;
 	chart.replaceChildren(
-		el("p", {}, el("b", {}, seconds(first - from)), ended === undefined ? " until the first word" : " from your last word to its first"),
-		el("ul", {}, [...steps, ["The rest", first, done]].map((step) => {
+		el("p", {}, el("b", {}, seconds(answered - from)), ended === undefined ? " until the first word" : ` from your last word to its first${heard ? " sound" : ""}`),
+		el("ul", {}, all.map((step) => {
 			const [what, begins, ends] = step;
 			const bar = el("i");
 			bar.style.marginInlineStart = `${((begins - from) / whole) * 100}%`;
@@ -489,6 +534,7 @@ function drawTimes(chart, { ended, drafted, written, known, asked, first, done }
 
 $("forget").addEventListener("click", () => {
 	answering?.abort();
+	mouth.stop();
 	conversation.length = 0;
 	$("feed").replaceChildren();
 	draft = undefined;
@@ -513,6 +559,13 @@ choice("answerer", named(lab.answerers), "answerer", drawStart);
 choice("gate", named(lab.gates), "gate");
 choice("language", LANGUAGES, "language");
 choice("thinking", [], "thinking");
+choice("speaker", SPEAKERS, "speaker", () => stopListening && mouth.ready(true));
+$("try").addEventListener("click", tried(() => {
+	mouth.wake();
+	const said = mouth.begin();
+	said?.add(`Hi, I'm ${set.called}. This is how I sound.`);
+	said?.finish();
+}));
 $("name").value = set.called;
 $("name").addEventListener("change", (e) => {
 	change({ called: e.target.value.trim() || "Jarvis" });

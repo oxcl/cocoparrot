@@ -133,6 +133,16 @@ export const LabPage = () => (
 							<span>Its name</span>
 							<input id="name" class="input" maxlength={40} autocomplete="off" />
 						</label>
+						<div class="knob">
+							<label for="speaker">Its voice</label>
+							<span class="row">
+								<select id="speaker" class="input" />
+								<button id="try" class="button small" type="button">
+									Listen
+								</button>
+							</span>
+							<small>ElevenLabs takes back its free voices on 31 December 2026. The others need a paid plan there.</small>
+						</div>
 						<label class="knob">
 							<span>Thinks before it answers</span>
 							<select id="thinking" class="input">

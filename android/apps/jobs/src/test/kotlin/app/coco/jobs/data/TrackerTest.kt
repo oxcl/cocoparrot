@@ -35,7 +35,7 @@ class TrackerTest {
 
   @Test fun aJobIsKeptWithItsHistory() = runBlocking<Unit> {
     val id = add()
-    val change = tracker.applied(id, at("2026-12-20"), at("2026-12-27"))
+    val change = tracker.submitted(id, Sent(at("2026-12-20"), at("2026-12-27")))
     tracker.setJobStatus(StatusChange(listOf(id), INTERVIEW))
     val job = open().job(id)
     assertEquals(listOf("Interview", "Applied", "Saved"), job.activity.map { it.summary })
@@ -76,7 +76,7 @@ class TrackerTest {
     tracker.undo(note.activity.single())
     assertEquals(emptyList<Note>(), tracker.job(id).notes)
 
-    val deleted = tracker.delete(listOf(id))
+    val deleted = tracker.deleteJobs(listOf(id))
     refused { tracker.job(id) }
     tracker.undo(deleted.activity.single())
     assertEquals(listOf("Saved"), tracker.job(id).activity.map { it.summary })
@@ -86,7 +86,7 @@ class TrackerTest {
   @Test fun startingAgainKeepsHistoryButNotUndoAndForgetsTheDeleted() = runBlocking<Unit> {
     val kept = add(); val gone = add()
     val status = tracker.setJobStatus(StatusChange(listOf(kept), OFFER))
-    tracker.delete(listOf(gone))
+    tracker.deleteJobs(listOf(gone))
     val later = open()
     assertEquals(listOf("Offer", "Saved"), later.job(kept).activity.map { it.summary })
     refused { later.undo(status.activity.single()) }
@@ -107,10 +107,10 @@ class TrackerTest {
 
   @Test fun peopleAreKeptWithTheJob() = runBlocking<Unit> {
     val id = add()
-    tracker.saveContact(id, Contact("c1", "Sam"))
-    tracker.saveContact(id, Contact("c1", "Sam", role = "Boss"))
+    tracker.addPerson(id, Contact("c1", "Sam"))
+    tracker.savePerson(id, Contact("c1", "Sam", role = "Boss"))
     assertEquals(listOf("Boss"), tracker.job(id).contacts.map { it.role })
-    tracker.undo(tracker.deleteContact(id, "c1").activity.single())
+    tracker.undo(tracker.deletePerson(id, "c1").activity.single())
     assertEquals(1, tracker.job(id).contacts.size)
   }
 
@@ -126,7 +126,7 @@ class TrackerTest {
 
   @Test fun aFollowUpIsDoneOrPutOff() = runBlocking<Unit> {
     val id = add()
-    tracker.applied(id, now, at("2027-01-02"))
+    tracker.submitted(id, Sent(now, at("2027-01-02")))
     assertEquals(emptyList<Any>(), todo())
     now = at("2027-01-02", 7)
     val item = tracker.today().todo.single()
@@ -174,7 +174,7 @@ class TrackerTest {
       Job("e", "Past", deadline = "2026-12-25", status = FOUND),
       Job("f", "Far", deadline = "2027-12-25", status = FOUND),
     )
-    val all = remindersFor(jobs, now, ZONE)
+    val all = remindersFor(jobs.mapNotNull { it.due() }, now, ZONE)
     assertEquals(listOf("tomorrow|a|2026-12-27", "today|a|2026-12-28", "followup|b|2026-12-26"), all.map { it.id })
     assertEquals("Gardener, Parks", all[0].text)
     assertEquals(LocalDateTime.parse("2026-12-27T09:00").atZone(ZONE).toInstant().toEpochMilli(), all[0].times.single().dueAt)

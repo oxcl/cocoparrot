@@ -14,14 +14,17 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavKey
+import app.coco.core.handover.CalendarBanner
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.ListSelection
 import app.coco.core.ui.SelectionAction
 import app.coco.core.ui.TabbedHome
 import app.coco.core.ui.rememberListSelection
+import app.coco.jobs.BuildConfig
 import app.coco.jobs.data.ProfileRepository
 import app.coco.jobs.data.ProfileResponse
 import app.coco.jobs.data.failure
+import app.coco.jobs.data.followUpsArePushed
 import kotlinx.coroutines.launch
 
 /** The last tab: what the assistants do, or without one only the settings. */
@@ -41,9 +44,15 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
   val data = LocalServer.current
   val profile by data.profile.profile.collectAsStateWithLifecycle()
   val assisted = assisted()
+  val due by data.due.collectAsStateWithLifecycle()
+  val rings = due.any { it.deadline != null || !followUpsArePushed() }
   // Every time it is shown: an assistant is connected somewhere else, in a browser.
   LifecycleResumeEffect(data, tab) {
-    val asking = lifecycleScope.launch { failure { data.control.refreshAgents() } }
+    val asking = lifecycleScope.launch {
+      launch { failure { data.control.refreshAgents() } }
+      // Also when no Calendar is there to ask: then it is said that nothing rings.
+      launch { data.refreshDue() }
+    }
     onPauseOrDispose { asking.cancel() }
   }
   val jobs by data.jobs.list.collectAsStateWithLifecycle()
@@ -64,7 +73,8 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
 
   TabbedHome(tabs(assisted), tab, onTab, actions) { shown ->
     when (shown) {
-      TODAY -> TodayTab(go)
+      // Only once there is something to remind of.
+      TODAY -> TodayTab(go, above = listOfNotNull(if (!assisted && rings) ({ CalendarBanner(download = BuildConfig.CALENDAR_DOWNLOAD) }) else null))
       JOBS -> JobsTab(selection, go)
       PROFILE -> ProfileTab(selection, go)
       else -> if (assisted) ControlTab(go) else SettingsScreen(go, onBack = null)

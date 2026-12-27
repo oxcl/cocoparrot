@@ -41,6 +41,8 @@ class JobsApi(
   serverUrl: () -> String,
   auth: BearerTokenProvider?,
   engine: HttpClientEngine = OkHttp.create(),
+  /** Something changed that can have days to be reminded of. */
+  private val onDays: () -> Unit = {},
 ) : JobsSource, AutoCloseable {
   private val http = CocoHttp.client(
     baseUrl = { serverUrl().trimEnd('/') + "/api/" },
@@ -139,15 +141,20 @@ class JobsApi(
     parameter("cursor", cursor)
   }.body()
 
-  override suspend fun addJob(job: NewJob): Changed<SavedJob> = http.post("jobs") { setBody(job) }.changed()
+  override suspend fun addJob(job: NewJob): Changed<SavedJob> = http.post("jobs") { setBody(job) }.changed<SavedJob>().also { onDays() }
 
   override suspend fun job(id: String): Job = http.get("jobs/$id").body()
 
-  override suspend fun saveJob(id: String, changes: JsonObject): Changed<Job> = http.put("jobs/$id") { setBody(changes) }.changed()
+  override suspend fun saveJob(id: String, changes: JsonObject): Changed<Job> = http.put("jobs/$id") { setBody(changes) }.changed<Job>().also { onDays() }
 
-  override suspend fun setJobStatus(change: StatusChange): Changed<StatusChanged> = http.post("jobs/status") { setBody(change) }.changed()
+  override suspend fun setJobStatus(change: StatusChange): Changed<StatusChanged> = http.post("jobs/status") { setBody(change) }.changed<StatusChanged>().also { onDays() }
 
-  override suspend fun submitted(jobId: String): Changed<Unit> = http.post("jobs/$jobId/submitted").done()
+  override suspend fun submitted(jobId: String, sent: Sent?): Changed<Unit> = http.post("jobs/$jobId/submitted") {
+    // No reminder is said with null: what is left out is the server's to choose.
+    setBody(buildJsonObject { if (sent != null) { put("submittedAt", sent.submittedAt); put("followUpAt", sent.followUpAt) } })
+  }.done().also { onDays() }
+
+  override suspend fun deleteJobs(ids: Collection<String>): Changed<Unit> = http.post("jobs/delete") { setBody(mapOf("ids" to ids.toList())) }.done().also { onDays() }
 
   /** A job that was only on the phone, with everything on it. Sent again, it is there once. */
   suspend fun moveJob(job: Job) {
@@ -155,7 +162,7 @@ class JobsApi(
       setBody(buildJsonObject {
         val fields = CocoJson.encodeToJsonElement(Job.serializer(), job).jsonObject
         for (name in MOVED) fields[name]?.let { put(name, it) }
-        put("contacts", JsonArray(job.contacts.map { c -> buildJsonObject { put("id", c.id); put("name", c.name); put("role", c.role); put("link", c.link); put("facts", c.facts) } }))
+        put("contacts", JsonArray(job.contacts.map(::personBody)))
         put("notes", JsonArray(job.notes.map { n -> buildJsonObject { put("id", n.id); put("text", n.text); put("createdAt", n.createdAt) } }))
         put("history", JsonArray(job.activity.reversed().map { a -> buildJsonObject { put("at", a.at); put("summary", a.summary) } }))
       })
@@ -170,7 +177,18 @@ class JobsApi(
 
   override suspend fun deleteNote(id: String): Changed<Unit> = http.delete("notes/$id").done()
 
+  override suspend fun addPerson(jobId: String, person: Contact): Changed<Unit> = http.post("jobs/$jobId/people") { setBody(personBody(person)) }.done()
+
+  override suspend fun savePerson(jobId: String, person: Contact): Changed<Unit> = http.put("people/${person.id}") { setBody(JsonObject(personBody(person) - "id")) }.done()
+
+  override suspend fun deletePerson(jobId: String, id: String): Changed<Unit> = http.delete("people/$id").done()
+
+  private fun personBody(c: Contact) = buildJsonObject { put("id", c.id); put("name", c.name); put("role", c.role); put("link", c.link); put("facts", c.facts) }
+
   // ---------------------------------------------------------------- Today
+
+  /** The jobs with a deadline or a follow-up to come. */
+  suspend fun reminders(): List<DueJob> = http.get("reminders").body<DueJobs>().jobs
 
   override suspend fun today(): Today = http.get("today").body()
 
@@ -181,8 +199,8 @@ class JobsApi(
   /** Gives the entry the answer is kept with now, which the server decides. */
   suspend fun answer(itemId: String, text: String): Changed<Answered> = http.post("today/$itemId/answer") { setBody(TextBody(text)) }.changed()
 
-  /** The actions without words: `accept`, `drop`, `dismiss`, `done`, `retry`. */
-  override suspend fun act(itemId: String, action: String): Changed<Unit> = http.post("today/$itemId/$action").done()
+  /** The actions without words: `accept`, `drop`, `dismiss`, `done`, `later`, `retry`, `decline`. */
+  override suspend fun act(itemId: String, action: String): Changed<Unit> = http.post("today/$itemId/$action").done().also { onDays() }
 
   // ---------------------------------------------------------------- Control
 
@@ -195,7 +213,7 @@ class JobsApi(
       parameter("before", before)
     }.body()
 
-  override suspend fun undo(activityId: Long): Changed<Unit> = http.post("activity/$activityId/undo").done()
+  override suspend fun undo(activityId: Long): Changed<Unit> = http.post("activity/$activityId/undo").done().also { onDays() }
 
   suspend fun run(id: String): Run = http.get("runs/$id").body()
 

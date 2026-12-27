@@ -97,7 +97,7 @@ describe("talking to Coco on a job", () => {
 	it("begins again what is being written, and leaves alone what was sent", async () => {
 		const [a, b] = [await application(), await application()];
 		for (const x of [a, b]) await x.complete({ cv: x.cv() });
-		await ok(signIn(), "POST", `/jobs/${b.job.id}/submitted`);
+		await ok(signIn(), "POST", `/jobs/${b.job.id}/submitted`, {});
 		await script(answer({ reply: "On it.", redo: [1] }), answer({ reply: "On it again.", redo: [1] }));
 		await ok(signIn(), "POST", `/jobs/${a.job.id}/notes`, { text: "Shorter" });
 		const w = await a.claim();

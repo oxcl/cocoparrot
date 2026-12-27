@@ -1,19 +1,22 @@
 // The page of a job: everything known about it, and everything the owner can do with it.
 import {
-	Act, Actions, addressOf, Area, Avatar, Away, backTo, Beside, Button, Callout, Card, Copyable, Empty, Facts, Fold, Form, FormEnd, Group, hostOf, isWebAddress, Line, Marked, Menu, MenuLink, Options, PageHead, Pill, Pills, Prose, Row, Rows, Section, TabLinks, textOf, useRefused, View, type HeadProps, type Way,
+	Act, Actions, addressOf, Area, Avatar, Away, backTo, Beside, Button, Callout, Card, Copyable, Empty, Facts, Fold, Form, FormEnd, Group, hostOf, isWebAddress, Line, Marked, Menu, MenuLink, Options, PageHead, Pill, Pills, Prose, Row, Rows, Section, TabLinks, textOf, useRefused, View, zoneOf, type HeadProps, type Way,
 } from "@coco/web-ui/pages";
 import { useContext } from "hono/jsx";
 import { cvFile } from "../jobs/application";
 import { updateJob } from "../jobs/edit";
-import { FACTS, jobRow, type Fact } from "../jobs/facts";
+import { deleteJobs } from "../jobs/deleting";
+import { FACTS, jobRow, type Fact, type JobRow } from "../jobs/facts";
 import { deleteNote, updateNote } from "../jobs/notes";
-import { setStatus } from "../jobs/status";
+import { addPerson, deletePerson, PERSON_FIELDS, updatePerson } from "../jobs/people";
+import { SENT, setStatus, type Status } from "../jobs/status";
 import { say } from "../jobs/talk";
-import { getJob, type Job } from "../jobs/view";
-import { HttpError, newId, NO_FILES } from "../lib";
+import { FILTERS, getJob, type Job } from "../jobs/view";
+import { HttpError, newId, NO_FILES, now } from "../lib";
 import type { Fields } from "../target";
 import { ActivityList } from "./activity";
-import { bothDates } from "./dates";
+import { date } from "../validation";
+import { bothDates, dayIso, momentOn } from "./dates";
 import { Contacts, CvLink, FormAnswers, ItemCard } from "./item";
 import { changeStatus, jobsPage, whereIn } from "./jobs";
 import { StatusPill, VerdictPill, When } from "./pieces";
@@ -351,12 +354,15 @@ function About({ job, names }: { job: Job; names: Map<string, string> }) {
 					</Card>
 				</Section>
 			)}
-			{(job.contacts.length > 0 || research?.contactsNote) && (
-				<Section title="People there">
-					{job.contacts.length > 0 && <Contacts contacts={job.contacts} />}
-					{research?.contactsNote && <p class="muted">{research.contactsNote}</p>}
-				</Section>
-			)}
+			<Section title="People">
+				{job.contacts.length > 0 && <Contacts contacts={job.contacts.map((p) => (p.own ? { ...p, href: `/jobs/${job.id}/people/${p.id}` } : p))} />}
+				{research?.contactsNote && <p class="muted">{research.contactsNote}</p>}
+				<Actions>
+					<Button href={`/jobs/${job.id}/people/new`} icon="plus">
+						Add a person
+					</Button>
+				</Actions>
+			</Section>
 
 			{(assisted || job.foundBy !== "owner") && <Section title="Where it came from">
 				<Card class="pad">
@@ -375,6 +381,11 @@ function About({ job, names }: { job: Job; names: Map<string, string> }) {
 				<Section title="What happened" action={<a href={`/control/activity?job=${job.id}`}>All of it</a>}>
 					<ActivityList rows={job.activity} names={names} level={3} />
 				</Section>
+			)}
+			{!assisted && (
+				<Actions>
+					<Act action={`/jobs/${job.id}/delete`} label="Delete this job" kind="danger" icon="trash" />
+				</Actions>
 			)}
 		</>
 	);
@@ -408,8 +419,51 @@ async function statusPage(c: Ctx): Promise<Response> {
 	);
 }
 
+/** It was sent, as far as its status says. */
+const canSetDays = (job: { status: Status }) => ![...FILTERS.active, ...FILTERS.skipped].includes(job.status as never);
+
+/** The days of the application that were changed in the form, as the API takes them. */
+function daysIn(form: FormData, job: JobRow, zone: string): Fields {
+	const day = (name: string, was: number | null, at: (iso: string) => number): Fields => {
+		const iso = textOf(form, name);
+		return !form.has(name) || iso === (was === null ? "" : dayIso(was, zone)) ? {} : { [name]: iso ? at(date(iso, name)) : null };
+	};
+	return {
+		...day("submittedAt", job.submitted_at, (iso) => (iso === dayIso(now(), zone) ? now() : momentOn(iso, 12, zone))),
+		...day("followUpAt", job.follow_up_at, (iso) => momentOn(iso, 9, zone)),
+	};
+}
+
+async function personPage(c: Ctx): Promise<Response> {
+	const { id, person } = c.req.param() as { id: string; person: string };
+	const job = await readJob(c, id);
+	const p = job.contacts.find((x) => x.own && x.id === person);
+	if (!p && person !== "new") throw new HttpError(404, "No such person");
+	const path = `/jobs/${id}/people/${person}`;
+	return show(
+		c,
+		{ title: p ? "Person" : "Add a person", path, section: "jobs", head: toJob(job) },
+		<>
+			<Form action={path} card>
+				{!p && <input type="hidden" name="id" value={newId()} />}
+				<Line name="name" label="Name" value={p?.name} maxlength={200} required />
+				<Line name="role" label="What they do there" value={p?.role} maxlength={300} />
+				<Line name="link" label="Email, phone or web address" value={p?.link} maxlength={500} />
+				<Area name="facts" label="About them" value={p?.facts} rows={5} />
+				<FormEnd save="Save" cancel={`/jobs/${id}`} />
+			</Form>
+			{p && (
+				<Actions>
+					<Act action={`${path}/delete`} label="Remove this person" kind="danger" icon="trash" />
+				</Actions>
+			)}
+		</>,
+	);
+}
+
 async function editPage(c: Ctx): Promise<Response> {
 	const job = await readJob(c, c.req.param("id")!);
+	const zone = zoneOf(c);
 	const path = `/jobs/${job.id}/edit`;
 	return show(
 		c,
@@ -418,6 +472,14 @@ async function editPage(c: Ctx): Promise<Response> {
 			<Group title="The job" about={c.var.assisted ? "What was found out about it. Correct it here and everyone works with the right facts." : "What you know about it. Nothing here is needed."}>
 				<FactFields job={job} />
 			</Group>
+			{canSetDays(job) && (
+				<Group title="The application" about="When you sent it, and when Today reminds you to ask how it stands.">
+					<Beside>
+						<Line name="submittedAt" label="Applied on" type="date" value={job.submittedAt === null ? null : dayIso(job.submittedAt, zone)} />
+						{SENT.includes(job.status) && <Line name="followUpAt" label="Follow up on" type="date" value={job.followUpAt === null ? null : dayIso(job.followUpAt, zone)} />}
+					</Beside>
+				</Group>
+			)}
 			<Group title="The ad" about={c.var.assisted ? "Agents judge the job and write the application by its text." : "Ads disappear. Keep a copy for the interview."}>
 				<Line name="url" label="Web address" value={job.url} inputmode="url" />
 				<Area name="posting" label="The whole text of the ad" value={job.posting} rows={16} />
@@ -465,7 +527,7 @@ export function jobPages(web: Web): void {
 			const job = await jobRow(c.env, id(c));
 			const known: Fields = { title: job.title, company: job.company, posting: job.posting_hash };
 			const body = Object.fromEntries(Object.entries({ ...facts, posting }).filter(([name, v]) => v !== "" || !(name in known) || known[name]));
-			await updateJob(c.env, c.var.owner, id(c), body, null);
+			await updateJob(c.env, c.var.owner, id(c), { ...body, ...daysIn(form, job, zoneOf(c)) }, null);
 			return { to: `/jobs/${id(c)}`, says: "Saved" };
 		},
 		editPage,
@@ -480,6 +542,29 @@ export function jobPages(web: Web): void {
 	onPost(web, "/jobs/:id/submitted", async (c, form) => {
 		await setStatus(c.env, c.var.owner, [id(c)], "submitted", "", null);
 		return { to: here(c, form), says: c.var.assisted ? "Marked as submitted. In a week Today reminds you to follow up." : "Applied. In a week Today reminds you to follow up." };
+	});
+
+	onPost(web, "/jobs/:id/delete", async (c) => {
+		await deleteJobs(c.env, c.var.owner, [id(c)]);
+		return { to: "/jobs", says: "Deleted" };
+	});
+
+	web.get("/jobs/:id/people/:person", personPage);
+	onPost(
+		web,
+		"/jobs/:id/people/:person",
+		async (c, form) => {
+			const fields = Object.fromEntries(PERSON_FIELDS.map((name) => [name, textOf(form, name).trim()]));
+			const person = c.req.param("person")!;
+			if (person === "new") await addPerson(c.env, c.var.owner, id(c), { id: textOf(form, "id"), ...fields });
+			else await updatePerson(c.env, c.var.owner, person, fields);
+			return { to: `/jobs/${id(c)}`, says: "Saved" };
+		},
+		personPage,
+	);
+	onPost(web, "/jobs/:id/people/:person/delete", async (c) => {
+		await deletePerson(c.env, c.var.owner, c.req.param("person")!);
+		return { to: `/jobs/${id(c)}`, says: "Removed" };
 	});
 
 	onPost(

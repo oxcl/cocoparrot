@@ -95,21 +95,23 @@ private fun SessionEnded(ended: EndedSession, go: (NavKey) -> Unit) = NoticeCard
 
 @Composable
 private fun PhoneSettingsTab(ended: EndedSession?, go: (NavKey) -> Unit) {
-  val context = LocalContext.current
-  val calendar by CalendarReminders.state.collectAsStateWithLifecycle()
   ListScreen("Settings", onBack = null) {
     if (ended != null) item { SessionEnded(ended, go) }
-    item {
-      SettingsSection("Reminders") {
-        CalendarBanner(download = BuildConfig.CALENDAR_DOWNLOAD)
-        SettingsNote("Coco Calendar reminds you at 9:00: the day before a deadline and on the day, and when a follow-up is due.")
-        if (calendar != CalendarState.MISSING) SecondaryButton(onClick = { openCalendar(context) }) { Text("Open Coco Calendar") }
-      }
-    }
+    item { RemindersSection(pushed = false) }
     if (ended == null) item { SyncRow(CocoAuth.account, SYNCS, onSetUp = { go(OpenAccount) }, onAccount = { go(OpenAccount) }) }
     item { AssistantsEntry { go(OpenAgents) } }
     item { AboutSection(JobsBrand.appName, BuildConfig.VERSION_NAME) }
   }
+}
+
+/** Who reminds of what. [pushed]: the server notifies this phone of a follow-up itself. */
+@Composable
+fun RemindersSection(pushed: Boolean) = SettingsSection("Reminders") {
+  val context = LocalContext.current
+  val calendar by CalendarReminders.state.collectAsStateWithLifecycle()
+  CalendarBanner(download = BuildConfig.CALENDAR_DOWNLOAD)
+  SettingsNote("Coco Calendar reminds you at 9:00: the day before a deadline and on the day" + if (pushed) ". When a follow-up is due, your server notifies you." else ", and when a follow-up is due.")
+  if (calendar != CalendarState.MISSING) SecondaryButton(onClick = { openCalendar(context) }) { Text("Open Coco Calendar") }
 }
 
 /** The jobs that were on the phone before there was a server, on their way to it. */
