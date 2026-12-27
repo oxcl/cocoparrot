@@ -35,7 +35,7 @@ export async function isForIt(env: AppEnv, model: string, name: string, before: 
 			},
 			finished: {
 				type: "noul",
-				instructions: "Has your owner finished their sentence in `just_said`, so that you can answer now? They were just silent for a moment.",
+				instructions: "Has your owner said all they want to say in `just_said`, so that you can answer now? They were just silent for a moment. Someone who hums, hesitates or is still looking for words has not.",
 			},
 		},
 	} as never) as unknown as Promise<{ answers: Record<"for_it" | "finished", { noul: number }> }>;

@@ -54,8 +54,6 @@ const USUAL = 1500;
 const NOBODY_MS = 900;
 /** So much of the user's voice is enough to stop it for good. */
 const SURE_SECONDS = 0.6;
-/** After so much silence it is over, whatever the models think. */
-const SILENT_MS = 450;
 /** Between languages it may end an English question with the Persian mark. */
 const tidy = (text) => (/\p{Script=Arabic}/u.test(text.replace(/[؟،]/g, "")) ? text : text.replaceAll("؟", "?").replaceAll("،", ",")).trim();
 /** What was said, without what is only written differently. */
@@ -78,7 +76,6 @@ export class Live {
 	#draft = "";
 	#drafted = 0; // when it last changed
 	#drafting = ""; // the same, until the sentence is over
-	#turn = 0; // how sure ElevenLabs is that it is over
 	#asked; // { text, answer, verdict }: what the gate says about a draft
 	#speaks; // where the sound of the sentence begins
 	#heard; // { voice, seconds, alikeness, whole, to }: the voice in it so far
@@ -106,7 +103,7 @@ export class Live {
 
 	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `words`: to listen for;
 	 *  `quiet()`: for how long nobody spoke; `ask(text)`: what the gate says about a draft; `forIt(verdict)` and
-	 *  `finished(verdict)`: what that means; `saying()`: the answer that the assistant says aloud now, if any, and whether it is `paused()`;
+	 *  `finished(verdict)`: what that means, `patience`: after so many ms without a word it counts as finished; `saying()`: the answer that the assistant says aloud now, if any, and whether it is `paused()`;
 	 *  `onSpokenInto()`: somebody speaks meanwhile, `onInterrupted()`: it is the user, `onNobody()`: it was nothing. */
 	constructor(options) {
 		this.#options = options;
@@ -169,12 +166,12 @@ export class Live {
 	 *  taken back. */
 	#consider() {
 		if (!this.#draft || this.#early || this.#over) return;
-		const { quiet, ask, forIt, finished, onDraft, onSaid } = this.#options;
+		const { quiet, ask, forIt, finished, patience, onDraft, onSaid } = this.#options;
 		const now = performance.now();
 		const silent = quiet();
 		const still = now - this.#drafted;
 		const heard = this.#heard;
-		if (!same(this.#asked?.text ?? "", this.#draft)) {
+		if (!this.#answers(this.#draft)) {
 			// Nothing is asked about others.
 			if ((silent < PAUSE_MS && still < STILL_MS) || (heard && !this.#whose(heard, heard.seconds).is)) return;
 			const asked = (this.#asked = { text: this.#draft, answer: ask(this.#draft) });
@@ -183,7 +180,7 @@ export class Live {
 		}
 		const { verdict } = this.#asked;
 		if (!verdict || !forIt(verdict)) return;
-		const over = finished(verdict) || (this.#turn >= 0.5 && still >= 150) || (silent >= SILENT_MS && still >= 250) || still >= 2 * SILENT_MS;
+		const over = finished(verdict) || still >= patience;
 		if (!over || (this.#options.me && !heard)) return;
 		const said = this.#make(this.#draft);
 		if (heard) said.voices.set(undefined, this.#whose(heard, heard.seconds));
@@ -196,6 +193,11 @@ export class Live {
 		onSaid(said, { ...verdict, drafted: this.#drafted });
 	}
 
+	/** Whether what the gate says holds for this too: a word heard differently may be the one that was missing. */
+	#answers(text, asked = this.#asked) {
+		if (!asked) return false;
+		return bare(asked.text) === bare(text) || (same(asked.text, text) && !!asked.verdict && this.#options.finished(asked.verdict));
+	}
 	/** Finds out whose voice it is while they still speak, so that nobody has to wait for that afterwards. */
 	#follow() {
 		const { me, quiet } = this.#options;
@@ -359,7 +361,6 @@ export class Live {
 			if (text) this.#speaks ??= Math.max(this.#from, this.#sent - 2 * RATE);
 			this.#draft = text;
 			this.#drafting = text;
-			this.#turn = m.turn_probability ?? 0;
 			this.#takeBack(text);
 			if (!this.#early) this.#options.onDraft(text);
 		} else if (m.message_type === "committed_transcript") {
@@ -385,7 +386,7 @@ export class Live {
 				said.to = this.#sent;
 				if (this.#early) said.redraw();
 				else {
-					if (asked && same(asked.text, text)) said.answer = asked.answer;
+					if (this.#answers(text, asked)) said.answer = asked.answer;
 					this.#options.onSaid(said);
 				}
 				this.#early = undefined;

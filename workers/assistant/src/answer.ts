@@ -24,13 +24,16 @@ export interface Wanted {
 	timeZone: string;
 	/** What was said to the assistant and what it answered, the request last. */
 	turns: Turn[];
+	/** Whether they stopped in the middle of it and said nothing more. */
+	silent: boolean;
 }
 
-const instructions = ({ name, timeZone }: Wanted) =>
+const instructions = ({ name, timeZone, silent }: Wanted) =>
 	[
 		`You are ${name}, a voice assistant. Answer like in a conversation: one to three short sentences in the user's language, without lists or Markdown. It is read aloud.`,
 		"What the user says was written down by a machine and may be misheard; Arabic letters are Persian. An answer of yours that ends in — was interrupted: they heard only that much of it. You can't do anything on their devices yet or look anything up: say so only if they ask for that, not after an answer you know.",
 		`It is ${new Date().toLocaleString("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" })}.`,
+		...(silent ? ["They stopped in the middle of what they said last and have been silent for 10 seconds. Answer if it is clear what they want; otherwise ask in a few words whether they are still there."] : []),
 	].join("\n");
 
 /** The answer, piece by piece. `login`: the headers that say whose account it is on; none on Cloudflare. */

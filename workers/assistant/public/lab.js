@@ -61,7 +61,9 @@ if (stored.listening) change({ words: stored.listening.words ?? [] });
 
 /** It is for the assistant, and the user has finished, from this sure on. Tuned here from what happens in use, not by the user. */
 const FOR_IT = 0.7;
-const FINISHED = 0.5;
+/** As sure the gate has to be that the user said all of it. Whoever hums or looks for words is left alone, but not longer than this. */
+const FINISHED = 0.7;
+const PATIENCE_MS = 10_000;
 
 const lab = await (await ask("/lab")).json();
 const SERVICES = {
@@ -187,6 +189,7 @@ async function live() {
 		},
 		forIt: ({ sure }) => sure >= FOR_IT,
 		finished: ({ finished }) => finished >= FINISHED,
+		patience: PATIENCE_MS,
 		onSaid: (said, verdict) => showSaid(said, speech.spoke, verdict),
 		onTakenBack: takeBack,
 		onDraft: showDraft,
@@ -313,14 +316,11 @@ const REMEMBERED_MS = 600_000;
 
 /** For how long nobody spoke, while the microphone is on. */
 let quietFor = () => Infinity;
-/** Less than this, by the gate, and a sentence waits for its rest. */
-const UNFINISHED = 0.3;
-const REST_MS = 1200;
 const textOf = (line) => line.said.parts().map(({ text }) => text.trim()).join(" ");
-/** The user's last sentence, if Scribe ended it in the middle. `line`: the one after it. */
+/** The user's last sentence, if it wasn't all and has no answer yet. `line`: the one after it. */
 function unfinished(line) {
 	const last = conversation[(line ? conversation.indexOf(line) : conversation.length) - 1];
-	return last?.byYou && last.gate?.finished < UNFINISHED && !last.answer && !last.corrected && Date.now() - last.at < 10_000 ? last : undefined;
+	return last?.byYou && last.gate?.finished < FINISHED && !last.answer && !last.corrected && Date.now() - last.at < 2 * PATIENCE_MS ? last : undefined;
 }
 /** Makes one sentence of it and the one before, if that wasn't over. */
 function joinUp(line) {
@@ -421,8 +421,12 @@ function showVerdict(line, why) {
 		line.forIt = sure >= FOR_IT;
 		line.gate = why;
 		const percent = (n) => `${Math.round(n * 100)}%`;
-		show(`${percent(sure)} sure${line.forIt ? "" : `, needs ${percent(FOR_IT)}`} · ${percent(finished)} finished`);
-		if (line.forIt && !line.reply && finished < UNFINISHED) return void setTimeout(waitForRest, REST_MS, line);
+		show(`${percent(sure)} sure${line.forIt ? "" : `, needs ${percent(FOR_IT)}`} · ${percent(finished)} finished${line.forIt && finished < FINISHED ? ", waiting for the rest" : ""}`);
+		if (line.forIt && !line.reply && finished < FINISHED) {
+			// Given out only now, it has waited already.
+			line.silent = !!why.drafted;
+			if (!line.silent) return waitForRest(line);
+		}
 	} else {
 		line.forIt = false;
 		show(why);
@@ -435,9 +439,10 @@ function showVerdict(line, why) {
 /** Answers a sentence that seemed unfinished when nothing more comes. */
 function waitForRest(line) {
 	if (!conversation.includes(line) || !line.forIt) return;
-	// Scribe writes a word down half a second after it was said.
-	if (draft || quietFor() < 900) setTimeout(waitForRest, 300, line);
-	else reply(line);
+	const waited = Date.now() - line.at;
+	if (draft || waited < PATIENCE_MS || (quietFor() < 1500 && waited < 2 * PATIENCE_MS)) return void setTimeout(waitForRest, 300, line);
+	line.silent = true;
+	reply(line);
 }
 
 /** Decides whether it was for the assistant. */
@@ -506,7 +511,7 @@ async function reply(line) {
 		line.shown.hidden = false;
 	});
 	try {
-		const r = await ask("/answer", { method: "POST", signal: stop.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: called, model, thinking, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, turns }) });
+		const r = await ask("/answer", { method: "POST", signal: stop.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: called, model, thinking, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, turns, silent: line.silent }) });
 		for await (const m of lines(r)) {
 			if (m.failed) throw new Error(m.failed);
 			if (!m.text) continue;

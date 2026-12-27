@@ -24,10 +24,11 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
   corrects a decision, and the next ones build on that.
 - **Without waiting for Scribe** (`Live.#consider`): Scribe takes about 0.8 s to end a sentence, and its speaker labels come up to a second
   later. So the voice is checked while the user still speaks (`#follow`), and after 0.1 s of silence the draft goes to the gate, which also
-  says whether they have finished. It is answered at once if the gate, or Scribe's own `turn_probability`, thinks so, or after 0.45 s of silence.
+  says whether they have finished. It is answered at once only if the gate is 70% sure of that; whoever hums or looks for words is left alone for 10 s,
+  then it answers what is clear or asks whether they are still there.
   Scribe also gets 0.5 s of silence at once at a pause, as it counts silence in sound and not in time.
   If more words come, the answer is taken back and the longer sentence is judged. Speaker labels only correct it afterwards.
-- **Cut in two**: if the gate says that a sentence isn't finished (under 30%), the answer waits a moment, and what the user says next is joined to
+- **Cut in two**: if the gate says that a sentence isn't finished (under 70%), the answer waits, and what the user says next is joined to
   it and judged as one.
 - **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash, on Cloudflare (10,000 neurons
   a day are free, some 400 short answers) or on the user's DeepSeek key, or to GPT-6 Luna in

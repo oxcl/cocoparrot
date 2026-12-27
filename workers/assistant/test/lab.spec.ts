@@ -94,6 +94,9 @@ it("answers with DeepSeek or on the user's ChatGPT plan, piece by piece", async 
 	expect(await said(await ask({ model: FLASH }))).toEqual([{ text: "Hey" }, { ms: expect.any(Number) }]);
 	expect((await models.asked())[0].input).toMatchObject({ stream: true, reasoning_effort: "none", messages: [{ role: "system" }, { role: "user", content: "Hi" }] });
 
+	await said(await ask({ model: FLASH, silent: true }));
+	expect(JSON.stringify((await models.asked()).at(-1)?.input)).toContain("still there");
+
 	const luna = { model: "gpt-6-luna", thinking: "low" };
 	expect((await ask({})).status).toBe(409);
 	expect((await ask(luna)).status).toBe(409);
