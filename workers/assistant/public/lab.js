@@ -46,6 +46,8 @@ const set = {
 	listening: {},
 	gate: "@cf/cloudflare/clef-2",
 	enough: 0.5,
+	answerer: "deepseek-flash",
+	thinking: "none",
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
 /** How Scribe v3 Live listens, unless changed: less to the background than ElevenLabs' own 0.4 and 100 ms. */
@@ -60,6 +62,7 @@ const lab = await (await ask("/lab")).json();
 const SERVICES = {
 	elevenlabs: { name: "ElevenLabs", page: "https://elevenlabs.io/app/settings/api-keys" },
 	openrouter: { name: "OpenRouter", page: "https://openrouter.ai/settings/keys" },
+	deepseek: { name: "DeepSeek", page: "https://platform.deepseek.com/api_keys" },
 };
 const usable = (m) => m.from === "cloudflare" || lab.keys.includes(m.from);
 const chosen = () => lab.models.filter((m) => set.models.includes(m.id) && usable(m));
@@ -283,18 +286,19 @@ function showDraft(text) {
 	draft.firstChild.textContent = text;
 	if (!draft.isConnected) $("feed").prepend(draft);
 }
-/** What was said, oldest first: { said, at, forIt }. The gate looks back at it. */
+/** What was said, oldest first: { said, at, forIt, answer }. The gate and whoever answers look back at it. */
 const conversation = [];
 const REMEMBERED_MS = 600_000;
 
 /** `said` changes later, as the speakers are found out: it gets a `redraw`. */
 function showSaid(said, waited) {
 	$("feed").querySelector(":scope > .nothing")?.remove();
-	const line = { said, at: Date.now() };
+	const line = { said, at: Date.now(), ended: performance.now() - waited };
 	conversation.push(line);
 	const parts = el("div");
 	const verdict = el("div", { class: "head" }, el("p", {}, "…"));
-	const card = el("article", { class: "card" }, parts, verdict, el("small", {}, `Written down ${seconds(waited)} after the last word`));
+	line.shown = el("div", { class: "answer", hidden: true });
+	const card = el("article", { class: "card" }, parts, verdict, line.shown, el("small", {}, `Written down ${seconds(waited)} after the last word`));
 	said.redraw = () => {
 		parts.replaceChildren(...said.parts().map(({ who, alikeness, text }) => el("div", { class: `spoken${who === "You" ? " you" : ""}` }, who && el("small", {}, alikeness === undefined ? who : `${who} · ${Math.round(Math.max(0, alikeness) * 100)}% like your voice`), el("p", { dir: "auto" }, text))));
 		// It turned out later who spoke.
@@ -321,24 +325,114 @@ async function judge(line, card, verdict) {
 			line.forIt = !line.forIt;
 			line.corrected = true;
 			show("You corrected this");
+			line.ended = undefined; // how long it took says nothing now
+			reply(line);
 		} }, "Wrong"));
 	};
 	const all = linesOf(line);
 	const now = all.filter((l) => l.mine);
 	if (!now.length) {
 		line.forIt = false;
+		reply(line);
 		return show("Someone else spoke");
 	}
 	const before = conversation.slice(0, conversation.indexOf(line)).filter((l) => Date.now() - l.at < REMEMBERED_MS);
 	try {
-		const { sure, ms } = await (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, gate, before: [...before.flatMap(linesOf), ...all.filter((l) => !l.mine)], now }) })).json();
+		const { sure, ms } = await (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, gate, before: [...before.flatMap((l) => [...linesOf(l), ...(l.answer ? [{ who: "You", text: l.answer, ago: (Date.now() - l.answered) / 1000 }] : [])]), ...all.filter((l) => !l.mine)], now }) })).json();
 		if (line.corrected) return;
 		line.forIt = sure >= enough;
 		show(`${Math.round(sure * 100)}% sure it is, decided in ${seconds(ms)}`);
+		reply(line);
 	} catch (e) {
 		verdict.replaceChildren(el("p", { class: "failed" }, `Couldn't decide: ${e.message}`));
 	}
 }
+
+/** The answer that is being written. */
+let answering;
+/** Has a sentence answered if it was for the assistant, once, and takes the answer back if it wasn't. */
+async function reply(line) {
+	if (line.forIt === !!line.reply) return;
+	if (!line.forIt) {
+		line.reply.abort();
+		line.reply = line.answer = undefined;
+		line.shown.hidden = true;
+		return;
+	}
+	const { called, answerer, thinking } = set;
+	const mine = (l) => l.said.parts().filter(({ who }) => maybeYou(l.said, who)).map(({ text }) => text.trim()).join(" ");
+	const turns = conversation.slice(0, conversation.indexOf(line) + 1).filter((l) => l.forIt).flatMap((l) => [{ role: "user", text: mine(l) }, ...(l !== line && l.answer ? [{ role: "assistant", text: l.answer }] : [])]);
+	// Whoever says more before the answer is there gets one answer to all of it.
+	answering?.abort();
+	const stop = (answering = line.reply = new AbortController());
+	const text = el("p", { dir: "auto" }, "…");
+	const about = el("small", {}, lab.answerers.find((a) => a.id === answerer).name);
+	line.shown.replaceChildren(el("small", {}, called), text, about);
+	line.shown.hidden = false;
+	const began = performance.now();
+	let answer = "";
+	try {
+		const r = await ask("/answer", { method: "POST", signal: stop.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: called, model: answerer, thinking, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, turns }) });
+		for await (const m of lines(r)) {
+			if (m.failed) throw new Error(m.failed);
+			if (!m.text) continue;
+			if (!answer) about.append(` · first words after ${seconds(performance.now() - began)}${line.ended === undefined ? "" : `, ${seconds(performance.now() - line.ended)} after you stopped`}`);
+			text.textContent = answer += m.text;
+		}
+		if (!answer) throw new Error("It answered nothing");
+		line.answer = answer;
+		line.answered = Date.now();
+		about.append(` · done after ${seconds(performance.now() - began)}`);
+	} catch (e) {
+		if (stop.signal.aborted) {
+			if (line.reply === stop) text.textContent = answer ? `${answer} …` : "You went on";
+			return;
+		}
+		text.className = "failed";
+		text.textContent = `No answer: ${e.message}`;
+	} finally {
+		if (answering === stop) answering = undefined;
+	}
+}
+
+$("answerer").append(...lab.answerers.map(({ id, name }) => el("option", { value: id, selected: id === set.answerer }, name)));
+$("answerer").addEventListener("change", (e) => {
+	change({ answerer: e.target.value });
+	drawChatGpt();
+});
+$("thinking").value = set.thinking;
+$("thinking").addEventListener("change", (e) => change({ thinking: e.target.value }));
+
+/** What the chosen model still needs. `code`: a sign-in at ChatGPT that has begun. */
+function drawChatGpt(code) {
+	const { from } = lab.answerers.find((a) => a.id === set.answerer);
+	const button = (name, onclick) => el("button", { type: "button", class: "button small", onclick: tried(onclick) }, name);
+	const connect = async () => {
+		const code = await (await ask("/chatgpt/connect", { method: "POST" })).json();
+		drawChatGpt(code);
+		try {
+			while (!lab.connected) {
+				await new Promise((done) => setTimeout(done, code.intervalSec * 1000));
+				({ connected: lab.connected } = await (await ask("/chatgpt/poll", { method: "POST" })).json());
+			}
+		} finally {
+			drawChatGpt();
+		}
+	};
+	const disconnect = async () => {
+		await ask("/chatgpt", { method: "DELETE" });
+		lab.connected = false;
+		drawChatGpt();
+	};
+	let parts = [];
+	if (from === "deepseek") parts = lab.keys.includes("deepseek") ? [] : [el("p", {}, "It needs your DeepSeek key, under Keys.")];
+	else if (lab.connected) parts = [el("p", {}, "Answers on your ChatGPT plan."), button("Disconnect ChatGPT", disconnect)];
+	else if (code) parts = [el("p", {}, "Open ", el("a", { href: code.url, target: "_blank", rel: "noreferrer" }, "ChatGPT's sign-in page"), " and enter this code:"), el("p", { class: "code" }, code.userCode)];
+	else parts = [el("p", {}, "It needs your ChatGPT plan."), button("Connect ChatGPT", connect)];
+	$("chatgpt").hidden = !parts.length;
+	$("chatgpt").replaceChildren(...parts);
+}
+drawChatGpt();
 
 $("name").value = set.called;
 $("name").addEventListener("change", (e) => {
@@ -355,6 +449,7 @@ $("enough").addEventListener("input", (e) => {
 });
 showEnough();
 $("forget").addEventListener("click", () => {
+	answering?.abort();
 	conversation.length = 0;
 	$("feed").replaceChildren();
 	draft = undefined;
@@ -538,6 +633,7 @@ function drawKeys() {
 			drawKeys();
 			drawModels();
 			drawMode();
+			drawChatGpt();
 		};
 		if (has)
 			return el("div", { class: "head" }, el("p", {}, `${name}: saved`), el("button", { type: "button", class: "button small", "aria-label": `Remove the ${name} key`, onclick: tried(async () => {
