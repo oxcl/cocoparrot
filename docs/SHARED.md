@@ -133,8 +133,8 @@ and the server have (at first start, and in Settings); an app with only one uses
 | `unified` | another app receives for this one: Coco Hub, or any UnifiedPush distributor (ntfy…). The message is sealed for the app | `core:push-unified` | always there; `token` is `{"endpoint","p256dh","auth"}` as JSON |
 | `none` | nothing; the app checks now and then (Messenger, Pills) or when it is opened (Jobs) | `NoPush` | nothing |
 
-Messenger, Mail, Jobs and Pills have all four. The other apps have `fcm` only; Birthday has no push. Coco Hub itself has `fcm`
-and `socket` ([`docs/push/API.md`](push/API.md)). Apps are to end with `unified`, `socket` and `none` (docs/OPEN.md §6).
+Messenger, Mail, Jobs, Pills and Calendar have the last three; Birthday and Dialer have no push. Coco Hub itself has `fcm`
+and `socket` ([`docs/push/API.md`](push/API.md)).
 
 - *Telling the server*: the body of `PUT /api/device/push` is `{ transport, token? }`. Messenger also takes it as `push` when
   the phone registers (`POST /api/device/register`); Mail has no register call and also takes `preview`; Jobs has one route
