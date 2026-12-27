@@ -411,6 +411,11 @@ function drawVoice() {
 			el("button", { type: "button", class: "button small", onclick: learn }, has ? "Record again" : "Record my voice"),
 			has && el("button", { type: "button", class: "button small", onclick: tried(() => play(wav(unpack(has)))) }, "Play"),
 			has && el("button", { type: "button", class: "button small", onclick: () => {
+				const url = URL.createObjectURL(wav(unpack(has)));
+				el("a", { href: url, download: "my-voice.wav" }).click();
+				setTimeout(() => URL.revokeObjectURL(url), 60_000);
+			} }, "Download"),
+			has && el("button", { type: "button", class: "button small", onclick: () => {
 				localStorage.removeItem("voice");
 				drawVoice();
 			} }, "Remove")),
