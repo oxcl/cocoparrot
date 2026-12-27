@@ -10,6 +10,16 @@ const SPEAKERS_MS = 3000;
 /** Less speech than this doesn't tell whose it is. */
 const ENOUGH_SECONDS = 1.2;
 const KEPT_SECONDS = 90;
+/** Silence after which it is asked whether the sentence is over; and the same for words that don't change, as others may be talking. */
+const PAUSE_MS = 200;
+const STILL_MS = 500;
+/** What was said, without what is only written differently. */
+const bare = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** Whether it says the same, a few words heard differently aside. */
+function same(a, b) {
+	const [x, y] = [bare(a).split(" "), bare(b).split(" ")];
+	return x.length === y.length && x.filter((word, i) => word !== y[i]).length <= x.length / 3;
+}
 
 export class Live {
 	ready = false;
@@ -21,6 +31,9 @@ export class Live {
 	#names = {};
 	#voices = new Map(); // a speaker → { sum, seconds }: how they sounded so far
 	#draft = "";
+	#drafted = 0; // when it last changed
+	#checked = ""; // the draft that was last asked about
+	#early; // what was given out before ElevenLabs said that the sentence is over
 	#finishing = false;
 	#over = false;
 	// The sound that was sent, as { at, samples }, and where the sentence began that is spoken now. Counted in samples.
@@ -28,7 +41,8 @@ export class Live {
 	#sent = 0;
 	#from = 0;
 
-	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `like()`: from how alike on it is the user. */
+	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `like()`: from how alike on it is the user;
+	 *  `quiet()`: for how long nobody spoke; `isOver(text)`: whether a draft is a whole sentence that needs an answer at once. */
 	constructor(options) {
 		this.#options = options;
 		const { token, language, longest, scribe } = options;
@@ -68,6 +82,23 @@ export class Live {
 		if (this.#finishing) return;
 		this.#waiting.push(piece);
 		if (this.ready && this.#waiting.length >= 10) this.#flush();
+		void this.#check();
+	}
+	/** At a pause: if the sentence is over, it is given out at once. Should the user go on, it is taken back. */
+	async #check() {
+		const text = bare(this.#draft);
+		if (!text || this.#early || text === this.#checked) return;
+		if (this.#options.quiet() < PAUSE_MS && performance.now() - this.#drafted < STILL_MS) return;
+		this.#checked = text;
+		const said = this.#make(this.#draft);
+		const began = performance.now();
+		const [verdict] = await Promise.all([this.#options.isOver(this.#draft).catch(() => undefined), this.#recognise(said)]);
+		// Meanwhile more was said, or the sentence ended.
+		if (!verdict || this.#over || this.#checked !== text || bare(this.#draft) !== text) return;
+		if (said.knowsYou && !said.parts()[0].who?.match(/^(You|Maybe you)$/)) return;
+		this.#early = said;
+		this.#options.onDraft("");
+		this.#options.onSaid(said, { ...verdict, began });
 	}
 	#flush() {
 		while (this.#waiting.length) this.#send(join(this.#waiting.splice(0, 100)));
@@ -95,7 +126,7 @@ export class Live {
 		if (this.#over) return;
 		this.#over = true;
 		this.#socket.close();
-		if (this.#draft) void this.#recognise(this.#add(this.#draft));
+		if (this.#draft && !this.#early) void this.#recognise(this.#add(this.#draft));
 		this.#options.onDraft("");
 	}
 	#lost(why) {
@@ -112,14 +143,23 @@ export class Live {
 			this.ready = true;
 			if (this.#finishing) this.#sendLast();
 		} else if (m.message_type === "partial_transcript") {
-			this.#draft = m.text.trim();
-			this.#options.onDraft(this.#draft);
+			const text = m.text.trim();
+			if (bare(text) !== bare(this.#draft)) this.#drafted = performance.now();
+			this.#draft = text;
+			this.#takeBack(text);
+			if (!this.#early) this.#options.onDraft(text);
 		} else if (m.message_type === "committed_transcript") {
 			this.#draft = "";
 			this.#options.onDraft("");
+			this.#checked = "";
 			const text = m.text.trim();
+			this.#takeBack(text);
 			if (text) {
-				const said = this.#add(text);
+				const said = this.#early ?? this.#add(text);
+				this.#early = undefined;
+				said.text = text;
+				said.to = this.#sent;
+				said.redraw();
 				if (speakers) this.#said.set(m.segment_index, said);
 				else void this.#recognise(said);
 			}
@@ -139,6 +179,13 @@ export class Live {
 			this.#names = m.speaker_names;
 			for (const said of this.#said.values()) said.redraw();
 		} else if (m.error) this.#lost(`ElevenLabs: ${m.error}`);
+	}
+
+	/** What was given out early wasn't all of it. */
+	#takeBack(text) {
+		if (!this.#early || same(this.#early.text, text)) return;
+		this.#options.onTakenBack(this.#early);
+		this.#early = undefined;
 	}
 
 	/** Compares each voice in a sentence with the user's. */
@@ -165,7 +212,7 @@ export class Live {
 		} catch (e) {
 			this.#options.onUnknown(e.message);
 		} finally {
-			said.redraw();
+			said.redraw?.();
 			said.settle();
 		}
 	}
@@ -191,13 +238,18 @@ export class Live {
 		return speaker ?? undefined;
 	}
 	#nameOf(said, id) {
-		// Found out for the speaker as they were called then.
-		const voice = said.voices.get(id) ?? said.voices.get(this.#who(id));
+		// Found out for the speaker as they were called then, or for all of it before there were speakers.
+		const voice = said.voices.get(id) ?? said.voices.get(this.#who(id)) ?? said.voices.get(undefined);
 		const speaker = this.#who(id);
 		const name = speaker ? (this.#names[speaker] ?? `Speaker ${Number(speaker.replace(/\D/g, "")) + 1}`) : "Someone else";
 		return { who: voice?.is ?? (voice || speaker ? name : undefined), alikeness: voice?.alikeness };
 	}
 	#add(text) {
+		const said = this.#make(text);
+		this.#options.onSaid(said);
+		return said;
+	}
+	#make(text) {
 		const said = { text, words: undefined, voices: new Map(), from: this.#from, to: this.#sent };
 		/** What each one said, in turn; nobody's name before that is known. */
 		said.parts = () => {
@@ -217,7 +269,6 @@ export class Live {
 		if (!this.#options.me && !this.#options.scribe.speakers) said.settle();
 		/** Whether the user's voice is known, so that everyone else is somebody else. */
 		said.knowsYou = !!this.#options.me;
-		this.#options.onSaid(said);
 		return said;
 	}
 }

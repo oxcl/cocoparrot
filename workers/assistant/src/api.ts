@@ -56,7 +56,7 @@ api.post("/live", async (c) => {
 	return c.json({ token });
 });
 
-/** Is what was just said for the assistant? */
+/** Is what was just said for the assistant, and all of it? */
 api.post("/gate", async (c) => {
 	const asked = Object(await c.req.json().catch(() => null)) as Record<string, unknown>;
 	const name = short(asked.name, 40);
@@ -64,11 +64,11 @@ api.post("/gate", async (c) => {
 	const gate = GATES.find((g) => g.id === asked.gate);
 	if (!name || !now.length || !gate) throw new HttpError(400, "Expected a name, a model and what was said");
 	const began = Date.now();
-	const sure = await isForIt(c.env, gate.id, name, lines(asked.before), now).catch((e: unknown): never => {
+	const decided = await isForIt(c.env, gate.id, name, lines(asked.before), now).catch((e: unknown): never => {
 		console.error("gate", e);
 		throw new HttpError(502, e instanceof Error ? e.message.slice(0, 300) : String(e));
 	});
-	return c.json({ sure, ms: Date.now() - began });
+	return c.json({ ...decided, ms: Date.now() - began });
 });
 const short = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 /** The last lines of a conversation. */

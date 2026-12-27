@@ -154,6 +154,21 @@ export const LabPage = () => (
 								<output id="enoughs" />
 							</span>
 						</label>
+						<label class="check">
+							<input id="early" type="checkbox" />
+							<span>
+								Answers without waiting for Scribe<small>Clef says at each pause whether you have finished. If you go on, the answer is dropped.</small>
+							</span>
+						</label>
+						<label class="knob">
+							<span>
+								You have finished when this sure<small>Lower is faster, and answers more often before you are done.</small>
+							</span>
+							<span class="range">
+								<input id="finished" type="range" min="0.05" max="0.95" step="0.05" />
+								<output id="finisheds" />
+							</span>
+						</label>
 					</div>
 				</details>
 				<details name="settings">
