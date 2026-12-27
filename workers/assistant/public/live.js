@@ -193,10 +193,11 @@ export class Live {
 		onSaid(said, { ...verdict, drafted: this.#drafted });
 	}
 
-	/** Whether what the gate says holds for this too: a word heard differently may be the one that was missing. */
+	/** Whether what the gate says holds for this too. If it wasn't finished, a word heard differently or a full stop may be what was missing:
+	 *  Scribe writes "Hey, Jarvis-" before "Hey, Jarvis." */
 	#answers(text, asked = this.#asked) {
 		if (!asked) return false;
-		return bare(asked.text) === bare(text) || (same(asked.text, text) && !!asked.verdict && this.#options.finished(asked.verdict));
+		return asked.text === text || (same(asked.text, text) && !!asked.verdict && this.#options.finished(asked.verdict));
 	}
 	/** Finds out whose voice it is while they still speak, so that nobody has to wait for that afterwards. */
 	#follow() {
