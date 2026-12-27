@@ -43,7 +43,7 @@ const set = {
 	listening: {},
 	gate: "@cf/cloudflare/clef-2",
 	enough: 0.5,
-	answerer: "deepseek-flash",
+	answerer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 	thinking: "none",
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
@@ -58,7 +58,7 @@ function change(changes) {
 const lab = await (await ask("/lab")).json();
 const SERVICES = {
 	elevenlabs: { name: "ElevenLabs", about: "hears you", page: "https://elevenlabs.io/app/settings/api-keys" },
-	deepseek: { name: "DeepSeek", about: "for DeepSeek Flash", page: "https://platform.deepseek.com/api_keys" },
+	deepseek: { name: "DeepSeek", about: "for DeepSeek Flash with your own key", page: "https://platform.deepseek.com/api_keys" },
 };
 const answerer = () => lab.answerers.find((a) => a.id === set.answerer);
 
@@ -73,7 +73,7 @@ function drawStart() {
 	const { from, name } = answerer();
 	const steps = [
 		[lab.keys.includes("elevenlabs"), "Give your ElevenLabs key", "It writes down what you say.", "accounts"],
-		[from === "chatgpt" ? lab.connected : lab.keys.includes(from), from === "chatgpt" ? "Connect ChatGPT" : "Give your DeepSeek key", `${name} answers with it. You can pick another one at the top.`, "accounts"],
+		[from === "cloudflare" || (from === "chatgpt" ? lab.connected : lab.keys.includes(from)), from === "chatgpt" ? "Connect ChatGPT" : "Give your DeepSeek key", `${name} answers with it. You can pick another one at the top.`, "accounts"],
 		[!!localStorage.getItem("voice"), "Record your voice", "So that it listens only to you.", "voice"],
 	].filter(([done]) => !done);
 	$("start").hidden = !steps.length && conversation.length > 0;

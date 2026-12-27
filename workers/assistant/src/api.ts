@@ -1,7 +1,7 @@
 // What the page's script asks for (public/lab.js).
 import { HttpError } from "@coco/worker-kit";
 import { Hono } from "hono";
-import { answer, ANSWERERS, THINKING, type Turn } from "./answer";
+import { answer, ANSWERERS, THINKING, type Answerer, type Turn } from "./answer";
 import { GATES, isForIt, type Line } from "./gate";
 import type { AppEnv, HonoEnv } from "./lib";
 import { isKey, livePass, SERVICES, type Service } from "./services";
@@ -102,7 +102,7 @@ api.post("/answer", async (c) => {
 	if (!name || !model || !thinking || turns.at(-1)?.role !== "user") throw new HttpError(400, "Expected a name, a model and what was said");
 	const timeZone = timeZoneOf(asked.timeZone);
 	const began = Date.now();
-	const login = await (model.from === "chatgpt" ? mine(c).login() : mine(c).keys().then(({ deepseek }) => deepseek && { authorization: `Bearer ${deepseek}` })).catch(orSay);
+	const login = await loginFor(c, model).catch(orSay);
 	if (!login) throw new HttpError(409, model.from === "chatgpt" ? "Connect ChatGPT first" : "It needs your DeepSeek key");
 	const stop = new AbortController();
 	const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
@@ -112,7 +112,7 @@ api.post("/answer", async (c) => {
 	const tell = (message: object) => void writer.write(encoder.encode(`${JSON.stringify(message)}\n`)).catch(() => stop.abort());
 	const work = async () => {
 		try {
-			for await (const text of answer(model, { name, thinking, timeZone, turns }, login, stop.signal)) tell({ text });
+			for await (const text of answer(c.env, model, { name, thinking, timeZone, turns }, login, stop.signal)) tell({ text });
 			tell({ ms: Date.now() - began });
 		} catch (e) {
 			if (stop.signal.aborted) return;
@@ -123,6 +123,13 @@ api.post("/answer", async (c) => {
 	c.executionCtx.waitUntil(work().then(() => writer.close()).catch(() => {}));
 	return new Response(readable, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
 });
+/** The headers that say whose account an answer is on; undefined if the user has to give it first. */
+async function loginFor(c: Parameters<typeof mine>[0], { from }: Answerer): Promise<Record<string, string> | undefined> {
+	if (from === "cloudflare") return {};
+	if (from === "chatgpt") return mine(c).login();
+	const { deepseek } = await mine(c).keys();
+	return deepseek ? { authorization: `Bearer ${deepseek}` } : undefined;
+}
 function timeZoneOf(v: unknown): string {
 	try {
 		return new Intl.DateTimeFormat("en", { timeZone: String(v) }).resolvedOptions().timeZone;

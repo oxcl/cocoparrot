@@ -86,6 +86,11 @@ it("decides whether a sentence was for the assistant, from the conversation", as
 it("answers with DeepSeek or on the user's ChatGPT plan, piece by piece", async () => {
 	const ask = (asked: object) => api("/answer", { method: "POST", body: JSON.stringify({ name: "Jarvis", model: "deepseek-flash", thinking: "none", timeZone: "Asia/Yerevan", turns: [{ role: "user", text: "Hi" }], ...asked }) });
 	const said = async (r: Response) => (await r.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
+	const FLASH = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+	await models.set({ [FLASH]: `data: ${JSON.stringify({ choices: [{ delta: { content: "Hey" } }] })}\n\ndata: [DONE]\n\n` });
+	expect(await said(await ask({ model: FLASH }))).toEqual([{ text: "Hey" }, { ms: expect.any(Number) }]);
+	expect((await models.asked())[0].input).toMatchObject({ stream: true, reasoning_effort: "none", messages: [{ role: "system" }, { role: "user", content: "Hi" }] });
+
 	const luna = { model: "gpt-6-luna", thinking: "low" };
 	expect((await ask({})).status).toBe(409);
 	expect((await ask(luna)).status).toBe(409);

@@ -21,7 +21,8 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
   move on to Jev. The name is Jarvis: Scribe wrote "Juno" as "جناب" in Persian.
   With a voice sample only the user can command it: what others say is context and never asked about. In the page, "Wrong"
   corrects a decision, and the next ones build on that.
-- **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash on the user's key, or to GPT-6 Luna in
+- **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash, on Cloudflare (10,000 neurons
+  a day are free, some 400 short answers) or on the user's DeepSeek key, or to GPT-6 Luna in
   fast mode on their ChatGPT plan (`src/chatgpt.ts`, the Codex sign-in). It gets only what was said to the assistant and its own answers,
   never what others said. Written only, not spoken yet, and it can do nothing on a phone.
 - **The page** (`src/web.tsx`, `public/lab.js`): a conversation with the microphone under it; what one sets once is behind the button at the

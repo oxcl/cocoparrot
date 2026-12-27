@@ -113,6 +113,9 @@ export const LabPage = () => (
 				<details name="settings" id="accounts">
 					<summary>Accounts</summary>
 					<div class="fields">
+						<p>
+							Cloudflare: connected<small>Its daily free use pays for Clef and for DeepSeek on Cloudflare.</small>
+						</p>
 						<div id="chatgpt" />
 						<div id="keys" />
 					</div>

@@ -15,7 +15,7 @@ export class Models extends WorkerEntrypoint {
 		asked.push({ model, input: rest });
 		const a = answers[model];
 		if (a === undefined) throw new Error("no such model");
-		return a;
+		return typeof a === "string" ? new Response(a).body : a;
 	}
 }
 export default { fetch: () => new Response("no") };`;
@@ -26,12 +26,14 @@ export default defineConfig({
 			wrangler: { configPath: "./wrangler.jsonc" },
 			remoteBindings: false,
 			miniflare: {
+				// What stops a model reaches the pretend one too.
+				compatibilityFlags: ["enable_abortsignal_rpc"],
 				// The real one can only be reached with an account.
 				ai: { binding: "UNUSED" },
 				serviceBindings: { AI: { name: "models", entrypoint: "Models" } },
 				workers: [
 					fakeAuthWorker({ sessionApp: "assistant", apps: ["assistant"], users: [{ id: 1, username: "owner", kind: "owner" }, { id: 5, username: "mallory", kind: "member", apps: [] }] }),
-					{ name: "models", modules: true, script: models, compatibilityDate: "2026-12-01" },
+					{ name: "models", modules: true, script: models, compatibilityDate: "2026-12-01", compatibilityFlags: ["enable_abortsignal_rpc"] },
 				],
 			},
 		}),
