@@ -1,3 +1,4 @@
+import { MOST } from "./embed.js";
 import { Live } from "./live.js";
 import { join, loud, openMicrophone, pack, Speech, unpack, wav } from "./sound.js";
 
@@ -50,7 +51,7 @@ const set = {
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
 /** How Scribe v3 Live listens, unless changed: less to the background than ElevenLabs' own 0.4 and 100 ms. */
-const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, longest: 1200, like: 0.4, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, words: [] };
+const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, longest: 1200, alike: 0.35, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, words: [] };
 set.listening = { ...SCRIBE, ...set.listening };
 function change(changes) {
 	Object.assign(set, changes);
@@ -128,6 +129,7 @@ function drawMic() {
 async function live() {
 	const speech = new Speech();
 	const opened = performance.now();
+	quietFor = () => performance.now() - speech.spoke;
 	const early = []; // said before there is a connection
 	let session;
 	const pass = ask("/live", { method: "POST" }).then((r) => r.json());
@@ -153,10 +155,13 @@ async function live() {
 		scribe: set.listening,
 		me: myVoice(),
 		embed: (sound) => voiceOf(sound),
-		like: () => set.listening.like,
+		like: () => set.listening.alike,
 		onUnknown: (why) => problem(`Your voice can't be recognised: ${why}`),
 		quiet: () => performance.now() - speech.spoke,
-		ask: (text) => decide([{ who: "Your owner", text }]),
+		ask: (text) => {
+			const first = unfinished();
+			return decide([{ who: "Your owner", text: [first && textOf(first), text].filter(Boolean).join(" ") }], first);
+		},
 		forIt: ({ sure }) => set.early && sure >= set.enough,
 		finished: ({ finished }) => finished >= set.finished,
 		onSaid: (said, verdict) => showSaid(said, speech.spoke, verdict),
@@ -229,7 +234,15 @@ function myVoice() {
 	const sample = localStorage.getItem("voice");
 	if (!sample) return undefined;
 	if (mine?.sample !== sample) {
-		mine = { sample, voice: voiceOf(unpack(sample)).then((v) => v.voice) };
+		// The model takes only a few seconds at once: together they say more.
+		const sound = unpack(sample);
+		const pieces = [];
+		for (let at = 0; at + MOST / 2 <= sound.length; at += MOST) pieces.push(sound.slice(at, at + MOST));
+		mine = { sample, voice: Promise.all(pieces.map(voiceOf)).then((all) => {
+			const sum = all.flatMap(({ voice }) => (voice ? [voice] : [])).reduce((a, b) => a.map((v, i) => v + b[i]));
+			const length = Math.hypot(...sum);
+			return sum.map((v) => v / length);
+		}) };
 		mine.voice.catch(() => {});
 	}
 	return mine.voice;
@@ -258,13 +271,45 @@ function showDraft(text) {
 const conversation = [];
 const REMEMBERED_MS = 600_000;
 
+/** For how long nobody spoke, while the microphone is on. */
+let quietFor = () => Infinity;
+/** Less than this, by the gate, and a sentence waits for its rest. */
+const UNFINISHED = 0.3;
+const REST_MS = 1200;
+const textOf = (line) => line.said.parts().map(({ text }) => text.trim()).join(" ");
+/** The user's last sentence, if Scribe ended it in the middle. `line`: the one after it. */
+function unfinished(line) {
+	const last = conversation[(line ? conversation.indexOf(line) : conversation.length) - 1];
+	return last?.byYou && last.gate?.finished < UNFINISHED && !last.answer && !last.corrected && Date.now() - last.at < 10_000 ? last : undefined;
+}
+/** Makes one sentence of it and the one before, if that wasn't over. */
+function joinUp(line) {
+	const first = unfinished(line);
+	if (!first) return;
+	conversation.splice(conversation.indexOf(first), 1);
+	first.reply?.abort();
+	first.reply = undefined;
+	first.shown.hidden = true;
+	first.card.remove();
+	line.first = first;
+	const own = line.said.parts;
+	line.said.parts = () => {
+		const [start, rest] = [first.said.parts(), own()];
+		return start.at(-1).who === rest[0].who ? [...start.slice(0, -1), { ...rest[0], text: `${start.at(-1).text.trim()} ${rest[0].text.trim()}` }, ...rest.slice(1)] : [...start, ...rest];
+	};
+	line.said.redraw();
+}
 /** The user went on: what was taken for a whole sentence wasn't one. */
 function takeBack(said) {
 	const at = conversation.findIndex((l) => l.said === said);
 	if (at < 0) return;
 	const [line] = conversation.splice(at, 1);
 	line.reply?.abort();
-	line.card.remove();
+	if (line.first) {
+		line.first.at = Date.now();
+		conversation.splice(at, 0, line.first);
+		line.card.replaceWith(line.first.card);
+	} else line.card.remove();
 }
 
 /** `said` changes later, as the speakers are found out: it gets a `redraw`. `ended`: when the last word was over. `early`: what was
@@ -281,7 +326,7 @@ function showSaid(said, ended, early) {
 			return el("div", { class: `said${mine ? " mine" : ""}` }, about && el("small", {}, about), el("p", { class: "bubble", dir: "auto" }, text));
 		}));
 		// It turned out later who spoke.
-		if (line.byYou !== undefined && line.byYou !== byYou(said) && !line.corrected) void judge(line);
+		if (conversation.includes(line) && line.byYou !== undefined && line.byYou !== byYou(said) && !line.corrected) void judge(line);
 	};
 	said.redraw();
 	atEnd(() => {
@@ -291,10 +336,12 @@ function showSaid(said, ended, early) {
 	if (early) {
 		line.times = { ended, drafted: Math.max(ended, early.drafted) };
 		line.byYou = byYou(said);
+		joinUp(line);
 		return showVerdict(line, early);
 	}
 	void said.settled.then(() => {
 		line.times.known = performance.now();
+		if (byYou(said)) joinUp(line);
 		return judge(line);
 	});
 }
@@ -330,7 +377,10 @@ function showVerdict(line, why) {
 	if (typeof why === "object") {
 		const { sure, finished } = why;
 		line.forIt = sure >= set.enough;
-		show(`${Math.round((line.forIt ? sure : 1 - sure) * 100)}% sure · ${Math.round(finished * 100)}% finished`);
+		line.gate = why;
+		const percent = (n) => `${Math.round(n * 100)}%`;
+		show(`${percent(sure)} sure${line.forIt ? "" : `, needs ${percent(set.enough)}`} · ${percent(finished)} finished`);
+		if (line.forIt && !line.reply && finished < UNFINISHED) return void setTimeout(waitForRest, REST_MS, line);
 	} else {
 		line.forIt = false;
 		show(why);
@@ -338,8 +388,17 @@ function showVerdict(line, why) {
 	reply(line);
 }
 
+/** Answers a sentence that seemed unfinished when nothing more comes. */
+function waitForRest(line) {
+	if (!conversation.includes(line) || !line.forIt) return;
+	// Scribe writes a word down half a second after it was said.
+	if (draft || quietFor() < 900) setTimeout(waitForRest, 300, line);
+	else reply(line);
+}
+
 /** Decides whether it was for the assistant. */
 async function judge(line) {
+	const judging = (line.judging = {});
 	line.byYou = byYou(line.said);
 	const all = linesOf(line);
 	const now = all.filter((l) => l.mine);
@@ -348,7 +407,7 @@ async function judge(line) {
 		// It may have been asked at the pause already. If others spoke too, it is another question.
 		const answer = now.length === all.length ? line.said.answer : undefined;
 		const verdict = await (answer?.catch(() => undefined) ?? undefined) ?? (await decide(now, line, all.filter((l) => !l.mine)));
-		if (!line.corrected && conversation.includes(line)) showVerdict(line, verdict);
+		if (!line.corrected && line.judging === judging && conversation.includes(line)) showVerdict(line, verdict);
 	} catch (e) {
 		line.verdict.replaceChildren(el("small", { class: "failed" }, `Couldn't decide: ${e.message}`));
 	}
@@ -541,7 +600,7 @@ function drawScribe() {
 		e.target.reset();
 		drawWords();
 	};
-	$("knowing").replaceChildren(range("like", 0.2, 0.7, 0.01, percent, "Counts as you from", "Lower if it doesn't know you, higher if it takes others for you."));
+	$("knowing").replaceChildren(range("alike", 0.2, 0.7, 0.01, percent, "Counts as you from", "Lower if it doesn't know you, higher if it takes others for you."));
 	$("settings").replaceChildren(
 		el("small", {}, "These count from the next time you turn the microphone on."),
 		check("guess", "Guess when you have finished", "From what you say, not only from the pause."),

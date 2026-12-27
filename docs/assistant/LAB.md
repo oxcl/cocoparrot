@@ -14,7 +14,7 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
   sentence, or a pause. Every word comes with its speaker.
 - **"You"** (`public/voice.js`, `embed.js`): a small model in the browser (WeSpeaker's CAM++, 28 MB, through `GET /api/voice-model`, kept
   there) turns a voice into numbers and compares each sentence with a sample of the user's, which never leaves the browser. On people reading
-  aloud: the same one 0.46 or more, two different ones 0.36 or less; it counts from 0.4. Too short a word goes by how that speaker sounded
+  aloud: the same one 0.46 or more, two different ones 0.39 or less; it counts from 0.35, and from little sound a bit less is "maybe". Too short a word goes by how that speaker sounded
   before. ElevenLabs' own library can do it too, but only for recordings, not in Live.
 - **For the assistant or not** (`src/gate.ts`, `POST /api/gate`): nothing bigger may run for talk that isn't meant for it. Clef 2 gets each
   sentence with the conversation before it (who, how long ago, whether it was for the assistant) and says how sure it is. The owner may
@@ -24,8 +24,10 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
 - **Without waiting for Scribe** (`Live.#consider`): Scribe takes about 0.8 s to end a sentence, and its speaker labels come up to a second
   later. So the voice is checked while the user still speaks (`#follow`), and after 0.1 s of silence the draft goes to the gate, which also
   says whether they have finished. It is answered at once if the gate, or Scribe's own `turn_probability`, thinks so, or after 0.45 s of silence.
-  Scribe also gets 0.6 s of silence at once at a pause, as it counts silence in sound and not in time.
+  Scribe also gets 0.5 s of silence at once at a pause, as it counts silence in sound and not in time.
   If more words come, the answer is taken back and the longer sentence is judged. Speaker labels only correct it afterwards.
+- **Cut in two**: if the gate says that a sentence isn't finished (under 30%), the answer waits a moment, and what the user says next is joined to
+  it and judged as one.
 - **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash, on Cloudflare (10,000 neurons
   a day are free, some 400 short answers) or on the user's DeepSeek key, or to GPT-6 Luna in
   fast mode on their ChatGPT plan (`src/chatgpt.ts`, the Codex sign-in). It gets only what was said to the assistant and its own answers,

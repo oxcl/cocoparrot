@@ -9,15 +9,17 @@ const LAST_WORDS_MS = 3000;
 const SPEAKERS_MS = 3000;
 /** Less speech than this doesn't tell whose it is. */
 const ENOUGH_SECONDS = 1.2;
+/** From so little it may come out that much lower than it is. */
+const UNSURE = 0.12;
 const KEPT_SECONDS = 90;
 /** So much is as good as more. */
-const PLENTY_SECONDS = 4;
+const PLENTY_SECONDS = 2.5;
 /** Silence after which it is asked whether the sentence is over; and the same for words that don't change, as others may be talking. */
 const PAUSE_MS = 100;
 const STILL_MS = 400;
 /** At a pause Scribe gets this much silence at once: it counts silence in sound, not in time, and holds the last words back until then. */
-const HURRY_MS = 600;
-const HURRY_AFTER_MS = 200;
+const HURRY_MS = 500;
+const HURRY_AFTER_MS = 250;
 /** So much of a voice is enough to begin with. */
 const FIRST_SECONDS = 0.6;
 /** After so much silence it is over, whatever the models think. */
@@ -48,7 +50,7 @@ export class Live {
 	#asked; // { text, answer, verdict }: what the gate says about a draft
 	#speaks; // where the sound of the sentence begins
 	#heard; // { voice, seconds, alikeness, whole, to }: the voice in it so far
-	#following = false;
+	#following; // finding that out: a promise, while it lasts
 	#hurried = true; // whether Scribe got its silence in this pause
 	#early; // what was given out before ElevenLabs said that the sentence is over
 	#finishing = false;
@@ -120,14 +122,14 @@ export class Live {
 	 *  taken back. */
 	#consider() {
 		if (!this.#draft || this.#early || this.#over) return;
-		const { quiet, ask, forIt, finished, like, onDraft, onSaid } = this.#options;
+		const { quiet, ask, forIt, finished, onDraft, onSaid } = this.#options;
 		const now = performance.now();
 		const silent = quiet();
 		const still = now - this.#drafted;
 		const heard = this.#heard;
 		if (!same(this.#asked?.text ?? "", this.#draft)) {
 			// Nothing is asked about others.
-			if ((silent < PAUSE_MS && still < STILL_MS) || (heard?.seconds >= ENOUGH_SECONDS && heard.alikeness < like())) return;
+			if ((silent < PAUSE_MS && still < STILL_MS) || (heard && !this.#whose(heard, heard.seconds).is)) return;
 			const asked = (this.#asked = { text: this.#draft, answer: ask(this.#draft) });
 			asked.answer.then((verdict) => (asked.verdict = verdict), () => {});
 			return;
@@ -146,25 +148,36 @@ export class Live {
 	}
 
 	/** Finds out whose voice it is while they still speak, so that nobody has to wait for that afterwards. */
-	async #follow() {
-		const { me, embed, quiet } = this.#options;
+	#follow() {
+		const { me, quiet } = this.#options;
 		if (!me || this.#following || this.#speaks === undefined || this.#heard?.seconds >= PLENTY_SECONDS) return;
 		const fresh = this.#sent - (this.#heard?.to ?? this.#speaks);
 		// Once more when they stop: a short sentence is over before there was enough of it.
 		if (fresh < (quiet() < PAUSE_MS || this.#heard?.whole ? RATE * FIRST_SECONDS : RATE / 10)) return;
-		this.#following = true;
 		const from = this.#speaks;
+		this.#following = this.#listen(from, this.#sent, quiet() >= PAUSE_MS).then((heard) => {
+			this.#following = undefined;
+			if (from === this.#speaks) this.#heard = heard;
+			return heard;
+		});
+	}
+	async #listen(from, to, whole) {
+		const { me, embed, onUnknown } = this.#options;
 		try {
-			const whole = quiet() >= PAUSE_MS;
-			const to = this.#sent;
 			const { seconds, voice } = await embed(join(this.#cut(from, to)));
-			const mine = await me;
-			if (from === this.#speaks) this.#heard = { seconds, voice, whole, to, alikeness: voice ? alike(voice, mine) : 0 };
+			return { seconds, whole, to, alikeness: voice ? alike(voice, await me) : 0 };
 		} catch (e) {
-			this.#options.onUnknown(e.message);
-		} finally {
-			this.#following = false;
+			onUnknown(e.message);
+			return undefined;
 		}
+	}
+	/** Whose voice a whole sentence is, by what was found out meanwhile. */
+	async #settle(said, heard) {
+		if (heard) {
+			said.voices.set(undefined, this.#whose(heard, heard.seconds));
+			said.redraw();
+			said.settle();
+		} else await this.#recognise(said);
 	}
 	#flush() {
 		while (this.#waiting.length) this.#send(join(this.#waiting.splice(0, 100)));
@@ -223,7 +236,7 @@ export class Live {
 			this.#options.onDraft("");
 			const text = tidy(m.text);
 			this.#takeBack(text);
-			const [asked, heard] = [this.#asked, this.#heard];
+			const [asked, heard] = [this.#asked, this.#heard ?? this.#following];
 			this.#asked = this.#heard = this.#speaks = undefined;
 			if (text) {
 				const said = this.#early ?? this.#make(text);
@@ -238,11 +251,7 @@ export class Live {
 				}
 				this.#early = undefined;
 				if (speakers) this.#said.set(m.segment_index, said);
-				if (heard?.seconds >= ENOUGH_SECONDS) {
-					said.voices.set(undefined, this.#whose(heard, heard.seconds));
-					said.redraw();
-					said.settle();
-				} else void this.#recognise(said);
+				void Promise.resolve(heard).then((h) => this.#settle(said, h));
 			}
 			this.#drafting = "";
 			this.#from = this.#sent;
@@ -297,7 +306,9 @@ export class Live {
 		}
 	}
 	#whose({ alikeness }, seconds) {
-		return { alikeness, is: alikeness >= this.#options.like() ? "You" : seconds >= ENOUGH_SECONDS ? undefined : "Maybe you" };
+		const least = this.#options.like();
+		const maybe = seconds < ENOUGH_SECONDS || (seconds < PLENTY_SECONDS && alikeness >= least - UNSURE);
+		return { alikeness, is: alikeness >= least ? "You" : maybe ? "Maybe you" : undefined };
 	}
 	#cut(from, to) {
 		return this.#sound.filter((s) => s.at < to && s.at + s.samples.length > from).map((s) => s.samples.subarray(Math.max(0, from - s.at), to - s.at));

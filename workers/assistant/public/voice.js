@@ -4,7 +4,8 @@ import { embed } from "./embed.js";
 
 const MODEL = "/api/voice-model";
 ort.env.wasm.wasmPaths = "/runtime/";
-ort.env.wasm.numThreads = 1; // more need a page that is isolated from others
+// More than one needs a page that is isolated from others (public/_headers, index.tsx).
+ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.ceil(navigator.hardwareConcurrency / 2)) : 1;
 
 async function load() {
 	const kept = await caches.open("voice-model");
