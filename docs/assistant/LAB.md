@@ -53,8 +53,12 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
 - **Interrupting GPT Live** (`public/guard.js`, `into.js`): by itself it didn't notice the owner speaking into it, and it has no settings for that nor for whose voice
   counts. So the page stands in between. While only it speaks it gets silence. Somebody speaking into it is noticed as in `live.js` (the same `into.js`): it is
   paused in the page (`player.js`), so that the user's voice is clear again, and GPT Live gets that (`sender.js`). If it is the user, the rest of the answer is never heard,
-  it is struck through, and GPT Live is told how much was heard (`POST /api/gpt-live/heard`, `session.context.append`). Somebody else is let in for at
-  most a second, until their voice is known; after that nothing passes for 15 s unless it is the user, and an answer to them isn't heard.
+  it is struck through, and GPT Live is told how much was heard (`POST /api/gpt-live/heard`, `session.context.append`). Somebody else is let in for
+  1.2 s, until their voice is known; after that nothing passes for 15 s unless it is the user, and an answer to them isn't heard. A voice
+  that spoke into it is distorted, and the owner's was taken for another one: then only that breath is kept out.
+- **Its voice must be played at the phone's own rate** (`call.js`): through an `AudioContext` of 24 kHz it was in the microphone at a loudness of 345 instead of 2
+  (recordings 466766e3 and f589e329, Firefox on Android), and drowned the owner out. After an interruption it is heard again only after 0.6 s of silence, because
+  GPT Live often goes on with the old answer, as another turn.
 - **Testing in Firefox**, which the owner uses: a downloaded Firefox needs a sound device (`pulseaudio` with `module-null-sink`), or no `AudioContext` starts.
 - **Recordings** (`public/record.js`, `src/recordings.ts`): at the owner's wish every test is recorded while the microphone is on (a switch in the
   settings): the microphone's sound, what the assistant plays and when, and each decision. For a week, in the D1 database `coco-assistant`.

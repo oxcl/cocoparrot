@@ -14,12 +14,13 @@ const FRESH_PIECES = 60;
 const FEWEST_PIECES = 12;
 /** While it still sounds, the phone distorts the voice of whoever speaks into it: that much after the pause is left out too. */
 const DISTORTED_PIECES = 20;
-/** A word that short doesn't tell whose it is. This much of it after the pause is enough, unless it is plainly another voice. */
+/** A word that short doesn't tell whose it is. This much of it after the pause is enough. */
 const WORD_PIECES = 15;
-const OTHER = 0.05;
-const PLAINLY_SECONDS = 0.8;
-/** The same while somebody else has been speaking. */
+/** While somebody else has been speaking, so much tells that it is them again. */
 const AGAIN_SECONDS = 0.5;
+const OTHER = 0.05;
+/** Words that are written down so soon after somebody spoke into it are what they said. */
+const WRITTEN_MS = 4000;
 /** For so long after somebody else spoke, nothing passes before it is known that it is the user. So many pieces are kept for then. */
 const WARY_MS = 15_000;
 const HELD_PIECES = 200;
@@ -35,9 +36,11 @@ export class Guard {
 	#asking = false;
 	#shut = false; // whether what is said is kept from it
 	#held = []; // what the user said meanwhile, if it is them
+	#over = false; // whether it was begun while the model spoke, which distorts it
 	#stranger = -Infinity; // when somebody else spoke last
 	#asked = false; // whether the user said something that has no answer yet
 	#before = false; // the same, before this breath
+	#spokenInto = -Infinity; // when somebody spoke into it last
 	#words = false; // whether it wrote down words since somebody spoke into it
 
 	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `quiet()`: for how long nobody spoke; `voice`: what the
@@ -53,14 +56,15 @@ export class Guard {
 			words: () => this.#words,
 			onSpokenInto: () => {
 				this.#words = false;
+				this.#spokenInto = performance.now();
 				this.#begin();
+				this.#over = true;
 				voice.pause();
 			},
 			onSomebody: (_, since) => (this.#clean = Math.max(1, since - DISTORTED_PIECES)),
 			onInterrupted: () => this.#interrupted(),
 			onNobody: () => {
-				const word = this.#speech >= WORD_PIECES && !this.#shut && !(this.#heard?.alikeness < OTHER);
-				if (word) this.#interrupted();
+				if (this.#speech >= WORD_PIECES && !this.#shut) this.#interrupted();
 				else voice.goOn();
 			},
 		});
@@ -95,20 +99,26 @@ export class Guard {
 	/** The model wrote down words of the user. */
 	wrote() {
 		this.#words = true;
-		if (this.#options.voice.paused && !this.#shut) this.#interrupted();
+		const { voice } = this.#options;
+		if (!this.#shut && voice.saying && performance.now() - this.#spokenInto < WRITTEN_MS) this.#interrupted();
 	}
 
 	#begin() {
 		this.#breath = [];
 		this.#speech = this.#fresh = 0;
 		this.#heard = undefined;
+		this.#over = false;
 		this.#held = [];
 		this.#before = this.#asked;
 		this.#shut = !!this.#options.me && performance.now() - this.#stranger < WARY_MS;
 	}
 	#interrupted() {
-		if (!this.#options.voice.paused) return;
+		this.#spokenInto = -Infinity;
 		this.#asked = true;
+		// What was spoken into it is distorted: from here on the voice is clear.
+		this.#breath = [];
+		this.#speech = this.#fresh = 0;
+		this.#shut = false;
 		this.#options.onInterrupted();
 	}
 	async #recognise() {
@@ -140,8 +150,9 @@ export class Guard {
 			this.#shut = false;
 			this.#asked = true;
 			send(this.#held.splice(0));
-		} else if (!is || (heard.seconds >= (this.#shut ? AGAIN_SECONDS : PLAINLY_SECONDS) && heard.alikeness < OTHER)) {
-			this.#stranger = performance.now();
+		} else if (!is || (this.#shut && heard.seconds >= AGAIN_SECONDS && heard.alikeness < OTHER)) {
+			// A distorted voice can be the user's after all: that keeps out only this breath.
+			if (!this.#over) this.#stranger = performance.now();
 			if (!this.#shut) note("stranger");
 			this.#shut = true;
 			this.#held = [];
