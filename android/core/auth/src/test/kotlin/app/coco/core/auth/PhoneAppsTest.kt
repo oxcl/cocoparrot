@@ -74,7 +74,7 @@ class PhoneAppsTest {
     Robolectric.buildContentProvider(OtherApp::class.java).create("$CALENDAR.signin")
   }
 
-  private fun signedIn(username: String, authUrl: String = DEFAULT_URLS.authUrl) = Bundle().apply {
+  private fun signedIn(username: String, authUrl: String = URLS.authUrl) = Bundle().apply {
     putString(PhoneApps.USERNAME, username)
     putString(PhoneApps.AUTH_URL, authUrl)
   }

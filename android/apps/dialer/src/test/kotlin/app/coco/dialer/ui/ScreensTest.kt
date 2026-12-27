@@ -123,7 +123,7 @@ class ScreensTest {
       override fun encrypt(plain: ByteArray) = plain
       override fun decrypt(sealed: ByteArray) = sealed
     }
-    val store = SecureTokenStore(MemoryKeyValueStore(), cipher, ServerUrls("https://auth.test", "https://d.test"))
+    val store = SecureTokenStore(MemoryKeyValueStore(), cipher).apply { servers = ServerUrls("https://auth.test", "https://d.test") }
     CocoAuth::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(CocoAuth, CocoAccount(store, "dialer", "Test phone", engine = MockEngine { respond("{}") }))
   }
 

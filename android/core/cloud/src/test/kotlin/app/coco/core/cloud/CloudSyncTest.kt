@@ -41,7 +41,7 @@ class CloudSyncTest {
     else if (req.headers[HttpHeaders.Authorization] != "Bearer a") respond("{}", HttpStatusCode.Unauthorized, json)
     else respond("""{"user":{"id":1,"username":"owner","kind":"owner","apps":["birthday"]}}""", headers = json)
   }
-  private val account = CocoAccount(SecureTokenStore(MemoryKeyValueStore(), Open, ServerUrls("", "")), "birthday", "Pixel", engine = auth)
+  private val account = CocoAccount(SecureTokenStore(MemoryKeyValueStore(), Open), "birthday", "Pixel", engine = auth)
 
   /** An AI service that knows one key and one model. */
   private val ai = MockEngine { req ->

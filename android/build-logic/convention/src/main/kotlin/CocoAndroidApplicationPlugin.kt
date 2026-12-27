@@ -19,8 +19,6 @@ class CocoAndroidApplicationPlugin : Plugin<Project> {
         val code = providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull() ?: 1
         versionCode = code
         versionName = "0.1.$code"
-        // Coco Auth, shared by every app; changeable on the sign-in screen ("Server").
-        buildConfigField("String", "DEFAULT_AUTH_URL", "\"https://auth.cocoparrot.com\"")
       }
       buildFeatures.buildConfig = true
       // The dependency list AGP hides in the APK, encrypted for Google Play: only the Play Store reads it, F-Droid refuses it.

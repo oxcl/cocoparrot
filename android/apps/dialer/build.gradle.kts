@@ -9,31 +9,8 @@ android {
   defaultConfig {
     applicationId = "com.cocoparrot.dialer"
     minSdk = 29 // the phone role
-    buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://dialer.cocoparrot.com\"")
-  }
-  flavorDimensions += "distribution"
-  productFlavors {
-    // The owner's build, with the owner's servers.
-    create("full") {
-      dimension = "distribution"
-      isDefault = true
-    }
-    // For F-Droid and GitHub: no servers of the owner's.
-    create("foss") {
-      dimension = "distribution"
-      buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
-      buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
-    }
-  }
-  // No block of dependency metadata (signed for Google) in the APK.
-  dependenciesInfo {
-    includeInApk = false
-    includeInBundle = false
   }
 }
-
-// The name every other module has for its unit tests, so that `./gradlew testDebugUnitTest` runs these too.
-tasks.register("testDebugUnitTest") { dependsOn("testFullDebugUnitTest", "testFossDebugUnitTest") }
 
 dependencies {
   implementation(project(":core:common"))

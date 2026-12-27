@@ -92,10 +92,6 @@ internal fun ServerForm(account: CocoAccount, appName: String, onSaved: (ServerU
   PrimaryButton(onClick = ::save, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
     if (busy) Busy() else Text("Use this server")
   }
-  val defaults = account.defaultServers
-  if (defaults.isComplete && (auth != defaults.authUrl || server != defaults.serverUrl)) {
-    TextButton(onClick = { auth = defaults.authUrl; server = defaults.serverUrl; result = ServerCheck.Result() }) { Text("Fill in the usual server") }
-  }
   if (onCancel != null) TextButton(onClick = onCancel) { Text("Cancel") }
 }
 

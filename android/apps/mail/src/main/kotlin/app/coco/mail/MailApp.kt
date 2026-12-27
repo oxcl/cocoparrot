@@ -130,8 +130,6 @@ class MailApp : Application() {
       CocoAuthConfig(
         app = "mail",
         appName = MailBrand.appName,
-        defaultAuthUrl = BuildConfig.DEFAULT_AUTH_URL,
-        defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
         debug = BuildConfig.DEBUG,
       ),
     )

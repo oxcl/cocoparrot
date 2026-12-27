@@ -5,8 +5,8 @@
 #   ./release.sh build <app>     builds one app's release APKs, checks them and signs them into out/<app>/
 #   ./release.sh publish <dir>   publishes each <dir>/<app>/ as the GitHub release tagged <app>, then moves the tag here
 # One release per app, tagged <app> and moved to each new build, so its link always gives the newest APK:
-#   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (Coco itself: coco.apk; and …-foss.apk when it has a foss build:
-# no Google code, no servers set). Signed with the key every Coco app shares (README, "Keystores").
+#   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (Coco Hub: coco.apk, which can use Google's push, and coco-foss.apk
+# without Google's code). Signed with the key every Coco app shares (README, "Keystores").
 # build needs ANDROID_HOME, VERSION_CODE, COCO_KEYSTORE and COCO_KEYSTORE_PASSWORD (files);
 # publish needs GH_TOKEN and VERSION_CODE.
 set -euo pipefail
@@ -62,13 +62,12 @@ build() {
   if [ -d "apps/$app/build/outputs/apk/foss" ]; then
     cp "apps/$app/build/outputs/apk/full/release/"*.apk "$dir/$name.apk"
     cp "apps/$app/build/outputs/apk/foss/release/"*.apk "$dir/$name-foss.apk"
-    # The page that leads back from Cloudflare (workers/login) is the one address of ours there.
-    lacks "$dir/$name-foss.apk" cocoparrot.com
   else
     cp "apps/$app/build/outputs/apk/release/"*.apk "$dir/$name.apk"
   fi
-  # Google's code is only in the Hub's own build.
+  # No servers of ours: the page that leads back from Cloudflare (workers/login) is the one address. Google's code is only in the Hub.
   for apk in "$dir"/*.apk; do
+    lacks "$apk" cocoparrot.com
     if [ "$apk" != "$dir/coco.apk" ]; then lacks "$apk" com/google/firebase; lacks "$apk" com/google/android/gms; fi
   done
   for apk in "$dir"/*.apk; do sign "$app" "$apk"; done
@@ -84,6 +83,10 @@ publish() {
     [ "$app" != coco ] || title="Coco Hub 0.1.$VERSION_CODE"
     if gh release view "$app" > /dev/null 2>&1; then
       gh release upload "$app" "$dir"*.apk --clobber
+      # What isn't built any more would stay at its last version.
+      for old in $(gh release view "$app" --json assets --jq '.assets[].name'); do
+        [ -f "$dir$old" ] || gh release delete-asset "$app" "$old" --yes
+      done
       gh release edit "$app" --title "$title" --notes "Built from $sha."
     else
       gh release create "$app" "$dir"*.apk --target "$sha" --latest=false --title "$title" --notes "Built from $sha."

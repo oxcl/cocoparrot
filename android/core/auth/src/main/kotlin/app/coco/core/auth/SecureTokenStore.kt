@@ -19,8 +19,8 @@ data class StoredSession(
 data class EndedSession(val user: AuthUser, val reason: String)
 
 /**
- * Where the app signs in (Coco Auth) and which product server it talks to. Changeable on the sign-in screen; empty in a
- * build without servers of its own, until the person entered theirs.
+ * Where the app signs in (Coco Auth) and which product server it talks to. Empty until an app set
+ * them up or the person entered theirs; no build comes with any.
  */
 @Serializable
 data class ServerUrls(val authUrl: String, val serverUrl: String) {
@@ -32,11 +32,7 @@ data class ServerUrls(val authUrl: String, val serverUrl: String) {
  * in [kv] (a SharedPreferences file excluded from cloud backup and device transfer). A blob that can't be decrypted
  * (e.g. restored onto another phone) counts as signed out.
  */
-class SecureTokenStore(
-  kv: KeyValueStore,
-  cipher: TokenCipher,
-  val defaults: ServerUrls,
-) {
+class SecureTokenStore(kv: KeyValueStore, cipher: TokenCipher) {
   private val sealed = SealedStore(kv, cipher)
 
   @Volatile private var cachedSession: StoredSession? = null
@@ -49,7 +45,6 @@ class SecureTokenStore(
       if (!sessionLoaded) {
         cachedSession = sealed.read(KEY_SESSION, StoredSession.serializer())
         sessionLoaded = true
-        if (cachedSession != null) keepServers()
       }
       return cachedSession
     }
@@ -57,10 +52,7 @@ class SecureTokenStore(
       sealed.write(KEY_SESSION, value, StoredSession.serializer())
       cachedSession = value
       sessionLoaded = true
-      if (value != null) {
-        ended = null
-        keepServers()
-      }
+      if (value != null) ended = null
     }
 
   /** Set while the last session is one the server ended; signing in or out clears it. */
@@ -68,11 +60,6 @@ class SecureTokenStore(
   var ended: EndedSession?
     get() = sealed.read(KEY_ENDED, EndedSession.serializer())
     set(value) = sealed.write(KEY_ENDED, value, EndedSession.serializer())
-
-  /** A session belongs to the servers it was opened at, whatever [defaults] a later version of the app comes with. */
-  private fun keepServers() {
-    if (KEY_SERVERS !in sealed && servers.isComplete) servers = servers
-  }
 
   /** Reads the session from storage again (another refresh may have stored a newer pair). */
   @Synchronized
@@ -83,7 +70,7 @@ class SecureTokenStore(
 
   @get:Synchronized @set:Synchronized
   var servers: ServerUrls
-    get() = cachedServers ?: (sealed.read(KEY_SERVERS, ServerUrls.serializer()) ?: defaults).also { cachedServers = it }
+    get() = cachedServers ?: (sealed.read(KEY_SERVERS, ServerUrls.serializer()) ?: ServerUrls("", "")).also { cachedServers = it }
     set(value) {
       sealed.write(KEY_SERVERS, value, ServerUrls.serializer())
       cachedServers = value

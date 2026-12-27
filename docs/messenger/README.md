@@ -35,12 +35,9 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
 - **Names** come from the phone's own contacts (`data/Contacts.kt`) and stay on the phone: the server only knows numbers.
 - **Sending**: a long text is sent once the radio confirmed every part (`sms/PartsLeft.kt`). Sending a failed one again
   is a new message; the failed one is no longer shown (`withoutResent`).
-- **Two builds**, both in every release: `coco-messenger.apk` (Google push, and the owner's servers as defaults) and
-  `coco-messenger-foss.apk` (no Google code at all and no default server: sign-in asks for yours).
 - **Your own server**: the app sets it up on your Cloudflare account ([`OPEN.md`](../OPEN.md) §2). For one deployed by hand,
   "I have a server already" takes its addresses ([`DEPLOY.md`](../DEPLOY.md), "Your own server").
-- **How notifications arrive**: asked once sync is on, changeable under Settings, account. Google push (the `full` build, on a
-  server with a Firebase key), **Always connected** (the app's own WebSocket, with a permanent notification) or **Check
+- **How notifications arrive**: asked once sync is on, changeable under Settings, account. Coco Hub, **Always connected** (the app's own WebSocket, with a permanent notification) or **Check
   now and then** (about every 15 minutes, nothing stays running).
 
 - **First start** (`ui/FirstStart.kt`, the shared `core:onboarding`): slides, becoming the phone's SMS app (needed to receive SMS),

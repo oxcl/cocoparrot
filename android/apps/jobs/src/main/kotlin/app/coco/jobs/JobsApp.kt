@@ -75,8 +75,6 @@ class JobsApp : Application() {
       CocoAuthConfig(
         app = APP_ID,
         appName = JobsBrand.appName,
-        defaultAuthUrl = BuildConfig.DEFAULT_AUTH_URL,
-        defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
         debug = BuildConfig.DEBUG,
       ),
     )

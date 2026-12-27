@@ -11,25 +11,16 @@ android {
   defaultConfig {
     applicationId = "com.cocoparrot.coco"
     minSdk = 28
-    buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://push.cocoparrot.com\"")
   }
   flavorDimensions += "distribution"
   productFlavors {
-    // With Google's push, from a Firebase project the person brings; and the owner's servers.
+    // With Google's push, from a Firebase project the person brings.
     create("full") {
       dimension = "distribution"
       isDefault = true
     }
-    // For F-Droid: no Google code and no servers of the owner's.
-    create("foss") {
-      dimension = "distribution"
-      buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
-      buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
-    }
-  }
-  dependenciesInfo {
-    includeInApk = false
-    includeInBundle = false
+    // For F-Droid: no Google code.
+    create("foss") { dimension = "distribution" }
   }
 }
 

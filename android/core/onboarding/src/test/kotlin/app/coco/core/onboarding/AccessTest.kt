@@ -45,7 +45,7 @@ class AccessTest {
   private var runs = 0
 
   @Before fun account() {
-    CocoAuth.init(app, CocoAuthConfig(app = "test", appName = "Test", defaultAuthUrl = "", defaultServerUrl = "", debug = false))
+    CocoAuth.init(app, CocoAuthConfig(app = "test", appName = "Test", debug = false))
   }
 
   private fun button(permission: AppPermission = contacts) = compose.setContent {

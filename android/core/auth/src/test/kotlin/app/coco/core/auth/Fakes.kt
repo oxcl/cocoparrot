@@ -11,9 +11,9 @@ class FakeCipher : TokenCipher {
   }
 }
 
-val DEFAULT_URLS = ServerUrls("https://auth.test", "https://app.test")
+val URLS = ServerUrls("https://auth.test", "https://app.test")
 
-fun newStore(kv: MemoryKeyValueStore = MemoryKeyValueStore()) = SecureTokenStore(kv, FakeCipher(), DEFAULT_URLS)
+fun newStore(kv: MemoryKeyValueStore = MemoryKeyValueStore()) = SecureTokenStore(kv, FakeCipher()).apply { if (!servers.isComplete) servers = URLS }
 
 val ANN = AuthUser(id = 7, username = "ann", kind = "member", apps = listOf("mail", "messenger"))
 

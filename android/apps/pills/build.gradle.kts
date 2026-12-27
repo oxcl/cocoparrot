@@ -11,26 +11,8 @@ android {
   defaultConfig {
     applicationId = "com.cocoparrot.pills"
     minSdk = 28
-    buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://pills.cocoparrot.com\"")
-  }
-  flavorDimensions += "distribution"
-  productFlavors {
-    // The owner's build: with the owner's servers.
-    create("full") {
-      dimension = "distribution"
-      isDefault = true
-    }
-    // For F-Droid: no servers of the owner's.
-    create("foss") {
-      dimension = "distribution"
-      buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
-      buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
-    }
   }
 }
-
-// The name every other module has for its unit tests, so that `./gradlew testDebugUnitTest` runs these too.
-tasks.register("testDebugUnitTest") { dependsOn("testFullDebugUnitTest", "testFossDebugUnitTest") }
 
 dependencies {
   implementation(project(":core:common"))

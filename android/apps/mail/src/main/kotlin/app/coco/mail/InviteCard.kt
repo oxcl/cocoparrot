@@ -40,10 +40,10 @@ import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton
 import java.time.ZoneId
 
-/** The event in the Coco Calendar app, or its web page when the app isn't on this phone; null when there is neither. */
+/** The event in the Coco Calendar app; null when that isn't on this phone. */
 private fun calendarIntent(context: Context, eventId: String): Intent? {
   val app = Intent(Intent.ACTION_VIEW, Uri.parse("cococalendar://event/${Uri.encode(eventId)}")).setPackage("com.cocoparrot.calendar")
-  return if (app.resolveActivity(context.packageManager) != null) app else BuildConfig.CALENDAR_URL.takeIf { it.isNotEmpty() }?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) }
+  return app.takeIf { it.resolveActivity(context.packageManager) != null }
 }
 
 fun openInCalendar(context: Context, eventId: String) {

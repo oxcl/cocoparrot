@@ -10,10 +10,6 @@ data class CocoAuthConfig(
   val app: String,
   /** Shown to people ("Coco Mail"). */
   val appName: String,
-  /** Empty (like [defaultServerUrl]) in a build without servers of its own: signing in then starts with entering them. */
-  val defaultAuthUrl: String,
-  /** The product's own backend. */
-  val defaultServerUrl: String,
   /** Debug builds may use http://10.0.2.2 / http://localhost. */
   val debug: Boolean,
 )
@@ -30,11 +26,7 @@ object CocoAuth {
   fun init(context: Context, config: CocoAuthConfig): CocoAccount {
     instance?.let { return it }
     this.config = config
-    val store = SecureTokenStore(
-      SharedPreferencesStore(context, SecureTokenStore.PREFS_FILE),
-      KeystoreTokenCipher(),
-      ServerUrls(config.defaultAuthUrl, config.defaultServerUrl),
-    )
+    val store = SecureTokenStore(SharedPreferencesStore(context, SecureTokenStore.PREFS_FILE), KeystoreTokenCipher())
     return CocoAccount(
       store = store,
       app = config.app,

@@ -57,7 +57,7 @@ that fails, after which the database is put back.
 - **"Sign in with Cloudflare"** (`CloudLogin` in `apps/coco`): OAuth with PKCE, no secret in the app and nothing to copy. The browser
   comes back to `https://login.cocoparrot.com/cloudflare` (`workers/login`, files only), which opens the Hub: Cloudflare takes no address
   of an app, an address on the phone itself hung in the owner's browser, and third-party apps may not use the way with a code that
-  Wrangler has. That page is the one address of ours in the Hub's `foss` build. `CloudLogin.CLIENT` is its public id there,
+  Wrangler has. That page is the one address of ours in the apps. `CloudLogin.CLIENT` is its public id there,
   registered on the owner's account (Manage Account → OAuth clients). Its scopes: Workers Edit, D1 Edit, R2 Edit, Account Settings Read. A client starts private, for members of that account only; for everybody else it has to be made
   public, which takes a logo and a website whose domain is verified, and can't be undone.
 - **In an app**: `alias(libs.plugins.coco.server)` packs the bundle (it needs `npm ci` in the root; the worker has the app's folder name);
@@ -125,12 +125,9 @@ server and its updates, AI, notifications. An app that was only updated doesn't 
 
 ## 6. One build
 
-The flavors `full` and `foss` go away: one APK, without Google code and without the owner's addresses, for GitHub, F-Droid and
-Google Play. Only Coco Hub has a second one, with Google's push.
+One APK per app, without Google code and without the owner's addresses, for GitHub, F-Droid and Google Play. Only Coco Hub has a
+second one, with Google's push.
 
-- **Order matters.** The owner's installed apps kept the addresses of the servers only in the build until 25 December 2026;
-  since then they are stored with the session (`SecureTokenStore.keepServers`). The defaults may go only once the owner's phones
-  have run such a version.
 - **Our signature everywhere.** The apps recognise each other by their key (`CocoApps.isOurs`: reminders of all apps
   in Coco Hub, one tap sign-in). F-Droid signs with keys of its own unless it can build the same APK byte for byte, and
   then ships ours. So builds have to be reproducible.
@@ -139,7 +136,7 @@ Google Play. Only Coco Hub has a second one, with Google's push.
 
 | | |
 |---|---|
-| Server addresses kept; no wipe for an ended session (core:auth) | done |
+| No wipe for an ended session (core:auth) | done |
 | Setting up and updating a server (core:cloud) | done |
 | Screens: Sync, set-up, server update | done |
 | The app says when there is a newer one (core:update) | done |
@@ -151,4 +148,5 @@ Google Play. Only Coco Hub has a second one, with Google's push.
 | First start: Mail | done; setting up its server waits for core:cloud |
 | First start: the others | their sessions |
 | AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |
-| One build, reproducible, F-Droid | last |
+| One build | done |
+| Reproducible, F-Droid | last |

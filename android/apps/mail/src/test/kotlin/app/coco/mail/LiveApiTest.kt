@@ -29,8 +29,8 @@ class LiveApiTest {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         val store = SecureTokenStore(
             MemoryKeyValueStore(), AesGcmTokenCipher { key },
-            ServerUrls(System.getenv("COCO_AUTH_URL") ?: "https://auth.cocoparrot.com", System.getenv("COCOMAIL_URL") ?: "https://mail.cocoparrot.com"),
         )
+        store.servers = ServerUrls(System.getenv("COCO_AUTH_URL") ?: "https://auth.cocoparrot.com", System.getenv("COCOMAIL_URL") ?: "https://mail.cocoparrot.com")
         val account = CocoAccount(store, app = "mail", clientName = "LiveApiTest")
         val step = runBlocking { account.signIn(u!!, p!!) }
         assumeTrue("this account needs a 2FA code; use one without for the live test", step is SignInStep.Done)

@@ -242,7 +242,7 @@ class ScreensTest {
       override fun encrypt(plain: ByteArray) = plain
       override fun decrypt(sealed: ByteArray) = sealed
     }
-    val store = SecureTokenStore(MemoryKeyValueStore(), cipher, ServerUrls("https://auth.test", "https://b.test"))
+    val store = SecureTokenStore(MemoryKeyValueStore(), cipher).apply { servers = ServerUrls("https://auth.test", "https://b.test") }
     if (name != null) store.session = StoredSession("a", "r", Long.MAX_VALUE, "s1", AuthUser(id = 1, username = name, kind = "owner", apps = listOf("birthday"), mfa = true))
     val server = MockEngine {
       respond("""{"sessions":[{"id":"s1","clientName":"Pixel 9","current":true},{"id":"s2","clientName":"Old tablet"}]}""", headers = json)
