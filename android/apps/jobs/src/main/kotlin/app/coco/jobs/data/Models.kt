@@ -287,6 +287,8 @@ data class Contact(
   val facts: String = "",
   /** The owner's experience that fits this person. */
   val matching: String = "",
+  /** Kept by the person themselves, who can change it; else found by an assistant. */
+  val own: Boolean = true,
 )
 
 @Serializable data class PdfInfo(val hash: String = "", val size: Long = 0)
@@ -379,6 +381,14 @@ data class Job(
 @Serializable data class StatusChange(val ids: List<String>, val status: String, val reason: String? = null)
 
 @Serializable data class StatusChanged(val changed: Int = 0)
+
+/** When an application was sent, and when to follow up on it (null: never). */
+@Serializable data class Sent(val submittedAt: Long, val followUpAt: Long?)
+
+/** A job with days to be reminded of (`GET /reminders`): a [deadline] while it isn't sent, [followUpAt] while it goes on. */
+@Serializable data class DueJob(val id: String, val title: String = "", val company: String = "", val url: String? = null, val deadline: String? = null, val followUpAt: Long? = null)
+
+@Serializable data class DueJobs(val jobs: List<DueJob> = emptyList())
 
 @Serializable data class TextBody(val text: String)
 

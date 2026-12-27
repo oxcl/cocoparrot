@@ -38,7 +38,7 @@ function readJob(caller: Caller, body: Fields): { facts: Fields; source: string 
  * makes no difference.
  */
 const SAME_TEXT = `SELECT jobs.id FROM jobs LEFT JOIN companies ON companies.id = jobs.company_id
-	WHERE jobs.url_key IS NULL AND jobs.posting_hash = ? AND ? IN ('', COALESCE(companies.name_key, ?)) AND ? IN ('', COALESCE(NULLIF(jobs.title, ''), ?))`;
+	WHERE jobs.deleted_at IS NULL AND jobs.url_key IS NULL AND jobs.posting_hash = ? AND ? IN ('', COALESCE(companies.name_key, ?)) AND ? IN ('', COALESCE(NULLIF(jobs.title, ''), ?))`;
 
 export async function saveJob(env: AppEnv, caller: Caller, body: Fields, runId: string | null): Promise<{ job: JobRow; created: boolean; duplicate: boolean }> {
 	const { id: sentId, ...rest } = body;
@@ -85,7 +85,7 @@ export async function saveJob(env: AppEnv, caller: Caller, body: Fields, runId: 
 			insert(env, "jobs", row, key ? "1" : `NOT EXISTS (${SAME_TEXT})`, ...(key ? [] : sameText)),
 			mustChange(env),
 			...startWork(env, JSON.stringify([id]), at),
-			record(env, caller, { action: "job.add", kind: "found", targetType: "job", targetId: id, jobId: id, runId, summary: `${isOwner(caller) ? "Added" : "Found"} ${name}` }, at),
+			record(env, caller, { action: "job.add", kind: "found", targetType: "job", targetId: id, jobId: id, runId, summary: `${isOwner(caller) ? "Added" : "Found"} ${name}`, ...(isOwner(caller) && { before: { deleted: true }, after: { deleted: false } }) }, at),
 		]);
 		return jobRow(env, id);
 	});

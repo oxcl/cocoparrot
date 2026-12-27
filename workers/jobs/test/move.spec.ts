@@ -33,7 +33,8 @@ describe("a job from the phone", () => {
 		await ok(t, "POST", "/jobs/move", sent);
 		const j = await get(sent.id);
 		expect(j).toMatchObject({ title: sent.title, company: sent.company, url: sent.url, posting: sent.posting, status: "submitted", createdAt: sent.createdAt, submittedAt: sent.submittedAt, followUpAt: sent.followUpAt });
-		expect(notesOf(j)).toEqual(["Sam, Head gardener\nsam@example.com\nLikes roses", "Ask about tools"]);
+		expect(notesOf(j)).toEqual(["Ask about tools"]);
+		expect(j.contacts).toEqual([{ ...sent.contacts[0], matching: "", own: true }]);
 		expect(j.notes.every((n: any) => !n.waiting && n.addedBy === "owner")).toBe(true);
 		expect(j.activity.map((a: any) => [a.summary, a.canUndo])).toEqual([[`Moved Gardener, ${sent.company} from the phone`, false], ["Applied", false], ["Saved", false]]);
 		expect(j.activity[2].at).toBe(sent.createdAt);
@@ -44,7 +45,7 @@ describe("a job from the phone", () => {
 		await Promise.all([1, 2, 3].map(() => ok(t, "POST", "/jobs/move", sent)));
 		await ok(t, "POST", "/jobs/move", sent);
 		const j = await get(sent.id);
-		expect([j.notes.length, j.activity.length]).toEqual([2, 3]);
+		expect([j.notes.length, j.contacts.length, j.activity.length]).toEqual([1, 1, 3]);
 	});
 
 	it("needs no more than the phone asked for, and a saved one is judged", async () => {
@@ -61,7 +62,8 @@ describe("a job from the phone", () => {
 		await ok(t, "POST", "/jobs/move", sent);
 		const j = await get(there.id);
 		expect(j).toMatchObject({ title: there.title, company: there.company, status: there.status });
-		expect(j.notes).toHaveLength(3);
+		expect(j.notes).toHaveLength(2);
+		expect(j.contacts).toMatchObject([{ name: "Sam", own: true }]);
 		const said = notesOf(j).find((n: string) => n.startsWith("This job was on the phone too:"));
 		for (const line of ["Title: Gardener", "Pay: 40 an hour", "Status: submitted", "Applied on: 2025-10-10"]) expect(said).toContain(line);
 		expect((await call(t, "GET", `/jobs/${sent.id}`)).status).toBe(404);

@@ -113,6 +113,9 @@ export function number(v: unknown, what: string, min: number, max: number, whole
 	return v;
 }
 
+/** A moment in milliseconds. */
+export const moment = (v: unknown, what: string): number => number(v, what, 0, 8e15, true);
+
 export function yesNo(v: unknown, what: string): boolean {
 	if (typeof v !== "boolean") throw new HttpError(400, `${what} must be true or false`);
 	return v;

@@ -47,6 +47,9 @@ data class JobList(
   val loaded: Boolean = false,
 )
 
+/** A job that was [saved], and how to take that back. */
+data class Added(val saved: SavedJob, val change: Change)
+
 /**
  * The jobs on this phone: the list the Jobs tab shows and the jobs that were opened, as last seen (from [seen]) and
  * refreshed from where they are kept. Everything is saved there first, and every change can be undone ([JobsData.undo]).
@@ -132,12 +135,31 @@ class JobsRepository(
   // ---------------------------------------------------------------- Changes
 
   /** Adds a job from its address or the text of its ad; an agent finds out the rest. The same job is never added twice. */
-  suspend fun add(job: NewJob): SavedJob {
-    val saved = api().addJob(job).value
+  suspend fun add(job: NewJob): Added {
+    val answer = api().addJob(job)
     changes.note()
-    withContext(io) { put(saved.job) }
+    withContext(io) { put(answer.value.job) }
     quietly { refresh() }
-    return saved
+    return Added(answer.value, Change(answer.undoOrder, jobs = setOf(answer.value.job.id)))
+  }
+
+  /** Removes the jobs with everything on them: all of them, or none. */
+  suspend fun delete(ids: Collection<String>): Change {
+    val answer = api().deleteJobs(ids)
+    changes.note()
+    val gone = ids.toSet()
+    withContext(io) {
+      _list.update { now ->
+        val counts = now.counts.toMutableMap()
+        now.jobs.filter { it.id in gone }.forEach { job -> counts.computeIfPresent(filterOf(job.status)) { _, n -> n - 1 } }
+        now.copy(jobs = now.jobs.filter { it.id !in gone }, counts = counts)
+      }
+      keepList()
+      _details.update { it - gone }
+      gone.forEach { seen.remove(jobKey(it)) }
+    }
+    quietly { refresh() }
+    return Change(answer.undoOrder, jobs = gone)
   }
 
   /** All of them, or none when the server refuses one; at most 100 at a time. */
@@ -147,9 +169,9 @@ class JobsRepository(
     return Change(answer.undoOrder, jobs = ids.toSet())
   }
 
-  /** The owner sent the application. */
-  suspend fun submitted(id: String): Change {
-    val answer = api().submitted(id)
+  /** The owner sent the application ([JobsSource.submitted]). */
+  suspend fun submitted(id: String, sent: Sent? = null): Change {
+    val answer = api().submitted(id, sent)
     moved(setOf(id), SUBMITTED, "")
     return Change(answer.undoOrder, jobs = setOf(id))
   }
@@ -165,11 +187,20 @@ class JobsRepository(
   suspend fun deleteNote(jobId: String, noteId: String): Change =
     changed(jobId, api().deleteNote(noteId)) { _details.value[jobId]?.let { job -> job.copy(notes = job.notes.filter { it.id != noteId }) } }
 
+  suspend fun addPerson(jobId: String, person: Contact): Change =
+    changed(jobId, changes.create(person.id, { api().addPerson(jobId, person) }, { api().savePerson(jobId, person) })) { withPerson(jobId, person) }
+
+  suspend fun savePerson(jobId: String, person: Contact): Change = changed(jobId, api().savePerson(jobId, person)) { withPerson(jobId, person) }
+
+  suspend fun deletePerson(jobId: String, id: String): Change =
+    changed(jobId, api().deletePerson(jobId, id)) { _details.value[jobId]?.let { job -> job.copy(contacts = job.contacts.filter { it.id != id }) } }
+
   /** [change] was taken back: shows what the server has now. */
   suspend fun undone(change: Change) {
     changes.note()
     if (_list.value.loaded) refresh()
-    change.jobs.forEach { if (it in _details.value) refreshJob(it) }
+    // One that was added is gone with that.
+    change.jobs.forEach { id -> if (id in _details.value) try { refreshJob(id) } catch (e: ApiException) { if (e.status != 404) throw e } }
   }
 
   /** Signed out: nothing is held any more. */
@@ -217,6 +248,11 @@ class JobsRepository(
 
   private fun withNote(jobId: String, note: Note): Job? = _details.value[jobId]?.let { job ->
     job.copy(notes = if (job.notes.any { it.id == note.id }) job.notes.map { if (it.id == note.id) note else it } else job.notes + note)
+  }
+
+  /** Their own people come before those an assistant found. */
+  private fun withPerson(jobId: String, person: Contact): Job? = _details.value[jobId]?.let { job ->
+    job.copy(contacts = if (job.contacts.any { it.id == person.id }) job.contacts.map { if (it.id == person.id) person else it } else job.contacts.filter { it.own } + person + job.contacts.filter { !it.own })
   }
 
   private fun put(job: Job) {

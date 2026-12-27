@@ -13,8 +13,11 @@ import io.ktor.http.headersOf
 import java.io.IOException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 
 class Token : BearerTokenProvider {
   override suspend fun accessToken() = "t1"
@@ -186,10 +189,27 @@ class FakeServer {
       }
       method == HttpMethod.Get && path == "jobs/$id/cv.pdf" -> "%PDF"
       path == "jobs/$id/submitted" -> {
-        jobs[id!!] = jobs.getValue(id).copy(status = SUBMITTED, submittedAt = 1_766_300_000_000)
+        val sent = CocoJson.parseToJsonElement(body).jsonObject
+        jobs[id!!] = jobs.getValue(id).copy(status = SUBMITTED, submittedAt = sent["submittedAt"]?.jsonPrimitive?.long ?: 1_766_300_000_000, followUpAt = if ("followUpAt" in sent) sent.getValue("followUpAt").jsonPrimitive.longOrNull else 1_766_904_800_000)
         (today.todo.filter { it.job?.id == id && it.type == "submit" }).forEach { done(it.id) }
         """{"ok":true}"""
       }
+      path == "jobs/delete" -> {
+        CocoJson.parseToJsonElement(body).jsonObject.getValue("ids").jsonArray.forEach { jobs.remove(it.jsonPrimitive.content) }
+        """{"ok":true}"""
+      }
+      path == "jobs/$id/people" -> {
+        val person = CocoJson.decodeFromString(Contact.serializer(), body)
+        jobs[id!!] = jobs.getValue(id).run { copy(contacts = contacts.filter { it.id != person.id } + person) }
+        body
+      }
+      path.startsWith("people/") -> {
+        val job = jobs.values.first { j -> j.contacts.any { it.id == id && it.own } }
+        val person = if (method == HttpMethod.Delete) null else CocoJson.decodeFromJsonElement(Contact.serializer(), JsonObject(CocoJson.parseToJsonElement(body).jsonObject + ("id" to JsonPrimitive(id))))
+        jobs[job.id] = job.copy(contacts = job.contacts.mapNotNull { if (it.id == id) person else it })
+        """{"ok":true}"""
+      }
+      path == "reminders" -> CocoJson.encodeToString(DueJobs.serializer(), DueJobs(jobs.values.mapNotNull { it.due() }))
       path == "jobs/$id/notes" -> {
         val new = CocoJson.decodeFromString(NewNote.serializer(), body)
         val job = jobs.getValue(id!!)
@@ -340,7 +360,7 @@ val MAPS = Job(
   url = "https://jobs.example.org/kotlin", source = "Example board", language = "English", deadline = "2027-01-31",
   posting = "We make maps.\n\nYou write Kotlin.", reasons = listOf("Kotlin is the main language", "Remote is fine"), foundBy = "Morning searcher",
   run = RunRef("r1", "Morning search"), research = Research("Maps for hikers", "Kotlin", "unknown", contactsNote = "Only one person could be found", researchedAt = 1_766_210_000_000),
-  contacts = listOf(Contact("c1", "Robin Example", "Lead developer", "https://example.org/robin", "Gives talks about maps", "You both made a map")),
+  contacts = listOf(Contact("c1", "Robin Example", "Lead developer", "https://example.org/robin", "Gives talks about maps", "You both made a map", own = false)),
   cv = Cv("jh-desk", "jh-desk@example.org", "https://alex.example.org/jh-desk", "Backend developer", Intro("i1", "Maps", "I make **maps**{circle} people use."), listOf(CvEntry("e1", "Backend developer", listOf(Bullet("b1", "e1", "Made checkout survive traffic peaks")))), pdf = PdfInfo("abc", 84_000)),
   answers = listOf(FormAnswer("q1", "Why us?", "I walk a lot.", BY_OWNER)), notes = listOf(Note("n1", "They answer slowly", "Morning searcher", createdAt = 1_766_220_000_000)),
   nextStep = "An agent judges it next.",

@@ -4,6 +4,10 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 /** The jobs and what is to be done about them, wherever [source] keeps them, and taking changes back. */
 open class JobsData(seen: Seen, scope: CoroutineScope, io: CoroutineContext = Dispatchers.IO, private val source: () -> JobsSource) {
@@ -25,6 +29,9 @@ open class JobsData(seen: Seen, scope: CoroutineScope, io: CoroutineContext = Di
     refused?.let { throw it }
   }
 
+  /** The application was sent, said from a job or from Today, which shows what is left. */
+  suspend fun applied(jobId: String, sent: Sent): Change = jobs.submitted(jobId, sent).also { failure { today.undone() } }
+
   /** Loads what [change] touched. */
   protected open suspend fun showAgain(change: Change) {
     failure { jobs.undone(change) }
@@ -33,14 +40,10 @@ open class JobsData(seen: Seen, scope: CoroutineScope, io: CoroutineContext = Di
 }
 
 /** The jobs on this phone alone. */
-class PhoneData(val tracker: Tracker, scope: CoroutineScope, io: CoroutineContext = Dispatchers.IO) : JobsData(NothingSeen, scope, io, { tracker }) {
-  /** Makes a change only [Tracker] knows and shows it. */
-  suspend fun change(jobs: Collection<String>, make: suspend Tracker.() -> Changed<*>): Change =
-    Change(tracker.make().undoOrder, jobs = jobs.toSet()).also { showAgain(it) }
-}
+class PhoneData(val tracker: Tracker, scope: CoroutineScope, io: CoroutineContext = Dispatchers.IO) : JobsData(NothingSeen, scope, io, { tracker })
 
 /** Everything the app holds of the server. */
-class ServerData(private val seen: SeenStore, scope: CoroutineScope, io: CoroutineContext = Dispatchers.IO, private val api: () -> JobsApi) : JobsData(seen, scope, io, api) {
+class ServerData(private val seen: SeenStore, scope: CoroutineScope, private val io: CoroutineContext = Dispatchers.IO, private val api: () -> JobsApi) : JobsData(seen, scope, io, api) {
   val profile = ProfileRepository(seen, scope, io, api)
   val control = ControlRepository(seen, io, api)
 
@@ -54,6 +57,18 @@ class ServerData(private val seen: SeenStore, scope: CoroutineScope, io: Corouti
   /** The file of a job's CV. */
   suspend fun cvFile(jobId: String): ByteArray = api().cvPdf(jobId)
 
+  private val _due = MutableStateFlow(emptyList<DueJob>())
+
+  /** The jobs with days to be reminded of, as last seen. */
+  val due: StateFlow<List<DueJob>> = _due.asStateFlow()
+
+  /** Asks for [due] again; offline it stays as it was. */
+  suspend fun refreshDue() = withContext(io) {
+    val now = try { api().reminders() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    if (now != null) seen.put(DUE, DueJobs.serializer(), DueJobs(now))
+    _due.value = now ?: seen.get(DUE, DueJobs.serializer())?.jobs.orEmpty()
+  }
+
   override suspend fun showAgain(change: Change) {
     failure { profile.undone(change) }
     super.showAgain(change)
@@ -66,6 +81,11 @@ class ServerData(private val seen: SeenStore, scope: CoroutineScope, io: Corouti
     jobs.clear()
     today.clear()
     control.clear()
+    _due.value = emptyList()
     seen.clear()
+  }
+
+  private companion object {
+    const val DUE = "reminders"
   }
 }

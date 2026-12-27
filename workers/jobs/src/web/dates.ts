@@ -12,6 +12,17 @@ export function bothDates(iso: string): string {
 	return day ? calendars(day).join(" · ") : iso;
 }
 
+/** The day it is somewhere at a moment, as a form takes it: "2026-07-14". */
+export const dayIso = (at: number, zone: string): string => {
+	const { y, m, d } = dayAt(at, zone);
+	return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+};
+/** The moment it is `hour` o'clock on that day where the owner is. */
+export function momentOn(iso: string, hour: number, zone: string): number {
+	const utc = Date.parse(`${iso}T${String(hour).padStart(2, "0")}:00Z`);
+	return utc - (Date.parse(`${dayIso(utc, zone)}T${clockText(utc, zone)}Z`) - utc);
+}
+
 /** The day of a moment, in both calendars. */
 export const dayText = (at: number, zone: string): string => calendars(dayAt(at, zone)).join(" · ");
 /** "14:05" */

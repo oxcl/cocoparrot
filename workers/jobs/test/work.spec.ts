@@ -262,7 +262,7 @@ describe("Judge", () => {
 		const before = (await taken("judge", (await job()).id, key)).data.record;
 		const company = `Again ${unique()}`;
 		const [refused, talked, undone, open] = [await job({ company }), await job({ company }), await job({ company }), await job({ company })];
-		for (const j of [refused, talked, undone]) await ok(t, "POST", `/jobs/${j.id}/submitted`);
+		for (const j of [refused, talked, undone]) await ok(t, "POST", `/jobs/${j.id}/submitted`, {});
 		await move(refused.id, "rejected");
 		await move(talked.id, "interview");
 		await move(talked.id, "rejected");

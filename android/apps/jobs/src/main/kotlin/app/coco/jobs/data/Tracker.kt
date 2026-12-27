@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
-/** What [Tracker] puts into Today; a follow-up is the server's too. */
+/** What is due by the job itself, on this phone as on the server. */
 const val DEADLINE = "deadline"
 const val ANSWER_OFFER = "offer"
 const val FOLLOW_UP = "followup"
@@ -33,6 +33,17 @@ const val DUE_HOUR = 9
 
 /** How many days after applying a follow-up is offered, and how long it is put off. */
 const val FOLLOW_UP_DAYS = 7L
+
+/** What a deadline on [day] asks for, seen from [today]. */
+fun deadlineTitle(day: LocalDate, today: LocalDate): String {
+  val left = ChronoUnit.DAYS.between(today, day)
+  return when {
+    left < 0 -> "The deadline has passed"
+    left == 0L -> "Apply today"
+    left == 1L -> "Apply by tomorrow"
+    else -> "Apply in the next $left days"
+  }
+}
 
 /** The jobs database. Without a server it is the only copy there is: a new [VERSION] comes with its statements in `upgrades`. */
 object TrackerDb {
@@ -77,7 +88,7 @@ class Tracker(
   /** What there is; null until it was counted ([count]). */
   val held: StateFlow<Counted?> = _held.asStateFlow()
 
-  suspend fun count() = io { _held.value = all().let { jobs -> Counted(jobs.size, jobs.any { it.dueDays().isNotEmpty() }) } }
+  suspend fun count() = io { _held.value = all().let { jobs -> Counted(jobs.size, jobs.any { it.due() != null }) } }
 
   // ---------------------------------------------------------------- Jobs
 
@@ -92,7 +103,8 @@ class Tracker(
   /** Everything here, newest first. */
   suspend fun everything(): List<Job> = io { all() }
 
-  override suspend fun addJob(job: NewJob): Changed<SavedJob> = add(Job(job.id, url = job.url, posting = job.posting.orEmpty()))
+  override suspend fun addJob(job: NewJob): Changed<SavedJob> =
+    add(Job(job.id, job.title.orEmpty(), job.company.orEmpty(), job.location.orEmpty(), job.salary.orEmpty(), url = job.url, deadline = job.deadline, posting = job.posting.orEmpty()))
 
   /** Adds [job] as it is, saved for now. One with the same address is there already: that one is answered. */
   suspend fun add(job: Job): Changed<SavedJob> = change {
@@ -115,12 +127,9 @@ class Tracker(
     Changed(StatusChanged(rows.size), rows)
   }
 
-  override suspend fun submitted(jobId: String): Changed<Unit> = applied(jobId, now(), null)
-
-  /** The application was sent [at] this time, to be followed up at [followUp] (null: never). */
-  suspend fun applied(jobId: String, at: Long, followUp: Long?): Changed<Unit> = change {
+  override suspend fun submitted(jobId: String, sent: Sent?): Changed<Unit> = change {
     val was = get(jobId)
-    done(write(was, was.copy(status = SUBMITTED, statusReason = "", submittedAt = at, followUpAt = followUp), "Applied"))
+    done(write(was, was.copy(status = SUBMITTED, statusReason = "", submittedAt = sent?.submittedAt ?: now(), followUpAt = sent?.followUpAt), "Applied"))
   }
 
   private fun moveTo(was: Job, status: String, reason: String): Long = write(
@@ -134,8 +143,7 @@ class Tracker(
     when (status) { FOUND -> "Back to saved"; SUBMITTED -> "Applied"; INTERVIEW -> "Interview"; OFFER -> "Offer"; REJECTED -> "Rejected"; else -> "Closed" },
   )
 
-  /** Removes these jobs with everything on them. */
-  suspend fun delete(ids: Collection<String>): Changed<Unit> = change { Changed(Unit, ids.map { write(get(it), null, "Deleted") }) }
+  override suspend fun deleteJobs(ids: Collection<String>): Changed<Unit> = change { Changed(Unit, ids.map { write(get(it), null, "Deleted") }) }
 
   // ---------------------------------------------------------------- Notes and people
 
@@ -158,17 +166,19 @@ class Tracker(
 
   private fun withNote(id: String): Job = all().firstOrNull { job -> job.notes.any { it.id == id } } ?: throw gone("note")
 
-  /** Adds [contact] to a job, or changes the one with its id. */
-  suspend fun saveContact(jobId: String, contact: Contact): Changed<Unit> = change {
+  override suspend fun addPerson(jobId: String, person: Contact): Changed<Unit> = savePerson(jobId, person)
+
+  /** Adds [person] to a job, or changes the one with its id. */
+  override suspend fun savePerson(jobId: String, person: Contact): Changed<Unit> = change {
     val was = get(jobId)
-    val known = was.contacts.any { it.id == contact.id }
-    done(write(was, was.copy(contacts = if (known) was.contacts.map { if (it.id == contact.id) contact else it } else was.contacts + contact), if (known) "Changed ${contact.name}" else "Added ${contact.name}"))
+    val known = was.contacts.any { it.id == person.id }
+    done(write(was, was.copy(contacts = if (known) was.contacts.map { if (it.id == person.id) person else it } else was.contacts + person), if (known) "Changed ${person.name}" else "Added ${person.name}"))
   }
 
-  suspend fun deleteContact(jobId: String, contactId: String): Changed<Unit> = change {
+  override suspend fun deletePerson(jobId: String, id: String): Changed<Unit> = change {
     val was = get(jobId)
-    val contact = was.contacts.firstOrNull { it.id == contactId } ?: throw gone("person")
-    done(write(was, was.copy(contacts = was.contacts - contact), "Removed ${contact.name}"))
+    val person = was.contacts.firstOrNull { it.id == id } ?: throw gone("person")
+    done(write(was, was.copy(contacts = was.contacts - person), "Removed ${person.name}"))
   }
 
   // ---------------------------------------------------------------- Today
@@ -201,14 +211,7 @@ class Tracker(
     val ref = JobRef(job.id, job.title, job.company, job.url)
     val today = thisDay()
     val deadline = job.deadline?.takeIf { job.status == FOUND }?.let(::day)?.takeIf { it <= today.plusDays(DEADLINE_AHEAD) }?.let { day ->
-      val left = ChronoUnit.DAYS.between(today, day)
-      val title = when {
-        left < 0 -> "The deadline has passed"
-        left == 0L -> "Apply today"
-        left == 1L -> "Apply by tomorrow"
-        else -> "Apply in the next $left days"
-      }
-      day to TodayItem("$DEADLINE:${job.id}", DEADLINE, job = ref, title = title, createdAt = job.createdAt, data = ItemData(url = job.url, deadline = job.deadline))
+      day to TodayItem("$DEADLINE:${job.id}", DEADLINE, job = ref, title = deadlineTitle(day, today), createdAt = job.createdAt, data = ItemData(url = job.url, deadline = job.deadline))
     }
     val follow = job.followUpAt?.takeIf { job.isOpen }?.let(::dayOf)?.takeIf { it <= today }?.let {
       it to TodayItem("$FOLLOW_UP:${job.id}", FOLLOW_UP, job = ref, title = "Follow up", why = "Ask how it stands, if you haven't heard from them.", createdAt = job.followUpAt, data = ItemData(submittedAt = job.submittedAt, contacts = job.contacts))
@@ -302,8 +305,8 @@ class Tracker(
 
 private val TRACKER_FILTERS = listOf(FILTER_ACTIVE, FILTER_SUBMITTED, FILTER_CLOSED)
 
-/** The deadline of a job that wasn't sent, and the follow-up of one that is still open. */
-internal fun Job.dueDays(): List<Any> = listOfNotNull(deadline?.takeIf { status == FOUND }, followUpAt?.takeIf { isOpen })
+/** What to remind of; null when there is nothing. */
+internal fun Job.due(): DueJob? = DueJob(id, title, company, url, deadline?.takeIf { status == FOUND }, followUpAt?.takeIf { isOpen }).takeIf { it.deadline != null || it.followUpAt != null }
 
 /** What a server wouldn't take any more: said while it can be changed, not when everything is to move there. */
 private fun tooLong(job: Job): String? {

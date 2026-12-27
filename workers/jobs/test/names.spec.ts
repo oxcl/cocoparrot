@@ -95,7 +95,7 @@ describe("the name of an application", () => {
 		expect(links).toContain(`https://robin.example.com/${cv.alias}`);
 		expect(text).toContain("In my words");
 
-		await ok(t, "POST", `/jobs/${a.job.id}/submitted`);
+		await ok(t, "POST", `/jobs/${a.job.id}/submitted`, {});
 		await ok(t, "POST", "/jobs/status", { ids: [a.job.id], status: "rejected" });
 		await tellWebsite(e);
 		expect(mine().application.submittedAt).toBeGreaterThan(0);

@@ -11,6 +11,7 @@ import { getCv, photoMissing, type Cv } from "./application";
 import { SELECT_JOB, type JobRow } from "./facts";
 import { NO_PRIORITY, priorityOf } from "./known";
 import { listNotes, type Note } from "./notes";
+import { listPeople } from "./people";
 import { readPosting } from "./posting";
 import { STATUSES, type Status } from "./status";
 import { AT_ONCE, WRITES_FROM } from "../work/lifecycle";
@@ -55,6 +56,9 @@ export const toSummary = (r: JobRow): JobSummary => ({
 	interviewed: !!r.interviewed,
 });
 
+/** `own`: kept by the owner, who may change it (people.ts). */
+export type JobContact = Contact & { own: boolean };
+
 export interface Job extends JobSummary {
 	source: string;
 	language: string;
@@ -66,7 +70,8 @@ export interface Job extends JobSummary {
 	run: { id: string; purpose: string } | null;
 	notes: Note[];
 	research: Research | null;
-	contacts: Contact[];
+	/** The owner's own first, then those research found at the company. */
+	contacts: JobContact[];
 	cv: Cv | null;
 	answers: Answer[];
 	followUpAt: number | null;
@@ -117,9 +122,10 @@ export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 /** Everything about a job. Its Today items and history are the owner's. */
 export async function getJob(env: AppEnv, caller: Caller, r: JobRow): Promise<Job> {
 	const summary = toSummary(r);
-	const [posting, notes, about, cv, answers, step, run, items, activity] = await Promise.all([
+	const [posting, notes, people, about, cv, answers, step, run, items, activity] = await Promise.all([
 		readPosting(env, r.posting_hash),
 		listNotes(env, r.id),
+		listPeople(env, r.id),
 		getResearch(env, r.company_id),
 		getCv(env, caller, r),
 		getAnswers(env, caller, r.id),
@@ -139,7 +145,8 @@ export async function getJob(env: AppEnv, caller: Caller, r: JobRow): Promise<Jo
 		foundBy: r.found_by,
 		run,
 		notes,
-		...about,
+		research: about.research,
+		contacts: [...people.map((p) => ({ ...p, matching: "", own: true })), ...about.contacts.map((c) => ({ ...c, own: false }))],
 		cv,
 		answers,
 		followUpAt: r.follow_up_at,
@@ -165,7 +172,7 @@ const PAGE = 50;
 async function matching(env: AppEnv, q: string): Promise<string[] | null> {
 	const { terms } = parse(q);
 	if (!terms.length) return null;
-	const { results } = await env.DB.prepare("SELECT jobs.id, jobs.title || char(10) || COALESCE(companies.name, '') || char(10) || jobs.location || char(10) || COALESCE(jobs.url, '') || char(10) || COALESCE((SELECT name || '@' || mail_domain FROM names, settings WHERE job_id = jobs.id), '') AS words FROM jobs LEFT JOIN companies ON companies.id = jobs.company_id").all<{
+	const { results } = await env.DB.prepare("SELECT jobs.id, jobs.title || char(10) || COALESCE(companies.name, '') || char(10) || jobs.location || char(10) || COALESCE(jobs.url, '') || char(10) || COALESCE((SELECT name || '@' || mail_domain FROM names, settings WHERE job_id = jobs.id), '') AS words FROM jobs LEFT JOIN companies ON companies.id = jobs.company_id WHERE jobs.deleted_at IS NULL").all<{
 		id: string;
 		words: string;
 	}>();
@@ -184,7 +191,7 @@ export async function listJobs(env: AppEnv, query: { filter?: string; q?: string
 	const found = "(?1 IS NULL OR jobs.id IN (SELECT value FROM json_each(?1)))";
 	const list = ids && JSON.stringify(ids);
 	const [per, page] = await Promise.all([
-		env.DB.prepare(`SELECT status, COUNT(*) AS n FROM jobs WHERE ${found} GROUP BY status`).bind(list).all<{ status: Status; n: number }>(),
+		env.DB.prepare(`SELECT status, COUNT(*) AS n FROM jobs WHERE jobs.deleted_at IS NULL AND ${found} GROUP BY status`).bind(list).all<{ status: Status; n: number }>(),
 		env.DB.prepare(
 			`${SELECT_JOB} WHERE ${found} AND jobs.status IN (SELECT value FROM json_each(?2)) AND (?3 IS NULL OR (${order}, jobs.created_at, jobs.id) < (?3, ?4, ?5))
 			 ORDER BY ${order} DESC, jobs.created_at DESC, jobs.id DESC LIMIT ${PAGE + 1}`,

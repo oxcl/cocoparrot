@@ -18,6 +18,7 @@ import app.coco.core.push.NoPush
 import app.coco.core.push.socket.SocketTransport
 import app.coco.core.store.CocoStore
 import app.coco.jobs.data.Drafts
+import app.coco.jobs.data.DueJob
 import app.coco.jobs.data.JobsApi
 import app.coco.jobs.data.NewJobDraft
 import app.coco.jobs.data.PhoneData
@@ -28,7 +29,9 @@ import app.coco.jobs.data.ServerData
 import app.coco.jobs.data.Tracker
 import app.coco.jobs.data.TrackerDb
 import app.coco.jobs.data.TrackerReminders
+import app.coco.jobs.data.due
 import app.coco.jobs.data.failure
+import app.coco.jobs.data.followUpsArePushed
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +50,7 @@ class JobsApp : Application() {
   /** Small private storage of the app (this phone's id on the server). */
   val kv: KeyValueStore by lazy { SharedPreferencesStore(this, "jobs") }
 
-  val api: JobsApi by lazy { JobsApi(serverUrl = { CocoAuth.account.servers.serverUrl }, auth = CocoAuth.account) }
+  val api: JobsApi by lazy { JobsApi(serverUrl = { CocoAuth.account.servers.serverUrl }, auth = CocoAuth.account, onDays = { CalendarReminders.requestPublish() }) }
 
   /** What was last seen of the server, readable offline, and changing it. */
   val data: ServerData by lazy { ServerData(SeenStore(CocoStore.get(this)), scope) { api } }
@@ -109,7 +112,7 @@ class JobsApp : Application() {
       ),
       safeMode = safeMode,
     )
-    CalendarReminders.install(this, TrackerReminders { tracker })
+    CalendarReminders.install(this, TrackerReminders(::due))
     RegisterWorker.schedule(this)
     scope.launch {
       account.state.collect {
@@ -121,14 +124,24 @@ class JobsApp : Application() {
           Registration.clear(this@JobsApp)
           File(cacheDir, DOCUMENTS_DIR).deleteRecursively()
           CocoPush.signedOut(this@JobsApp)
+          CalendarReminders.requestPublish()
         }
         if (it is AccountState.SignedIn) {
           // Every start (and every sign-in): the server hears of this phone, and the app what the server can do.
           runCatching { Registration.register(this@JobsApp) }
           moveToServer()
+          CalendarReminders.requestPublish()
         }
       }
     }
+  }
+
+  /** What Calendar rings for: the jobs on this phone (with a server, those it didn't take) and those on the server. */
+  private suspend fun due(): List<DueJob> {
+    val here = tracker.everything().mapNotNull { it.due() }
+    if (!CocoAuth.account.isSignedIn) return here
+    data.refreshDue()
+    return here + data.due.value.map { if (followUpsArePushed()) it.copy(followUpAt = null) else it }
   }
 
   /** What was kept on this phone goes to the server; what it doesn't take stays here, and the Jobs tab says so. */

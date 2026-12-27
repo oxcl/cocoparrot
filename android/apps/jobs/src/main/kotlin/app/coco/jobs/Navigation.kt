@@ -19,6 +19,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.coco.core.auth.EndedSession
 import app.coco.core.onboarding.AccountPage
+import app.coco.jobs.data.Added
 import app.coco.jobs.ui.ActivityScreen
 import app.coco.jobs.ui.AddJobScreen
 import app.coco.jobs.ui.AgentScreen
@@ -221,15 +222,14 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
         entry<EditNote> { if (!assisted || it.noteId == null) OwnNoteScreen(it.jobId, it.noteId, back) else NoteScreen(it.jobId, it.noteId, back) }
         entry<EditContact> { ContactScreen(it.jobId, it.contactId, back) }
         entry<AddJob> {
-          if (!assisted) TrackJobScreen(back) { saved, change ->
+          val added = { it: Added ->
+            val page = OpenJob(it.saved.job.id)
             back()
-            go(OpenJob(saved.job.id))
-            if (saved.duplicate) undo.tell("This job was here already") else if (change == null) undo.tell("Added") else undo.offer("Added", change)
-          } else AddJobScreen(back, onAdded = { saved ->
-            back()
-            go(OpenJob(saved.job.id))
-            undo.tell(if (saved.duplicate) "This job was here already" else "Added. An agent judges it next")
-          })
+            go(page)
+            if (it.saved.duplicate) undo.tell("This job was here already")
+            else undo.offer(if (assisted) "Added. An agent judges it next" else "Added", it.change, undone = { backStack.remove(page) })
+          }
+          if (assisted) AddJobScreen(back, added) else TrackJobScreen(back, added)
         }
         entry<OpenHistory> { HistoryScreen(go, back) }
         entry<OpenActivity> { ActivityScreen(it.id, go, back) }

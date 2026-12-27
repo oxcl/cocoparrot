@@ -2,7 +2,7 @@
 import { Act, backTo, Columns, Empty, Section, textOf, View } from "@coco/web-ui/pages";
 import { useContext } from "hono/jsx";
 import { now } from "../lib";
-import { act, type ActionName } from "../today/actions";
+import { act, ACTION_NAMES, type ActionName } from "../today/actions";
 import type { Item } from "../today/read";
 import { getToday } from "../today/today";
 import { dayText } from "./dates";
@@ -15,10 +15,12 @@ import { count } from "./words";
 const SAYS: Record<ActionName, string> = {
 	rewrite: "Saved in your words",
 	accept: "Accepted",
+	decline: "Declined",
 	drop: "Dropped",
 	answer: "Answer saved",
 	dismiss: "Marked as not needed",
 	done: "Done",
+	later: "You are reminded in a week",
 	retry: "Started again",
 };
 
@@ -84,7 +86,7 @@ export function todayPages(web: Web): void {
 		await getToday(c.env, c.var.owner, true);
 		return c.redirect("/", 303);
 	});
-	for (const name of Object.keys(SAYS) as ActionName[]) {
+	for (const name of ACTION_NAMES) {
 		onPost(
 			web,
 			`/today/:id/${name}`,

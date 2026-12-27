@@ -1,11 +1,13 @@
 import { isOwner, type Caller, type Owner } from "../caller";
 import { deleteRun, idOf, made, readWrite, type Route } from "../router";
-import { list, oneOf, text, uuid } from "../validation";
+import { list, moment, oneOf, text, uuid } from "../validation";
 import { HttpError } from "../lib";
 import { cvFile } from "./application";
-import { setPriority, updateJob } from "./edit";
+import { deleteJobs } from "./deleting";
+import { readSentAt, setPriority, updateJob } from "./edit";
 import { FACTS, jobRow, type JobRow } from "./facts";
 import { deleteNote, updateNote } from "./notes";
+import { addPerson, deletePerson, PERSON_FIELDS, updatePerson } from "./people";
 import { MOVE_FIELDS, moveJob } from "./move";
 import { say } from "./talk";
 import { SAVE_FIELDS, saveJob } from "./save";
@@ -62,6 +64,7 @@ export const jobRoutes: Route[] = [
 		tool: "change_job",
 		guide: "Changes the facts of a job; send only the fields that change",
 		takes: FACTS,
+		ownerTakes: ["submittedAt", "followUpAt"],
 		handle: async (c) => {
 			const { body, runId } = await readWrite(c);
 			return c.json(await updateJob(c.env, c.var.caller, idOf(c), body, runId));
@@ -96,9 +99,47 @@ export const jobRoutes: Route[] = [
 		method: "POST",
 		path: "/jobs/:id/submitted",
 		access: "owner",
+		takes: ["submittedAt", "followUpAt"],
 		handle: async (c) => {
 			const { id } = await jobRow(c.env, idOf(c));
-			await setStatus(c.env, c.var.caller, [id], "submitted", "", null);
+			const { submittedAt, followUpAt } = (await readWrite(c)).body;
+			await setStatus(c.env, c.var.caller, [id], "submitted", "", null, {
+				sentAt: submittedAt === undefined ? undefined : readSentAt(submittedAt),
+				followUpAt: followUpAt === undefined || followUpAt === null ? followUpAt : moment(followUpAt, "followUpAt"),
+			});
+			return c.json({ ok: true });
+		},
+	},
+	{
+		method: "POST",
+		path: "/jobs/delete",
+		access: "owner",
+		takes: ["ids"],
+		handle: async (c) => {
+			await deleteJobs(c.env, c.var.caller as Owner, readIds((await readWrite(c)).body.ids));
+			return c.json({ ok: true });
+		},
+	},
+	{
+		method: "POST",
+		path: "/jobs/:id/people",
+		access: "owner",
+		takes: ["id", ...PERSON_FIELDS],
+		handle: async (c) => made(c, await addPerson(c.env, c.var.caller as Owner, idOf(c), (await readWrite(c)).body)),
+	},
+	{
+		method: "PUT",
+		path: "/people/:id",
+		access: "owner",
+		takes: PERSON_FIELDS,
+		handle: async (c) => c.json(await updatePerson(c.env, c.var.caller as Owner, idOf(c), (await readWrite(c)).body)),
+	},
+	{
+		method: "DELETE",
+		path: "/people/:id",
+		access: "owner",
+		handle: async (c) => {
+			await deletePerson(c.env, c.var.caller as Owner, idOf(c));
 			return c.json({ ok: true });
 		},
 	},

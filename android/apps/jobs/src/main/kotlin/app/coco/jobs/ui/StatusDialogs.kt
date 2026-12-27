@@ -33,7 +33,6 @@ import app.coco.jobs.data.CLOSED
 import app.coco.jobs.data.FOUND
 import app.coco.jobs.data.JobSummary
 import app.coco.jobs.data.JobsRepository
-import app.coco.jobs.data.PhoneData
 import app.coco.jobs.data.SKIPPED
 
 /** What the server takes in one change of status. */
@@ -79,19 +78,18 @@ private fun ReasonField(reason: String, onChange: (String) -> Unit) = CocoTextFi
   keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 )
 
-/** Without an assistant: the status, and on this phone alone also deleting. */
+/** Without an assistant: the status, and deleting. */
 @Composable
-private fun trackerActions(jobs: List<JobSummary>, chosen: List<JobSummary>, selection: ListSelection): List<SelectionAction> {
+private fun trackerActions(jobs: List<JobSummary>, chosen: List<JobSummary>, selection: ListSelection, repo: JobsRepository): List<SelectionAction> {
   val undo = LocalUndo.current
-  val phone = phoneAlone()
   var choosing by remember { mutableStateOf(false) }
   if (choosing) StatusSheet(chosen) { choosing = false; selection.clear() }
-  return listOfNotNull(
+  return listOf(
     selection.allAction(jobs.map { it.id }),
     SelectionAction("Status", Icons.Outlined.Flag) { choosing = true },
-    if (phone == null) null else SelectionAction("Delete", Icons.Outlined.Delete) {
+    SelectionAction("Delete", Icons.Outlined.Delete) {
       val ids = chosen.map { it.id }
-      undo.each(listOf(ids), if (ids.size == 1) "Deleted" else "${jobCount(ids.size)} deleted", "Not deleted") { phone.change(it) { delete(it) } }
+      undo.each(ids.chunked(AT_ONCE), if (ids.size == 1) "Deleted" else "${jobCount(ids.size)} deleted", "Not all deleted") { repo.delete(it) }
       selection.clear()
     },
   )
@@ -109,7 +107,7 @@ fun rememberJobActions(jobs: List<JobSummary>, selection: ListSelection, repo: J
   val undo = LocalUndo.current
   var asking by remember { mutableStateOf<Asking?>(null) }
   val chosen = jobs.filter { it.id in selection }
-  if (!assisted()) return trackerActions(jobs, chosen, selection)
+  if (!assisted()) return trackerActions(jobs, chosen, selection, repo)
 
   fun set(targets: List<JobSummary>, status: String, reason: String, done: String) {
     val rest = chosen.size - targets.size
