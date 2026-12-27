@@ -15,6 +15,11 @@ const PLENTY_SECONDS = 4;
 /** Silence after which it is asked whether the sentence is over; and the same for words that don't change, as others may be talking. */
 const PAUSE_MS = 100;
 const STILL_MS = 400;
+/** At a pause Scribe gets this much silence at once: it counts silence in sound, not in time, and holds the last words back until then. */
+const HURRY_MS = 600;
+const HURRY_AFTER_MS = 200;
+/** So much of a voice is enough to begin with. */
+const FIRST_SECONDS = 0.6;
 /** After so much silence it is over, whatever the models think. */
 const SILENT_MS = 450;
 /** Between languages it may end an English question with the Persian mark. */
@@ -38,11 +43,13 @@ export class Live {
 	#voices = new Map(); // a speaker → { sum, seconds }: how they sounded so far
 	#draft = "";
 	#drafted = 0; // when it last changed
+	#drafting = ""; // the same, until the sentence is over
 	#turn = 0; // how sure ElevenLabs is that it is over
 	#asked; // { text, answer, verdict }: what the gate says about a draft
 	#speaks; // where the sound of the sentence begins
 	#heard; // { voice, seconds, alikeness, whole, to }: the voice in it so far
 	#following = false;
+	#hurried = true; // whether Scribe got its silence in this pause
 	#early; // what was given out before ElevenLabs said that the sentence is over
 	#finishing = false;
 	#over = false;
@@ -62,7 +69,8 @@ export class Live {
 			token,
 			audio_format: "pcm_16000",
 			commit_strategy: scribe.guess ? "turn_prediction" : "vad",
-			vad_silence_threshold_secs: String(longest / 1000),
+			// What is added at a pause doesn't count.
+			vad_silence_threshold_secs: String(Math.min(3000, longest + HURRY_MS) / 1000),
 			vad_threshold: String(scribe.loudness),
 			min_speech_duration_ms: String(scribe.minSpeech),
 			min_silence_duration_ms: String(scribe.minSilence),
@@ -93,6 +101,18 @@ export class Live {
 		if (this.#finishing) return;
 		this.#waiting.push(piece);
 		if (this.ready && this.#waiting.length >= 10) this.#flush();
+		if (!this.ready) return;
+		const quiet = this.#options.quiet();
+		if (quiet < 50) {
+			this.#speaks ??= Math.max(this.#from, this.#sent - 0.4 * RATE);
+			this.#hurried = false;
+		} else if (quiet >= HURRY_AFTER_MS && !this.#hurried) {
+			this.#hurried = true;
+			this.#flush();
+			this.#send(new Int16Array((HURRY_MS / 1000) * RATE));
+		}
+		// It was only a noise, or someone far away.
+		if (quiet > 1500 && !this.#draft) this.#speaks = this.#heard = undefined;
 		void this.#follow();
 		this.#consider();
 	}
@@ -128,10 +148,10 @@ export class Live {
 	/** Finds out whose voice it is while they still speak, so that nobody has to wait for that afterwards. */
 	async #follow() {
 		const { me, embed, quiet } = this.#options;
-		if (!me || this.#following || !this.#draft || this.#heard?.seconds >= PLENTY_SECONDS) return;
-		const fresh = this.#sent - (this.#heard?.to ?? 0);
+		if (!me || this.#following || this.#speaks === undefined || this.#heard?.seconds >= PLENTY_SECONDS) return;
+		const fresh = this.#sent - (this.#heard?.to ?? this.#speaks);
 		// Once more when they stop: a short sentence is over before there was enough of it.
-		if (fresh < (quiet() < PAUSE_MS || this.#heard?.whole ? RATE * 0.8 : RATE / 10)) return;
+		if (fresh < (quiet() < PAUSE_MS || this.#heard?.whole ? RATE * FIRST_SECONDS : RATE / 10)) return;
 		this.#following = true;
 		const from = this.#speaks;
 		try {
@@ -191,9 +211,10 @@ export class Live {
 		} else if (m.message_type === "partial_transcript") {
 			const text = tidy(m.text);
 			if (bare(text) !== bare(this.#draft)) this.#drafted = performance.now();
-			// The first words come a while after they were said.
+			// Someone too quiet to be noticed here.
 			if (text) this.#speaks ??= Math.max(this.#from, this.#sent - 2 * RATE);
 			this.#draft = text;
+			this.#drafting = text;
 			this.#turn = m.turn_probability ?? 0;
 			this.#takeBack(text);
 			if (!this.#early) this.#options.onDraft(text);
@@ -206,6 +227,8 @@ export class Live {
 			this.#asked = this.#heard = this.#speaks = undefined;
 			if (text) {
 				const said = this.#early ?? this.#make(text);
+				// When the words were there, before it was sure that they are all.
+				said.drafted = same(this.#drafting, text) ? this.#drafted : performance.now();
 				said.text = text;
 				said.to = this.#sent;
 				if (this.#early) said.redraw();
@@ -221,6 +244,7 @@ export class Live {
 					said.settle();
 				} else void this.#recognise(said);
 			}
+			this.#drafting = "";
 			this.#from = this.#sent;
 			if (this.#finishing && !(text && speakers)) this.#end();
 		} else if (m.message_type === "diarized_transcript") {
