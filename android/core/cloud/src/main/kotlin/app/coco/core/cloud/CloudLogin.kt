@@ -177,14 +177,14 @@ internal class CloudLogin(
 
   internal companion object {
     /** Coco's own at Cloudflare. It isn't a secret: every app of this kind shows it. */
-    const val CLIENT = ""
+    const val CLIENT = "08df6b19490a3e4d8cb3f1ff3233d93f"
     const val PORT = 47631
     private const val AT = "https://dash.cloudflare.com/oauth2"
     private const val KEY = "login"
     private const val PATIENCE_MS = 10 * 60_000L
 
     /** What the app asks for. Only an app that keeps files needs R2, which not every account has. */
-    fun scopes(files: Boolean) = listOfNotNull("account-settings.read", "workers-scripts.write", "d1.write", "workers-r2.write".takeIf { files }, "offline_access")
+    fun scopes(files: Boolean) = listOfNotNull("account-settings.read", "workers-scripts.edit", "d1.write", "workers-r2.write".takeIf { files }, "offline_access")
   }
 }
 

@@ -52,7 +52,7 @@ that fails, after which the database is put back.
   browser comes back to `http://127.0.0.1:47631/cloudflare`, where the app listens only meanwhile: Cloudflare takes no app links, and
   third-party apps may not use the way with a code that Wrangler has. What renews the sign-in works once, so it is never shared: a
   second app has its own (one more touch in the browser). `CloudLogin.CLIENT` is Coco's public id there, registered on the owner's account
-  (Manage Account → OAuth clients). A client starts private, for members of that account only; for everybody else it has to be made
+  (Manage Account → OAuth clients). Its scopes: Workers Edit, D1 Edit, R2 Edit, Account Settings Read. A client starts private, for members of that account only; for everybody else it has to be made
   public, which takes a logo and a website whose domain is verified, and can't be undone.
 - **In an app**: `alias(libs.plugins.coco.server)` packs the bundle (it needs `npm ci` in the root; the worker has the app's folder name);
   `CloudSync.init(this, account, "<app>").check()` after `CocoAuth.init`; `SyncRow` in Settings instead of `CocoAccountRow`; `SyncScreen` as a

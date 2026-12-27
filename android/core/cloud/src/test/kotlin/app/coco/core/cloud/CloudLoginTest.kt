@@ -26,7 +26,7 @@ class CloudLoginTest {
     login.signIn(CloudLogin.scopes(files = false), page)
     val asked = page.asked.single()
     assertEquals("dash.cloudflare.com/oauth2/auth", asked.host + asked.encodedPath)
-    assertEquals("account-settings.read workers-scripts.write d1.write offline_access", asked.parameters["scope"])
+    assertEquals("account-settings.read workers-scripts.edit d1.write offline_access", asked.parameters["scope"])
     assertEquals("S256", asked.parameters["code_challenge_method"])
     assertFalse(asked.parameters.contains("client_secret"))
     assertEquals(1, page.closed)
