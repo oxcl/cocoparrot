@@ -42,6 +42,14 @@ api.delete("/keys/:service", async (c) => {
 	return c.body(null, 204);
 });
 
+/** WeSpeaker's CAM++, trained on VoxCeleb (CC BY 4.0): tells voices apart, in the browser (public/voice.js), which keeps it. */
+const VOICE_MODEL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx";
+api.get("/voice-model", async (c) => {
+	const r = await fetch(VOICE_MODEL, { cf: { cacheTtl: 2_592_000, cacheEverything: true } });
+	if (!r.ok) throw new HttpError(502, "The voice model couldn't be loaded");
+	return new Response(r.body, { headers: { "content-type": "application/octet-stream" } });
+});
+
 api.post("/live", async (c) => {
 	const { elevenlabs } = await mine(c).keys();
 	if (!elevenlabs) throw new HttpError(409, "Live needs your ElevenLabs key");

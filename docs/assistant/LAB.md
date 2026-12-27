@@ -12,8 +12,10 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
 - **Live** (`public/live.js`): ElevenLabs' Scribe v3 Live, which the owner chose to go on with after liking Scribe v3. The page streams the
   microphone straight to ElevenLabs with a single-use pass from `POST /api/live`, so the key stays on the server. Turn prediction ends a
   sentence, or a pause. Every word comes with its speaker.
-- **"You"**: Live can't recognise a known voice (`use_speaker_library` is only for recordings, and its library has no API). So the page keeps
-  a sample of the user's voice in the browser and plays it to Live first in every connection: whoever that is, is "You".
+- **"You"** (`public/voice.js`, `embed.js`): a small model in the browser (WeSpeaker's CAM++, 28 MB, through `GET /api/voice-model`, kept
+  there) turns a voice into numbers and compares each sentence with a sample of the user's, which never leaves the browser. On people reading
+  aloud: the same one 0.46 or more, two different ones 0.36 or less; it counts from 0.4. Too short a word goes by how that speaker sounded
+  before. ElevenLabs' own library can do it too, but only for recordings (in Compare models), not in Live.
 - **For the assistant or not** (`src/gate.ts`, `POST /api/gate`): nothing bigger may run for talk that isn't meant for it. Clef 2 gets each
   sentence with the conversation before it (who, how long ago, whether it was for the assistant) and says how sure it is. The owner may
   move on to Jev. The name is Jarvis: Scribe wrote "Juno" as "جناب" in Persian.

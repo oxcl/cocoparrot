@@ -1,29 +1,34 @@
-// Scribe v3 Live: the microphone goes straight to ElevenLabs, and the words come back while someone speaks.
+// Scribe v3 Live: the microphone goes straight to ElevenLabs, and the words come back while someone speaks. Whether it is the user
+// who speaks is found out here, from the same sound.
+import { alike } from "./embed.js";
 import { join, pack, RATE } from "./sound.js";
 
 const LANGUAGES = ["en", "fa", "hy", "de", "ru"];
-/** After the sample of the user's voice, so that it counts as finished. */
-const SILENCE_SECONDS = 2;
-const LEARNING_MS = 10_000;
 const LAST_WORDS_MS = 3000;
 /** Longer than this nobody waits to learn who spoke. */
-const SPEAKERS_MS = 1500;
+const SPEAKERS_MS = 3000;
+/** Less speech than this doesn't tell whose it is. */
+const ENOUGH_SECONDS = 1.2;
+const KEPT_SECONDS = 90;
 
 export class Live {
-	/** Whether what is said now is written down. */
 	ready = false;
 	#socket;
 	#options;
 	#waiting = [];
 	#said = new Map(); // by segment_index
 	#merged = new Map(); // a speaker → who they turned out to be
-	#me;
 	#names = {};
+	#voices = new Map(); // a speaker → { sum, seconds }: how they sounded so far
 	#draft = "";
 	#finishing = false;
 	#over = false;
+	// The sound that was sent, as { at, samples }, and where the sentence began that is spoken now. Counted in samples.
+	#sound = [];
+	#sent = 0;
+	#from = 0;
 
-	/** `sample`: the user's voice; whoever it belongs to is "You". */
+	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `like()`: from how alike on it is the user. */
 	constructor(options) {
 		this.#options = options;
 		const { token, language, longest, scribe } = options;
@@ -58,7 +63,7 @@ export class Live {
 		this.#socket.onclose = ({ reason }) => this.#lost(reason || "The connection to ElevenLabs ended.");
 	}
 
-	/** A piece of 10 ms. What comes before it is ready waits. */
+	/** A piece of 10 ms. What comes before the connection waits. */
 	hear(piece) {
 		if (this.#finishing) return;
 		this.#waiting.push(piece);
@@ -66,6 +71,13 @@ export class Live {
 	}
 	#flush() {
 		while (this.#waiting.length) this.#send(join(this.#waiting.splice(0, 100)));
+	}
+	#send(samples, commit = false) {
+		if (this.#socket.readyState !== WebSocket.OPEN) return;
+		this.#sound.push({ at: this.#sent, samples });
+		this.#sent += samples.length;
+		while (this.#sound[0].at < this.#sent - KEPT_SECONDS * RATE) this.#sound.shift();
+		this.#socket.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: pack(samples), sample_rate: RATE, commit }));
 	}
 
 	/** The microphone is off: what was said last is still written down. */
@@ -79,20 +91,11 @@ export class Live {
 		this.#send(new Int16Array(RATE / 10), true);
 		setTimeout(() => this.#end(), LAST_WORDS_MS);
 	}
-	#getReady() {
-		this.ready = true;
-		if (this.#finishing) this.#sendLast();
-	}
-
-	#send(samples, commit = false) {
-		if (this.#socket.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: pack(samples), sample_rate: RATE, commit }));
-	}
-
 	#end() {
 		if (this.#over) return;
 		this.#over = true;
 		this.#socket.close();
-		if (this.#draft) this.#add({ text: this.#draft });
+		if (this.#draft) void this.#recognise(this.#add(this.#draft));
 		this.#options.onDraft("");
 	}
 	#lost(why) {
@@ -104,37 +107,30 @@ export class Live {
 
 	#hears(m) {
 		if (this.#over) return;
+		const { speakers } = this.#options.scribe;
 		if (m.message_type === "session_started") {
-			const { sample, scribe } = this.#options;
-			if (!sample || !scribe.speakers) return this.#getReady();
-			for (let at = 0; at < sample.length; at += RATE) this.#send(sample.slice(at, at + RATE));
-			for (let s = 0; s < SILENCE_SECONDS; s++) this.#send(new Int16Array(RATE));
-			this.#learning = { committed: 0, words: [], timer: setTimeout(() => this.#learned(), LEARNING_MS) };
+			this.ready = true;
+			if (this.#finishing) this.#sendLast();
 		} else if (m.message_type === "partial_transcript") {
-			if (this.#learning) return this.#learnedSoon();
 			this.#draft = m.text.trim();
 			this.#options.onDraft(this.#draft);
 		} else if (m.message_type === "committed_transcript") {
-			if (this.#learning) return void this.#learning.committed++;
 			this.#draft = "";
 			this.#options.onDraft("");
-			if (m.text.trim()) {
-				const said = this.#add({ text: m.text.trim() });
-				if (this.#options.scribe.speakers) return void this.#said.set(m.segment_index, said);
-				said.settle();
+			const text = m.text.trim();
+			if (text) {
+				const said = this.#add(text);
+				if (speakers) this.#said.set(m.segment_index, said);
+				else void this.#recognise(said);
 			}
-			if (this.#finishing && !this.#options.scribe.speakers) this.#end();
+			this.#from = this.#sent;
+			if (this.#finishing && !(text && speakers)) this.#end();
 		} else if (m.message_type === "diarized_transcript") {
-			if (this.#learning) {
-				this.#learning.words.push(...m.words);
-				this.#learning.committed--;
-				return this.#learnedSoon();
-			}
 			const said = this.#said.get(m.segment_index);
 			if (!said) return;
 			said.words = m.words;
 			said.redraw();
-			said.settle();
+			void this.#recognise(said);
 			if (this.#finishing) this.#end();
 		} else if (m.message_type === "speakers_merged") {
 			this.#merged.set(m.from_speaker_id, m.to_speaker_id);
@@ -145,49 +141,82 @@ export class Live {
 		} else if (m.error) this.#lost(`ElevenLabs: ${m.error}`);
 	}
 
-	// While the sample is heard: { committed: how many sentences wait for their speakers, words, timer }
-	#learning;
-	/** The sample is done when nothing more comes. */
-	#learnedSoon() {
-		if (!this.#learning.words.length || this.#learning.committed > 0) return;
-		clearTimeout(this.#learning.timer);
-		this.#learning.timer = setTimeout(() => this.#learned(), 600);
+	/** Compares each voice in a sentence with the user's. */
+	async #recognise(said) {
+		const { me, embed, like } = this.#options;
+		try {
+			const mine = await me;
+			if (!mine) return;
+			for (const [speaker, sound] of this.#soundOf(said)) {
+				const { seconds, voice } = await embed(sound);
+				const known = this.#voices.get(speaker) ?? { sum: new Float32Array(mine.length), seconds: 0 };
+				if (voice) {
+					known.sum = known.sum.map((v, i) => v + voice[i] * seconds);
+					known.seconds += seconds;
+					if (speaker) this.#voices.set(speaker, known);
+				}
+				// A short word tells little: then it counts how this speaker sounded before.
+				const short = seconds < ENOUGH_SECONDS;
+				const length = Math.hypot(...known.sum) || 1;
+				const alikeness = short ? alike(known.sum, mine) / length : alike(voice, mine);
+				const sure = known.seconds >= ENOUGH_SECONDS || !short;
+				said.voices.set(speaker, { alikeness, is: alikeness >= like() ? "You" : sure ? undefined : "Maybe you" });
+			}
+		} catch (e) {
+			this.#options.onUnknown(e.message);
+		} finally {
+			said.redraw();
+			said.settle();
+		}
 	}
-	#learned() {
-		const spoken = new Map();
-		for (const w of this.#learning.words) if (w.type === "word" && w.speaker_id) spoken.set(w.speaker_id, (spoken.get(w.speaker_id) ?? 0) + 1);
-		this.#me = [...spoken].sort((a, b) => b[1] - a[1])[0]?.[0];
-		this.#learning = undefined;
-		this.#getReady();
-		if (!this.#me) this.#options.onLost("Live didn't find your voice in the sample. Record it again.");
+	/** The sound of each speaker in a sentence. */
+	#soundOf(said) {
+		const cut = (from, to) => this.#sound.filter((s) => s.at < to && s.at + s.samples.length > from).map((s) => s.samples.subarray(Math.max(0, from - s.at), to - s.at));
+		const words = (said.words ?? []).filter((w) => w.type === "word");
+		const timed = words.length > 0 && words.every((w) => typeof w.start === "number" && typeof w.end === "number");
+		// Their times count from the start of the connection, or of the sentence.
+		const whole = timed && words[0].start * RATE >= said.from - RATE && words.at(-1).end * RATE <= said.to + RATE;
+		const all = new Map();
+		for (const w of words) {
+			const speaker = this.#who(w.speaker_id);
+			if (!all.has(speaker)) all.set(speaker, []);
+			if (timed) all.get(speaker).push(...cut(Math.round(w.start * RATE) + (whole ? 0 : said.from), Math.round(w.end * RATE) + (whole ? 0 : said.from)));
+		}
+		if (all.size === 0) all.set(undefined, []);
+		return [...all].map(([speaker, pieces]) => [speaker, join(pieces.length ? pieces : cut(said.from, said.to))]);
 	}
 
 	#who(speaker) {
 		while (this.#merged.has(speaker)) speaker = this.#merged.get(speaker);
-		return speaker;
+		return speaker ?? undefined;
 	}
-	#nameOf(speaker) {
-		if (!speaker) return "Someone";
-		return this.#me && speaker === this.#who(this.#me) ? "You" : this.#names[speaker] ?? `Speaker ${Number(speaker.replace(/\D/g, "")) + 1}`;
+	#nameOf(said, id) {
+		// Found out for the speaker as they were called then.
+		const voice = said.voices.get(id) ?? said.voices.get(this.#who(id));
+		const speaker = this.#who(id);
+		const name = speaker ? (this.#names[speaker] ?? `Speaker ${Number(speaker.replace(/\D/g, "")) + 1}`) : "Someone else";
+		return { who: voice?.is ?? (voice || speaker ? name : undefined), alikeness: voice?.alikeness };
 	}
-	#add(said) {
+	#add(text) {
+		const said = { text, words: undefined, voices: new Map(), from: this.#from, to: this.#sent };
 		/** What each one said, in turn; nobody's name before that is known. */
 		said.parts = () => {
 			const parts = [];
 			for (const w of said.words ?? []) {
 				// A space belongs to whoever spoke before it.
-				const who = w.type === "word" ? this.#nameOf(this.#who(w.speaker_id)) : parts.at(-1)?.who;
-				if (who && who === parts.at(-1)?.who) parts.at(-1).text += w.text;
-				else if (who) parts.push({ who, text: w.text });
+				const by = w.type === "word" ? this.#nameOf(said, w.speaker_id ?? undefined) : parts.at(-1);
+				if (by && parts.length && by.who === parts.at(-1).who) parts.at(-1).text += w.text;
+				else if (by) parts.push({ ...by, text: w.text });
 			}
-			return parts.length ? parts : [{ text: said.text }];
+			return parts.length ? parts : [{ ...this.#nameOf(said), text: said.text }];
 		};
 		said.settled = new Promise((settle) => {
 			said.settle = settle;
 			setTimeout(settle, SPEAKERS_MS);
 		});
+		if (!this.#options.me && !this.#options.scribe.speakers) said.settle();
 		/** Whether the user's voice is known, so that everyone else is somebody else. */
-		said.knowsYou = !!this.#me;
+		said.knowsYou = !!this.#options.me;
 		this.#options.onSaid(said);
 		return said;
 	}

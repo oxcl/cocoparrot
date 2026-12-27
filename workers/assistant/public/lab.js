@@ -49,7 +49,7 @@ const set = {
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
 /** How Scribe v3 Live listens, unless changed: less to the background than ElevenLabs' own 0.4 and 100 ms. */
-const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, words: [] };
+const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, like: 0.4, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, words: [] };
 set.listening = { ...SCRIBE, ...set.listening };
 function change(changes) {
 	Object.assign(set, changes);
@@ -177,7 +177,7 @@ async function live() {
 		sentences.hear(piece);
 		if (session) session.hear(piece);
 		else early.push(piece);
-		showSound(piece, session?.ready ? (sentences.hearing ? "Hearing you" : "Listening") : "Listening. The first words take a moment to appear");
+		showSound(piece, sentences.hearing ? "Hearing you" : "Listening");
 		if (performance.now() - Math.max(opened, sentences.spoke) > FORGOTTEN_MS) {
 			stopListening?.();
 			problem("Nobody spoke for three minutes, so the microphone was turned off.");
@@ -187,13 +187,15 @@ async function live() {
 		close();
 		throw e;
 	});
-	const sample = localStorage.getItem("voice");
 	session = new Live({
 		token,
 		language: set.language,
 		longest: set.longest,
 		scribe: set.listening,
-		sample: sample && unpack(sample),
+		me: myVoice(),
+		embed: (sound) => voiceOf(sound),
+		like: () => set.listening.like,
+		onUnknown: (why) => problem(`Your voice can't be recognised: ${why}`),
 		onSaid: (said) => showSaid(said, performance.now() - sentences.spoke),
 		onDraft: showDraft,
 		onLost: (why) => {
@@ -229,6 +231,49 @@ $("mic").addEventListener("click", tried(async () => {
 	}
 }));
 
+// ---------- Whose voice it is ----------
+
+let voices; // the worker, once it is needed
+const asked = new Map();
+let voiceState = "";
+function voiceOf(sound) {
+	if (!voices) {
+		voiceState = "Loading the voice model, 30 MB, only once…";
+		voices = new Worker("/voice.js", { type: "module" });
+		voices.onmessage = ({ data }) => {
+			if (data.id === undefined) {
+				voiceState = data.failed ? `The voice model failed: ${data.failed}` : "";
+				return drawVoice();
+			}
+			const { done, failed } = asked.get(data.id);
+			asked.delete(data.id);
+			if (data.failed) failed(new Error(data.failed));
+			else done(data);
+		};
+		voices.onerror = () => {
+			voiceState = "The voice model can't run in this browser.";
+			for (const { failed } of asked.values()) failed(new Error(voiceState));
+			asked.clear();
+			drawVoice();
+		};
+	}
+	return new Promise((done, failed) => {
+		const id = crypto.randomUUID();
+		asked.set(id, { done, failed });
+		voices.postMessage({ id, sound });
+	});
+}
+let mine; // { sample, voice }: of the sample that is saved now
+function myVoice() {
+	const sample = localStorage.getItem("voice");
+	if (!sample) return undefined;
+	if (mine?.sample !== sample) {
+		mine = { sample, voice: voiceOf(unpack(sample)).then((v) => v.voice) };
+		mine.voice.catch(() => {});
+	}
+	return mine.voice;
+}
+
 // ---------- What Live wrote ----------
 
 let draft;
@@ -251,7 +296,7 @@ function showSaid(said, waited) {
 	const verdict = el("div", { class: "head" }, el("p", {}, "…"));
 	const card = el("article", { class: "card" }, parts, verdict, el("small", {}, `Written down ${seconds(waited)} after the last word`));
 	said.redraw = () => {
-		parts.replaceChildren(...said.parts().map(({ who, text }) => el("div", { class: `spoken${who === "You" ? " you" : ""}` }, who && el("small", {}, who), el("p", { dir: "auto" }, text))));
+		parts.replaceChildren(...said.parts().map(({ who, alikeness, text }) => el("div", { class: `spoken${who === "You" ? " you" : ""}` }, who && el("small", {}, alikeness === undefined ? who : `${who} · ${Math.round(Math.max(0, alikeness) * 100)}% like your voice`), el("p", { dir: "auto" }, text))));
 		// It turned out later who spoke.
 		if (line.byYou !== undefined && line.byYou !== byYou(said) && !line.corrected) void judge(line, card, verdict);
 	};
@@ -260,15 +305,15 @@ function showSaid(said, waited) {
 	void said.settled.then(() => judge(line, card, verdict));
 }
 
-const byYou = (said) => said.parts().some(({ who }) => who === "You");
-/** Someone whose voice wasn't made out may be the user. */
-const maybeYou = (said, who) => !said.knowsYou || who === "You" || who === "Someone" || !who;
+/** Too short a word to know may be the user's. */
+const maybeYou = (said, who) => !said.knowsYou || who === "You" || who === "Maybe you";
+const byYou = (said) => said.parts().some(({ who }) => maybeYou(said, who));
 
 /** Decides whether it was for the assistant. */
 async function judge(line, card, verdict) {
 	const { called: name, gate, enough } = set;
 	line.byYou = byYou(line.said);
-	const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "Your owner" : who, text, ago: (Date.now() - at) / 1000, forIt: maybeYou(said, who) ? forIt : false, mine: maybeYou(said, who) }));
+	const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "Your owner" : who === "Maybe you" ? "Someone, maybe your owner" : who, text, ago: (Date.now() - at) / 1000, forIt: maybeYou(said, who) ? forIt : false, mine: maybeYou(said, who) }));
 	const show = (why) => {
 		card.classList.toggle("for", line.forIt);
 		verdict.replaceChildren(el("p", {}, el("b", {}, line.forIt ? `For ${name}` : `Not for ${name}`), el("small", {}, why)), el("button", { type: "button", class: "button small", onclick: () => {
@@ -359,10 +404,11 @@ function drawScribe() {
 				]
 			: []),
 		check("boost", "Boost quiet sound", "Hears you from further away, and everyone else too."),
+		range("like", 0.2, 0.7, 0.01, percent, "Counts as you from", "Lower if it doesn't know you, higher if it takes others for you."),
 		range("loudness", 0.1, 0.9, 0.05, percent, "Counts as speech from", "Higher ignores more noise, and quiet speech."),
 		range("minSpeech", 50, 2000, 50, ms, "Shortest speech", "Anything shorter is ignored."),
 		range("minSilence", 50, 2000, 50, ms, "Shortest silence", "Anything shorter isn't a pause."),
-		check("speakers", "Tell people apart", "Needed for “You”: without it, anyone can command the assistant.", { filter: false }),
+		check("speakers", "Tell people apart", "Speaker 1, Speaker 2. Your own voice is known without it.", { filter: false }),
 		...(now.speakers ? [check("names", "Guess people's names", "From what is said, like “Hi Sara”.")] : []),
 		check("filter", "Ignore voices in the background", "Can't be used together with telling people apart.", { speakers: false }),
 		check("tidy", "Leave out “um” and repeated words", "Writes it down cleaner than it was said."),
@@ -400,13 +446,15 @@ function drawVoice() {
 			const voiced = pieces.filter((p) => loud(p) > 150).length;
 			if (voiced < pieces.length / 4) throw new Error("There was hardly any voice in it. Try again, a little louder.");
 			localStorage.setItem("voice", pack(join(pieces)));
+			myVoice();
 		} finally {
 			$("mic").disabled = false;
 			drawVoice();
 		}
 	});
 	$("teach").replaceChildren(
-		el("p", {}, has ? "Saved in this browser. Live hears it first each time you start, and the assistant listens only to you." : `Speak for ${SAMPLE_SECONDS} seconds, and the assistant listens only to you. Without it, anyone can command it.`),
+		el("p", {}, has ? "Saved in this browser, where it is compared with whoever speaks. The assistant listens only to you." : `Speak for ${SAMPLE_SECONDS} seconds, and the assistant listens only to you. Without it, anyone can command it.`),
+		...(voiceState ? [el("p", { role: "status" }, voiceState)] : []),
 		el("div", { class: "buttons" },
 			el("button", { type: "button", class: "button small", onclick: learn }, has ? "Record again" : "Record my voice"),
 			has && el("button", { type: "button", class: "button small", onclick: tried(() => play(wav(unpack(has)))) }, "Play"),
@@ -517,6 +565,7 @@ function drawKeys() {
 }
 drawMode();
 drawScribe();
+myVoice();
 drawVoice();
 drawModels();
 drawKeys();
