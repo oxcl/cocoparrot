@@ -105,7 +105,7 @@ export class Live {
 	#from = 0;
 
 	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `words`: to listen for;
-	 *  `quiet()`: for how long nobody spoke; `ask(text)`: what the gate says about a draft; `forIt(verdict)` and
+	 *  `quiet()`: for how long nobody spoke; `ask(text)`: what the gate says about a draft; `forIt(verdict, surely)`, `surely`: it is the user's voice, and
 	 *  `finished(verdict)`: what that means, `patience`: after so many ms without a word it counts as finished; `saying()`: the answer that the assistant says aloud now, if any, and whether it is `paused()`;
 	 *  `onSpokenInto()`: somebody speaks meanwhile, `onInterrupted()`: it is the user, `onNobody()`: it was nothing. */
 	constructor(options) {
@@ -186,7 +186,7 @@ export class Live {
 			return;
 		}
 		const { verdict } = this.#asked;
-		if (!verdict || !forIt(verdict)) return;
+		if (!verdict || !forIt(verdict, heard && this.#whose(heard, heard.seconds).is === "You")) return;
 		const over = finished(verdict) || (still >= patience && silent >= patience) || still >= 3 * patience;
 		if (!over || (this.#options.me && !heard)) return;
 		const said = this.#make(this.#draft);
