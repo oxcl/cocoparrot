@@ -124,7 +124,6 @@ export const LabPage = () => (
 					<summary>Your voice</summary>
 					<div class="fields">
 						<div id="teach" />
-						<div id="knowing" />
 					</div>
 				</details>
 				<details name="settings">
@@ -145,30 +144,6 @@ export const LabPage = () => (
 							<span>Who decides if it is spoken to</span>
 							<select id="gate" class="input" />
 						</label>
-						<label class="knob">
-							<span>
-								Answers when this sure<small>Higher answers less often by mistake, and misses more.</small>
-							</span>
-							<span class="range">
-								<input id="enough" type="range" min="0.05" max="0.95" step="0.05" />
-								<output id="enoughs" />
-							</span>
-						</label>
-						<label class="check">
-							<input id="early" type="checkbox" />
-							<span>
-								Answers without waiting for Scribe<small>Clef says at each pause whether you have finished. If you go on, the answer is dropped.</small>
-							</span>
-						</label>
-						<label class="knob">
-							<span>
-								You have finished when this sure<small>Lower is faster, and answers more often before you are done. After half a second of silence it answers anyway.</small>
-							</span>
-							<span class="range">
-								<input id="finished" type="range" min="0.05" max="0.95" step="0.05" />
-								<output id="finisheds" />
-							</span>
-						</label>
 					</div>
 				</details>
 				<details name="settings">
@@ -178,7 +153,16 @@ export const LabPage = () => (
 							<span>Language</span>
 							<select id="language" class="input" />
 						</label>
-						<div id="settings" class="fields" />
+						<form id="add" class="knob">
+							<span>
+								Words to listen for<small>Type one and press Enter. Costs about $0.08 more an hour if there are any.</small>
+							</span>
+							<div id="words" class="words" />
+							<span class="row">
+								<input name="word" class="input" maxlength={50} autocomplete="off" enterkeyhint="done" aria-label="Word to listen for" />
+								<button class="button small">Add</button>
+							</span>
+						</form>
 					</div>
 				</details>
 				<LogoutForm action="/logout" />

@@ -38,25 +38,26 @@ const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
 // ---------- Settings, kept in this browser ----------
 
 const LANGUAGES = [["", "Finds out by itself"], ["en", "English"], ["fa", "Persian"], ["hy", "Armenian"], ["de", "German"], ["ru", "Russian"], ["mixed", "Several in one sentence"]];
+const stored = JSON.parse(localStorage.getItem("ears") ?? "{}");
 const set = {
 	language: "",
 	called: "Jarvis",
-	listening: {},
+	words: [],
 	gate: "@cf/cloudflare/clef-2",
-	enough: 0.5,
-	early: true,
-	finished: 0.5,
 	answerer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 	thinking: "none",
-	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
-/** How Scribe v3 Live listens, unless changed: less to the background than ElevenLabs' own 0.4 and 100 ms. */
-const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, longest: 1200, alike: 0.35, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, words: [] };
-set.listening = { ...SCRIBE, ...set.listening };
+for (const key in set) set[key] = stored[key] ?? set[key];
 function change(changes) {
 	Object.assign(set, changes);
 	localStorage.setItem("ears", JSON.stringify(set));
 }
+// The words were among Scribe's settings, which are fixed now (live.js).
+if (stored.listening) change({ words: stored.listening.words ?? [] });
+
+/** It is for the assistant, and the user has finished, from this sure on. Tuned here from what happens in use, not by the user. */
+const FOR_IT = 0.7;
+const FINISHED = 0.5;
 
 const lab = await (await ask("/lab")).json();
 const SERVICES = {
@@ -143,7 +144,7 @@ async function live() {
 			stopListening?.();
 			problem("Nobody spoke for three minutes, so the microphone was turned off.");
 		}
-	}, set.listening.boost);
+	});
 	const { token } = await pass.catch((e) => {
 		close();
 		throw e;
@@ -151,19 +152,17 @@ async function live() {
 	session = new Live({
 		token,
 		language: set.language,
-		longest: set.listening.longest,
-		scribe: set.listening,
+		words: set.words,
 		me: myVoice(),
 		embed: (sound) => voiceOf(sound),
-		like: () => set.listening.alike,
 		onUnknown: (why) => problem(`Your voice can't be recognised: ${why}`),
 		quiet: () => performance.now() - speech.spoke,
 		ask: (text) => {
 			const first = unfinished();
 			return decide([{ who: "Your owner", text: [first && textOf(first), text].filter(Boolean).join(" ") }], first);
 		},
-		forIt: ({ sure }) => set.early && sure >= set.enough,
-		finished: ({ finished }) => finished >= set.finished,
+		forIt: ({ sure }) => sure >= FOR_IT,
+		finished: ({ finished }) => finished >= FINISHED,
 		onSaid: (said, verdict) => showSaid(said, speech.spoke, verdict),
 		onTakenBack: takeBack,
 		onDraft: showDraft,
@@ -376,10 +375,10 @@ function showVerdict(line, why) {
 	};
 	if (typeof why === "object") {
 		const { sure, finished } = why;
-		line.forIt = sure >= set.enough;
+		line.forIt = sure >= FOR_IT;
 		line.gate = why;
 		const percent = (n) => `${Math.round(n * 100)}%`;
-		show(`${percent(sure)} sure${line.forIt ? "" : `, needs ${percent(set.enough)}`} · ${percent(finished)} finished`);
+		show(`${percent(sure)} sure${line.forIt ? "" : `, needs ${percent(FOR_IT)}`} · ${percent(finished)} finished`);
 		if (line.forIt && !line.reply && finished < UNFINISHED) return void setTimeout(waitForRest, REST_MS, line);
 	} else {
 		line.forIt = false;
@@ -520,17 +519,6 @@ $("name").addEventListener("change", (e) => {
 	e.target.value = set.called;
 	drawStart();
 });
-for (const key of ["enough", "finished"]) {
-	const show = () => ($(`${key}s`).textContent = `${Math.round(set[key] * 100)}%`);
-	$(key).value = set[key];
-	$(key).addEventListener("input", (e) => {
-		change({ [key]: Number(e.target.value) });
-		show();
-	});
-	show();
-}
-$("early").checked = set.early;
-$("early").addEventListener("change", (e) => change({ early: e.target.checked }));
 
 /** `code`: a sign-in at ChatGPT that has begun. */
 function drawChatGpt(code) {
@@ -566,69 +554,21 @@ function drawChatGpt(code) {
 	drawStart();
 }
 
-// ---------- Scribe's settings ----------
+// ---------- Words to listen for ----------
 
-function drawScribe() {
-	const now = set.listening;
-	const save = (changes) => change({ listening: { ...set.listening, ...changes } });
-	const about = (name, text) => el("span", {}, name, el("small", {}, text));
-	const check = (key, name, text, also = {}) =>
-		el("label", { class: "check" }, el("input", { type: "checkbox", checked: now[key], onchange: (e) => {
-			save({ [key]: e.target.checked, ...(e.target.checked && also) });
-			drawScribe();
-		} }), about(name, text));
-	const range = (key, min, max, step, show, name, text) => {
-		const value = el("output", {}, show(now[key]));
-		return el("label", { class: "knob" }, about(name, text), el("span", { class: "range" }, el("input", { type: "range", min, max, step, value: now[key], oninput: (e) => {
-			save({ [key]: Number(e.target.value) });
-			value.textContent = show(set.listening[key]);
-		} }), value));
-	};
-	const percent = (v) => `${Math.round(v * 100)}%`;
-	const ms = (v) => `${v} ms`;
-	const words = el("div", { class: "words" });
-	const drawWords = () =>
-		words.replaceChildren(...set.listening.words.map((word) => el("button", { type: "button", class: "button small", "aria-label": `Remove ${word}`, onclick: () => {
-			save({ words: set.listening.words.filter((w) => w !== word) });
-			drawWords();
-		} }, `${word} ×`)));
-	drawWords();
-	const addWord = (e) => {
-		e.preventDefault();
-		const typed = e.target.word.value.split(/[,،]/).map((w) => w.trim()).filter(Boolean);
-		save({ words: [...new Set([...set.listening.words, ...typed])].slice(0, 100) });
-		e.target.reset();
+function drawWords() {
+	$("words").replaceChildren(...set.words.map((word) => el("button", { type: "button", class: "button small", "aria-label": `Remove ${word}`, onclick: () => {
+		change({ words: set.words.filter((w) => w !== word) });
 		drawWords();
-	};
-	$("knowing").replaceChildren(range("alike", 0.2, 0.7, 0.01, percent, "Counts as you from", "Lower if it doesn't know you, higher if it takes others for you."));
-	$("settings").replaceChildren(
-		el("small", {}, "These count from the next time you turn the microphone on."),
-		check("guess", "Guess when you have finished", "From what you say, not only from the pause."),
-		...(now.guess
-			? [
-					range("finished", 0.7, 0.95, 0.01, percent, "Ends the sentence when this sure", "Lower is faster, and cuts you off more."),
-					range("shortPause", 100, 2500, 50, ms, "Pause that is enough if you seem finished", "For short answers like “yes”."),
-				]
-			: []),
-		check("boost", "Boost quiet sound", "Hears you from further away, and everyone else too."),
-		range("longest", 500, 3000, 50, ms, "Longest pause in a sentence", "After this it always counts as finished."),
-		range("loudness", 0.1, 0.9, 0.05, percent, "Counts as speech from", "Higher ignores more noise, and quiet speech."),
-		range("minSpeech", 50, 2000, 50, ms, "Shortest speech", "Anything shorter is ignored."),
-		range("minSilence", 50, 2000, 50, ms, "Shortest silence", "Anything shorter isn't a pause."),
-		check("speakers", "Tell people apart", "Speaker 1, Speaker 2. Your own voice is known without it.", { filter: false }),
-		...(now.speakers ? [check("names", "Guess people's names", "From what is said, like “Hi Sara”.")] : []),
-		check("filter", "Ignore voices in the background", "Can't be used together with telling people apart.", { speakers: false }),
-		check("tidy", "Leave out “um” and repeated words", "Writes it down cleaner than it was said."),
-		el("form", { class: "knob", onsubmit: addWord },
-			about("Words to listen for", "Type one and press Enter. Costs about $0.08 more an hour if there are any."),
-			words,
-			el("span", { class: "range" }, el("input", { name: "word", class: "input", maxlength: 50, autocomplete: "off", enterkeyhint: "done", "aria-label": "Word to listen for" }), el("button", { class: "button small" }, "Add"))),
-		el("button", { type: "button", class: "button small", onclick: () => {
-			save(SCRIBE);
-			drawScribe();
-		} }, "Back to the usual"),
-	);
+	} }, `${word} ×`)));
 }
+$("add").addEventListener("submit", (e) => {
+	e.preventDefault();
+	const typed = e.target.word.value.split(/[,،]/).map((w) => w.trim()).filter(Boolean);
+	change({ words: [...new Set([...set.words, ...typed])].slice(0, 100) });
+	e.target.reset();
+	drawWords();
+});
 
 // ---------- Your voice ----------
 
@@ -648,7 +588,7 @@ function drawVoice() {
 					pieces.push(piece);
 					left.textContent = `${Math.ceil(SAMPLE_SECONDS - pieces.length / 100)} s left`;
 					if (pieces.length >= SAMPLE_SECONDS * 100 && close) done(close());
-				}, set.listening.boost).then((c) => (close = c), failed);
+				}).then((c) => (close = c), failed);
 			});
 			const voiced = pieces.filter((p) => loud(p) > 150).length;
 			if (voiced < pieces.length / 4) throw new Error("There was hardly any voice in it. Try again, a little louder.");
@@ -708,7 +648,7 @@ function drawKeys() {
 		} }, el("p", {}, `${name}: ${about}, `, el("a", { href: page, target: "_blank", rel: "noreferrer" }, "get a key")), el("span", {}, el("input", { name: "key", class: "input", type: "password", required: true, autocomplete: "off", "aria-label": `${name} key` }), el("button", { class: "button small" }, "Save")), failed);
 	}), el("small", {}, "Keys are kept on the server and never shown again."));
 }
-drawScribe();
+drawWords();
 myVoice();
 drawVoice();
 drawKeys();

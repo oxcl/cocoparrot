@@ -7,6 +7,10 @@ const LANGUAGES = ["en", "fa", "hy", "de", "ru"];
 const LAST_WORDS_MS = 3000;
 /** Longer than this nobody waits to learn who spoke. */
 const SPEAKERS_MS = 3000;
+/** From how alike a voice on it is the user's. Two people came to 0.39 at most, the same one to 0.46 at least; short speech comes out lower. */
+const ALIKE = 0.35;
+/** After this much silence Scribe ends a sentence, whatever it thinks. */
+const LONGEST_MS = 1200;
 /** Less speech than this doesn't tell whose it is. */
 const ENOUGH_SECONDS = 1.2;
 /** From so little it may come out that much lower than it is. */
@@ -60,33 +64,28 @@ export class Live {
 	#sent = 0;
 	#from = 0;
 
-	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `like()`: from how alike on it is the user;
+	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `words`: to listen for;
 	 *  `quiet()`: for how long nobody spoke; `ask(text)`: what the gate says about a draft; `forIt(verdict)` and
 	 *  `finished(verdict)`: what that means. */
 	constructor(options) {
 		this.#options = options;
-		const { token, language, longest, scribe } = options;
+		const { token, language, words } = options;
 		const asked = new URLSearchParams({
 			model_id: "scribe_v3_live",
 			token,
 			audio_format: "pcm_16000",
-			commit_strategy: scribe.guess ? "turn_prediction" : "vad",
+			commit_strategy: "turn_prediction",
 			// What is added at a pause doesn't count.
-			vad_silence_threshold_secs: String(Math.min(3000, longest + HURRY_MS) / 1000),
-			vad_threshold: String(scribe.loudness),
-			min_speech_duration_ms: String(scribe.minSpeech),
-			min_silence_duration_ms: String(scribe.minSilence),
-			diarize: String(scribe.speakers),
-			infer_speaker_names: String(scribe.speakers && scribe.names),
-			filter_background_audio: String(scribe.filter),
-			no_verbatim: String(scribe.tidy),
+			vad_silence_threshold_secs: String((LONGEST_MS + HURRY_MS) / 1000),
+			// Less to the background than ElevenLabs' own 0.4 and 100 ms.
+			vad_threshold: "0.65",
+			min_speech_duration_ms: "250",
+			min_silence_duration_ms: "100",
+			diarize: "true",
+			end_of_turn_threshold: "0.9",
+			end_of_turn_silence_ms: "400",
 		});
-		if (scribe.guess) {
-			asked.set("end_of_turn_threshold", String(scribe.finished));
-			// It has to be shorter than the longest pause.
-			asked.set("end_of_turn_silence_ms", String(Math.min(scribe.shortPause, longest - 50)));
-		}
-		for (const term of scribe.words) asked.append("keyterms", term);
+		for (const term of words) asked.append("keyterms", term);
 		if (language === "mixed") asked.set("multilang_mode", "true");
 		else if (language) asked.set("language_code", language);
 		else {
@@ -217,7 +216,6 @@ export class Live {
 
 	#hears(m) {
 		if (this.#over) return;
-		const { speakers } = this.#options.scribe;
 		if (m.message_type === "session_started") {
 			this.ready = true;
 			if (this.#finishing) this.#sendLast();
@@ -250,12 +248,12 @@ export class Live {
 					this.#options.onSaid(said);
 				}
 				this.#early = undefined;
-				if (speakers) this.#said.set(m.segment_index, said);
+				this.#said.set(m.segment_index, said);
 				void Promise.resolve(heard).then((h) => this.#settle(said, h));
 			}
 			this.#drafting = "";
 			this.#from = this.#sent;
-			if (this.#finishing && !(text && speakers)) this.#end();
+			if (this.#finishing && !text) this.#end();
 		} else if (m.message_type === "diarized_transcript") {
 			const said = this.#said.get(m.segment_index);
 			if (!said) return;
@@ -306,9 +304,8 @@ export class Live {
 		}
 	}
 	#whose({ alikeness }, seconds) {
-		const least = this.#options.like();
-		const maybe = seconds < ENOUGH_SECONDS || (seconds < PLENTY_SECONDS && alikeness >= least - UNSURE);
-		return { alikeness, is: alikeness >= least ? "You" : maybe ? "Maybe you" : undefined };
+		const maybe = seconds < ENOUGH_SECONDS || (seconds < PLENTY_SECONDS && alikeness >= ALIKE - UNSURE);
+		return { alikeness, is: alikeness >= ALIKE ? "You" : maybe ? "Maybe you" : undefined };
 	}
 	#cut(from, to) {
 		return this.#sound.filter((s) => s.at < to && s.at + s.samples.length > from).map((s) => s.samples.subarray(Math.max(0, from - s.at), to - s.at));
@@ -362,7 +359,6 @@ export class Live {
 			said.settle = settle;
 			setTimeout(settle, SPEAKERS_MS);
 		});
-		if (!this.#options.me && !this.#options.scribe.speakers) said.settle();
 		/** Whether the user's voice is known, so that everyone else is somebody else. */
 		said.knowsYou = !!this.#options.me;
 		return said;

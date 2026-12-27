@@ -308,10 +308,6 @@
 .lab .fields {
 	padding-bottom: 1.25rem;
 }
-.lab #settings {
-	justify-items: start;
-	padding: 0;
-}
 .lab #chatgpt,
 .lab #keys form {
 	gap: 0.5rem;
@@ -321,35 +317,17 @@
 	gap: 0.35rem;
 	width: 100%;
 }
-.lab .range,
+.lab .row,
 .lab #keys form span {
 	display: flex;
 	align-items: center;
 	gap: 0.75rem;
 	min-height: 2.75rem;
 }
-.lab .range input {
+.lab .row input {
 	flex: 1;
 	min-width: 0;
-	accent-color: var(--accent);
 }
-.lab output {
-	min-width: 4rem;
-	text-align: end;
-	font-variant-numeric: tabular-nums;
-}
-.lab .check {
-	display: flex;
-	gap: 0.65rem;
-}
-.lab input[type="checkbox"] {
-	flex: none;
-	width: 1.25rem;
-	height: 1.25rem;
-	margin: 0.15rem;
-	accent-color: var(--accent);
-}
-.lab .buttons,
 .lab .words {
 	display: flex;
 	flex-wrap: wrap;

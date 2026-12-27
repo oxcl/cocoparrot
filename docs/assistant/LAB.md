@@ -7,7 +7,8 @@ were tried here too and are in the history (`3bf6be7e`).
 ## Now: hearing, knowing when it is spoken to, and answering
 
 The owner wants it fast first of all, in English, Persian, Armenian, German and Russian, perhaps more. The whole sentence right after it
-ends is enough; it needn't appear while speaking. The owner picks the models and judges them on the page.
+ends is enough; it needn't appear while speaking. The owner picks the models and judges them on the page, but doesn't tune: how sure is sure enough, pauses and the like are constants
+in `live.js` and `lab.js` that Claude sets from what the owner sends back.
 
 - **Live** (`public/live.js`): ElevenLabs' Scribe v3 Live, which the owner chose to go on with after liking Scribe v3. The page streams the
   microphone straight to ElevenLabs with a single-use pass from `POST /api/live`, so the key stays on the server. Turn prediction ends a

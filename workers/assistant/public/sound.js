@@ -23,9 +23,9 @@ export class Speech {
 	}
 }
 
-/** Opens the microphone and hands over its pieces of 10 ms. Gives back what closes it. `boost`: makes quiet sound louder, people far away too. */
-export async function openMicrophone(onPiece, boost) {
-	const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: boost, channelCount: 1 } }).catch(() => {
+/** Opens the microphone and hands over its pieces of 10 ms. Gives back what closes it. Quiet sound isn't made louder: people far away would be too. */
+export async function openMicrophone(onPiece) {
+	const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 } }).catch(() => {
 		throw new Error("The browser doesn't give the microphone. Allow it for this page and try again.");
 	});
 	const context = new AudioContext({ sampleRate: RATE });
