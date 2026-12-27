@@ -354,7 +354,8 @@ class JobScreensTest : ScreenTest() {
 
   @Test fun anAgentsKeyIsShownOnceAndLeavingWithoutItAsks() {
     app("Control")
-    waitFor("Morning searcher")
+    // Each part comes by itself and moves what is below it.
+    listOf("Skipped Dull job", "Remote IT jobs anywhere in the world", "Morning searcher").forEach(::waitFor)
     click("Agents")
     waitFor("At work")
     click("Add")
