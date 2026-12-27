@@ -103,3 +103,17 @@ export async function embed(ort, session, sound) {
 }
 /** 1 is the same voice, 0 has nothing to do with it. */
 export const alike = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+
+/** From how alike a voice on it is the user's. Two people came to 0.39 at most, the same one to 0.46 at least; short speech comes out lower. */
+export const ALIKE = 0.35;
+/** Less speech than this doesn't tell whose it is. */
+export const ENOUGH_SECONDS = 1.2;
+/** From so little it may come out that much lower than it is. */
+export const UNSURE = 0.12;
+/** So much is as good as more. */
+export const PLENTY_SECONDS = 2.5;
+/** `is`: "You", "Maybe you" or undefined for somebody else, from so much speech. */
+export function whose({ alikeness }, seconds) {
+	const maybe = seconds < ENOUGH_SECONDS || (seconds < PLENTY_SECONDS && alikeness >= ALIKE - UNSURE);
+	return { alikeness, is: alikeness >= ALIKE ? "You" : maybe ? "Maybe you" : undefined };
+}

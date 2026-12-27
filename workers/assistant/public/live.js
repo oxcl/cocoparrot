@@ -1,25 +1,17 @@
 // Scribe v3 Live: the microphone goes straight to ElevenLabs, and the words come back while someone speaks. Whether it is the user
 // who speaks is found out here, from the same sound.
-import { alikeSounds, isSame, LATEST_SECONDS } from "./echo.js";
-import { alike } from "./embed.js";
+import { alike, ALIKE, ENOUGH_SECONDS, PLENTY_SECONDS, whose } from "./embed.js";
+import { Into } from "./into.js";
 import { note } from "./record.js";
-import { join, loud, pack, RATE } from "./sound.js";
+import { join, pack, RATE } from "./sound.js";
 
 const LANGUAGES = ["en", "fa", "hy", "de", "ru"];
 const LAST_WORDS_MS = 3000;
 /** Longer than this nobody waits to learn who spoke. */
 const SPEAKERS_MS = 3000;
-/** From how alike a voice on it is the user's. Two people came to 0.39 at most, the same one to 0.46 at least; short speech comes out lower. */
-const ALIKE = 0.35;
 /** After this much silence Scribe ends a sentence, whatever it thinks. */
 const LONGEST_MS = 1200;
-/** Less speech than this doesn't tell whose it is. */
-const ENOUGH_SECONDS = 1.2;
-/** From so little it may come out that much lower than it is. */
-const UNSURE = 0.12;
 const KEPT_SECONDS = 90;
-/** So much is as good as more. */
-const PLENTY_SECONDS = 2.5;
 /** Silence after which it is asked whether the sentence is over; and the same for words that don't change, as others may be talking. */
 const PAUSE_MS = 100;
 const STILL_MS = 400;
@@ -28,34 +20,8 @@ const HURRY_MS = 500;
 const HURRY_AFTER_MS = 250;
 /** So much of a voice is enough to begin with. */
 const FIRST_SECONDS = 0.6;
-/** While the assistant speaks, the phone takes its voice out of the sound almost wholly, and with it the likeness of the user's own, so only
- *  loudness tells that somebody speaks: this many pieces of 10 ms among the last ones, this loud beside the user's usual loudness. */
-const LOUD_PIECES = 10;
-const AMONG_PIECES = 20;
-/** Its own voice, where the phone leaves something of it, is told by its sound: from so many pieces, again after so many. */
-const COMPARED_PIECES = 30;
-const COMPARED_EVERY = 5;
-/** After it sounded like its own voice that recently, so many comparisons in a row have to say otherwise. */
-const DOUBT_PIECES = 40;
-const DOUBT_TIMES = 3;
-/** Then it pauses, which settles it: its own voice is gone from the microphone 0.2 s later, whoever speaks goes on. From and to so many pieces
- *  after the pause, so many have to be this loud. */
-const GONE_PIECES = 25;
-const SETTLED_PIECES = 50;
-const HEARD_PIECES = 5;
-const HEARD_LEAST = 150;
-/** Scribe gets silence while only the assistant speaks. When somebody speaks into it, it gets so many pieces of what was before. */
-const HELD_PIECES = 50;
-const LOUD_SHARE = 0.4;
-const LOUD_LEAST = 350;
-const LOUD_MOST = 900;
-const USUAL = 1500;
 /** After so much silence it is another breath. */
 const RESTED_MS = 1500;
-/** It goes on if nobody says anything for this long. */
-const NOBODY_MS = 900;
-/** So much of the user's voice is enough to stop it for good. */
-const SURE_SECONDS = 0.6;
 /** Between languages it may end an English question with the Persian mark. */
 const tidy = (text) => (/\p{Script=Arabic}/u.test(text.replace(/[؟،]/g, "")) ? text : text.replaceAll("؟", "?").replaceAll("،", ",")).trim();
 /** What was said, without what is only written differently. */
@@ -82,16 +48,8 @@ export class Live {
 	#speaks; // where the sound of the sentence begins
 	#heard; // { voice, seconds, alikeness, whole, to }: the voice in it so far
 	#following; // finding that out: a promise, while it lasts
-	#usual = USUAL; // how loud the user is
-	#last = []; // how loud the last pieces were, while the assistant speaks
-	#held = []; // the last pieces, while it does
-	#compared = 0; // so many pieces ago
-	#alike = Infinity; // so many pieces ago it was its own voice
-	#others = 0; // so many comparisons since said otherwise
-	#paused; // { pieces, loud }: since it paused, while it isn't known whether that was for itself
+	#into; // notices when somebody speaks into an answer
 	#committedAt = 0;
-	#interrupted; // the answer somebody spoke into
-	#settled = false; // whether it is known who that was
 	#hurried = true; // whether Scribe got its silence in this pause
 	#early; // what was given out before ElevenLabs said that the sentence is over
 	#earlyAt = 0;
@@ -110,6 +68,19 @@ export class Live {
 	 *  `onSpokenInto()`: somebody speaks meanwhile, `onInterrupted()`: it is the user, `onNobody()`: it was nothing. */
 	constructor(options) {
 		this.#options = options;
+		this.#into = new Into({
+			...options,
+			user: () => (options.me ? this.#heard : undefined),
+			words: () => !!(this.#draft || this.#early) || performance.now() - this.#committedAt <= 2000,
+			onSpokenInto: () => {
+				this.#heard = undefined;
+				options.onSpokenInto();
+			},
+			onSomebody: (skipped) => {
+				this.#flush();
+				this.#speaks = this.#sent + skipped * (RATE / 100);
+			},
+		});
 		const { token, language, words } = options;
 		const asked = new URLSearchParams({
 			model_id: "scribe_v3_live",
@@ -141,9 +112,9 @@ export class Live {
 	/** A piece of 10 ms. What comes before the connection waits. */
 	hear(piece) {
 		if (this.#finishing) return;
-		const only = this.ready && this.#onlyIt(piece);
-		if (only) this.#waiting.push(new Int16Array(piece.length));
-		else this.#waiting.push(...this.#held.splice(0), piece);
+		const pieces = this.ready ? this.#into.hear(piece) : [piece];
+		const only = !pieces;
+		this.#waiting.push(...(pieces ?? [new Int16Array(piece.length)]));
 		if (this.ready && this.#waiting.length >= 10) this.#flush();
 		if (!this.ready) return;
 		const quiet = this.#options.quiet();
@@ -180,17 +151,17 @@ export class Live {
 		const heard = this.#heard;
 		if (!this.#answers(this.#draft)) {
 			// Nothing is asked about others.
-			if ((silent < PAUSE_MS && still < STILL_MS) || (heard && !this.#whose(heard, heard.seconds).is)) return;
+			if ((silent < PAUSE_MS && still < STILL_MS) || (heard && !whose(heard, heard.seconds).is)) return;
 			const asked = (this.#asked = { text: this.#draft, answer: ask(this.#draft) });
 			asked.answer.then((verdict) => (asked.verdict = verdict), () => {});
 			return;
 		}
 		const { verdict } = this.#asked;
-		if (!verdict || !forIt(verdict, heard && this.#whose(heard, heard.seconds).is === "You")) return;
+		if (!verdict || !forIt(verdict, heard && whose(heard, heard.seconds).is === "You")) return;
 		const over = finished(verdict) || (still >= patience && silent >= patience) || still >= 3 * patience;
 		if (!over || (this.#options.me && !heard)) return;
 		const said = this.#make(this.#draft);
-		if (heard) said.voices.set(undefined, this.#whose(heard, heard.seconds));
+		if (heard) said.voices.set(undefined, whose(heard, heard.seconds));
 		if (heard && !said.voices.get(undefined).is) return;
 		said.settle();
 		this.#early = said;
@@ -220,85 +191,6 @@ export class Live {
 			return heard;
 		});
 	}
-	/** Whether only the assistant speaks, so that what is heard is its own voice. Notices when somebody speaks into it, and who. */
-	#onlyIt(piece) {
-		const { me, quiet, saying, paused, onSpokenInto, onInterrupted, onNobody } = this.#options;
-		const answer = saying();
-		const loudness = loud(piece);
-		if (!answer) {
-			if (loudness > 150) this.#usual += (loudness - this.#usual) * 0.005;
-			this.#last = [];
-			this.#paused = undefined;
-			// The user may have begun just before it was over.
-			this.#held.splice(0, this.#held.length - AMONG_PIECES);
-			return false;
-		}
-		// It went on after somebody else had spoken.
-		if (this.#interrupted === answer && !this.#settled && !paused()) this.#interrupted = undefined;
-		if (this.#interrupted === answer && this.#paused) return this.#wasItself(piece, loudness);
-		if (this.#interrupted !== answer) {
-			this.#last.push(loudness);
-			if (this.#last.length > AMONG_PIECES) this.#last.shift();
-			const least = Math.min(LOUD_MOST, Math.max(LOUD_LEAST, this.#usual * LOUD_SHARE));
-			this.#held.push(piece);
-			if (this.#held.length > HELD_PIECES) this.#held.shift();
-			this.#compared++;
-			this.#alike++;
-			if (this.#last.filter((l) => l >= least).length < LOUD_PIECES || this.#compared < COMPARED_EVERY) return true;
-			this.#compared = 0;
-			const heard = join(this.#held.slice(-COMPARED_PIECES));
-			const alikeness = alikeSounds(heard, answer.last(heard.length / RATE + LATEST_SECONDS));
-			note("compared", { alikeness });
-			if (isSame(alikeness)) {
-				this.#alike = this.#others = 0;
-				return true;
-			}
-			if (++this.#others < DOUBT_TIMES && this.#alike < DOUBT_PIECES) return true;
-			this.#others = 0;
-			this.#interrupted = answer;
-			this.#settled = false;
-			this.#heard = undefined;
-			this.#last = [];
-			this.#paused = { pieces: 0, loud: 0 };
-			note("spoken into", { least });
-			onSpokenInto();
-			return true;
-		} else if (!this.#settled) {
-			if (me && this.#heard?.seconds >= SURE_SECONDS && this.#heard.alikeness >= ALIKE) {
-				this.#settled = true;
-				note("interrupted", { alikeness: this.#heard.alikeness });
-				onInterrupted();
-			} else if (quiet() > NOBODY_MS && !this.#draft && !this.#early && performance.now() - this.#committedAt > 2000) {
-				this.#interrupted = undefined;
-				note("nobody");
-				onNobody();
-			}
-		}
-		return false;
-	}
-	/** After it paused: whether it had only heard itself, or that isn't known yet. */
-	#wasItself(piece, loudness) {
-		const paused = this.#paused;
-		this.#held.push(piece);
-		if (++paused.pieces > GONE_PIECES && loudness >= HEARD_LEAST) paused.loud++;
-		const heard = paused.loud >= HEARD_PIECES;
-		if (!heard && paused.pieces < SETTLED_PIECES) return true;
-		this.#paused = undefined;
-		if (!heard && this.#alike < DOUBT_PIECES) {
-			note("itself");
-			this.#held = [];
-			this.#interrupted = undefined;
-			this.#options.onNobody();
-			return true;
-		}
-		// Somebody, or a word so short that it was over by then.
-		note("somebody", { heard });
-		this.#flush();
-		// This piece comes after the held ones.
-		this.#held.pop();
-		this.#speaks = this.#sent + Math.max(0, this.#held.length - paused.pieces - AMONG_PIECES) * piece.length;
-		return false;
-	}
 	async #listen(from, to, whole) {
 		const { me, embed, onUnknown } = this.#options;
 		try {
@@ -315,7 +207,7 @@ export class Live {
 	/** Whose voice a whole sentence is, by what was found out meanwhile. */
 	async #settle(said, heard) {
 		if (heard) {
-			said.voices.set(undefined, this.#whose(heard, heard.seconds));
+			said.voices.set(undefined, whose(heard, heard.seconds));
 			said.redraw();
 			said.settle();
 		} else await this.#recognise(said);
@@ -396,7 +288,7 @@ export class Live {
 				else {
 					if (this.#answers(text, asked)) said.answer = asked.answer;
 					// While it is still being found out whose voice it is.
-					else if (heard?.alikeness === undefined || this.#whose(heard, heard.seconds).is) (said.answer = this.#options.ask(text)).catch(() => {});
+					else if (heard?.alikeness === undefined || whose(heard, heard.seconds).is) (said.answer = this.#options.ask(text)).catch(() => {});
 					this.#options.onSaid(said);
 				}
 				this.#early = undefined;
@@ -462,7 +354,7 @@ export class Live {
 				// A short word tells little: then it counts how this speaker sounded before.
 				const short = seconds < ENOUGH_SECONDS;
 				const alikeness = short ? alike(known.sum, mine) / (Math.hypot(...known.sum) || 1) : alike(voice, mine);
-				said.voices.set(speaker, this.#whose({ alikeness }, short ? Math.max(known.seconds, seconds) : seconds));
+				said.voices.set(speaker, whose({ alikeness }, short ? Math.max(known.seconds, seconds) : seconds));
 			}
 		} catch (e) {
 			this.#options.onUnknown(e.message);
@@ -470,10 +362,6 @@ export class Live {
 			said.redraw?.();
 			said.settle();
 		}
-	}
-	#whose({ alikeness }, seconds) {
-		const maybe = seconds < ENOUGH_SECONDS || (seconds < PLENTY_SECONDS && alikeness >= ALIKE - UNSURE);
-		return { alikeness, is: alikeness >= ALIKE ? "You" : maybe ? "Maybe you" : undefined };
 	}
 	#cut(from, to) {
 		return this.#sound.filter((s) => s.at < to && s.at + s.samples.length > from).map((s) => s.samples.subarray(Math.max(0, from - s.at), to - s.at));

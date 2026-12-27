@@ -12,10 +12,17 @@ const saveKey = (key: string, service: string) => api(`/keys/${service}`, { meth
 
 let answered: any[];
 let refused = "";
+/** The access that ChatGPT has ended before its time. */
+let ended = "";
+let logins = 0;
+let renewable = true;
 let joins = 0;
+let talks = false;
+let current = "";
 beforeEach(() => {
-	refused = "";
-	joins = 0;
+	refused = ended = "";
+	joins = logins = 0;
+	renewable = true;
 	answered = [];
 	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
 		const request = new Request(input as string, { method: init?.method, headers: init?.headers, body: init?.body });
@@ -37,13 +44,16 @@ beforeEach(() => {
 				return Response.json({ authorization_code: "a", code_verifier: "v" });
 			case "https://auth.openai.com/oauth/token": {
 				const jwt = (claims: object) => `x.${btoa(JSON.stringify(claims))}.x`;
-				return Response.json({ access_token: jwt({ exp: Date.now() / 1000 + 3600 }), refresh_token: "r", id_token: jwt({ "https://api.openai.com/auth": { chatgpt_account_id: "acc" } }) });
+				if (request.headers.get("content-type") === "application/json" && !renewable) return new Response("{}", { status: 401 });
+				return Response.json({ access_token: jwt({ exp: Date.now() / 1000 + 3600, n: ++logins }), refresh_token: "r", id_token: jwt({ "https://api.openai.com/auth": { chatgpt_account_id: "acc" } }) });
 			}
 			case "https://chatgpt.com/backend-api/codex/responses":
 				answered.push({ account: request.headers.get("chatgpt-account-id"), ...(await request.json<object>()) });
 				return new Response([{ type: "response.output_text.delta", delta: "Hi" }, { type: "response.completed" }].map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""));
 		}
 		if (request.url.startsWith("https://chatgpt.com/backend-api/codex/realtime/calls?")) {
+			if (ended && request.headers.get("authorization") === ended) return Response.json({ error: { message: "Expired", code: "token_expired" } }, { status: 401 });
+			current = request.headers.get("authorization")!;
 			answered.push(await request.json());
 			return refused ? new Response(refused, { status: 429 }) : new Response("v=0 answer", { status: 201, headers: { location: "/v1/realtime/calls/rtc_1" } });
 		}
@@ -57,7 +67,8 @@ beforeEach(() => {
 				answered.push(said);
 				if (said.type === "delegation.context.append") server.close(1000);
 			});
-			for (const e of [
+			if (talks) server.send(JSON.stringify({ type: "output_transcript.added", item: { text: "It is far away" } }));
+			else for (const e of [
 				{ type: "input_transcript.added", item: { text: "How " } },
 				{ type: "turn.done", turn: { role: "user", transcript: "How far?" } },
 				{ type: "delegation.created", item: { id: "d1", target: "client", content: [{ type: "input_text", text: "The moon" }] } },
@@ -154,8 +165,38 @@ it("calls GPT Live on the user's ChatGPT plan, and does what it hands over", asy
 	expect(begun.session.instructions).toContain("You are Jarvis");
 	expect(helped.input.map((i: any) => i.content[0].text)).toEqual(["How far?", "The moon"]);
 	expect(spoken).toMatchObject({ delegation_item_id: "d1", channel: "speakable", content: [{ text: "Hi" }] });
+
+	const heard = (body: object) => api("/gpt-live/heard", { method: "POST", body: JSON.stringify(body) });
+	expect((await heard({})).status).toBe(400);
+	expect((await heard({ heard: "It is" })).status).toBe(204); // no call is running: nothing happens
+	// While one is, GPT Live is told, and so is the model that helps it.
+	talks = true;
+	answered = [];
+	const reader = (await call()).body!.getReader();
+	const read = async (count: number) => {
+		let text = "";
+		while (text.split("\n").filter(Boolean).length < count) text += new TextDecoder().decode((await reader.read()).value);
+		return text;
+	};
+	expect(await read(2)).toContain('"text":"It is far away"');
+	expect((await heard({ heard: "It is" })).status).toBe(204);
+	await vi.waitFor(() => expect(answered.at(-1)).toMatchObject({ type: "session.context.append", channel: "commentary" }));
+	expect(answered.at(-1).content[0].text).toContain('heard only: "It is"');
+	await reader.cancel();
+	await vi.waitFor(() => expect(answered.at(-1)).toEqual({ type: "session.close" }));
+	talks = false;
+
+	// ChatGPT can end a login before its time: it is renewed.
+	ended = current;
+	expect((await said())[0]).toEqual({ sdp: "v=0 answer" });
+	expect(current).not.toBe(ended);
 	refused = JSON.stringify({ error: { type: "usage_limit_reached" } });
 	expect(await said()).toEqual([{ failed: "Your ChatGPT plan's limit is used up for now" }]);
+	refused = "";
+	ended = current;
+	renewable = false;
+	expect(await said()).toEqual([{ failed: "The ChatGPT login ended. Connect it again." }]);
+	expect((await (await api("/lab")).json<{ connected: boolean }>()).connected).toBe(false);
 });
 
 it("keeps recordings for a week, or until the user deletes them", async () => {

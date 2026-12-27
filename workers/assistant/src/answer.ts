@@ -1,6 +1,6 @@
 // What answers: a language model on the Cloudflare account this runs on or on the user's own, asked only for what was said to the assistant.
 import type { AppEnv } from "./lib";
-import { DEEPSEEK } from "./services";
+import { askWith, DEEPSEEK, type Login } from "./services";
 import { events } from "./sse";
 
 export const ANSWERERS = [
@@ -37,11 +37,11 @@ const instructions = ({ name, timeZone, silent }: Wanted) =>
 		...(silent ? ["They stopped in the middle of what they said last and have been silent for 10 seconds. Answer if it is clear what they want; otherwise ask in a few words whether they are still there."] : []),
 	].join("\n");
 
-/** The answer, piece by piece. `login`: the headers that say whose account it is on; none on Cloudflare. */
-export async function* answer(env: AppEnv, model: Answerer, wanted: Wanted, login: Record<string, string>, stop: AbortSignal): AsyncGenerator<string> {
+/** The answer, piece by piece. `login`: whose account it is on; no headers on Cloudflare. */
+export async function* answer(env: AppEnv, model: Answerer, wanted: Wanted, login: Login, stop: AbortSignal): AsyncGenerator<string> {
 	const signal = AbortSignal.any([stop, AbortSignal.timeout(MAX_MS)]);
 	const ask = async (url: string, headers: Record<string, string>, body: object) => {
-		const r = await fetch(url, { method: "POST", signal, headers: { ...login, ...headers, "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ model: model.id, stream: true, ...body }) });
+		const r = await askWith(login, (account) => fetch(url, { method: "POST", signal, headers: { ...account, ...headers, "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ model: model.id, stream: true, ...body }) }));
 		if (!r.ok || !r.body) throw new Error(why(r.status, await r.text()));
 		return events(r.body);
 	};

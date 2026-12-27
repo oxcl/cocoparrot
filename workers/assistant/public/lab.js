@@ -1,5 +1,6 @@
 import { MOST } from "./embed.js";
 import { callGpt } from "./call.js";
+import { Guard } from "./guard.js";
 import { Live } from "./live.js";
 import { note, recordHeard, startRecording, stopRecording } from "./record.js";
 import { Mouth } from "./speak.js";
@@ -110,7 +111,7 @@ function drawStart() {
 		[lab.keys.includes("elevenlabs"), "Give your ElevenLabs key", "It writes down what you say.", "accounts"],
 		[from === "cloudflare" || (from === "chatgpt" ? lab.connected : lab.keys.includes(from)), from === "chatgpt" ? "Connect ChatGPT" : "Give your DeepSeek key", `${name} answers with it. You can pick another one at the top.`, "accounts"],
 		[!!localStorage.getItem("voice"), "Record your voice", "So that it listens only to you.", "voice"],
-	].filter(([done, , , part], i) => !done && (!byGpt() || i === 1));
+	].filter(([done, , , part], i) => !done && (!byGpt() || i > 0));
 	$("start").hidden = !steps.length && $("feed").childElementCount > 0;
 	$("start").replaceChildren(
 		...(steps.length
@@ -173,11 +174,31 @@ function following(speech, state) {
 }
 const noteMicrophone = (stream) => note("microphone", { settings: stream.getAudioTracks()[0].getSettings(), browser: navigator.userAgent, answerer: set.answerer });
 
-/** Everything to GPT Live, which does the rest. */
+/** It writes what it says so much earlier than that is heard. */
+const WRITTEN_AHEAD_MS = 600;
+/** Everything to GPT Live, which does the rest, except knowing the user's voice and stopping for it (guard.js). */
 async function gpt() {
 	const speech = new Speech();
 	let connected = false;
-	const now = {}; // what is being said, by whom
+	const now = {}; // what is being said, by whom: { text, card, said, cut }
+	let guard;
+	let voice;
+	let pausedAt = 0;
+	let stranger = false; // whether somebody else speaks
+	const tellGpt = (what) => void ask("/gpt-live/heard", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(what) }).catch((e) => console.error(e));
+	/** What of its answer wasn't heard is struck through, and it doesn't think it was. */
+	const draw = (line) => atEnd(() => (line.cut === undefined ? (line.text.textContent = line.said) : line.text.replaceChildren(line.cut, el("span", { class: "unsaid" }, line.said.slice(line.cut.length)))));
+	const cutOff = (heard) => {
+		voice.drop();
+		const line = now.assistant;
+		// All of it was written, and there was only a bit left to hear.
+		if (!line) return;
+		if (line.cut !== undefined) return;
+		line.cut = heard ?? line.pieces.filter(({ at }) => at + WRITTEN_AHEAD_MS <= pausedAt).map(({ text }) => text).join("");
+		note("cut", { heard: line.cut });
+		tellGpt({ heard: line.cut });
+		draw(line);
+	};
 	let sound; // when it last began to be heard, and how long after the user's last word
 	const showWait = () => {
 		const line = now.assistant;
@@ -199,11 +220,32 @@ async function gpt() {
 		});
 		// A sound long before belongs to another answer.
 		if (role === "assistant" && sound && performance.now() - sound.at > 3000) sound = undefined;
-		return (now[role] = { text, card });
+		// It can go on with what was interrupted as if it were another answer.
+		return (now[role] = { text, card, said: "", pieces: [], cut: role === "assistant" && voice?.dropped ? "" : undefined });
 	};
 	const close = await callGpt({
 		begin: async (sdp, signal) => lines(await ask("/gpt-live", { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: set.called, sdp, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) })),
-		onPiece: following(speech, () => (connected ? listening() : "Connecting…")),
+		guard: (its, send) => {
+			voice = its;
+			guard = new Guard({
+				me: myVoice(),
+				embed: voiceOf,
+				quiet: () => performance.now() - speech.spoke,
+				voice: { get saying() { return its.saying; }, get paused() { return its.paused; }, goOn: () => its.goOn(), pause: () => {
+					pausedAt = performance.now();
+					its.pause();
+				} },
+				send,
+				onInterrupted: () => cutOff(),
+				onStranger: () => (stranger = true),
+				onUnknown: (why) => problem(`Your voice can't be recognised: ${why}`),
+			});
+			const follow = following(speech, () => (connected ? listening() : "Connecting…"));
+			return (piece) => {
+				follow(piece);
+				guard.hear(piece);
+			};
+		},
 		onOpen: noteMicrophone,
 		onConnected: () => {
 			connected = true;
@@ -212,18 +254,33 @@ async function gpt() {
 		onText: (role, text) => {
 			note("gpt", { role, text });
 			const line = lineOf(role);
-			atEnd(() => line.text.append(text));
+			line.said += text;
+			line.pieces.push({ text, at: performance.now() });
+			draw(line);
 			if (role === "assistant") showWait();
+			else if (text.trim()) guard.wrote();
 		},
 		onWhole: (role, text) => {
 			note("gpt turn", { role, text });
 			if (!text && !now[role]) return;
 			const line = lineOf(role);
-			if (text) atEnd(() => (line.text.textContent = text));
+			if (text) line.said = text;
+			if (role === "user") {
+				if (stranger) atEnd(() => {
+					line.card.classList.remove("for");
+					line.text.before(el("small", {}, "Someone else"));
+				});
+				stranger = false;
+			}
+			draw(line);
 			if (role === "assistant") showWait();
 			now[role] = undefined;
 		},
 		onSound: () => {
+			// Only an answer that begins now can be meant for somebody else.
+			const line = now.assistant;
+			if (!line?.sounded && !guard.mayAnswer()) return cutOff("");
+			if (line) line.sounded = true;
 			if (!speech.spoke) return;
 			sound = { at: performance.now(), waited: performance.now() - speech.spoke };
 			showWait();
@@ -300,9 +357,10 @@ const listen = tried(async () => {
 	try {
 		if (set.recorded) startRecording((path, body) => ask(path, { method: "PUT", body }));
 		mouth.ready(!alone);
-		const stop = await (alone ? gpt : live)().catch((e) => {
+		const stop = await (alone ? gpt : live)().catch(async (e) => {
 			stopRecording();
 			mouth.ready(false);
+			if (alone) await checkChatGpt();
 			throw e;
 		});
 		stopListening = () => {
@@ -742,6 +800,12 @@ $("name").addEventListener("change", (e) => {
 	drawStart();
 });
 
+/** The login may have ended: then the page asks for it again. */
+async function checkChatGpt() {
+	const now = await ask("/lab").then((r) => r.json(), () => lab);
+	lab.connected = now.connected;
+	drawChatGpt();
+}
 /** `code`: a sign-in at ChatGPT that has begun. */
 function drawChatGpt(code) {
 	const button = (name, onclick) => el("button", { type: "button", class: "button small", onclick: () => onclick().catch((e) => ($("chatgpt").lastChild.textContent = e.message)) }, name);
