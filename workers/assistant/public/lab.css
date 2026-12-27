@@ -324,6 +324,10 @@
 	gap: 0.75rem;
 	min-height: 2.75rem;
 }
+.lab .unsaid {
+	color: var(--muted);
+	text-decoration: line-through;
+}
 .lab .row :is(input, select) {
 	flex: 1;
 	min-width: 0;

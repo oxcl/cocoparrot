@@ -191,7 +191,10 @@ async function live() {
 		onTakenBack: takeBack,
 		onDraft: showDraft,
 		saying: () => mouth.echo,
+		paused: () => mouth.paused,
+		onSpokenInto: () => mouth.pause(),
 		onInterrupted: () => mouth.stop(),
+		onNobody: () => mouth.goOn(),
 		onLost: (why) => {
 			stopListening?.();
 			problem(why);
@@ -424,6 +427,8 @@ function showVerdict(line, why) {
 		line.forIt = false;
 		show(why);
 	}
+	// Somebody spoke into its answer. The user is meant to be listened to; for others it goes on.
+	if (!line.forIt && mouth.paused) line.said.parts().some(({ who }) => who === "You") ? mouth.stop() : mouth.goOn();
 	reply(line);
 }
 
@@ -448,6 +453,7 @@ async function judge(line) {
 		const verdict = await (answer?.catch(() => undefined) ?? undefined) ?? (await decide(now, line, all.filter((l) => !l.mine)));
 		if (!line.corrected && line.judging === judging && conversation.includes(line)) showVerdict(line, verdict);
 	} catch (e) {
+		mouth.goOn();
 		line.verdict.replaceChildren(el("small", { class: "failed" }, `Couldn't decide: ${e.message}`));
 	}
 }
@@ -463,10 +469,12 @@ async function reply(line) {
 		line.shown.hidden = true;
 		return;
 	}
+	// What it says now ends here, and it remembers only that much of it.
+	mouth.stop();
 	const { called, thinking } = set;
 	const { id: model } = answerer();
 	const mine = (l) => l.said.parts().filter(({ who }) => maybeYou(l.said, who)).map(({ text }) => text.trim()).join(" ");
-	const turns = conversation.slice(0, conversation.indexOf(line) + 1).filter((l) => l.forIt).flatMap((l) => [{ role: "user", text: mine(l) }, ...(l !== line && l.answer ? [{ role: "assistant", text: l.answer }] : [])]);
+	const turns = conversation.slice(0, conversation.indexOf(line) + 1).filter((l) => l.forIt).flatMap((l) => [{ role: "user", text: mine(l) }, ...(l !== line && l.answer ? [{ role: "assistant", text: l.cut ? `${l.answer}—` : l.answer }] : [])]);
 	// Whoever says more before the answer is there gets one answer to all of it.
 	answering?.abort();
 	const stop = (answering = line.reply = new AbortController());
@@ -475,7 +483,16 @@ async function reply(line) {
 		draw();
 	});
 	stop.signal.addEventListener("abort", () => spoken?.stop());
+	line.cut = false;
+	const show = () => atEnd(() => (line.cut ? text.replaceChildren(line.answer, el("span", { class: "unsaid" }, answer.slice(line.answer.length))) : (text.textContent = answer)));
+	if (spoken) spoken.onCut = (heard) => {
+		line.cut = true;
+		line.answer = heard;
+		line.answered = Date.now();
+		show();
+	};
 	const text = el("p", { dir: "auto" }, "…");
+	let answer = "";
 	const chart = el("div", { class: "times", hidden: true });
 	const { times } = line;
 	times.asked = performance.now();
@@ -488,7 +505,6 @@ async function reply(line) {
 		line.shown.replaceChildren(text, chart);
 		line.shown.hidden = false;
 	});
-	let answer = "";
 	try {
 		const r = await ask("/answer", { method: "POST", signal: stop.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: called, model, thinking, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, turns }) });
 		for await (const m of lines(r)) {
@@ -496,18 +512,21 @@ async function reply(line) {
 			if (!m.text) continue;
 			times.first ??= performance.now();
 			spoken?.add(m.text);
-			atEnd(() => (text.textContent = answer += m.text));
+			answer += m.text;
+			show();
 		}
 		if (!answer) throw new Error("It answered nothing");
 		spoken?.finish();
 		times.done = performance.now();
-		line.answer = answer;
 		note("answered", { answer });
-		line.answered = Date.now();
+		if (!line.cut) {
+			line.answer = answer;
+			line.answered = Date.now();
+		}
 		draw();
 	} catch (e) {
 		if (stop.signal.aborted) {
-			if (line.reply === stop) text.textContent = answer ? `${answer} …` : "You went on, so it answers below.";
+			if (line.reply === stop) answer ? show() : (text.textContent = "You went on, so it answers below.");
 			return;
 		}
 		spoken?.stop();
