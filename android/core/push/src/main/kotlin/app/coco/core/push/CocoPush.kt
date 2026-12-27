@@ -18,7 +18,7 @@ interface PushHandler {
   fun onSync(context: Context, app: String) {}
   fun onNotice(context: Context, app: String, notice: String, message: String) = CocoNotifier.notice(context, app, notice, message)
 
-  /** A message of the app's own kind (Coco Push hands on other apps' messages). False: not known. */
+  /** A message of the app's own kind (Coco hands on other apps' messages). False: not known. */
   fun onOther(context: Context, message: PushMessage.Other): Boolean = false
 
   /** How this phone is reached changed (another choice, a new token): send [CocoPush.registrar]'s registration to the server. */

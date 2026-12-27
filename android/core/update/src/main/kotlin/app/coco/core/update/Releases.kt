@@ -38,7 +38,7 @@ class Releases internal constructor(
   fun known(): NewVersion? {
     val newest = kv.getString(NEWEST)?.toLongOrNull() ?: return null
     if (installed == null || !looks || newest <= installed) return null
-    return NewVersion("0.1.$newest", "https://github.com/$REPO/releases/download/$release/coco-$release.apk")
+    return NewVersion("0.1.$newest", "https://github.com/$REPO/releases/download/$release/${if (release == "coco") release else "coco-$release"}.apk")
   }
 
   suspend fun look(): NewVersion? {
@@ -79,13 +79,15 @@ class Releases internal constructor(
       "com.android.vending", "org.fdroid.fdroid", "org.fdroid.basic", "com.looker.droidify", "com.machiav3lli.fdroid", "com.aurora.store", "dev.imranr.obtainium", "app.accrescent.client",
     )
 
+    /** com.cocoparrot.birthday; Mail is com.cocoparrot.cocomail, and Coco itself com.cocoparrot.coco. */
+    internal fun releaseOf(packageName: String) = packageName.substringAfterLast('.').let { it.removePrefix("coco").ifEmpty { it } }
+
     fun of(context: Context): Releases {
       val app = context.applicationContext
       val info = app.packageManager.getPackageInfo(app.packageName, 0)
       val test = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
       return Releases(
-        // com.cocoparrot.birthday; Mail is com.cocoparrot.cocomail.
-        app.packageName.substringAfterLast('.').removePrefix("coco"),
+        releaseOf(app.packageName),
         info.longVersionCode.takeIf { !test && installer(app) !in STORES },
         SharedPreferencesStore(app, "coco_update"),
         CocoHttp.engine(),

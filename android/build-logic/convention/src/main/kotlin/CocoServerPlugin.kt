@@ -15,34 +15,47 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.configure
+import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.register
 import org.gradle.process.ExecOperations
 import javax.inject.Inject
 
 /**
- * `coco.server`: packs Coco Auth and the worker with the app's name into the APK (assets/server), so that the app can set
+ * `coco.server`: packs Coco Auth and the app's worker (`cocoServer { worker }`, by default the one with its name) into the APK (assets/server), so that the app can set
  * them up for the person (core:cloud, docs/OPEN.md); Coco AI too if that worker calls it. Needs `npm ci` in the repository's root.
  */
 class CocoServerPlugin : Plugin<Project> {
   override fun apply(target: Project): Unit = with(target) {
     val repo = rootProject.layout.projectDirectory.dir("..")
+    val server = extensions.create<CocoServerExtension>("cocoServer").apply { worker.convention(project.name) }
     // Coco AI comes along with an app whose server calls it.
-    val calls = providers.fileContents(repo.file("workers/${project.name}/wrangler.jsonc")).asText.get()
-    val servers = listOfNotNull("auth", project.name, "ai".takeIf { "\"service\": \"coco-ai\"" in calls })
+    val servers = server.worker.map { worker ->
+      val calls = repo.file("workers/$worker/wrangler.jsonc").asFile.readText()
+      listOfNotNull("auth", worker, "ai".takeIf { "\"service\": \"coco-ai\"" in calls })
+    }
     val bundle = tasks.register<BundleServerTask>("bundleServer") {
       root.set(repo)
       workers.set(servers)
       version.set(providers.environmentVariable("VERSION_CODE").orElse("1"))
       sources.from(repo.file("package-lock.json"), repo.file("scripts/bundle-server.mjs"))
-      for (dir in listOf("packages") + servers.map { "workers/$it" }) {
-        sources.from(repo.dir(dir).asFileTree.matching { exclude("**/node_modules/**", "**/.wrangler/**", "**/test/**", "**/.dev.vars*", "**/*.md") })
-      }
+      sources.from(
+        servers.map { all ->
+          (listOf("packages") + all.map { "workers/$it" }).map { dir ->
+            repo.dir(dir).asFileTree.matching { exclude("**/node_modules/**", "**/.wrangler/**", "**/test/**", "**/.dev.vars*", "**/*.md") }
+          }
+        },
+      )
     }
     extensions.configure<ApplicationAndroidComponentsExtension> {
       onVariants { it.sources.assets?.addGeneratedSourceDirectory(bundle, BundleServerTask::out) }
     }
     dependencies.add("implementation", project(":core:cloud"))
   }
+}
+
+/** [worker]: the folder of the app's server in workers/, when it isn't called like the app. */
+interface CocoServerExtension {
+  val worker: Property<String>
 }
 
 @CacheableTask

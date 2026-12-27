@@ -1,7 +1,7 @@
 # Coco, the central app
 
-The owner's decision (27 December 2026): what all Coco apps need belongs to one app that is none of them. Coco Push becomes that
-app, **Coco** (`android/apps/coco`, `com.cocoparrot.coco`). The Master Chief session builds it and the shared modules; an app's own session
+The owner's decision (27 December 2026): what all Coco apps need belongs to one app that is none of them. That
+app is **Coco** (`android/apps/coco`, `com.cocoparrot.coco`). The Master Chief session builds it and the shared modules; an app's own session
 does what is left in its app.
 
 ## What it holds
@@ -26,8 +26,7 @@ does what is left in its app.
 
 ## Order
 
-1. **Cloudflare and notifications.** Coco Push is renamed; `CloudLogin` moves from `core:cloud` into Coco; `core:cloud` keeps setting up
-   servers and asks Coco (`CocoHub`). "As in another app?" goes away: with Coco there is nothing to copy from one app to another.
+1. **Cloudflare and notifications**: built. Not yet tried between two real apps on the owner's phone.
 2. **Alarms.** `core:alarm`'s engine moves from Calendar to Coco, which answers `core:handover`. Calendar becomes an app like the others:
    its alerts and reminders go to Coco. Until Coco is on a phone and has the lists, Calendar goes on ringing there: nothing may ring
    twice, and nothing may be missed.

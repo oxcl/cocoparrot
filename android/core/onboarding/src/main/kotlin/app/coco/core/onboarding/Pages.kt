@@ -37,19 +37,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -63,20 +59,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.coco.core.auth.CocoAuth
-import app.coco.core.auth.PhoneApps
 import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.TakeOver
-import app.coco.core.cloud.cloudBrowser
-import app.coco.core.push.CocoPush
 import app.coco.core.ui.BrandName
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CocoCard
 import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SettingsNote
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
@@ -221,7 +210,7 @@ private fun PermissionCard(p: AppPermission, granted: Boolean, onAnswer: () -> U
 internal fun SyncPage(onboarding: Onboarding, onWanted: () -> Unit, onSkip: () -> Unit) {
   val note = onboarding.serverNote
   Page(buttons = {
-    PrimaryButton(onWanted, Modifier.fillMaxWidth()) { Text("Set up with Cloudflare") }
+    PrimaryButton(onWanted, Modifier.fillMaxWidth()) { Text("Turn on sync") }
     TextButton(onSkip) { Text("Not now") }
   }) {
     Text("Also on your other phones?", style = MaterialTheme.typography.headlineSmall)
@@ -232,66 +221,6 @@ internal fun SyncPage(onboarding: Onboarding, onWanted: () -> Unit, onSkip: () -
       Settled(Icons.Outlined.Settings, "Any time", if (note == null) "You can turn it on or off in Settings." else "You can turn it on later in Settings.")
     }
     note?.let { SettingsNote(it) }
-  }
-}
-
-/** What another Coco app was told, to be used here too with one tap. */
-@Composable
-internal fun TakeOverPage(from: PhoneSettings, onboarding: Onboarding, sync: CloudSync, onDone: () -> Unit, onOwn: () -> Unit) {
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
-  val state by sync.state.collectAsStateWithLifecycle()
-  val account = CocoAuth.account
-  val browser = cloudBrowser()
-  var working by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf<String?>(null) }
-  val transport = CocoPush.transport(from.notifications).takeIf { onboarding.notifications != null }
-
-  fun finish() {
-    if (transport != null && CocoPush.options(context).any { it.transport.id == transport.id && it.isAvailable }) CocoPush.choose(context, transport.id)
-    onDone()
-  }
-  val signedIn = account.state.collectAsStateWithLifecycle().value.let { account.isSignedIn }
-  LaunchedEffect(signedIn, state.busy, working) { if (signedIn && !state.busy && !working) finish() }
-
-  // Agreed to in the other app already, unless that one has nothing to do with this server.
-  state.byHand?.takeIf { !state.busy }?.let { on ->
-    return Page(buttons = {}) { TakeOver(on, state.error, sync::takeOver, sync::dismiss) }
-  }
-
-  Page(buttons = {
-    val busy = working || state.busy
-    PrimaryButton({
-      error = null
-      val phone = from.account
-      if (from.cloud != null) sync.signIn(browser, from.cloud, onboarding.afterSignIn)
-      else if (phone != null) scope.launch {
-        working = true
-        try {
-          onboarding.afterSignIn(account.signInWithCode(PhoneApps(context).code(phone, account.app)))
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          error = e.message ?: "That didn't work."
-        } finally {
-          working = false
-        }
-      }
-    }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Use these here too") }
-    TextButton({ sync.dismiss(); onOwn() }, enabled = !busy) { Text("Choose something else") }
-  }) {
-    Text("As in ${from.appName}?", style = MaterialTheme.typography.headlineSmall)
-    Text("You have set this up on this phone already.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    PaddedCard {
-      Settled(Icons.Outlined.CloudSync, "Sync ${onboarding.syncs}", from.cloud?.let { "With your Cloudflare account ${it.accountName}." } ?: "Signed in as ${from.account?.username}")
-      if (transport != null) Settled(Icons.Outlined.Notifications, "Notifications", transport.title)
-    }
-    if (working || state.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-      CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-      Text(state.step ?: "Signing in", Modifier.weight(1f))
-      if (state.waiting) TextButton(sync::stopWaiting) { Text("Cancel") }
-    }
-    (error ?: state.error)?.let { SettingsNote(it, error = true) }
   }
 }
 

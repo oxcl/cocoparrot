@@ -19,15 +19,12 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
-import app.coco.core.auth.PhoneAccount
-import app.coco.core.cloud.CloudAccess
 import app.coco.core.cloud.CloudState
 import app.coco.core.ui.Accents
 import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -120,7 +117,7 @@ class OnboardingTest {
     val o = Onboarding("Test", emptyList(), own = listOf(OwnStep("own", { true }) {}))
     val seen = mutableListOf<String>()
     var step: String? = null
-    while (true) step = o.stepsAfter(step) { it != TAKE_OVER }?.also { seen += it } ?: break
+    while (true) step = o.stepsAfter(step) { true }?.also { seen += it } ?: break
     assertEquals(listOf(SLIDES, "own", PERMISSIONS, SYNC, AI, NOTIFICATIONS), seen)
   }
 
@@ -147,7 +144,7 @@ class OnboardingTest {
     var state by mutableStateOf(CloudState())
     var asked = 0
     compose.setContent {
-      CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { Column { FilesSection(state, "Pictures of cakes. It takes a card.", onTurnOn = { asked++ }, onStop = {}) } }
+      CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { Column { FilesSection(state, "Pictures of cakes. It takes a card.", onTurnOn = { asked++ }) } }
     }
     compose.onNodeWithText("Files").assertDoesNotExist()
     state = CloudState(files = false)
@@ -157,17 +154,5 @@ class OnboardingTest {
     state = CloudState(files = true)
     compose.onNodeWithText("Turn on files").assertDoesNotExist()
     compose.onNodeWithText("On").assertIsDisplayed()
-  }
-
-  @Test fun whatOtherAppsSettled_isPutTogether() {
-    val access = CloudAccess("acc", "Mine")
-    val account = PhoneAccount::class.java.declaredConstructors.first { it.parameterCount == 3 }.apply { isAccessible = true }.newInstance("me", "Coco Mail", "a") as PhoneAccount
-    assertNull(PhoneSettings.merge(emptyList(), null))
-    assertNull(PhoneSettings.merge(listOf(PhoneSettings("Coco Dialer")), null))
-    assertEquals(
-      PhoneSettings("Coco Pills", access, null, "unified"),
-      PhoneSettings.merge(listOf(PhoneSettings("Coco Jobs", notifications = "unified"), PhoneSettings("Coco Pills", access)), account),
-    )
-    assertEquals(PhoneSettings("Coco Mail", null, account, null), PhoneSettings.merge(emptyList(), account))
   }
 }

@@ -1,33 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The other Coco apps on the phone (PhoneLogins.kt). -->
+    <!-- Coco, the central app (CocoHub.kt). -->
     <queries>
         <intent>
-            <action android:name="app.coco.action.CLOUD_LOGIN" />
+            <action android:name="app.coco.action.HUB" />
         </intent>
     </queries>
-
-    <application>
-        <!-- Open to every app because the Coco apps can't be named here; it answers only those signed with the same key. -->
-        <provider
-            android:name="app.coco.core.cloud.CloudLoginProvider"
-            android:authorities="${applicationId}.cloud"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="app.coco.action.CLOUD_LOGIN" />
-            </intent-filter>
-        </provider>
-        <!-- Back from signing in at Cloudflare (CloudLogin.kt). Open to every app, so what it is given is checked there. -->
-        <activity
-            android:name="app.coco.core.cloud.CloudReturnActivity"
-            android:exported="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="${applicationId}" android:host="cloudflare" />
-            </intent-filter>
-        </activity>
-    </application>
 </manifest>

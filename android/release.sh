@@ -5,7 +5,7 @@
 #   ./release.sh build <app>     builds one app's release APKs, checks them and signs them into out/<app>/
 #   ./release.sh publish <dir>   publishes each <dir>/<app>/ as the GitHub release tagged <app>, then moves the tag here
 # One release per app, tagged <app> and moved to each new build, so its link always gives the newest APK:
-#   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (and coco-<app>-foss.apk when it has a foss build:
+#   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (Coco itself: coco.apk; and …-foss.apk when it has a foss build:
 # no Google code, no servers set). Signed with the key every Coco app shares (README, "Keystores").
 # build needs ANDROID_HOME, VERSION_CODE, COCO_KEYSTORE and COCO_KEYSTORE_PASSWORD (files), and the app's
 # google-services.json in place for its Google push; publish needs GH_TOKEN and VERSION_CODE.
@@ -13,12 +13,17 @@ set -euo pipefail
 cd "$(dirname "$0")"
 KEY=4852d9ae1b8f36ff1a64a5ad986943795e817783b5774a0606bb930f61e04ad1 # SHA-256 of the shared key's certificate
 
+# What app $1's APKs are called, and the folder of the server it carries. Coco is the app of that name itself.
+apk() { if [ "$1" = coco ]; then echo coco; else echo "coco-$1"; fi; }
+server() { if [ "$1" = coco ]; then echo push; else echo "$1"; fi; }
+
 # Whether app $1 changed since its last release: its own folder, anything every app is built from, or the server it carries.
 changed() {
   git rev-parse -q --verify "refs/tags/$1" > /dev/null || return 0
-  local ai=()
-  if grep -qs '"service": "coco-ai"' "../workers/$1/wrangler.jsonc"; then ai=(../workers/ai); fi
-  if grep -q 'plugins.coco.server' "apps/$1/build.gradle.kts" && ! git diff --quiet "$1" HEAD -- ../packages ../workers/auth "../workers/$1" "${ai[@]}" ../package-lock.json ../scripts/bundle-server.mjs \
+  local server ai=()
+  server=$(server "$1")
+  if grep -qs '"service": "coco-ai"' "../workers/$server/wrangler.jsonc"; then ai=(../workers/ai); fi
+  if grep -q 'plugins.coco.server' "apps/$1/build.gradle.kts" && ! git diff --quiet "$1" HEAD -- ../packages ../workers/auth "../workers/$server" "${ai[@]}" ../package-lock.json ../scripts/bundle-server.mjs \
     ':(exclude)*.md' ':(exclude)*/test/*'; then return 0; fi
   [ -n "$(git diff --name-only "$1" HEAD -- . ':(exclude)apps' ':(exclude)*.md')$(git diff --name-only "$1" HEAD -- "apps/$1" ':(exclude)*.md')" ]
 }
@@ -45,19 +50,20 @@ sign() {
 }
 
 build() {
-  local app=$1 dir=out/$1
+  local app=$1 dir=out/$1 name
+  name=$(apk "$app")
   ./gradlew ":apps:$app:assembleRelease"
   rm -rf "$dir" && mkdir -p "$dir"
   if [ -d "apps/$app/build/outputs/apk/foss" ]; then
-    cp "apps/$app/build/outputs/apk/full/release/"*.apk "$dir/coco-$app.apk"
-    cp "apps/$app/build/outputs/apk/foss/release/"*.apk "$dir/coco-$app-foss.apk"
+    cp "apps/$app/build/outputs/apk/full/release/"*.apk "$dir/$name.apk"
+    cp "apps/$app/build/outputs/apk/foss/release/"*.apk "$dir/$name-foss.apk"
     for unwanted in com/google/firebase com/google/android/gms cocoparrot.com; do
       # The page that leads back from Cloudflare (workers/login) is the one address of ours there.
       # Class names in the code, and addresses anywhere: `unzip -p` puts out every file of the APK. No early end (-q): pipefail.
-      if [ "$(unzip -p "$dir/coco-$app-foss.apk" | sed 's/login\.cocoparrot\.com//g' | grep -acF "$unwanted")" != 0 ]; then echo "$unwanted is in the foss build of $app" >&2; exit 1; fi
+      if [ "$(unzip -p "$dir/$name-foss.apk" | sed 's/login\.cocoparrot\.com//g' | grep -acF "$unwanted")" != 0 ]; then echo "$unwanted is in the foss build of $app" >&2; exit 1; fi
     done
   else
-    cp "apps/$app/build/outputs/apk/release/"*.apk "$dir/coco-$app.apk"
+    cp "apps/$app/build/outputs/apk/release/"*.apk "$dir/$name.apk"
   fi
   for apk in "$dir"/*.apk; do sign "$app" "$apk"; done
 }
@@ -69,6 +75,7 @@ publish() {
   for dir in "$1"/*/; do
     app=$(basename "$dir")
     title="Coco ${app^} 0.1.$VERSION_CODE"
+    [ "$app" != coco ] || title="Coco 0.1.$VERSION_CODE"
     if gh release view "$app" > /dev/null 2>&1; then
       gh release upload "$app" "$dir"*.apk --clobber
       gh release edit "$app" --title "$title" --notes "Built from $sha."
@@ -77,7 +84,7 @@ publish() {
     fi
     # Last: the tag says what was released, so a release that failed is made again by the next run.
     git tag -f "$app" "$sha" && git push -f origin "refs/tags/$app"
-    echo "Released: https://github.com/$repo/releases/download/$app/coco-$app.apk"
+    echo "Released: https://github.com/$repo/releases/download/$app/$(apk "$app").apk"
   done
 }
 

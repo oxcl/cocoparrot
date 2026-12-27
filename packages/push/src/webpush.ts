@@ -1,5 +1,5 @@
 /**
- * Web Push (RFC 8030) with its message encryption (RFC 8291): what UnifiedPush apps such as Coco Push and ntfy receive.
+ * Web Push (RFC 8030) with its message encryption (RFC 8291): what UnifiedPush apps such as Coco and ntfy receive.
  * The app that receives for the phone sees neither the text nor which of its fields changed, only that something came.
  */
 import { fromBase64url, toBytes, utf8Encode, type BytesLike } from "@coco/worker-kit";
@@ -13,7 +13,7 @@ export interface WebPushAddress {
 }
 
 /**
- * The most an encrypted message may weigh. The standard allows 4096 bytes, but Coco Push may have to hand it on inside a
+ * The most an encrypted message may weigh. The standard allows 4096 bytes, but Coco may have to hand it on inside a
  * message of Google's, which carries 4096 bytes of text: this many, in base64url.
  */
 export const MAX_BODY = 2900;

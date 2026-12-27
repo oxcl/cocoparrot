@@ -169,7 +169,7 @@ class CalendarApp : Application() {
     }
   }
 
-  /** The ways of the app itself; Google push and other apps that receive (Coco Push) are modules. */
+  /** The ways of the app itself; Google push and other apps that receive (Coco) are modules. */
   private fun pushTransports(account: CocoAccount) = listOf(
     SocketTransport(
       appName = CalendarBrand.appName,

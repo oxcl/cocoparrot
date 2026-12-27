@@ -9,7 +9,7 @@ import android.os.Build
 
 /**
  * The words of UnifiedPush (specification AND_3), an open standard: one app on the phone, the distributor, receives for all
- * the others. Coco Push is a distributor; core:push-unified is the side of the app that is received for.
+ * the others. Coco is a distributor; core:push-unified is the side of the app that is received for.
  */
 object UnifiedPush {
   private const val TO_DISTRIBUTOR = "org.unifiedpush.android.distributor."
