@@ -269,13 +269,6 @@ describe("Today on the web", () => {
 		expect((await a.get()).status).toBe("submitted");
 	});
 
-	it("shows more things to do when asked", async () => {
-		const cookie = await login();
-		const more = await post(cookie, "/today/more", {});
-		expect(more.status).toBe(303);
-		expect(more.headers.get("location")).toBe("/");
-	});
-
 	it("saves an answer as material", async () => {
 		const cookie = await login();
 		const a = await application();

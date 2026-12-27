@@ -2,7 +2,7 @@
 // sends them. A message belongs to its item on Today and has its id. docs/jobs/API.md "Messages".
 import type { Owner } from "../caller";
 import { editing } from "../change";
-import { NEW_ID } from "../db";
+import { NEW_ID, rowsFor } from "../db";
 import type { AppEnv } from "../lib";
 import { plain, type Target } from "../target";
 
@@ -19,9 +19,11 @@ export interface Message {
 	text: string;
 }
 
-export async function getMessage(env: AppEnv, itemId: string): Promise<Message> {
-	const row = await env.DB.prepare("SELECT draft, sources, reach, text FROM messages WHERE id = ?").bind(itemId).first<Omit<Message, "sources"> & { sources: string }>();
-	return row ? { ...row, sources: JSON.parse(row.sources) } : { draft: "", sources: [], reach: "", text: "" };
+/** The message of each of these items, by the item's id. */
+export async function getMessages(env: AppEnv, itemIds: readonly string[]): Promise<Map<string, Message>> {
+	const rows = await rowsFor<Omit<Message, "sources"> & { id: string; sources: string }>(env, "SELECT id, draft, sources, reach, text FROM messages WHERE id IN (SELECT value FROM json_each(?))", itemIds);
+	const written = new Map(rows.map(({ id, sources, ...m }) => [id, { ...m, sources: JSON.parse(sources) }]));
+	return new Map(itemIds.map((id) => [id, written.get(id) ?? { draft: "", sources: [], reach: "", text: "" }]));
 }
 
 /** SQL: this item asks for a message that nobody has written anything for. */
@@ -46,7 +48,7 @@ export const messageTarget: Target = {
 
 /** The owner's words for the message of an item. They may be said anew until it is sent. */
 export async function wording(env: AppEnv, owner: Owner, item: { id: string; job_id: string | null }, name: string, words: string, at: number): Promise<D1PreparedStatement[]> {
-	const { text } = await getMessage(env, item.id);
+	const { text } = (await getMessages(env, [item.id])).get(item.id)!;
 	return [
 		env.DB.prepare("INSERT INTO messages (id, updated_at) VALUES (?, ?) ON CONFLICT DO NOTHING").bind(item.id, at),
 		...editing(env, owner, messageTarget, item.id, { text }, { text: words }, { summary: `Wrote the message to ${name}`, jobId: item.job_id }, at),

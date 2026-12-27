@@ -47,12 +47,11 @@ class FakeServer {
   var hookProblem = ""
   var pageSize = 50
 
-  /** Today as it is answered; doing an item takes it away. [later] are the to-dos after the batch. */
+  /** Today as it is answered; doing an item takes it away. */
   var today = Today()
 
   /** Where the server finds that an answer belongs. */
   var answerKeptWith: String? = "e1"
-  var later = emptyList<TodayItem>()
 
   /** What the server says to the next change instead of making it. */
   var refusal: String? = null
@@ -89,7 +88,7 @@ class FakeServer {
     }
     val query = req.url.parameters
     if (path.startsWith("jobs/j") && path.split('/')[1] !in jobs) return@MockEngine respond("""{"error":"No such job"}""", HttpStatusCode.NotFound, JSON)
-    if (req.method != HttpMethod.Get && path.startsWith("today/") && path != "today/more" && todayItem(path.split('/')[1]) == null) {
+    if (req.method != HttpMethod.Get && path.startsWith("today/") && todayItem(path.split('/')[1]) == null) {
       return@MockEngine respond("""{"error":"This is done already"}""", HttpStatusCode.Conflict, JSON)
     }
     val answer = jobsAnswer(req.method, path, query, body) ?: todayAnswer(path, body) ?: controlAnswer(req.method, path, query, body) ?: when {
@@ -247,14 +246,7 @@ class FakeServer {
   }
 
   private fun todayAnswer(path: String, body: String): String? = when {
-    path == "today/more" || path == "today" -> {
-      if (path == "today/more" && today.todo.isEmpty()) {
-        today = today.copy(todo = later.take(5))
-        later = later.drop(5)
-      }
-      today = today.copy(remaining = later.size)
-      CocoJson.encodeToString(Today.serializer(), today)
-    }
+    path == "today" -> CocoJson.encodeToString(Today.serializer(), today)
     path.startsWith("today/") -> {
       val id = path.split('/')[1]
       // Words for a message leave it there to be sent.

@@ -1,6 +1,6 @@
 // What is sent for a job: the CV (a stored selection of the profile and the file made of it) and the answers to the
 // form's questions. docs/jobs/API.md "Writing rules".
-import { must } from "../db";
+import { must, rowsFor } from "../db";
 import { isOwner, type Caller } from "../caller";
 import { emailOf, website } from "../cv/names";
 import { FILE_FRESH, makeFile } from "../cv/file";
@@ -65,10 +65,44 @@ export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<C
 	};
 }
 
-/** What every form asks for, to copy into it: with the address of this application. */
-export async function detailsOf(env: AppEnv, email: string): Promise<{ name: string; text: string }[]> {
-	const { name, phone, location, links } = await getBasics(env);
-	return [{ name: "Name", text: name }, { name: "Email", text: email }, { name: "Phone", text: phone }, { name: "Location", text: location }, ...links.map((l) => ({ name: l.label || "Link", text: l.url }))].filter((d) => d.text);
+/** What the owner sends for a job, ready to be copied and uploaded. */
+export interface ToSend {
+	/** What a form asks for about the owner. */
+	details: { name: string; text: string }[];
+	letter: string;
+	pdf: Cv["pdf"];
+	photoMissing: boolean;
+	answers: { question: string; text: string }[];
+}
+
+/** What there is to send for each of these jobs, by the job's id. */
+export async function toSend(env: AppEnv, jobIds: readonly string[]): Promise<Map<string, ToSend>> {
+	if (!jobIds.length) return new Map();
+	const [{ name, phone, location, links, photo }, cvs, answers] = await Promise.all([
+		getBasics(env),
+		rowsFor<{ job_id: string; hash: string | null; pdf_size: number; email: string; letter: string; photo: number }>(
+			env,
+			`SELECT job_id, CASE WHEN (SELECT submitted_at FROM jobs WHERE id = cvs.job_id) IS NOT NULL OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, ${emailOf("names.job_id = cvs.job_id")} AS email, letter, photo FROM cvs WHERE job_id IN (SELECT value FROM json_each(?))`,
+			jobIds,
+		),
+		rowsFor<{ job_id: string; question: string; text: string }>(env, "SELECT job_id, question, text FROM answers WHERE deleted_at IS NULL AND job_id IN (SELECT value FROM json_each(?)) ORDER BY position, id", jobIds),
+	]);
+	return new Map(
+		jobIds.map((id) => {
+			const cv = cvs.find((c) => c.job_id === id);
+			const details = [{ name: "Name", text: name }, { name: "Email", text: cv?.email ?? "" }, { name: "Phone", text: phone }, { name: "Location", text: location }, ...links.map((l) => ({ name: l.label || "Link", text: l.url }))];
+			return [
+				id,
+				{
+					details: details.filter((d) => d.text),
+					letter: cv?.letter ? signed(cv.letter, name) : "",
+					pdf: cv?.hash ? { hash: cv.hash, size: cv.pdf_size } : null,
+					photoMissing: !!cv?.photo && !photo,
+					answers: answers.filter((a) => a.job_id === id).map(({ question, text }) => ({ question, text })),
+				},
+			];
+		}),
+	);
 }
 
 /** The CV of this job should have the owner's photo and there is none. */

@@ -1,15 +1,15 @@
 // Items as the apps show them, each with everything needed to do it.
 import { isAssisted } from "../agents";
 import type { Owner } from "../caller";
-import { getResearch, type Contact } from "../companies";
+import type { Contact } from "../companies";
+import { rowsFor } from "../db";
 import { OF_ASSISTANTS, type ItemType, type Section } from "../items";
-import { getAnswers } from "../jobs/answers";
-import { detailsOf, getCv, photoMissing } from "../jobs/application";
-import { jobRow, type JobRow } from "../jobs/facts";
-import { getMessage } from "../jobs/messages";
-import { listPeople } from "../jobs/people";
-import { type AppEnv } from "../lib";
-import { getBullet } from "../profile/bullets";
+import { toSend } from "../jobs/application";
+import { SELECT_JOB, type JobRow } from "../jobs/facts";
+import { getMessages } from "../jobs/messages";
+import type { Person } from "../jobs/people";
+import { HttpError, type AppEnv } from "../lib";
+import { bulletsOf } from "../profile/bullets";
 import { listEntries } from "../profile/entries";
 import { entryTitle } from "../profile/entry-data";
 import { materialOf } from "../profile/material";
@@ -48,75 +48,114 @@ export interface ItemRow {
 }
 export const ITEM_COLUMNS = "items.id, items.type, items.section, items.job_id, items.ref_id, items.data, items.state, items.created_at, items.done_with";
 
+/** All that these items need, read once for all of them: the number of queries doesn't grow with the list. */
+async function readFor(env: AppEnv, owner: Owner, items: readonly ItemRow[]) {
+	const of = (type: ItemType) => items.filter((i) => i.type === type);
+	const texts = (kind: string) => of("rewrite").filter((i) => JSON.parse(i.data).kind === kind).map((i) => i.ref_id!);
+	const jobIds = (type: ItemType) => of(type).map((i) => i.job_id!);
+	const messaging = of("message");
+	const [jobs, bullets, answers, entries, sending, contacts, messages, people, assisted, drafting] = await Promise.all([
+		rowsFor<JobRow>(env, `${SELECT_JOB} WHERE jobs.id IN (SELECT value FROM json_each(?))`, items.map((i) => i.job_id)),
+		bulletsOf(env, texts("bullet")),
+		rowsFor<{ id: string; question: string; text: string; sources: string }>(env, "SELECT id, question, text, sources FROM answers WHERE id IN (SELECT value FROM json_each(?))", texts("answer")),
+		texts("bullet").length ? listEntries(env, owner) : [],
+		toSend(env, jobIds("submit")),
+		// Those of a message, and all of a company to follow up at.
+		rowsFor<Contact & { company_id: string; current: number }>(
+			env,
+			`SELECT id, name, role, link, facts, matching, company_id, current FROM contacts
+			 WHERE id IN (SELECT value FROM json_each(?1)) OR current = 1 AND company_id IN (SELECT company_id FROM jobs WHERE id IN (SELECT value FROM json_each(?1))) ORDER BY rowid`,
+			[...messaging.map((i) => i.ref_id), ...jobIds("followup")],
+		),
+		getMessages(env, messaging.map((i) => i.id)),
+		rowsFor<Person & { job_id: string }>(env, "SELECT id, name, role, link, facts, job_id FROM people WHERE deleted_at IS NULL AND job_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid", jobIds("followup")),
+		messaging.length > 0 && isAssisted(env),
+		rowsFor<{ job_id: string }>(env, "SELECT job_id FROM work WHERE kind = 'message' AND status IN ('waiting', 'claimed') AND job_id IN (SELECT value FROM json_each(?))", jobIds("message")),
+	]);
+	const sources = [...bullets.flatMap((b) => b.sources), ...answers.flatMap((a): string[] => JSON.parse(a.sources)), ...[...messages.values()].flatMap((m) => m.sources)];
+	const material = sources.length ? await materialOf(env, sources) : [];
+	return {
+		jobs,
+		bullets,
+		answers,
+		entries,
+		sending,
+		contacts,
+		messages,
+		people,
+		drafting: new Set(assisted ? drafting.map((w) => w.job_id) : []),
+		materialOf: (ids: readonly string[]) => material.filter((m) => ids.includes(m.id)),
+	};
+}
+
+type Known = Awaited<ReturnType<typeof readFor>>;
 type Said = Pick<Item, "title" | "why" | "data">;
-type Reader = (env: AppEnv, owner: Owner, item: ItemRow, job: JobRow, data: Record<string, any>) => Promise<Said>;
+type Reader = (known: Known, item: ItemRow, job: JobRow, data: Record<string, any>) => Said;
 
 /** An update has its whole message in `text`. */
 const update =
 	(title: string): Reader =>
-	async (_env, _owner, _item, _job, data) => ({ title, why: "", data });
-
-const entriesOf = async (env: AppEnv, owner: Owner) => (await listEntries(env, owner)).map((e) => ({ id: e.id, title: entryTitle(e.type, e.data) }));
-
-export const contactOf = (env: AppEnv, id: string) => env.DB.prepare("SELECT name, role, link, facts, matching FROM contacts WHERE id = ?").bind(id).first<Omit<Contact, "id">>();
-
-const answerText = (env: AppEnv, id: string) => env.DB.prepare("SELECT question, text, sources FROM answers WHERE id = ?").bind(id).first<{ question: string; text: string; sources: string }>();
+	(_known, _item, _job, data) => ({ title, why: "", data });
 
 const READ: Record<ItemType, Reader> = {
-	async rewrite(env, owner, item, _job, { kind }) {
+	rewrite({ answers, bullets, entries, materialOf }, item, _job, { kind }) {
 		if (kind === "answer") {
-			const answer = (await answerText(env, item.ref_id!))!;
-			return { title: `Check the answer to: ${answer.question}`, why: "An agent drafted it. Write it in your words, or accept it as it is", data: { kind, draft: answer.text, sources: await materialOf(env, JSON.parse(answer.sources)), question: answer.question } };
+			const answer = answers.find((a) => a.id === item.ref_id)!;
+			return { title: `Check the answer to: ${answer.question}`, why: "An agent drafted it. Write it in your words, or accept it as it is", data: { kind, draft: answer.text, sources: materialOf(JSON.parse(answer.sources)), question: answer.question } };
 		}
-		const bullet = await getBullet(env, item.ref_id!);
-		const [sources, entries] = await Promise.all([materialOf(env, bullet.sources), entriesOf(env, owner)]);
-		const entry = entries.find((e) => e.id === bullet.entryId);
-		return { title: `Write a line about ${entry!.title} in your words`, why: "Only your own words go on a CV", data: { kind, draft: bullet.text, sources, entry } };
+		const bullet = bullets.find((b) => b.id === item.ref_id);
+		const of = entries.find((e) => e.id === bullet?.entryId);
+		if (!bullet || !of) throw new HttpError(404, "No such bullet");
+		const entry = { id: of.id, title: entryTitle(of.type, of.data) };
+		return { title: `Write a line about ${entry.title} in your words`, why: "Only your own words go on a CV", data: { kind, draft: bullet.text, sources: materialOf(bullet.sources), entry } };
 	},
-	async answer(_env, _owner, _item, _job, { question, reason }) {
-		return { title: question, why: reason, data: { question, reason } };
+	answer: (_known, _item, _job, { question, reason }) => ({ title: question, why: reason, data: { question, reason } }),
+	submit({ sending }, _item, job) {
+		const { photoMissing, ...send } = sending.get(job.id)!;
+		return { title: "Submit the application", why: photoMissing ? "Everything is ready but your photo, which this CV should have. Add it in Profile, Basics" : send.letter ? "The CV and the cover letter are ready" : "The CV is ready", data: { url: job.url, ...send, deadline: job.deadline } };
 	},
-	async submit(env, owner, _item, job) {
-		const [cv, answers, noPhoto] = await Promise.all([getCv(env, owner, job), getAnswers(env, owner, job.id), photoMissing(env, job.id)]);
-		const details = await detailsOf(env, cv?.email ?? "");
-		return { title: "Submit the application", why: noPhoto ? "Everything is ready but your photo, which this CV should have. Add it in Profile, Basics" : cv?.letter ? "The CV and the cover letter are ready" : "The CV is ready", data: { url: job.url, details, pdf: cv?.pdf ?? null, letter: cv?.letter ?? "", answers: answers.map(({ question, text }) => ({ question, text })), deadline: job.deadline } };
-	},
-	async message(env, _owner, item) {
-		const [contact, { draft, sources, reach, text }] = await Promise.all([contactOf(env, item.ref_id!), getMessage(env, item.id)]);
-		const drafting = !draft && !text && (await isAssisted(env)) && !!(await env.DB.prepare("SELECT 1 FROM work WHERE kind = 'message' AND job_id = ? AND status IN ('waiting', 'claimed')").bind(item.job_id).first());
+	message({ contacts, messages, materialOf, drafting }, item, job) {
+		const { name, role, link, facts, matching } = contacts.find((c) => c.id === item.ref_id)!;
+		const { draft, sources, reach, text } = messages.get(item.id)!;
 		const why = text ? "Your message is written. Send it to them" : draft ? "You applied, and this person works there. Say the draft in your own words, then send it" : "You applied, and this person works there";
-		return { title: `Write to ${contact!.name}, ${contact!.role}`, why, data: { contact, draft, sources: await materialOf(env, sources), reach, words: text, drafting } };
+		return { title: `Write to ${name}, ${role}`, why, data: { contact: { name, role, link, facts, matching }, draft, sources: materialOf(sources), reach, words: text, drafting: !draft && !text && drafting.has(job.id) } };
 	},
-	async followup(env, _owner, _item, job) {
-		const [own, { contacts }] = await Promise.all([listPeople(env, job.id), getResearch(env, job.company_id)]);
-		return { title: "Follow up on your application", why: "Ask how it stands, if you haven't heard from them", data: { submittedAt: job.submitted_at, contacts: [...own.map((p) => ({ ...p, matching: "" })), ...contacts] } };
+	followup({ people, contacts }, _item, job) {
+		const own = people.filter((p) => p.job_id === job.id).map(({ job_id: _, ...p }) => ({ ...p, matching: "" }));
+		const theirs = contacts.filter((c) => c.current && c.company_id === job.company_id).map(({ company_id: _, current: __, ...c }) => c);
+		return { title: "Follow up on your application", why: "Ask how it stands, if you haven't heard from them", data: { submittedAt: job.submitted_at, contacts: [...own, ...theirs] } };
 	},
-	prepare: async () => ({ title: "Prepare for the interview", why: "You are invited", data: {} }),
+	prepare: () => ({ title: "Prepare for the interview", why: "You are invited", data: {} }),
 	reply: update("Reply"),
 	rejected: update("Rejected"),
 	confirmed: update("Application received"),
 	interview: update("Invited to an interview"),
 	quiet: update("An agent went quiet"),
-	failed: async (_env, _owner, _item, _job, data) => ({ title: "Work failed", why: `It was tried ${MAX_ATTEMPTS} times`, data }),
+	failed: (_known, _item, _job, data) => ({ title: "Work failed", why: `It was tried ${MAX_ATTEMPTS} times`, data }),
 };
 
-export async function readItem(env: AppEnv, owner: Owner, item: ItemRow): Promise<Item> {
-	// Only updates may be about no job, and those read none.
-	const job = item.job_id ? await jobRow(env, item.job_id) : null;
-	return {
-		id: item.id,
-		type: item.type,
-		section: item.section,
-		job: job && { id: job.id, title: job.title, company: job.company, url: job.url },
-		createdAt: item.created_at,
-		...(await READ[item.type](env, owner, item, job!, JSON.parse(item.data))),
-	};
+/** These items as the apps show them, in the same order. */
+export async function readItems(env: AppEnv, owner: Owner, items: readonly ItemRow[]): Promise<Item[]> {
+	const known = await readFor(env, owner, items);
+	return items.map((item) => {
+		const job = known.jobs.find((j) => j.id === item.job_id);
+		// Only updates may be about no job, and those read none.
+		if (item.job_id && !job) throw new HttpError(404, "No such job");
+		return {
+			id: item.id,
+			type: item.type,
+			section: item.section,
+			job: job ? { id: job.id, title: job.title, company: job.company, url: job.url } : null,
+			createdAt: item.created_at,
+			...READ[item.type](known, item, job!, JSON.parse(item.data)),
+		};
+	});
 }
 
 /** The open items of a job, oldest first. */
 export async function jobItems(env: AppEnv, owner: Owner, jobId: string): Promise<Item[]> {
 	const { results } = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE job_id = ? AND state = 'open' ORDER BY created_at, rowid`).bind(jobId).all<ItemRow>();
 	const assisted = await isAssisted(env);
-	const kept = Promise.all(results.filter((row) => assisted || !OF_ASSISTANTS.includes(row.type)).map((row) => readItem(env, owner, row)));
-	return [...(await dueItems(env, jobId)), ...(await kept)];
+	const kept = await readItems(env, owner, results.filter((row) => assisted || !OF_ASSISTANTS.includes(row.type)));
+	return [...(await dueItems(env, jobId)), ...kept];
 }

@@ -136,7 +136,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `POST /jobs/move` | see "Jobs from the phone" → `{ ok: true }` |
 | `GET /jobs/:id/cv.pdf` | the exact file: the one that was sent, else the one that would be sent now. 409 saying what is missing while there can't be one, 404 when none was sent from here |
 | `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. The owner's is a message to Coco, and mostly answered when this returns ("Talking to Coco"); while no agent is connected it is only a note. `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |
-| `GET /today`, `POST /today/more`, `POST /today/:id/…` | see "Today" |
+| `GET /today`, `POST /today/:id/…` | see "Today" |
 | `GET /activity?filter=all\|runs\|found\|skipped\|emails\|errors&job=&run=&before=` M | `{ activity: [{id, at, actor, action, kind, summary, jobId, runId, canUndo, undoneAt, before?, after?}], next }`; 50 a page, newest first, `next` is the `before` of the next page. `actor` is `owner`, `system` or the agent's name. `before`/`after` for the owner only; an agent sees only what is about jobs, companies, notes, work, runs and the search, and never `canUndo` |
 | `POST /activity/:id/undo` | `{ activity }`, the new row |
 | `GET /search` (any key) | `{ searches, sources, companies, avoid }`; the owner also gets `payHints: [{ country, pay, about }]`. A search is `{ id, title, kinds, workplace, countries, pay, languages, sponsor, note, enabled }`: `title` is the owner's name for it, empty when it has none; `kinds`, `countries` and `languages` are lists of texts, empty for any; `workplace` is `any`, `remote` or `on_site`; `pay` is null or `{ amount, currency, per }`, `per` being `year`, `month` or `hour`. A job fits when it fits one search whole |
@@ -371,7 +371,7 @@ Today is the owner's inbox: **everything that waits for the owner is an item her
 them. A new step that needs the owner gets an item type of its own, with everything needed to do it; a step the owner needn't
 take isn't asked for at all. While no agent is connected, `rewrite`, `answer`, `quiet` and `failed` are left out; they stay open.
 
-`GET /today` → `{ top: [Item], todo: [Item], remaining, updates: [Item] }`.
+`GET /today` → `{ top: [Item], todo: [Item], updates: [Item] }`.
 Item: `{ id, type, section, job: {id, title, company, url}|null, title, why, createdAt, data }`; `title` says what is needed in
 one line, `why` the reason, `data` is everything required to do it:
 
@@ -387,16 +387,15 @@ one line, `why` the reason, `data` is everything required to do it:
 | `prepare` | the job page is the brief | `done` |
 | `rejected`, `confirmed`, `interview`, `quiet`, `failed` | `text` (what was said about it; `""` when `title` and `job` say it all) | `done` ("Got it"); `failed` also `retry` |
 
-- `top`: `reply`, `prepare`, `offer` and `deadline`, always shown, not counted.
+- `top`: `reply`, `prepare`, `offer` and `deadline`, shown before the rest.
 - `deadline` and `offer` aren't kept anywhere: they are worked out from the job when Today is read (`src/today/due.ts`; id `deadline:<job>`),
   a deadline from 3 days before, and only while no agent is connected. Its `title` counts days by UTC; the app says it by the phone's day.
-- `todo`: the current batch, at most 5. The first open fills it, and a batch of fewer than 5 is topped up. Finished items
-  leave and nothing takes their place; when it is empty `POST /today/more` loads the next 5. `remaining` = open to-dos not shown.
-  `more` answers the same shape as `GET /today`.
+- `todo`: all of them, so that one the owner doesn't feel like doing holds back nothing. What they need is read once for the
+  whole list: the number of queries doesn't grow with it (`readFor` in `src/today/read.ts`).
 - Rank: the highest priority first; within one the freshest posting (posted date, else when it was found); within a job `answer`, `rewrite`, `submit`.
   Message and follow-up items count from the day of submitting and come after jobs of the same priority that can still be applied to within 3 days.
 - `updates`: newest first, `rejected` last.
-  `more` loads nothing while something of the batch is still there. An item that is reopened is back in its place.
+  An item that is reopened is back in its place.
 - Doing an item twice in the same way answers the same; anything else about an item that is done or gone answers 409, an
   action that isn't for its type 400, an unknown id 404. `drop` deletes the draft. Only `rewrite`, `write` and `answer` take a body.
 

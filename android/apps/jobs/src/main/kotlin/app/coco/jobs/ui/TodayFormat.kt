@@ -18,9 +18,6 @@ const val MESSAGE = "message"
 const val PREPARE = "prepare"
 const val FAILED = "failed"
 
-/** How many to-dos come at a time. */
-private const val BATCH = 5
-
 /** What kind of thing an item is, in a word, and the hue of its label. */
 fun itemType(type: String): String = when (type) {
   REWRITE -> "Rewrite"
@@ -58,6 +55,3 @@ fun itemText(item: TodayItem): String? = item.data.text?.ifBlank { null } ?: ite
 /** Which day something happened, a calendar per line, for the first line of a card. */
 fun dayText(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
   postedText(Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toString())
-
-/** The button that brings the next to-dos when [remaining] are left: "5 more", "2 more". */
-fun moreLabel(remaining: Int): String = "${minOf(remaining, BATCH)} more"

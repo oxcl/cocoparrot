@@ -96,19 +96,6 @@ class TodayRepositoryTest {
     assertEquals(listOf("t3", "t1", "t4"), repo.todo())
   }
 
-  @Test fun theNextOnesComeOnlyWhenAsked() = runBlocking {
-    server.today = Today(todo = listOf(QUESTION))
-    server.later = listOf(REWRITE_LINE, TO_SUBMIT)
-    val data = data()
-    data.today.refresh()
-    data.today.act(QUESTION, "dismiss")
-    assertEquals(emptyList<String>(), data.today.todo())
-    assertEquals(2, data.today.state.value.shown!!.remaining)
-    data.today.more()
-    assertEquals(listOf("t1", "t4"), data.today.todo())
-    assertEquals(0, data.today.state.value.shown!!.remaining)
-  }
-
   @Test fun undoingBringsTheItemBack() = runBlocking {
     val data = data()
     data.today.refresh()

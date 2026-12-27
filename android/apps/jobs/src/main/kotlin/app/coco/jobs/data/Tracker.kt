@@ -186,8 +186,6 @@ class Tracker(
   /** What is due, the longest due first. */
   override suspend fun today(): Today = io { Today(todo = all().flatMap(::due).sortedBy { it.first }.map { it.second }) }
 
-  override suspend fun moreToday(): Today = today()
-
   /** An offer is answered with `accept` or `decline`; a follow-up is `done`, not needed (`dismiss`) or for `later`; a deadline ends with `dismiss`. */
   override suspend fun act(itemId: String, action: String): Changed<Unit> = change {
     val (type, id) = itemId.split(':', limit = 2)

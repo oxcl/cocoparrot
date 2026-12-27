@@ -15,7 +15,7 @@ import type { Fields } from "../target";
 import { requiredText } from "../validation";
 import { restartWork, startNextRound } from "../work/lifecycle";
 import { answerDue, dueOf } from "./due";
-import { contactOf, ITEM_COLUMNS, readItem, type ItemRow } from "./read";
+import { ITEM_COLUMNS, readItems, type ItemRow } from "./read";
 
 interface Doing {
 	env: AppEnv;
@@ -39,7 +39,7 @@ export interface Action {
 
 /** Writes down what was done, for what leaves no other trace. */
 async function noting({ env, owner, item, at }: Doing, action: string, says: string): Promise<D1PreparedStatement> {
-	const { title } = await readItem(env, owner, item);
+	const [{ title }] = await readItems(env, owner, [item]);
 	return record(env, owner, { action: `item.${action}`, targetType: "item", targetId: item.id, jobId: item.job_id, summary: `${says}: ${title}` }, at);
 }
 
@@ -86,7 +86,7 @@ export const ACTIONS = {
 		stays: true,
 		async run({ env, owner, item, body, at }) {
 			const words = await proofread(env, requiredText(body.text, "text", MESSAGE_MAX));
-			return wording(env, owner, item, (await contactOf(env, item.ref_id!))!.name, words, at);
+			return wording(env, owner, item, (await env.DB.prepare("SELECT name FROM contacts WHERE id = ?").bind(item.ref_id).first<string>("name"))!, words, at);
 		},
 	},
 	answer: {
