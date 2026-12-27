@@ -23,7 +23,7 @@ class CloudLoginTest {
 
   @Test fun itAsksForWhatIsNeeded_withoutASecret_andComesBack() = runTest {
     val login = page.login(store)
-    login.signIn(CloudLogin.scopes(files = false), page)
+    login.signIn(page)
     val asked = page.asked.single()
     assertEquals("dash.cloudflare.com/oauth2/auth", asked.host + asked.encodedPath)
     assertEquals("account-settings.read workers-scripts.edit d1.write offline_access", asked.parameters["scope"])
@@ -35,7 +35,7 @@ class CloudLoginTest {
   }
 
   @Test fun itRenewsItself_onceForAllWhoAsk_andAfterARestart() = runTest {
-    page.login(store).signIn(CloudLogin.scopes(false), page)
+    page.login(store).signIn(page)
     page.now += 3_600_000
     page.access = "second"
     val again = page.login(store)
@@ -48,11 +48,11 @@ class CloudLoginTest {
 
   @Test fun takenBack_itSaysSo_andSignedOutCloudflareForgetsIt() = runTest {
     val login = page.login(store)
-    login.signIn(CloudLogin.scopes(false), page)
+    login.signIn(page)
     login.signOut()
     assertEquals(listOf("r1"), page.revoked)
     assertFalse(login.isIn)
-    login.signIn(CloudLogin.scopes(false), page)
+    login.signIn(page)
     page.now += 3_600_000
     page.takenBack = true
     try {
@@ -61,5 +61,34 @@ class CloudLoginTest {
     } catch (_: SignInAgainException) {
     }
     assertFalse(page.login(store).isIn)
+  }
+
+  @Test fun oneSignIn_isEnoughForAllApps_butWhatRenewsItStays() = runTest {
+    val birthday = page.login(store)
+    val pills = page.login(SealedStore(MemoryKeyValueStore(), Open), others = birthday::own)
+    assertFalse(pills.othersAreIn())
+    birthday.signIn(page)
+    assertTrue(pills.othersAreIn())
+    page.now += 3_600_000
+    page.access = "second"
+    assertEquals("second", pills.token())
+    assertFalse(pills.isIn)
+    // Signing out of the app that only borrows takes nothing from the other.
+    pills.signOut()
+    assertEquals(emptyList<String>(), page.revoked)
+    assertEquals("second", birthday.token())
+    birthday.signOut()
+    assertTrue(runCatching { pills.token() }.exceptionOrNull() is SignInAgainException)
+  }
+
+  @Test fun anAppThatKeepsFiles_needsASignInThatCoversThem() = runTest {
+    val birthday = page.login(store)
+    birthday.signIn(page)
+    val jobs = page.login(SealedStore(MemoryKeyValueStore(), Open), files = true, others = birthday::own)
+    assertFalse(jobs.othersAreIn())
+    jobs.signIn(page)
+    assertTrue("workers-r2.write" in page.asked.last().parameters["scope"]!!)
+    assertEquals("good", jobs.own(files = true))
+    assertEquals(null, birthday.own(files = true))
   }
 }

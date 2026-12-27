@@ -51,8 +51,11 @@ that fails, after which the database is put back.
 - **Access to Cloudflare**: "Sign in with Cloudflare" (`CloudLogin`): OAuth with PKCE, no secret in the app and nothing to copy. The
   browser comes back to `https://login.cocoparrot.com/cloudflare` (`workers/login`, files only), which opens the app: Cloudflare takes no
   address of an app, an address on the phone itself hung in the owner's browser, and third-party apps may not use the way with a code
-  that Wrangler has. That page is the one address of ours in the `foss` builds. What renews the sign-in works once, so it is never shared: a
-  second app has its own (one more touch in the browser). `CloudLogin.CLIENT` is Coco's public id there, registered on the owner's account
+  that Wrangler has. That page is the one address of ours in the `foss` builds. One sign-in is
+  enough for all apps on a phone: what renews it works once, so it stays in the app that signed in, and that one gives the others what
+  Cloudflare accepts for the next hour or so (`PhoneLogins`, only to apps signed with the same key). An app that keeps files (R2) needs a
+  sign-in that covers them, and the others then use that one too if theirs ends. Signing out of the app that signed in ends it for all; the
+  next one that needs it asks. `CloudLogin.CLIENT` is Coco's public id there, registered on the owner's account
   (Manage Account → OAuth clients). Its scopes: Workers Edit, D1 Edit, R2 Edit, Account Settings Read. A client starts private, for members of that account only; for everybody else it has to be made
   public, which takes a logo and a website whose domain is verified, and can't be undone.
 - **In an app**: `alias(libs.plugins.coco.server)` packs the bundle (it needs `npm ci` in the root; the worker has the app's folder name);
@@ -139,7 +142,7 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | Local first, set-up, reminders without an account: Birthday | done, the example to follow |
 | Coco Push, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)); Calendar still needs the `unified` transport |
 | Open without a wall: Mail, Jobs | done |
-| First start and account page (`core:onboarding`): Birthday, Pills, Messenger, Jobs | done; Messenger's and Jobs' set-up not yet tried on a real Cloudflare account |
+| First start and account page (`core:onboarding`): Birthday, Pills, Messenger, Jobs | done; sign-in and take-over work on the owner's account with Birthday; Messenger's and Jobs' not yet tried there |
 | First start: Mail | done; setting up its server waits for core:cloud |
 | First start: the others | their sessions |
 | AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |
