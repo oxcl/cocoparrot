@@ -60,7 +60,7 @@ class Utterance {
 
 	#hears(m) {
 		if (this.over) return;
-		if (m.error) return this.#end(m.message ?? m.error);
+		if (m.error) return this.#end(`${m.message ?? m.error} (voice, ${m.error})`);
 		if (m.audio) this.#play(m.audio);
 		if (m.is_final) this.#end();
 	}
