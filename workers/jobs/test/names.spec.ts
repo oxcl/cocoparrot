@@ -85,6 +85,9 @@ describe("the name of an application", () => {
 		await call(t, "POST", `/today/${(await a.item("rewrite")).id}/rewrite`, { text: "In **my**{hl} words" });
 		await tellWebsite(e);
 		expect(mine()).toMatchObject({ listed: false, email: cv.email, entries: [{ id: a.entry.id, bullets: [{ text: a.bullet.text }, { text: "In **my**{hl} words" }] }] });
+		// Whom it is for is said in one place, for the owner's dashboard, and nowhere the page is made from.
+		expect(mine().application).toEqual({ company: a.job.company, title: a.job.title, submittedAt: null });
+		mine().application = null;
 		expect(JSON.stringify(sent.at(-1))).not.toContain(a.job.company);
 		// Now that there is such a page, the CV leads to it.
 		expect((await a.get()).cv.website).toBe(`https://robin.example.com/${cv.alias}`);
@@ -95,7 +98,7 @@ describe("the name of an application", () => {
 		await ok(t, "POST", `/jobs/${a.job.id}/submitted`);
 		await ok(t, "POST", "/jobs/status", { ids: [a.job.id], status: "rejected" });
 		await tellWebsite(e);
-		expect(mine()).toBeDefined();
+		expect(mine().application.submittedAt).toBeGreaterThan(0);
 	});
 
 	it("belongs to every resume but the general one", async () => {

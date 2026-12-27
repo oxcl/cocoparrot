@@ -24,10 +24,14 @@ const NOT_PUBLIC = ["users", "reference"];
 /** The CVs of applications that are ready or were sent: each has a page that only who has its address finds. */
 async function applications(env: AppEnv) {
 	const { results } = await env.DB.prepare(
-		`SELECT ${SELECTION_COLUMNS}, names.name, ${emailOf("names.job_id = cvs.job_id")} AS email
-		 FROM cvs JOIN names ON names.job_id = cvs.job_id JOIN jobs ON jobs.id = cvs.job_id WHERE jobs.status = 'ready' OR jobs.submitted_at IS NOT NULL ORDER BY names.name`,
-	).all<SelectionRow & { name: string; email: string }>();
-	return results.map((r) => ({ head: { path: `/${r.name}`, listed: false, email: r.email }, selection: selectionOf(r) }));
+		`SELECT ${SELECTION_COLUMNS}, names.name, ${emailOf("names.job_id = cvs.job_id")} AS email, COALESCE(companies.name, '') AS company, jobs.title, jobs.submitted_at
+		 FROM cvs JOIN names ON names.job_id = cvs.job_id JOIN jobs ON jobs.id = cvs.job_id LEFT JOIN companies ON companies.id = jobs.company_id WHERE jobs.status = 'ready' OR jobs.submitted_at IS NOT NULL ORDER BY names.name`,
+	).all<SelectionRow & { name: string; email: string; company: string; title: string; submitted_at: number | null }>();
+	return results.map((r) => ({
+		// `application` is for the owner's dashboard; the website never shows it on the page.
+		head: { path: `/${r.name}`, listed: false, email: r.email, application: { company: r.company, title: r.title, submittedAt: r.submitted_at } },
+		selection: selectionOf(r),
+	}));
 }
 
 /** The projects an application didn't pick. Its CV has no room for them, its page has: first those of the general resume, as they are there. */

@@ -29,7 +29,7 @@ fun WebsiteHookScreen(onBack: () -> Unit) {
   var hook by remember { mutableStateOf<WebsiteHook?>(null) }
   val error = rememberLoading(Unit) { hook = control.websiteHook() }
   FormScaffold("Your website", onBack) {
-    Hint("Your website is sent your resumes whenever they change. Each application that is ready or sent has a page too, which only who has its address finds. Each page shows its own email address; your phone, material and notes on jobs are never sent.")
+    Hint("Your website is sent your resumes whenever they change. Each application that is ready or sent has a page too, which only who has its address finds. With it goes the company, the job's title and when you applied, for you alone: no page shows them. Each page shows its own email address; your phone, material and notes on jobs are never sent.")
     error?.let { Offline(it) }
     val now = hook ?: return@FormScaffold run { if (error == null) Hint("Loading…") }
     HookForm(now) { hook = it }
