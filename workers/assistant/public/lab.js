@@ -156,12 +156,9 @@ async function live() {
 		like: () => set.listening.like,
 		onUnknown: (why) => problem(`Your voice can't be recognised: ${why}`),
 		quiet: () => performance.now() - speech.spoke,
-		isOver: async (text) => {
-			if (!set.early) return;
-			const verdict = await decide([{ who: "Your owner", text }]);
-			lastCheck = verdict.finished;
-			return verdict.sure >= set.enough && verdict.finished >= set.finished ? verdict : undefined;
-		},
+		ask: (text) => decide([{ who: "Your owner", text }]),
+		forIt: ({ sure }) => set.early && sure >= set.enough,
+		finished: ({ finished }) => finished >= set.finished,
 		onSaid: (said, verdict) => showSaid(said, speech.spoke, verdict),
 		onTakenBack: takeBack,
 		onDraft: showDraft,
@@ -261,8 +258,6 @@ function showDraft(text) {
 const conversation = [];
 const REMEMBERED_MS = 600_000;
 
-/** How sure Clef was at the last pause that the user had finished. */
-let lastCheck;
 /** The user went on: what was taken for a whole sentence wasn't one. */
 function takeBack(said) {
 	const at = conversation.findIndex((l) => l.said === said);
@@ -293,13 +288,10 @@ function showSaid(said, ended, early) {
 		$("feed").append(line.card);
 		drawStart();
 	});
-	const finished = early?.finished ?? lastCheck;
-	line.finished = finished === undefined ? "" : ` · ${Math.round(finished * 100)}% finished`;
-	lastCheck = undefined;
 	if (early) {
-		line.times = { ended, began: early.began };
+		line.times = { ended, drafted: Math.max(ended, early.drafted) };
 		line.byYou = byYou(said);
-		return showVerdict(line, early.sure);
+		return showVerdict(line, early);
 	}
 	void said.settled.then(() => {
 		line.times.known = performance.now();
@@ -320,7 +312,7 @@ async function decide(now, line, others = []) {
 	return (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: set.called, gate: set.gate, before: [...said, ...others], now }) })).json();
 }
 
-/** `why`: how sure the gate is, or words. */
+/** `why`: what the gate says, or words. */
 function showVerdict(line, why) {
 	const { called: name } = set;
 	const show = (why) => {
@@ -335,9 +327,10 @@ function showVerdict(line, why) {
 		} }, line.forIt ? "It wasn't" : "It was"));
 		line.verdict.classList.toggle("mine", line.byYou);
 	};
-	if (typeof why === "number") {
-		line.forIt = why >= set.enough;
-		show(`${Math.round((line.forIt ? why : 1 - why) * 100)}% sure${line.finished}`);
+	if (typeof why === "object") {
+		const { sure, finished } = why;
+		line.forIt = sure >= set.enough;
+		show(`${Math.round((line.forIt ? sure : 1 - sure) * 100)}% sure · ${Math.round(finished * 100)}% finished`);
 	} else {
 		line.forIt = false;
 		show(why);
@@ -352,8 +345,10 @@ async function judge(line) {
 	const now = all.filter((l) => l.mine);
 	if (!now.length) return showVerdict(line, "someone else spoke");
 	try {
-		const { sure } = await decide(now, line, all.filter((l) => !l.mine));
-		if (!line.corrected && conversation.includes(line)) showVerdict(line, sure);
+		// It may have been asked at the pause already. If others spoke too, it is another question.
+		const answer = now.length === all.length ? line.said.answer : undefined;
+		const verdict = await (answer?.catch(() => undefined) ?? undefined) ?? (await decide(now, line, all.filter((l) => !l.mine)));
+		if (!line.corrected && conversation.includes(line)) showVerdict(line, verdict);
 	} catch (e) {
 		line.verdict.replaceChildren(el("small", { class: "failed" }, `Couldn't decide: ${e.message}`));
 	}
@@ -413,10 +408,10 @@ async function reply(line) {
 }
 
 /** Where the time went, one bar after the other; the one the first word waited for longest stands out. */
-function drawTimes(chart, { ended, began, written, known, asked, first, done }, called) {
+function drawTimes(chart, { ended, drafted, written, known, asked, first, done }, called) {
 	const from = ended ?? asked;
 	const steps = [
-		...(ended === undefined ? [] : began ? [["Your pause", ended, began], ["Clef and voice", began, asked]] : [["End of speech", ended, written], ["Voice check", written, known], [`For ${called}?`, known, asked]]),
+		...(ended === undefined ? [] : drafted ? [["Scribe writes it", ended, drafted], ["Clef and pause", drafted, asked]] : [["End of speech", ended, written], ["Voice check", written, known], [`For ${called}?`, known, asked]]),
 		["First word", asked, first],
 	];
 	const slowest = steps.reduce((a, b) => (b[2] - b[1] > a[2] - a[1] ? b : a));

@@ -162,7 +162,7 @@ export const LabPage = () => (
 						</label>
 						<label class="knob">
 							<span>
-								You have finished when this sure<small>Lower is faster, and answers more often before you are done.</small>
+								You have finished when this sure<small>Lower is faster, and answers more often before you are done. After half a second of silence it answers anyway.</small>
 							</span>
 							<span class="range">
 								<input id="finished" type="range" min="0.05" max="0.95" step="0.05" />

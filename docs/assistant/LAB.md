@@ -21,9 +21,10 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
   move on to Jev. The name is Jarvis: Scribe wrote "Juno" as "جناب" in Persian.
   With a voice sample only the user can command it: what others say is context and never asked about. In the page, "Wrong"
   corrects a decision, and the next ones build on that.
-- **Without waiting for Scribe** (`Live.#check`): Scribe takes up to 1.2 s of silence to end a sentence. So after 0.2 s of silence the draft goes to
-  the gate, which also says whether the user has finished, while the voice is checked. Both yes: it is answered at once. If more words
-  come before Scribe ends the sentence, the answer is taken back and the longer sentence is judged.
+- **Without waiting for Scribe** (`Live.#consider`): Scribe takes about 0.8 s to end a sentence, and its speaker labels come up to a second
+  later. So the voice is checked while the user still speaks (`#follow`), and after 0.1 s of silence the draft goes to the gate, which also
+  says whether they have finished. It is answered at once if the gate, or Scribe's own `turn_probability`, thinks so, or after 0.45 s of silence.
+  If more words come, the answer is taken back and the longer sentence is judged. Speaker labels only correct it afterwards.
 - **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash, on Cloudflare (10,000 neurons
   a day are free, some 400 short answers) or on the user's DeepSeek key, or to GPT-6 Luna in
   fast mode on their ChatGPT plan (`src/chatgpt.ts`, the Codex sign-in). It gets only what was said to the assistant and its own answers,

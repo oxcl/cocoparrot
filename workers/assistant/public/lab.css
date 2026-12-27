@@ -27,7 +27,7 @@
 	display: block;
 	max-width: none;
 	margin: 0;
-	padding: 0.5rem 0 9.5rem;
+	padding: 0.5rem 0 10.5rem;
 }
 .lab p {
 	margin: 0;
@@ -213,8 +213,8 @@
 	justify-items: center;
 	gap: 0.6rem;
 	margin: 0;
-	padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
-	background: linear-gradient(transparent, var(--page) 35%);
+	padding: 2rem 1rem calc(1rem + env(safe-area-inset-bottom));
+	background: linear-gradient(transparent, var(--page) 1.5rem);
 	pointer-events: none;
 }
 .lab > footer > * {

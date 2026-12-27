@@ -10,9 +10,15 @@ const SPEAKERS_MS = 3000;
 /** Less speech than this doesn't tell whose it is. */
 const ENOUGH_SECONDS = 1.2;
 const KEPT_SECONDS = 90;
+/** So much is as good as more. */
+const PLENTY_SECONDS = 4;
 /** Silence after which it is asked whether the sentence is over; and the same for words that don't change, as others may be talking. */
-const PAUSE_MS = 200;
-const STILL_MS = 500;
+const PAUSE_MS = 100;
+const STILL_MS = 400;
+/** After so much silence it is over, whatever the models think. */
+const SILENT_MS = 450;
+/** Between languages it may end an English question with the Persian mark. */
+const tidy = (text) => (/\p{Script=Arabic}/u.test(text.replace(/[؟،]/g, "")) ? text : text.replaceAll("؟", "?").replaceAll("،", ",")).trim();
 /** What was said, without what is only written differently. */
 const bare = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Whether it says the same, a few words heard differently aside. */
@@ -32,7 +38,11 @@ export class Live {
 	#voices = new Map(); // a speaker → { sum, seconds }: how they sounded so far
 	#draft = "";
 	#drafted = 0; // when it last changed
-	#checked = ""; // the draft that was last asked about
+	#turn = 0; // how sure ElevenLabs is that it is over
+	#asked; // { text, answer, verdict }: what the gate says about a draft
+	#speaks; // where the sound of the sentence begins
+	#heard; // { voice, seconds, alikeness, whole, to }: the voice in it so far
+	#following = false;
 	#early; // what was given out before ElevenLabs said that the sentence is over
 	#finishing = false;
 	#over = false;
@@ -42,7 +52,8 @@ export class Live {
 	#from = 0;
 
 	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `like()`: from how alike on it is the user;
-	 *  `quiet()`: for how long nobody spoke; `isOver(text)`: whether a draft is a whole sentence that needs an answer at once. */
+	 *  `quiet()`: for how long nobody spoke; `ask(text)`: what the gate says about a draft; `forIt(verdict)` and
+	 *  `finished(verdict)`: what that means. */
 	constructor(options) {
 		this.#options = options;
 		const { token, language, longest, scribe } = options;
@@ -82,23 +93,58 @@ export class Live {
 		if (this.#finishing) return;
 		this.#waiting.push(piece);
 		if (this.ready && this.#waiting.length >= 10) this.#flush();
-		void this.#check();
+		void this.#follow();
+		this.#consider();
 	}
-	/** At a pause: if the sentence is over, it is given out at once. Should the user go on, it is taken back. */
-	async #check() {
-		const text = bare(this.#draft);
-		if (!text || this.#early || text === this.#checked) return;
-		if (this.#options.quiet() < PAUSE_MS && performance.now() - this.#drafted < STILL_MS) return;
-		this.#checked = text;
+	/** At a pause: whether what was said so far is for the assistant and over. If so it is given out at once; should the user go on, it is
+	 *  taken back. */
+	#consider() {
+		if (!this.#draft || this.#early || this.#over) return;
+		const { quiet, ask, forIt, finished, like, onDraft, onSaid } = this.#options;
+		const now = performance.now();
+		const silent = quiet();
+		const still = now - this.#drafted;
+		const heard = this.#heard;
+		if (!same(this.#asked?.text ?? "", this.#draft)) {
+			// Nothing is asked about others.
+			if ((silent < PAUSE_MS && still < STILL_MS) || (heard?.seconds >= ENOUGH_SECONDS && heard.alikeness < like())) return;
+			const asked = (this.#asked = { text: this.#draft, answer: ask(this.#draft) });
+			asked.answer.then((verdict) => (asked.verdict = verdict), () => {});
+			return;
+		}
+		const { verdict } = this.#asked;
+		if (!verdict || !forIt(verdict)) return;
+		const over = finished(verdict) || (this.#turn >= 0.5 && still >= 150) || (silent >= SILENT_MS && still >= 250) || still >= 2 * SILENT_MS;
+		if (!over || (this.#options.me && !heard)) return;
 		const said = this.#make(this.#draft);
-		const began = performance.now();
-		const [verdict] = await Promise.all([this.#options.isOver(this.#draft).catch(() => undefined), this.#recognise(said)]);
-		// Meanwhile more was said, or the sentence ended.
-		if (!verdict || this.#over || this.#checked !== text || bare(this.#draft) !== text) return;
-		if (said.knowsYou && !said.parts()[0].who?.match(/^(You|Maybe you)$/)) return;
+		if (heard) said.voices.set(undefined, this.#whose(heard, heard.seconds));
+		if (heard && !said.voices.get(undefined).is) return;
+		said.settle();
 		this.#early = said;
-		this.#options.onDraft("");
-		this.#options.onSaid(said, { ...verdict, began });
+		onDraft("");
+		onSaid(said, { ...verdict, drafted: this.#drafted });
+	}
+
+	/** Finds out whose voice it is while they still speak, so that nobody has to wait for that afterwards. */
+	async #follow() {
+		const { me, embed, quiet } = this.#options;
+		if (!me || this.#following || !this.#draft || this.#heard?.seconds >= PLENTY_SECONDS) return;
+		const fresh = this.#sent - (this.#heard?.to ?? 0);
+		// Once more when they stop: a short sentence is over before there was enough of it.
+		if (fresh < (quiet() < PAUSE_MS || this.#heard?.whole ? RATE * 0.8 : RATE / 10)) return;
+		this.#following = true;
+		const from = this.#speaks;
+		try {
+			const whole = quiet() >= PAUSE_MS;
+			const to = this.#sent;
+			const { seconds, voice } = await embed(join(this.#cut(from, to)));
+			const mine = await me;
+			if (from === this.#speaks) this.#heard = { seconds, voice, whole, to, alikeness: voice ? alike(voice, mine) : 0 };
+		} catch (e) {
+			this.#options.onUnknown(e.message);
+		} finally {
+			this.#following = false;
+		}
 	}
 	#flush() {
 		while (this.#waiting.length) this.#send(join(this.#waiting.splice(0, 100)));
@@ -143,32 +189,44 @@ export class Live {
 			this.ready = true;
 			if (this.#finishing) this.#sendLast();
 		} else if (m.message_type === "partial_transcript") {
-			const text = m.text.trim();
+			const text = tidy(m.text);
 			if (bare(text) !== bare(this.#draft)) this.#drafted = performance.now();
+			// The first words come a while after they were said.
+			if (text) this.#speaks ??= Math.max(this.#from, this.#sent - 2 * RATE);
 			this.#draft = text;
+			this.#turn = m.turn_probability ?? 0;
 			this.#takeBack(text);
 			if (!this.#early) this.#options.onDraft(text);
 		} else if (m.message_type === "committed_transcript") {
 			this.#draft = "";
 			this.#options.onDraft("");
-			this.#checked = "";
-			const text = m.text.trim();
+			const text = tidy(m.text);
 			this.#takeBack(text);
+			const [asked, heard] = [this.#asked, this.#heard];
+			this.#asked = this.#heard = this.#speaks = undefined;
 			if (text) {
-				const said = this.#early ?? this.#add(text);
-				this.#early = undefined;
+				const said = this.#early ?? this.#make(text);
 				said.text = text;
 				said.to = this.#sent;
-				said.redraw();
+				if (this.#early) said.redraw();
+				else {
+					if (asked && same(asked.text, text)) said.answer = asked.answer;
+					this.#options.onSaid(said);
+				}
+				this.#early = undefined;
 				if (speakers) this.#said.set(m.segment_index, said);
-				else void this.#recognise(said);
+				if (heard?.seconds >= ENOUGH_SECONDS) {
+					said.voices.set(undefined, this.#whose(heard, heard.seconds));
+					said.redraw();
+					said.settle();
+				} else void this.#recognise(said);
 			}
 			this.#from = this.#sent;
 			if (this.#finishing && !(text && speakers)) this.#end();
 		} else if (m.message_type === "diarized_transcript") {
 			const said = this.#said.get(m.segment_index);
 			if (!said) return;
-			said.words = m.words;
+			said.words = m.words.map((w) => ({ ...w, text: /\p{Script=Arabic}/u.test(said.text) ? w.text : w.text.replaceAll("؟", "?") }));
 			said.redraw();
 			void this.#recognise(said);
 			if (this.#finishing) this.#end();
@@ -190,7 +248,7 @@ export class Live {
 
 	/** Compares each voice in a sentence with the user's. */
 	async #recognise(said) {
-		const { me, embed, like } = this.#options;
+		const { me, embed } = this.#options;
 		try {
 			const mine = await me;
 			if (!mine) return;
@@ -204,10 +262,8 @@ export class Live {
 				}
 				// A short word tells little: then it counts how this speaker sounded before.
 				const short = seconds < ENOUGH_SECONDS;
-				const length = Math.hypot(...known.sum) || 1;
-				const alikeness = short ? alike(known.sum, mine) / length : alike(voice, mine);
-				const sure = known.seconds >= ENOUGH_SECONDS || !short;
-				said.voices.set(speaker, { alikeness, is: alikeness >= like() ? "You" : sure ? undefined : "Maybe you" });
+				const alikeness = short ? alike(known.sum, mine) / (Math.hypot(...known.sum) || 1) : alike(voice, mine);
+				said.voices.set(speaker, this.#whose({ alikeness }, short ? Math.max(known.seconds, seconds) : seconds));
 			}
 		} catch (e) {
 			this.#options.onUnknown(e.message);
@@ -216,9 +272,14 @@ export class Live {
 			said.settle();
 		}
 	}
+	#whose({ alikeness }, seconds) {
+		return { alikeness, is: alikeness >= this.#options.like() ? "You" : seconds >= ENOUGH_SECONDS ? undefined : "Maybe you" };
+	}
+	#cut(from, to) {
+		return this.#sound.filter((s) => s.at < to && s.at + s.samples.length > from).map((s) => s.samples.subarray(Math.max(0, from - s.at), to - s.at));
+	}
 	/** The sound of each speaker in a sentence. */
 	#soundOf(said) {
-		const cut = (from, to) => this.#sound.filter((s) => s.at < to && s.at + s.samples.length > from).map((s) => s.samples.subarray(Math.max(0, from - s.at), to - s.at));
 		const words = (said.words ?? []).filter((w) => w.type === "word");
 		const timed = words.length > 0 && words.every((w) => typeof w.start === "number" && typeof w.end === "number");
 		// Their times count from the start of the connection, or of the sentence.
@@ -227,10 +288,10 @@ export class Live {
 		for (const w of words) {
 			const speaker = this.#who(w.speaker_id);
 			if (!all.has(speaker)) all.set(speaker, []);
-			if (timed) all.get(speaker).push(...cut(Math.round(w.start * RATE) + (whole ? 0 : said.from), Math.round(w.end * RATE) + (whole ? 0 : said.from)));
+			if (timed) all.get(speaker).push(...this.#cut(Math.round(w.start * RATE) + (whole ? 0 : said.from), Math.round(w.end * RATE) + (whole ? 0 : said.from)));
 		}
 		if (all.size === 0) all.set(undefined, []);
-		return [...all].map(([speaker, pieces]) => [speaker, join(pieces.length ? pieces : cut(said.from, said.to))]);
+		return [...all].map(([speaker, pieces]) => [speaker, join(pieces.length ? pieces : this.#cut(said.from, said.to))]);
 	}
 
 	#who(speaker) {
