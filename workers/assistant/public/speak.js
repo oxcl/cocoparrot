@@ -6,8 +6,9 @@ const RATE = 24_000;
 const KEEP_MS = 15_000; // it closes after 20 s without a word
 /** So long after the last sound the microphone may still bring it. */
 const ECHO_MS = 300;
-/** The first sound is short and the next comes 0.1 s later: without waiting this long the first word has a hole. */
-const LEAD_SECONDS = 0.15;
+/** The first sounds are short and come with pauses, longer ones on a slow network: so much is gathered before it begins, or goes on after a hole. */
+const GATHERED_SECONDS = 0.35;
+const LEAD_SECONDS = 0.03;
 /** How fast it speaks, roughly: for an answer that was stopped before all of its sound was there. */
 const CHARACTERS_A_SECOND = 19;
 /** How much faster it speaks; the model itself has no such setting. */
@@ -27,6 +28,7 @@ class Utterance {
 	#socket;
 	#waiting = [];
 	#sources = [];
+	#gathered = []; // sound that waits for more
 	#sounds = []; // { at, samples }
 	#seconds = 0; // of sound so far
 	#whole = false; // whether that is all of it
@@ -90,6 +92,7 @@ class Utterance {
 			this.#stopped = true;
 			this.onCut?.(words);
 		}
+		this.#gathered = [];
 		for (const source of this.#sources) source.stop();
 		this.until = Math.min(this.until, this.context.currentTime);
 		this.#end();
@@ -98,9 +101,10 @@ class Utterance {
 	#hears(m) {
 		if (this.over) return;
 		if (m.error) return this.#end(`${m.message ?? m.error} (voice, ${m.error})`);
-		if (m.audio) this.#play(this.#faster.push(this.#samples(m.audio)));
+		if (m.audio) this.#hold(this.#faster.push(this.#samples(m.audio)));
 		if (m.is_final) {
-			this.#play(this.#faster.end());
+			this.#gathered.push(this.#faster.end());
+			this.#release();
 			this.#whole = true;
 			this.#end();
 		}
@@ -109,6 +113,14 @@ class Utterance {
 		const bytes = [...this.#half, ...Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))];
 		this.#half = bytes.length % 2 ? [bytes.pop()] : [];
 		return Float32Array.from(new Int16Array(Uint8Array.from(bytes).buffer), (s) => s / 32768);
+	}
+	#hold(samples) {
+		this.#gathered.push(samples);
+		const seconds = this.#gathered.reduce((n, s) => n + s.length, 0) / RATE;
+		if (this.until > this.context.currentTime || seconds >= GATHERED_SECONDS) this.#release();
+	}
+	#release() {
+		for (const samples of this.#gathered.splice(0)) this.#play(samples);
 	}
 	#play(samples) {
 		if (!samples.length) return;
@@ -142,6 +154,7 @@ class Utterance {
 	#end(failed) {
 		if (this.over) return;
 		this.over = true;
+		this.#release();
 		clearInterval(this.#keep);
 		this.#socket?.close();
 		if (failed) this.onFailed(failed);

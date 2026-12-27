@@ -117,7 +117,7 @@ api.post("/answer", async (c) => {
 	const tell = (message: object) => void writer.write(encoder.encode(`${JSON.stringify(message)}\n`)).catch(() => stop.abort());
 	const work = async () => {
 		try {
-			for await (const text of answer(c.env, model, { name, thinking, timeZone, turns }, login, stop.signal)) tell({ text });
+			for await (const text of answer(c.env, model, { name, thinking, timeZone, turns, silent: asked.silent === true }, login, stop.signal)) tell({ text });
 			tell({ ms: Date.now() - began });
 		} catch (e) {
 			if (stop.signal.aborted) return;

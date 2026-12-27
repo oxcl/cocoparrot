@@ -24,11 +24,12 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
   corrects a decision, and the next ones build on that.
 - **Without waiting for Scribe** (`Live.#consider`): Scribe takes about 0.8 s to end a sentence, and its speaker labels come up to a second
   later. So the voice is checked while the user still speaks (`#follow`), and after 0.1 s of silence the draft goes to the gate, which also
-  says whether they have finished. It is answered at once if the gate, or Scribe's own `turn_probability`, thinks so, or after 0.45 s of silence.
+  says whether they have finished. It is answered at once only if the gate is 70% sure of that; whoever hums or looks for words is left alone for 10 s,
+  then it answers what is clear or asks whether they are still there.
   Scribe also gets 0.5 s of silence at once at a pause, as it counts silence in sound and not in time.
   If more words come, the answer is taken back and the longer sentence is judged. Speaker labels only correct it afterwards.
-- **Cut in two**: if the gate says that a sentence isn't finished (under 30%), the answer waits a moment, and what the user says next is joined to
-  it and judged as one.
+- **One message** (`unanswered`, `joinUp` in `public/lab.js`): all that the user says until there is an answer is one message, however often Scribe ends
+  it, and has one timer, which counts from their last word or hum.
 - **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash, on Cloudflare (10,000 neurons
   a day are free, some 400 short answers) or on the user's DeepSeek key, or to GPT-6 Luna in
   fast mode on their ChatGPT plan (`src/chatgpt.ts`, the Codex sign-in). It gets only what was said to the assistant and its own answers,
@@ -40,7 +41,8 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
   (`Live.#onlyIt`); the user's voice, clean again then, stops it, and after a noise or somebody else it goes on. That goes by loudness: the first recording
   showed that the phone takes its voice out of the sound (it leaves 2 where the user has 1500, more only in the first 2 s) and the likeness of the user's voice
   with it. Where the phone leaves something of its voice, comparing it with
-  what was played tells it from the user's (`public/echo.js`), and Scribe gets silence until somebody speaks into it. An interrupted answer is remembered as far as it was heard. ElevenLabs' free voices end on
+  what was played tells it from the user's (`public/echo.js`). That fails now and then, so the pause settles it:
+  its own voice is gone from the microphone 0.2 s later, a person's isn't. Until then Scribe gets silence. An interrupted answer is remembered as far as it was heard. ElevenLabs' free voices end on
   31 December 2026; those it names in their place can't be used through the API on its free plan.
 - **Recordings** (`public/record.js`, `src/recordings.ts`): at the owner's wish every test is recorded while the microphone is on (a switch in the
   settings): the microphone's sound, what the assistant plays and when, and each decision. For a week, in the D1 database `coco-assistant`.
