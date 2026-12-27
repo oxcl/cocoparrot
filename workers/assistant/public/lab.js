@@ -1,5 +1,5 @@
 import { MOST } from "./embed.js";
-import { callGpt } from "./gpt.js";
+import { callGpt } from "./call.js";
 import { Live } from "./live.js";
 import { note, recordHeard, startRecording, stopRecording } from "./record.js";
 import { Mouth } from "./speak.js";
