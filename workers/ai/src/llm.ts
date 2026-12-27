@@ -68,6 +68,7 @@ export function providerOf(env: LlmEnv): Provider | null {
 	const dev = devProvider(env);
 	if (dev) return dev;
 	if (env.AI_URL === "off") return null;
+	if (env.AI_URL === "cloudflare") return WORKERS_AI;
 	if (env.AI_URL) {
 		const url = `${env.AI_URL.replace(/\/+$/, "").replace(/\/chat\/completions$/, "")}/chat/completions`;
 		const openai = URL.canParse(url) && new URL(url).hostname === "api.openai.com";

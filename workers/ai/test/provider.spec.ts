@@ -22,6 +22,7 @@ describe("whom to ask", () => {
 		expect(providerOf({})?.name).toBe("workers-ai");
 		expect(providerOf({ OPENCODE_API_KEY: "k", AI_URL: "" })?.name).toBe("opencode-go");
 		expect(providerOf({ OPENCODE_API_KEY: "k", AI_URL: "off" })).toBeNull();
+		expect(providerOf({ OPENCODE_API_KEY: "k", AI_URL: "cloudflare" })?.name).toBe("workers-ai");
 		for (const AI_URL of ["https://ai.example/v1", "https://ai.example/v1/", "https://ai.example/v1/chat/completions"])
 			expect(providerOf({ OPENCODE_API_KEY: "k", AI_URL, AI_MODEL: "m", AI_KEY: "own" })).toMatchObject({ url: "https://ai.example/v1/chat/completions", model: "m", key: "own" });
 	});

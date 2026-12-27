@@ -2,6 +2,7 @@ package app.coco.core.cloud
 
 import android.content.Context
 import app.coco.core.network.CocoJson
+import java.io.FileNotFoundException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -63,6 +64,9 @@ fun interface BundleFiles {
   fun read(path: String): ByteArray
 
   fun bundle(worker: String): ServerBundle = CocoJson.decodeFromString(read("$worker/manifest.json").decodeToString())
+
+  /** Null: this app doesn't bring it. */
+  fun bundleOrNull(worker: String): ServerBundle? = try { bundle(worker) } catch (_: FileNotFoundException) { null }
 
   companion object {
     /** The ones the build put into the app (the coco.server plugin). */

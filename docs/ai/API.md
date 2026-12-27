@@ -260,9 +260,9 @@ cached hard, a search has a token limit) and the client identifies itself honest
 
 `providerOf` in `workers/ai/src/llm.ts`, the first that is set:
 
-1. `AI_URL` = `off`: nobody. Every call answers `501 ai_off`.
+1. `AI_URL` = `off`: nobody. Every call answers `501 ai_off`. `AI_URL` = `cloudflare`: Workers AI, whatever else is set.
 2. `AI_URL` (`https://openrouter.ai/api/v1`), `AI_MODEL` and the secret `AI_KEY`: any service that speaks OpenAI's chat completions. The
-   app sets them for the person (`CloudSync.setAi`), after asking the service one word.
+   Coco Hub sets them for the person (`CloudSync.setAi`), after asking the service one word.
 3. `OPENCODE_API_KEY`: OpenCode Go, as above.
 4. Workers AI (binding `AI`) with `@cf/google/gemma-4-26b-a4b-it`, on the account the worker runs on. Cloudflare's Free plan includes 10,000
    neurons a day, some hundred short translations; after that calls fail with `ai_unavailable` until 00:00 UTC.

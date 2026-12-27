@@ -38,6 +38,8 @@ data class CloudflareState(
   val apps: Set<String> = emptySet(),
   /** The app that asks right now. */
   val asking: String? = null,
+  /** Just signed in, and nobody has chosen yet what answers the apps' AI features. */
+  val asksAi: Boolean = false,
 )
 
 /** Coco's own server, for notifications: a [CloudSync] as in every app. */
@@ -71,6 +73,8 @@ class Cloudflare internal constructor(
 
   private var work: Job? = null
   private var wants: String? = null
+  /** What comes after signing in, before an app goes on. */
+  private var settling: Job? = null
   private var removed = store.read(REMOVED, NAMES).orEmpty()
 
   /** [forApp] asked for it, and goes on with it. */
@@ -107,8 +111,20 @@ class Cloudflare internal constructor(
     store.write(ACCOUNT, account, CloudflareAccount.serializer())
     _state.update { it.copy(account = account, choices = emptyList(), ended = false, error = null) }
     setUpOwn()
+    settling?.cancel()
+    settling = scope.launch {
+      ownIsDone()
+      if (!own.state.value.run { access != null && error == null && ai?.choice == null }) return@launch
+      _state.update { it.copy(asksAi = true) }
+      _state.first { !it.asksAi }
+    }
     wants?.let { wants = null; letIn(it) }
   }
+
+  private suspend fun ownIsDone() = own.state.first { !it.busy && it.byHand == null }
+
+  /** AI is chosen, or can wait: it is asked once, and stays on Coco's page. */
+  fun aiIsAnswered() = _state.update { it.copy(asksAi = false) }
 
   /** Coco's own server, which receives the notifications. */
   fun setUpOwn() = _state.value.account?.let { own.connect(CloudAccess(it.id, it.name)) }
@@ -157,7 +173,8 @@ class Cloudflare internal constructor(
     putBack(app)
     note(app)
     scope.launch {
-      own.state.first { !it.busy && it.byHand == null }
+      settling?.join()
+      ownIsDone()
       _state.update { it.copy(asking = null) }
       _goesOn.emit(app)
     }

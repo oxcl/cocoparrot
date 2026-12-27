@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import java.io.FileNotFoundException
 
 /** A Cloudflare account in memory, and an app's bundle for it. Forty x are a token it doesn't accept. */
 class FakeCloudflare {
@@ -62,13 +63,14 @@ class FakeCloudflare {
 
   private val calls = """{"binding":"AUTH","service":"coco-auth","required":true},{"binding":"CALENDAR","service":"coco-calendar"}"""
 
-  fun files(version: Long = 2) = BundleFiles { path ->
+  fun files(version: Long = 2, ai: Boolean = true) = BundleFiles { path ->
     when (path) {
       "auth/manifest.json" -> bundle("auth", version).encodeToByteArray()
       "birthday/manifest.json" -> bundle("birthday", version, calls).encodeToByteArray()
+      "push/manifest.json" -> bundle("push", version, calls).encodeToByteArray()
       "mail/manifest.json" -> bundle("mail", version, """$calls,{"binding":"AI","service":"coco-ai"}""").encodeToByteArray()
       "jobs/manifest.json" -> bundle("jobs", version, calls, """{"binding":"FILES","name":"coco-jobs","optional":true}""").encodeToByteArray()
-      "ai/manifest.json" -> bundle("ai", version).encodeToByteArray()
+      "ai/manifest.json" -> if (!ai) throw FileNotFoundException(path) else bundle("ai", version).encodeToByteArray()
       else -> "code".encodeToByteArray()
     }
   }

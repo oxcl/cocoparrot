@@ -31,19 +31,21 @@ import app.coco.core.cloud.ownServer
 import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton
+import app.coco.core.ui.SettingsLink
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.SettingsSection
 import app.coco.core.update.AboutSection
 import kotlinx.coroutines.launch
 
-/** The app's one page: whether alarms can ring, the Cloudflare account, which apps use it, and how notifications arrive. */
+/** The app's one page: whether alarms can ring, the Cloudflare account, AI, which apps use them, and how notifications arrive. */
 @Composable
-fun HomeScreen(app: HubApp, onSignIn: () -> Unit, onAccount: () -> Unit) {
+fun HomeScreen(app: HubApp, onSignIn: () -> Unit, onAccount: () -> Unit, onAi: () -> Unit) {
   val account by CocoAuth.account.state.collectAsStateWithLifecycle()
   SettingsScaffold(onBack = null, title = HubBrand.appName) {
     AlarmSettingsSection()
     CloudflareSection(app)
+    AiSection(onAi)
     AppsSection(app)
     if (account is AccountState.SignedIn) {
       NotificationSettingsSection(
@@ -88,6 +90,17 @@ private fun CloudflareSection(app: HubApp) {
     confirmButton = { TextButton({ leaving = false; scope.launch { app.cloudflare.signOut() } }) { Text("Sign out") } },
     dismissButton = { TextButton({ leaving = false }) { Text("Cancel") } },
   )
+}
+
+/** What answers the AI features of all apps, once there is a server it can be set on. */
+@Composable
+private fun AiSection(onOpen: () -> Unit) {
+  val state by CloudSync.shared.state.collectAsStateWithLifecycle()
+  if (state.access == null) return
+  SettingsLink("AI", onOpen) {
+    state.ai?.let { Text(it.title, style = MaterialTheme.typography.bodyLarge) }
+    SettingsNote("Translates, searches and answers in your Coco apps.")
+  }
 }
 
 @Composable

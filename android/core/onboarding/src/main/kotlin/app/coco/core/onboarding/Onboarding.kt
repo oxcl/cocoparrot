@@ -22,7 +22,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.AiScreen
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.CocoHub
 import app.coco.core.cloud.SyncScreen
@@ -57,7 +56,7 @@ class OwnStep(val id: String, val needed: (Context) -> Boolean, val content: @Co
  * sync and how notifications arrive.
  *
  * [syncs] is what would be synced ("your birthdays"), null for an app without a server; [afterSignIn] the app's own part of
- * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing.
+ * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing; it is set in Coco Hub.
  * [serverNote] is for an app whose server is more than sync: what to know before setting one up.
  * [files] is what a server that keeps files is for besides ("your documents"), with what that costs: turned on afterwards, by
  * those who want it. Null when the app has none, or its server always keeps them.
@@ -82,12 +81,11 @@ private const val COCO = "unified"
 internal const val SLIDES = "slides"
 internal const val PERMISSIONS = "permissions"
 internal const val SYNC = "sync"
-internal const val AI = "ai"
 internal const val NOTIFICATIONS = "notifications"
 
 /** The steps in their order. [open] says whether one still has something to ask. */
 internal fun Onboarding.stepsAfter(step: String?, open: (String) -> Boolean): String? {
-  val all = listOf(SLIDES) + own.map { it.id } + listOf(PERMISSIONS, SYNC, AI, NOTIFICATIONS)
+  val all = listOf(SLIDES) + own.map { it.id } + listOf(PERMISSIONS, SYNC, NOTIFICATIONS)
   return all.drop(all.indexOf(step) + 1).firstOrNull(open)
 }
 
@@ -143,8 +141,6 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
     SLIDES -> onboarding.slides.isNotEmpty()
     PERMISSIONS -> onboarding.permissions.any { it.needed() && !it.granted(context) }
     SYNC -> sync != null && !account.isSignedIn
-    // Set up together with the server, so only for one an app set up; chosen once for all apps.
-    AI -> onboarding.ai != null && sync?.state?.value?.run { access != null && ai == null } == true
     NOTIFICATIONS -> onboarding.notifications != null && account.isSignedIn && CocoPush.choice.value == null
     else -> onboarding.own.first { it.id == step }.needed(context)
   }
@@ -182,7 +178,6 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
         if (!wanted) SyncPage(onboarding, onWanted = { wanted = true }, onSkip = next)
         else SetUpServer(onboarding, sync!!, onBack = { sync.dismiss(); wanted = false }, onDone = next)
       }
-      AI -> AiScreen(sync!!, onboarding.ai!!, onBack = null, onDone = next)
       NOTIFICATIONS -> NotificationsStep(onboarding.notifications!!, onDone = next)
       else -> onboarding.own.first { it.id == now }.content(next)
     }

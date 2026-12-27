@@ -8,6 +8,8 @@ import android.content.pm.SigningInfo
 import androidx.test.core.app.ApplicationProvider
 import app.coco.core.auth.SealedStore
 import app.coco.core.auth.TokenCipher
+import app.coco.core.cloud.AiChoice
+import app.coco.core.cloud.AiSetting
 import app.coco.core.cloud.CloudAccess
 import app.coco.core.cloud.CloudState
 import app.coco.core.cloud.CloudflareAccount
@@ -54,7 +56,8 @@ class HubTest {
   private class Own : OwnServer {
     override val state = MutableStateFlow(CloudState())
     val connected = mutableListOf<CloudAccess>()
-    override fun connect(to: CloudAccess) { connected += to; state.value = CloudState(access = to) }
+    var ai = AiSetting(AiChoice.Cloudflare)
+    override fun connect(to: CloudAccess) { connected += to; state.value = CloudState(access = to, ai = ai) }
   }
 
   private val context: Application = ApplicationProvider.getApplicationContext()
@@ -143,6 +146,25 @@ class HubTest {
     // While Coco sets up its own server no app does: both bring Coco Auth.
     own.state.value = CloudState(step = "Creating")
     assertNull(hub.asks(CocoHub.ACCESS))
+  }
+
+  @Test fun nobodyChoseAiYet_itIsAskedOnce_beforeTheAppGoesOn() = runTest {
+    val hub = cloudflare(backgroundScope)
+    val fronts = mutableListOf<String>()
+    backgroundScope.launch { hub.goesOn.collect { fronts += it } }
+    own.ai = AiSetting()
+    hub.signsIn("ours")
+    runCurrent()
+    assertTrue(hub.state.value.asksAi)
+    assertEquals(emptyList<String>(), fronts)
+    hub.aiIsAnswered()
+    runCurrent()
+    assertEquals(listOf("ours"), fronts)
+    // Chosen on the server by now.
+    own.ai = AiSetting(AiChoice.Off)
+    hub.signsIn()
+    runCurrent()
+    assertEquals(false, hub.state.value.asksAi)
   }
 
   @Test fun signedOut_nobodyGetsIn_andNoConnectionIsNotTheSame() = runTest {

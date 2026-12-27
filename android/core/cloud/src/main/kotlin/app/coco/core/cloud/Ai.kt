@@ -30,6 +30,20 @@ sealed interface AiChoice {
   data class Own(val url: String, val model: String) : AiChoice {
     val host: String get() = runCatching { URI(url).host }.getOrNull() ?: url
   }
+
+  /** The service whose key was put on the server by hand, not by an app. */
+  data object ByHand : AiChoice
+}
+
+/** What is set on the server. [choice] null: nothing has been chosen yet. [byHand]: [AiChoice.ByHand] is there to choose. */
+data class AiSetting(val choice: AiChoice? = null, val byHand: Boolean = false) {
+  val title: String
+    get() = when (choice) {
+      null, AiChoice.Off -> "Off"
+      AiChoice.Cloudflare -> "Cloudflare's AI"
+      is AiChoice.Own -> choice.host
+      AiChoice.ByHand -> "The key on your server"
+    }
 }
 
 /** Asks the service one word, so that a wrong key or model is told now and not by the first translation. */

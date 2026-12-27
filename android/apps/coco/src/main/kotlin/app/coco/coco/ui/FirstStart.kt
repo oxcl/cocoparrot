@@ -34,7 +34,7 @@ val ForAlarms = AppPermission(
 val HubOnboarding = Onboarding(
   appName = HubBrand.appName,
   slides = listOf(
-    Slide("One place for all Coco apps", "What they all need is here: their alarms, your notifications and your Cloudflare account. You set it up once.") {
+    Slide("One place for all Coco apps", "What they all need is here: their alarms, your notifications, your Cloudflare account and AI. You set it up once.") {
       SlidePicture(Icons.Outlined.Hub, listOf(Icons.Outlined.Mail, Icons.Outlined.WorkOutline, Icons.Outlined.CalendarMonth), it)
     },
     Slide("Reminders you don't miss", "It rings for all of them, as a quiet notification or as loud as the alarm that wakes you. No account and no internet needed.") {

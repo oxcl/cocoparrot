@@ -147,9 +147,19 @@ class CloudSyncTest {
       sync.setAi(own, key)
       done()
       assertTrue(sync.state.value.error, says in sync.state.value.error!!)
-      assertNull(sync.state.value.ai)
+      assertEquals(AiSetting(), sync.state.value.ai)
     }
     assertFalse("coco-ai" in cloudflare.settings)
+  }
+
+  @Test fun whatWasChosenInCocoHub_isSeenWithoutARestart() = runTest {
+    val sync = sync()
+    sync.connect(mine)
+    done()
+    cloudflare.workers["coco-ai"] = """[{"type":"plain_text","name":"AI_URL","text":"off"}]"""
+    sync.lookAgain()
+    done()
+    assertEquals(AiSetting(AiChoice.Off), sync.state.value.ai)
   }
 
   @Test fun agreedToOnceForAllApps_aServerSetUpByHandIsntAskedAboutAgain() = runTest {

@@ -58,7 +58,7 @@ class ServerSetup(
     progress.now("Looking at your Cloudflare account")
     val subdomain = api.subdomain(account) ?: "coco-${ServerKeys.bytes(4).hex()}".also { api.createSubdomain(account, it) }
     val existing = api.workers(account).toMutableMap()
-    val bundles = listOfNotNull(files.bundle(AUTH), files.bundle(worker), aiBundle(worker)?.takeIf { withAi || it.name in existing })
+    val bundles = listOfNotNull(files.bundle(AUTH), files.bundle(worker), files.bundleOrNull(AI)?.takeIf { withAi || it.name in existing })
     // All of them are looked at before anything is changed.
     val domains = bundles.associate { it.name to if (it.name in existing) api.domains(account, it.name) else emptyList() }
     fun addresses(name: String) = (domains.getValue(name) + "$name.$subdomain.workers.dev").map { "https://$it" }
@@ -109,25 +109,25 @@ class ServerSetup(
   /** Whether the servers are older than the ones this app brings. Null: they aren't there, or were set up by hand. */
   suspend fun isOutdated(worker: String): Boolean? {
     val existing = api.workers(account).keys
-    return listOfNotNull(files.bundle(AUTH), files.bundle(worker), aiBundle(worker)?.takeIf { it.name in existing }).map { bundle ->
+    return listOfNotNull(files.bundle(AUTH), files.bundle(worker), files.bundleOrNull(AI)?.takeIf { it.name in existing }).map { bundle ->
       if (bundle.name !in existing) return null
       val now = mark(api.bindings(account, bundle.name)) ?: return null
       now.hash != bundle.hash && now.version <= bundle.version
     }.any { it }
   }
 
-  /** Coco AI, when the app brings it: when its own worker calls it. */
-  private fun aiBundle(worker: String): ServerBundle? = if (files.bundle(worker).services.any { it.service == AI_NAME }) files.bundle(AI) else null
-
-  /** What answers the apps' AI features. Null: nobody has chosen yet, on any phone. */
-  suspend fun ai(): AiChoice? {
-    if (AI_NAME !in api.workers(account)) return null
+  /** What answers the apps' AI features. */
+  suspend fun ai(): AiSetting {
+    if (AI_NAME !in api.workers(account)) return AiSetting()
     val vars = api.bindings(account, AI_NAME).associate { it.text("name") to it.text("text") }
-    return when (val url = vars[AI_URL]) {
-      null -> AiChoice.Cloudflare
+    val byHand = HAND_KEY in vars
+    val choice = when (val url = vars[AI_URL]) {
+      null -> if (byHand) AiChoice.ByHand else AiChoice.Cloudflare
+      CLOUDFLARE -> AiChoice.Cloudflare
       OFF -> AiChoice.Off
       else -> AiChoice.Own(url, vars[AI_MODEL].orEmpty())
     }
+    return AiSetting(choice, byHand)
   }
 
   /** Sets up Coco AI if it isn't there and tells it whom to ask; [key] is for [AiChoice.Own]. */
@@ -136,7 +136,8 @@ class ServerSetup(
     progress.now("Setting up AI")
     val new = when (choice) {
       AiChoice.Off -> listOf(text(AI_URL, OFF))
-      AiChoice.Cloudflare -> emptyList()
+      AiChoice.Cloudflare -> listOf(text(AI_URL, CLOUDFLARE))
+      AiChoice.ByHand -> emptyList()
       is AiChoice.Own -> listOf(text(AI_URL, choice.url), text(AI_MODEL, choice.model), buildJsonObject { put("type", "secret_text"); put("name", AI_KEY); put("text", key) })
     }
     // What isn't named any more is gone, an old key too.
@@ -384,6 +385,10 @@ class ServerSetup(
     const val AI_MODEL = "AI_MODEL"
     const val AI_KEY = "AI_KEY"
     const val OFF = "off"
+    const val CLOUDFLARE = "cloudflare"
+    /** A key of OpenCode Go that somebody put on the server. */
+    const val HAND_KEY = "OPENCODE_API_KEY"
+
     /** "<version> <hash>" of the bundle a worker was made from. */
     const val MARK = "COCO_BUNDLE"
     const val WANTS = "COCO_WANTS"

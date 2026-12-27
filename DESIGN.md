@@ -87,7 +87,7 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | Something to know or fix | `NoticeCard` in one of the `Tones`, with the button that settles it |
 | What to do with a form or a page of facts | `ActionBar` at the bottom |
 | A card of its own | `CocoCard`; `ChoiceCard` for one of a few options (`unavailable` says why one can't be chosen) |
-| Settings and forms | `FormScaffold` with `SettingsSection`s |
+| Settings and forms | `FormScaffold` with `SettingsSection`s; `SettingsLink` for one that opens a page |
 | The Coco account | In Settings only `SyncRow` ("Sync" or "Signed in as …", `core/cloud`); it opens `AccountPage` (`core/onboarding`), a page with the account, the server, AI and notifications |
 | "Done", with undo | `CocoSnackbarHost`, `showUndo` |
 

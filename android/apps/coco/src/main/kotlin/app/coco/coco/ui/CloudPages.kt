@@ -47,7 +47,7 @@ fun cloudBrowser(): CloudBrowser {
   return remember(activity) { ActivityBrowser(activity) }
 }
 
-/** The pages of signing in to Cloudflare and setting up Coco's own server, while there is one to show; else [otherwise]. */
+/** The pages of signing in to Cloudflare, setting up Coco's own server and choosing AI, while there is one to show; else [otherwise]. */
 @Composable
 fun CloudSteps(cloudflare: Cloudflare, sync: CloudSync, otherwise: @Composable () -> Unit) {
   val state by cloudflare.state.collectAsStateWithLifecycle()
@@ -64,6 +64,7 @@ fun CloudSteps(cloudflare: Cloudflare, sync: CloudSync, otherwise: @Composable (
       BackHandler(onBack = back)
       FormScaffold("Cloudflare", back) { ChooseAccount(state.choices, cloudflare::use) }
     }
+    state.asksAi -> AiScreen(sync, onBack = null, onDone = cloudflare::aiIsAnswered)
     byHand != null && !own.busy -> {
       BackHandler(onBack = sync::dismiss)
       FormScaffold("Cloudflare", sync::dismiss) { TakeOver(byHand, own.error, sync::takeOver, sync::dismiss) }

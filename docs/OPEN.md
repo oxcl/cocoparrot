@@ -1,6 +1,6 @@
 # Coco for everyone: local first, your own server, one build
 
-> One app, **Coco Hub**, holds the Cloudflare sign-in, receives notifications and rings for the others; the AI choice follows
+> One app, **Coco Hub**, holds the Cloudflare sign-in and the AI choice, receives notifications and rings for the others
 > ([`coco/PLAN.md`](coco/PLAN.md)).
 
 The owner's decision (December 2026): anyone can install a Coco app from F-Droid or GitHub and use it at once, without an
@@ -103,16 +103,18 @@ Every app starts the same way: `core:onboarding`. An app says what is its own (`
    "Allowed". Only what the app can't do without is `required`; Continue waits for that alone.
 4. **Sync**, with "Not now". **Turn on sync** opens Coco Hub, or offers to get it; signed in there, the app goes on at once. "I have a
    server already" signs in to one that somebody set up, without the Hub.
-5. **AI**, in apps that use it (`Onboarding.ai` says for what): Cloudflare's own models, any service that speaks OpenAI's protocol
-   with one's own key, or none. The app sets up Coco AI on the person's account and tells it whom to ask, so all apps on that
-   server have the same and only the first one asks (`CloudSync.setAi`; [`docs/ai/API.md`](ai/API.md), "Provider"). `coco.server`
-   packs Coco AI by itself when the app's worker calls it.
-6. **Notifications**, once there is a server they come from. An app uses the Hub without asking once that is signed in to a server (`CocoHub.receives`). Else: the Hub (its `full`
+5. **Notifications**, once there is a server they come from. An app uses the Hub without asking once that is signed in to a server (`CocoHub.receives`). Else: the Hub (its `full`
    build also does one's own Firebase), another UnifiedPush app, a connection of the app's own, or none.
+
+**AI is chosen in Coco Hub**, once for all apps on the server: after signing in to Cloudflare there, and later on its first page.
+Cloudflare's own models, any service that speaks OpenAI's protocol with one's own key, a key somebody put on the server by hand, or
+none. The Hub sets up Coco AI on the person's account and tells it whom to ask (`CloudSync.setAi`; [`docs/ai/API.md`](ai/API.md),
+"Provider"). An app only says what AI does in it (`Onboarding.ai`), and its account page shows the choice and opens the Hub's page.
+Coco AI is packed into the Hub (`cocoServer { ai = true }`) and, to keep it up to date, into every app whose worker calls it.
 
 All of it can
 be changed on one page, `AccountPage(onboarding, …)`, the same in every app and opened from `SyncRow` in Settings: the account, the
-server and its updates, AI, notifications. An app that was only updated doesn't greet; it goes on as before.
+server and its updates, notifications, and what is chosen for AI, with the way to Coco Hub. An app that was only updated doesn't greet; it goes on as before.
 
 **Permissions after the first start.** Each is one `AppPermission`, kept as a value and used in both places
 (`notificationPermission(why)` is the shared one for notifications):

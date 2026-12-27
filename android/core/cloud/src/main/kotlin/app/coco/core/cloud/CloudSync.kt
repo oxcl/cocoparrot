@@ -51,8 +51,8 @@ data class CloudState(
   val locked: Boolean = false,
   /** The server is older than the app. */
   val outdated: Boolean = false,
-  /** What answers the AI features, as far as it was looked at. Null: not chosen yet. */
-  val ai: AiChoice? = null,
+  /** What answers the AI features. Null: not looked at yet. */
+  val ai: AiSetting? = null,
   /** Whether the server keeps files, as far as it was looked at. Null: not known, or not up to the person. */
   val files: Boolean? = null,
 ) {
@@ -163,6 +163,20 @@ class CloudSync internal constructor(
     }
   }
 
+  /** Back from Coco Hub, where AI may have been chosen. */
+  fun lookAgain() {
+    val access = _state.value.access ?: return
+    scope.launch {
+      try {
+        look(setup(access.accountId))
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.w("CocoCloud", "Couldn't look at the server", e) // what was known stays
+      }
+    }
+  }
+
   fun update() {
     val access = _state.value.access ?: return
     run("Updating your server") {
@@ -177,7 +191,7 @@ class CloudSync internal constructor(
     run(if (choice is AiChoice.Own) "Asking the AI service" else "Setting up AI") {
       if (choice is AiChoice.Own) checkAi(choice, key)
       setup(access.accountId, access.tookOver).setAi(worker, choice, key, ::say)
-      _state.update { it.copy(ai = choice, outdated = false) }
+      _state.update { it.copy(ai = AiSetting(choice, it.ai?.byHand == true), outdated = false) }
     }
   }
 

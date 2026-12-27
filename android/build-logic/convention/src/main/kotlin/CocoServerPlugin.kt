@@ -22,16 +22,19 @@ import javax.inject.Inject
 
 /**
  * `coco.server`: packs Coco Auth and the app's worker (`cocoServer { worker }`, by default the one with its name) into the APK (assets/server), so that the app can set
- * them up for the person (core:cloud, docs/OPEN.md); Coco AI too if that worker calls it. Needs `npm ci` in the repository's root.
+ * them up for the person (core:cloud, docs/OPEN.md); Coco AI too if that worker calls it or the app sets it up (`ai`). Needs `npm ci` in the repository's root.
  */
 class CocoServerPlugin : Plugin<Project> {
   override fun apply(target: Project): Unit = with(target) {
     val repo = rootProject.layout.projectDirectory.dir("..")
-    val server = extensions.create<CocoServerExtension>("cocoServer").apply { worker.convention(project.name) }
+    val server = extensions.create<CocoServerExtension>("cocoServer").apply {
+      worker.convention(project.name)
+      ai.convention(false)
+    }
     // Coco AI comes along with an app whose server calls it.
-    val servers = server.worker.map { worker ->
+    val servers = server.worker.zip(server.ai) { worker, ai ->
       val calls = repo.file("workers/$worker/wrangler.jsonc").asFile.readText()
-      listOfNotNull("auth", worker, "ai".takeIf { "\"service\": \"coco-ai\"" in calls })
+      listOfNotNull("auth", worker, "ai".takeIf { ai || "\"service\": \"coco-ai\"" in calls })
     }
     val bundle = tasks.register<BundleServerTask>("bundleServer") {
       root.set(repo)
@@ -53,9 +56,10 @@ class CocoServerPlugin : Plugin<Project> {
   }
 }
 
-/** [worker]: the folder of the app's server in workers/, when it isn't called like the app. */
+/** [worker]: the folder of the app's server in workers/, when it isn't called like the app. [ai]: Coco AI too, whatever that server calls. */
 interface CocoServerExtension {
   val worker: Property<String>
+  val ai: Property<Boolean>
 }
 
 @CacheableTask

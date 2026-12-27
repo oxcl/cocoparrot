@@ -14,8 +14,8 @@ class ServerSetupTest {
   private val changes get() = cloudflare.changes
   private val uploads get() = cloudflare.uploads
 
-  private fun setup(version: Long = 2, takeOver: Boolean = false, signedInTo: ServerUrls? = null) =
-    ServerSetup(CloudflareApi({ "token" }, cloudflare.engine), "acc", cloudflare.files(version), takeOver = takeOver, signedInTo = signedInTo) { true }
+  private fun setup(version: Long = 2, takeOver: Boolean = false, signedInTo: ServerUrls? = null, ai: Boolean = true) =
+    ServerSetup(CloudflareApi({ "token" }, cloudflare.engine), "acc", cloudflare.files(version, ai), takeOver = takeOver, signedInTo = signedInTo) { true }
 
   /** A Coco deployed with Wrangler, on domains of the person's own. */
   private fun byHand(database: String = "db") {
@@ -101,7 +101,7 @@ class ServerSetupTest {
   @Test fun aiIsSetUpOnlyWhenAskedFor_withoutAnAddress_andKeptUpToDate() = runTest {
     setup().setUp("mail")
     assertFalse("coco-ai" in uploads)
-    assertEquals(null, setup().ai())
+    assertEquals(AiSetting(), setup().ai())
     setup().setAi("mail", AiChoice.Cloudflare, "") {}
     assertTrue(uploads.getValue("coco-ai").contains(""""type":"ai","name":"AI""""))
     assertTrue(changes.any { it.endsWith("coco-mail/subdomain") })
@@ -113,7 +113,7 @@ class ServerSetupTest {
     assertEquals(true, setup().isOutdated("mail"))
     // Coco Birthday doesn't bring Coco AI, and leaves it alone.
     workers["coco-birthday"] = made("birthday", 2)
-    assertEquals(false, setup().isOutdated("birthday"))
+    assertEquals(false, setup(ai = false).isOutdated("birthday"))
     setup().setUp("mail")
     assertEquals(setOf("coco-ai"), uploads.keys)
   }
@@ -125,12 +125,27 @@ class ServerSetupTest {
     assertTrue(own, own.contains("""{"type":"inherit","name":"COCO_BUNDLE"}""") && own.contains("""{"type":"secret_text","name":"AI_KEY","text":"secret"}"""))
 
     workers["coco-ai"] = made("ai", 2).dropLast(1) + """,{"type":"plain_text","name":"AI_URL","text":"https://ai.example/v1"},{"type":"plain_text","name":"AI_MODEL","text":"m"},{"type":"secret_text","name":"AI_KEY"}]"""
-    assertEquals(AiChoice.Own("https://ai.example/v1", "m"), setup().ai())
+    assertEquals(AiSetting(AiChoice.Own("https://ai.example/v1", "m")), setup().ai())
     setup().setAi("mail", AiChoice.Off, "") {}
     val off = cloudflare.settings.getValue("coco-ai")
     assertTrue(off, off.contains(""""name":"AI_URL","text":"off"""") && !off.contains("AI_KEY"))
     setup().setAi("mail", AiChoice.Cloudflare, "") {}
-    assertFalse(cloudflare.settings.getValue("coco-ai").contains("AI_"))
+    val cloud = cloudflare.settings.getValue("coco-ai")
+    assertTrue(cloud, cloud.contains(""""name":"AI_URL","text":"cloudflare"""") && !cloud.contains("AI_KEY"))
+  }
+
+  @Test fun aKeyPutOnTheServerByHand_isSaid_andStaysToGoBackTo() = runTest {
+    for (w in listOf("auth", "push")) workers["coco-$w"] = made(w, 2)
+    fun ai(url: String) = made("ai", 2).dropLast(1) + """,{"type":"secret_text","name":"OPENCODE_API_KEY"}$url]"""
+    workers["coco-ai"] = ai("")
+    assertEquals(AiSetting(AiChoice.ByHand, byHand = true), setup().ai())
+    // Coco Hub sets it, whose own server calls no AI.
+    setup().setAi("push", AiChoice.Cloudflare, "") {}
+    assertTrue("""{"type":"inherit","name":"OPENCODE_API_KEY"}""" in cloudflare.settings.getValue("coco-ai"))
+    workers["coco-ai"] = ai(""",{"type":"plain_text","name":"AI_URL","text":"cloudflare"}""")
+    assertEquals(AiSetting(AiChoice.Cloudflare, byHand = true), setup().ai())
+    setup().setAi("push", AiChoice.ByHand, "") {}
+    assertFalse("AI_URL" in cloudflare.settings.getValue("coco-ai"))
   }
 
   @Test fun filesAreOnlyThereForThoseWhoWantThem_andStay() = runTest {

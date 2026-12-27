@@ -127,7 +127,7 @@ class OnboardingTest {
     val seen = mutableListOf<String>()
     var step: String? = null
     while (true) step = o.stepsAfter(step) { true }?.also { seen += it } ?: break
-    assertEquals(listOf(SLIDES, "own", PERMISSIONS, SYNC, AI, NOTIFICATIONS), seen)
+    assertEquals(listOf(SLIDES, "own", PERMISSIONS, SYNC, NOTIFICATIONS), seen)
   }
 
   private class Way(override val id: String, override val title: String) : PushTransport {

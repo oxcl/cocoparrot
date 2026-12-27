@@ -43,9 +43,10 @@ class CocoHub(private val context: Context) {
   /** For the next call to Cloudflare. */
   suspend fun token(): String = call(TOKEN)?.getString(TOKEN) ?: throw NotLetInException()
 
-  fun open(from: Context) {
+  /** [page]: null for where the Hub is, or [AI]. */
+  fun open(from: Context, page: String? = null) {
     val place = find() ?: return
-    context.packageManager.getLaunchIntentForPackage(place.packageName)?.let(from::startActivity)
+    context.packageManager.getLaunchIntentForPackage(place.packageName)?.putExtra(PAGE, page)?.let(from::startActivity)
   }
 
   private suspend fun access(method: String) = call(method)?.getString(ACCESS)?.let { CocoJson.decodeFromString(CloudAccess.serializer(), it) }
@@ -74,6 +75,10 @@ class CocoHub(private val context: Context) {
     const val TOKEN = "token"
     const val RECEIVES = "receives"
     const val OFFLINE = "offline"
+
+    /** Which page to [open]: the choice of what answers the AI features. */
+    const val PAGE = "page"
+    const val AI = "ai"
     private const val PATIENCE_MS = 20_000L
   }
 }

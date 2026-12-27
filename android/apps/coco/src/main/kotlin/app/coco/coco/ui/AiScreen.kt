@@ -1,4 +1,4 @@
-package app.coco.core.cloud
+package app.coco.coco.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -21,6 +21,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.coco.core.cloud.AiChoice
+import app.coco.core.cloud.CloudSync
 import app.coco.core.ui.ChoiceCard
 import app.coco.core.ui.CocoTextField
 import app.coco.core.ui.FormScaffold
@@ -31,16 +33,17 @@ import app.coco.core.ui.SettingsNote
 private const val CLOUDFLARE = "cloudflare"
 private const val OWN = "own"
 private const val OFF = "off"
+private const val BY_HAND = "by hand"
 
 /**
- * What answers the AI features. [what] is what they do in this app: "translates messages and searches by meaning". The choice
- * holds for every app on the same server. [onDone] once it is set; at the first start "No AI" sets nothing up.
+ * What answers the AI features of all apps on the person's server. [onDone] once it is set; without a way back, after signing in to
+ * Cloudflare, "No AI" sets nothing up.
  */
 @Composable
-fun AiScreen(sync: CloudSync, what: String, onBack: (() -> Unit)?, onDone: () -> Unit) {
+fun AiScreen(sync: CloudSync, onBack: (() -> Unit)?, onDone: () -> Unit) {
   val state by sync.state.collectAsStateWithLifecycle()
-  val now = state.ai
-  var picked by rememberSaveable { mutableStateOf(when (now) { null, AiChoice.Cloudflare -> CLOUDFLARE; AiChoice.Off -> OFF; is AiChoice.Own -> OWN }) }
+  val now = state.ai?.choice
+  var picked by rememberSaveable { mutableStateOf(when (now) { null, AiChoice.Cloudflare -> CLOUDFLARE; AiChoice.Off -> OFF; is AiChoice.Own -> OWN; AiChoice.ByHand -> BY_HAND }) }
   var url by rememberSaveable { mutableStateOf((now as? AiChoice.Own)?.url.orEmpty()) }
   var model by rememberSaveable { mutableStateOf((now as? AiChoice.Own)?.model.orEmpty()) }
   var key by remember { mutableStateOf("") } // a secret: never saved into instance state
@@ -62,10 +65,11 @@ fun AiScreen(sync: CloudSync, what: String, onBack: (() -> Unit)?, onDone: () ->
       }
       return@FormScaffold
     }
-    Text("AI $what. Everything else works without it.", style = MaterialTheme.typography.bodyLarge)
+    Text("AI translates messages and mail, finds messages by what you mean, and answers in Coco Jobs. One choice for all your Coco apps, and everything else works without it.", style = MaterialTheme.typography.bodyLarge)
+    if (state.ai?.byHand == true) ChoiceCard("The key on your server", "The AI service whose key you put on your server yourself.", selected = picked == BY_HAND, onClick = { picked = BY_HAND })
     ChoiceCard("Cloudflare's AI", "Runs on your own Cloudflare account. The free plan includes some use every day.", selected = picked == CLOUDFLARE, onClick = { picked = CLOUDFLARE })
     ChoiceCard("Another AI service", "With your own key, from OpenRouter, OpenAI or any service with an API like OpenAI's.", selected = picked == OWN, onClick = { picked = OWN })
-    ChoiceCard("No AI", "You can turn it on later in Settings.", selected = picked == OFF, onClick = { picked = OFF })
+    ChoiceCard("No AI", "You can turn it on later, here in Coco Hub.", selected = picked == OFF, onClick = { picked = OFF })
     if (picked == OWN) {
       val plain = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)
       CocoTextField(url, { url = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Address") }, placeholder = { Text("https://openrouter.ai/api/v1") }, singleLine = true, keyboardOptions = plain)
@@ -82,7 +86,7 @@ fun AiScreen(sync: CloudSync, what: String, onBack: (() -> Unit)?, onDone: () ->
         if (picked == OFF && now == null) onDone()
         else {
           sent = true
-          sync.setAi(when (picked) { CLOUDFLARE -> AiChoice.Cloudflare; OFF -> AiChoice.Off; else -> AiChoice.Own(url, model) }, key)
+          sync.setAi(when (picked) { CLOUDFLARE -> AiChoice.Cloudflare; OFF -> AiChoice.Off; BY_HAND -> AiChoice.ByHand; else -> AiChoice.Own(url, model) }, key)
         }
       },
       Modifier.fillMaxWidth(),

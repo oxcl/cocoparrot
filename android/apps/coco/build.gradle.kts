@@ -4,7 +4,10 @@ plugins {
   alias(libs.plugins.coco.server)
 }
 
-cocoServer { worker = "push" }
+cocoServer {
+  worker = "push"
+  ai = true // the choice of what answers is made here, for all apps
+}
 
 android {
   namespace = "app.coco.coco"

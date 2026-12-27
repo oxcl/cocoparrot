@@ -13,7 +13,7 @@ does what is left in its app.
 | **Coco account** | a session of its own | a session each, so that signing out of one touches no other |
 | **Notifications** | receives for all (UnifiedPush) | register with it |
 | **Alarms** | the only app that rings: permissions, engine, full screen, snooze | say what to ring and when, hear which button was tapped |
-| **AI** (step 3) | the choice, for all apps on the server | say what they use it for, open the Hub's page |
+| **AI** | the choice, for all apps on the server | say what they use it for, open the Hub's page |
 
 ## Rules
 
@@ -30,4 +30,4 @@ does what is left in its app.
 1. **Cloudflare and notifications**: built. Not yet tried between two real apps on the owner's phone.
 2. **Alarms**: built. `core:alarm`'s engine runs in the Hub, which answers `core:handover` (docs/SHARED.md §11, §12). Calendar is an app like
    the others: it hands over its alerts and rings nothing itself, so without the Hub no app reminds of anything, and each says so.
-3. **AI**: the choice moves from every app's account page to the Hub.
+3. **AI**: built. Asked once after signing in to Cloudflare, changed on the Hub's first page; the apps show it and open the Hub (docs/OPEN.md).
