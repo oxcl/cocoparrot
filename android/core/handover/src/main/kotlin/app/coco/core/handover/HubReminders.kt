@@ -91,8 +91,10 @@ object HubReminders {
       val hub = AppLink.find(i.context, AppLink.HUB).firstOrNull()
       if (hub == null) {
         _state.value = HubState.MISSING
+        if (i.source.reminders(i.clock()).isNotEmpty()) HubMissing.tell(i.context, i.clock())
         return@withLock true
       }
+      HubMissing.over(i.context)
       try {
         var received = emptyList<AppAnswer>()
         // Each answer can change what comes next, so it is told again after them.

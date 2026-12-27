@@ -301,7 +301,8 @@ An app that wants to remind the person of something has no alarms of its own: Co
 - `Restart` is for "N hours after the last one": the Hub moves the later times by itself, so that nothing rings too
   early before the app has sent its new list.
 - **The Hub asks for a new list** (`news`) when the time zone changed, the list is over a day old or an answer still waits.
-- `HubBanner` is what the app shows while the Hub is missing, doesn't answer or lacks a permission.
+- `HubBanner` is what the app shows while the Hub is missing, doesn't answer or lacks a permission. While it is missing and there is something
+  to ring, a notification says so too, once a day and right after an update of the app (`HubMissing`).
 - Coco Birthday's dates reach Calendar through the servers, as events with alerts (`birthdaysChanged`, docs/birthday/API.md), when both
   apps are signed in with the same account (`PhoneApps.state`, `core:auth`). Calendar then hands them over, to look like Birthday's (`looksLike`). Otherwise Birthday does.
 - What the engine shows changes with time: `begins` puts "In 10 minutes" in front of the text as it is when it rings. `link` opens a page of
