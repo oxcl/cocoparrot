@@ -107,7 +107,7 @@ Every app starts the same way: `core:onboarding`. An app says what is its own (`
    with one's own key, or none. The app sets up Coco AI on the person's account and tells it whom to ask, so all apps on that
    server have the same and only the first one asks (`CloudSync.setAi`; [`docs/ai/API.md`](ai/API.md), "Provider"). `coco.server`
    packs Coco AI by itself when the app's worker calls it.
-6. **Notifications**, once there is a server they come from. An app that the Hub let in uses it without asking. Else: the Hub (its `full`
+6. **Notifications**, once there is a server they come from. An app uses the Hub without asking once that is signed in to a server (`CocoHub.receives`). Else: the Hub (its `full`
    build also does one's own Firebase), another UnifiedPush app, a connection of the app's own, or none.
 
 All of it can

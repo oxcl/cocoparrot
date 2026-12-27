@@ -1,6 +1,7 @@
 package app.coco.core.onboarding
 
 import android.app.Application
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
@@ -20,9 +21,17 @@ import androidx.test.core.app.ApplicationProvider
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
 import app.coco.core.cloud.CloudState
+import app.coco.core.common.MemoryKeyValueStore
+import app.coco.core.items.CocoItem
+import app.coco.core.push.CocoPush
+import app.coco.core.push.PushHandler
+import app.coco.core.push.PushRegistration
+import app.coco.core.push.PushStatus
+import app.coco.core.push.PushTransport
 import app.coco.core.ui.Accents
 import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -119,6 +128,40 @@ class OnboardingTest {
     var step: String? = null
     while (true) step = o.stepsAfter(step) { true }?.also { seen += it } ?: break
     assertEquals(listOf(SLIDES, "own", PERMISSIONS, SYNC, AI, NOTIFICATIONS), seen)
+  }
+
+  private class Way(override val id: String, override val title: String) : PushTransport {
+    override val summary = ""
+    override val rank = 50
+    override val status = MutableStateFlow(PushStatus(""))
+    override suspend fun registration(context: Context) = PushRegistration(id)
+    override fun start(context: Context) = Unit
+    override fun stop(context: Context) = Unit
+  }
+
+  private fun showNotifications(receives: Boolean): () -> Boolean {
+    CocoPush.init(app, object : PushHandler {
+      override fun onItem(context: Context, item: CocoItem) = Unit
+      override fun onRegistrationChanged(context: Context) = Unit
+    }, listOf(Way("unified", "Coco Hub"), Way("socket", "Always connected")), kv = MemoryKeyValueStore(), found = emptyList())
+    var done = false
+    compose.setContent { CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { NotificationsStep("Why", { done = true }) { receives } } }
+    compose.waitForIdle()
+    return { done }
+  }
+
+  @Test fun notifications_areTheHubs_withoutAQuestion_whenItReceives() {
+    val done = showNotifications(receives = true)
+    compose.onNodeWithText("How should notifications arrive?").assertDoesNotExist()
+    assertEquals("unified", CocoPush.choice.value)
+    assertTrue(done())
+  }
+
+  @Test fun notifications_areAsked_whenTheHubIsOnlyThereForAlarms() {
+    val done = showNotifications(receives = false)
+    compose.onNodeWithText("How should notifications arrive?").assertIsDisplayed()
+    assertEquals(null, CocoPush.choice.value)
+    assertFalse(done())
   }
 
   private fun showSyncPage(onboarding: Onboarding) = compose.setContent {

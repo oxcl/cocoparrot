@@ -20,11 +20,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.coco.core.auth.AccountState
 import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.AiScreen
 import app.coco.core.cloud.CloudSync
+import app.coco.core.cloud.CocoHub
 import app.coco.core.cloud.SyncScreen
 import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.push.CocoPush
@@ -101,15 +101,9 @@ fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
   val context = LocalContext.current
   val store = remember { OnboardingStore(context) }
   var done by remember { mutableStateOf(store.done) }
-  // Follows sign-ins: the steps are looked at again.
-  val signedIn = CocoAuth.account.state.collectAsStateWithLifecycle().value is AccountState.SignedIn
+  CocoAuth.account.state.collectAsStateWithLifecycle().value // follows sign-ins: the steps are looked at again
   val choice by CocoPush.choice.collectAsStateWithLifecycle()
   val asksNotifications = onboarding.notifications != null && choice == null && CocoAuth.account.isSignedIn
-
-  // Coco is there when it let the app in to Cloudflare, and receives for all of them: nothing to ask.
-  LaunchedEffect(signedIn, choice) {
-    if (asksNotifications && CloudSync.sharedOrNull?.state?.value?.access != null && CocoPush.options(context).any { it.transport.id == COCO && it.isAvailable }) CocoPush.choose(context, COCO)
-  }
 
   var visits by remember { mutableIntStateOf(0) } // back from Android's settings: look again
   LifecycleResumeEffect(Unit) {
@@ -129,7 +123,7 @@ fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
   } else if (stuck.isNotEmpty()) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { PermissionsPage(stuck, onDone = { visits++ }) }
   } else if (asksNotifications) {
-    NotificationSetupScreen(onboarding.notifications!!, onDone = {})
+    NotificationsStep(onboarding.notifications!!, onDone = {})
   } else {
     content()
     // One at a start, so that an update doesn't begin with a row of questions. Signing in may need another.
@@ -189,11 +183,29 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
         else SetUpServer(onboarding, sync!!, onBack = { sync.dismiss(); wanted = false }, onDone = next)
       }
       AI -> AiScreen(sync!!, onboarding.ai!!, onBack = null, onDone = next)
-      NOTIFICATIONS -> NotificationSetupScreen(onboarding.notifications!!, onDone = next)
+      NOTIFICATIONS -> NotificationsStep(onboarding.notifications!!, onDone = next)
       else -> onboarding.own.first { it.id == now }.content(next)
     }
   }
 }
+
+/** How notifications arrive. Nothing is asked when Coco Hub receives already: then it does so for this app too. */
+@Composable
+internal fun NotificationsStep(text: String, onDone: () -> Unit, receives: suspend (Context) -> Boolean = ::hubReceives) {
+  val context = LocalContext.current
+  var ask by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    if (ask) return@LaunchedEffect
+    if (CocoPush.options(context).any { it.transport.id == COCO && it.isAvailable } && receives(context)) {
+      CocoPush.choose(context, COCO)
+      onDone()
+    } else ask = true
+  }
+  if (ask) NotificationSetupScreen(text, onDone) else Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
+}
+
+/** Having let this app in to Cloudflare, the Hub gets a server of its own, if it hasn't one yet. */
+private suspend fun hubReceives(context: Context) = CloudSync.sharedOrNull?.state?.value?.access != null || CocoHub(context).receives()
 
 /** SyncScreen in the words of this app. */
 @Composable

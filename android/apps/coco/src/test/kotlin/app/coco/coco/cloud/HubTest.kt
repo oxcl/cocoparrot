@@ -71,7 +71,8 @@ class HubTest {
     state.first { !it.signingIn }
   }
 
-  private suspend fun Cloudflare.asks(method: String, caller: String? = "ours") = HubProvider.answer(context, caller, method) { this }
+  private var receives = false
+  private suspend fun Cloudflare.asks(method: String, caller: String? = "ours") = HubProvider.answer(context, caller, method, { receives }) { this }
 
   @Before fun signed() {
     val own = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
@@ -83,6 +84,10 @@ class HubTest {
   @Test fun signedIn_anAppGetsInByItself_untilItIsTakenBack_andByATapAgain() = runTest {
     val hub = cloudflare(backgroundScope)
     assertNull(hub.asks(CocoHub.TOKEN))
+    assertEquals("no server yet", false, hub.asks(CocoHub.RECEIVES)?.getBoolean(CocoHub.RECEIVES))
+    receives = true
+    assertEquals(true, hub.asks(CocoHub.RECEIVES)?.getBoolean(CocoHub.RECEIVES))
+    assertNull(hub.asks(CocoHub.RECEIVES, caller = "stranger"))
     hub.signsIn()
     assertEquals("Mine", hub.state.value.account?.name)
     assertEquals(listOf("acc"), own.connected.map { it.accountId })
