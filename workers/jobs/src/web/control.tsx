@@ -121,7 +121,7 @@ async function settingsPage(c: Ctx): Promise<Response> {
 					<FormEnd save="Save the settings" />
 				</Group>
 			</Form>
-			<Group title="Keep your website up to date" about="Your website is sent your resumes whenever they change: the general one is its main page, and any other can be a page of its own. Each application that is ready or sent has a page too, which only who has its address finds. Each page shows its own email address; your phone, material and notes on jobs are never sent.">
+			<Group title="Keep your website up to date" about="Your website is sent your resumes whenever they change: the general one is its main page, and any other can be a page of its own. Each application that is ready or sent has a page too, which only who has its address finds. With it goes the company, the job's title and when you applied, for you alone: no page shows them. Each page shows its own email address; your phone, material and notes on jobs are never sent.">
 				<Form action="/control/website-hook">
 					<Line name="url" label="Where to send it" value={hook.url} inputmode="url" placeholder="https://" hint="The developer of the website gives you this address. Leave it empty to stop." />
 					<FormEnd save="Save the address" />
