@@ -60,8 +60,8 @@ class CloudSyncTest {
 
   private val page = FakeLogin()
 
-  private fun CoroutineScope.sync(version: Long = 2, worker: String = "birthday"): CloudSync {
-    val login = page.login(SealedStore(kv, Open))
+  private fun CoroutineScope.sync(version: Long = 2, worker: String = "birthday", others: OtherLogins = OtherLogins { null }): CloudSync {
+    val login = page.login(SealedStore(kv, Open), others = others)
     return CloudSync(account, worker, "Pixel", cloudflare.files(version), SealedStore(kv, Open), this, login, CloudflareApi(login::token, cloudflare.engine), answers = { true }, checkAi = { own, key -> checkAi(own, key, ai) })
   }
 
@@ -204,9 +204,21 @@ class CloudSyncTest {
     assertEquals("Mine", sync.state.value.access?.accountName)
   }
 
+  @Test fun files_areTurnedOn_withTheSignInOfAnotherApp() = runTest {
+    val sync = sync(worker = "jobs", others = { files -> "good".takeIf { files } })
+    sync.signIn(page)
+    done()
+    sync.keepFiles(page)
+    done()
+    assertNull(sync.state.value.error)
+    assertEquals(true, sync.state.value.files)
+    assertEquals(1, page.opened)
+  }
+
   @Test fun givingUp_stopsWaiting_andTakenBackLater_itAsksAgain() = runTest {
     val sync = sync()
     sync.signIn({})
+    testScheduler.runCurrent()
     assertTrue(sync.state.value.waiting)
     sync.stopWaiting()
     done()
@@ -227,5 +239,18 @@ class CloudSyncTest {
     done()
     assertFalse(sync.state.value.signInAgain)
     assertEquals(2, page.opened)
+  }
+
+  @Test fun anotherAppIsIn_noBrowserIsNeeded_unlessThePersonWantsAnother() = runTest {
+    cloudflare.workers["coco-auth"] = "[]"
+    val sync = sync(others = { "good" })
+    sync.signIn(page)
+    done()
+    assertEquals("Mine", sync.state.value.byHand?.name)
+    assertEquals(0, page.opened)
+    sync.dismiss()
+    sync.signIn(page)
+    done()
+    assertEquals(1, page.opened)
   }
 }

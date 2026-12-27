@@ -283,7 +283,7 @@ internal fun TakeOverPage(from: PhoneSettings, onboarding: Onboarding, sync: Clo
     Text("As in ${from.appName}?", style = MaterialTheme.typography.headlineSmall)
     Text("You have set this up on this phone already.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     PaddedCard {
-      Settled(Icons.Outlined.CloudSync, "Sync ${onboarding.syncs}", from.cloud?.let { "With your Cloudflare account ${it.accountName}. Cloudflare asks you once for this app too." } ?: "Signed in as ${from.account?.username}")
+      Settled(Icons.Outlined.CloudSync, "Sync ${onboarding.syncs}", from.cloud?.let { "With your Cloudflare account ${it.accountName}." } ?: "Signed in as ${from.account?.username}")
       if (transport != null) Settled(Icons.Outlined.Notifications, "Notifications", transport.title)
     }
     if (working || state.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
