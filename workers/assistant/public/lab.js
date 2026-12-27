@@ -43,6 +43,8 @@ const set = {
 	listening: {},
 	gate: "@cf/cloudflare/clef-2",
 	enough: 0.5,
+	early: true,
+	finished: 0.5,
 	answerer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 	thinking: "none",
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
@@ -153,7 +155,15 @@ async function live() {
 		embed: (sound) => voiceOf(sound),
 		like: () => set.listening.like,
 		onUnknown: (why) => problem(`Your voice can't be recognised: ${why}`),
-		onSaid: (said) => showSaid(said, speech.spoke),
+		quiet: () => performance.now() - speech.spoke,
+		isOver: async (text) => {
+			if (!set.early) return;
+			const verdict = await decide([{ who: "Your owner", text }]);
+			lastCheck = verdict.finished;
+			return verdict.sure >= set.enough && verdict.finished >= set.finished ? verdict : undefined;
+		},
+		onSaid: (said, verdict) => showSaid(said, speech.spoke, verdict),
+		onTakenBack: takeBack,
 		onDraft: showDraft,
 		onLost: (why) => {
 			stopListening?.();
@@ -251,8 +261,20 @@ function showDraft(text) {
 const conversation = [];
 const REMEMBERED_MS = 600_000;
 
-/** `said` changes later, as the speakers are found out: it gets a `redraw`. `ended`: when the last word was over. */
-function showSaid(said, ended) {
+/** How sure Clef was at the last pause that the user had finished. */
+let lastCheck;
+/** The user went on: what was taken for a whole sentence wasn't one. */
+function takeBack(said) {
+	const at = conversation.findIndex((l) => l.said === said);
+	if (at < 0) return;
+	const [line] = conversation.splice(at, 1);
+	line.reply?.abort();
+	line.card.remove();
+}
+
+/** `said` changes later, as the speakers are found out: it gets a `redraw`. `ended`: when the last word was over. `early`: what was
+ *  decided before ElevenLabs said that the sentence is over. */
+function showSaid(said, ended, early) {
 	const line = { said, at: Date.now(), times: { ended, written: performance.now() }, verdict: el("div", { class: "verdict" }, el("small", {}, "…")), shown: el("div", { class: "answer", hidden: true }) };
 	conversation.push(line);
 	const parts = el("div", { class: "parts" });
@@ -271,6 +293,14 @@ function showSaid(said, ended) {
 		$("feed").append(line.card);
 		drawStart();
 	});
+	const finished = early?.finished ?? lastCheck;
+	line.finished = finished === undefined ? "" : ` · ${Math.round(finished * 100)}% finished`;
+	lastCheck = undefined;
+	if (early) {
+		line.times = { ended, began: early.began };
+		line.byYou = byYou(said);
+		return showVerdict(line, early.sure);
+	}
 	void said.settled.then(() => {
 		line.times.known = performance.now();
 		return judge(line);
@@ -281,11 +311,18 @@ function showSaid(said, ended) {
 const maybeYou = (said, who) => !said.knowsYou || who === "You" || who === "Maybe you";
 const byYou = (said) => said.parts().some(({ who }) => maybeYou(said, who));
 
-/** Decides whether it was for the assistant. */
-async function judge(line) {
-	const { called: name, gate, enough } = set;
-	line.byYou = byYou(line.said);
-	const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "Your owner" : who === "Maybe you" ? "Someone, maybe your owner" : who, text, ago: (Date.now() - at) / 1000, forIt: maybeYou(said, who) ? forIt : false, mine: maybeYou(said, who) }));
+/** What someone said, for the gate. */
+const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "Your owner" : who === "Maybe you" ? "Someone, maybe your owner" : who, text, ago: (Date.now() - at) / 1000, forIt: maybeYou(said, who) ? forIt : false, mine: maybeYou(said, who) }));
+/** Asks the gate about what was just said. `line`: where it stands, if it is in the conversation already. */
+async function decide(now, line, others = []) {
+	const before = (line ? conversation.slice(0, conversation.indexOf(line)) : conversation).filter((l) => Date.now() - l.at < REMEMBERED_MS);
+	const said = before.flatMap((l) => [...linesOf(l), ...(l.answer ? [{ who: "You", text: l.answer, ago: (Date.now() - l.answered) / 1000 }] : [])]);
+	return (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: set.called, gate: set.gate, before: [...said, ...others], now }) })).json();
+}
+
+/** `why`: how sure the gate is, or words. */
+function showVerdict(line, why) {
+	const { called: name } = set;
 	const show = (why) => {
 		line.card.classList.toggle("for", line.forIt);
 		line.verdict.replaceChildren(el("small", {}, `${line.forIt ? `For ${name}` : `Not for ${name}`} · ${why}`), el("button", { type: "button", onclick: () => {
@@ -298,20 +335,25 @@ async function judge(line) {
 		} }, line.forIt ? "It wasn't" : "It was"));
 		line.verdict.classList.toggle("mine", line.byYou);
 	};
+	if (typeof why === "number") {
+		line.forIt = why >= set.enough;
+		show(`${Math.round((line.forIt ? why : 1 - why) * 100)}% sure${line.finished}`);
+	} else {
+		line.forIt = false;
+		show(why);
+	}
+	reply(line);
+}
+
+/** Decides whether it was for the assistant. */
+async function judge(line) {
+	line.byYou = byYou(line.said);
 	const all = linesOf(line);
 	const now = all.filter((l) => l.mine);
-	if (!now.length) {
-		line.forIt = false;
-		reply(line);
-		return show("someone else spoke");
-	}
-	const before = conversation.slice(0, conversation.indexOf(line)).filter((l) => Date.now() - l.at < REMEMBERED_MS);
+	if (!now.length) return showVerdict(line, "someone else spoke");
 	try {
-		const { sure } = await (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, gate, before: [...before.flatMap((l) => [...linesOf(l), ...(l.answer ? [{ who: "You", text: l.answer, ago: (Date.now() - l.answered) / 1000 }] : [])]), ...all.filter((l) => !l.mine)], now }) })).json();
-		if (line.corrected) return;
-		line.forIt = sure >= enough;
-		show(`${Math.round((line.forIt ? sure : 1 - sure) * 100)}% sure`);
-		reply(line);
+		const { sure } = await decide(now, line, all.filter((l) => !l.mine));
+		if (!line.corrected && conversation.includes(line)) showVerdict(line, sure);
 	} catch (e) {
 		line.verdict.replaceChildren(el("small", { class: "failed" }, `Couldn't decide: ${e.message}`));
 	}
@@ -339,6 +381,7 @@ async function reply(line) {
 	const chart = el("div", { class: "times", hidden: true });
 	const { times } = line;
 	times.asked = performance.now();
+	times.first = undefined;
 	atEnd(() => {
 		line.shown.replaceChildren(text, chart);
 		line.shown.hidden = false;
@@ -370,10 +413,10 @@ async function reply(line) {
 }
 
 /** Where the time went, one bar after the other; the one the first word waited for longest stands out. */
-function drawTimes(chart, { ended, written, known, asked, first, done }, called) {
+function drawTimes(chart, { ended, began, written, known, asked, first, done }, called) {
 	const from = ended ?? asked;
 	const steps = [
-		...(ended === undefined ? [] : [["End of speech", ended, written], ["Voice check", written, known], [`For ${called}?`, known, asked]]),
+		...(ended === undefined ? [] : began ? [["Your pause", ended, began], ["Clef and voice", began, asked]] : [["End of speech", ended, written], ["Voice check", written, known], [`For ${called}?`, known, asked]]),
 		["First word", asked, first],
 	];
 	const slowest = steps.reduce((a, b) => (b[2] - b[1] > a[2] - a[1] ? b : a));
@@ -423,13 +466,17 @@ $("name").addEventListener("change", (e) => {
 	e.target.value = set.called;
 	drawStart();
 });
-const showEnough = () => ($("enoughs").textContent = `${Math.round(set.enough * 100)}%`);
-$("enough").value = set.enough;
-$("enough").addEventListener("input", (e) => {
-	change({ enough: Number(e.target.value) });
-	showEnough();
-});
-showEnough();
+for (const key of ["enough", "finished"]) {
+	const show = () => ($(`${key}s`).textContent = `${Math.round(set[key] * 100)}%`);
+	$(key).value = set[key];
+	$(key).addEventListener("input", (e) => {
+		change({ [key]: Number(e.target.value) });
+		show();
+	});
+	show();
+}
+$("early").checked = set.early;
+$("early").addEventListener("change", (e) => change({ early: e.target.checked }));
 
 /** `code`: a sign-in at ChatGPT that has begun. */
 function drawChatGpt(code) {
