@@ -126,6 +126,11 @@ describe("the owner's website", () => {
 		await tellWebsite(e);
 		const { pages } = last().profile;
 		const page = pages.find((p: any) => !p.listed && p.entries.some((x: any) => x.id === picked.id));
+		// Whom it is for, for the owner's dashboard; their own pages say nothing of the kind, and nothing else about the job goes along.
+		expect(page.application).toEqual({ company: expect.any(String), title: expect.any(String), submittedAt: null });
+		expect(page.application.company).not.toBe("");
+		expect(Object.keys(page).sort()).toEqual(["application", "email", "entries", "headline", "intro", "listed", "path", "sections", "skills"]);
+		expect(pages[0].application).toBeUndefined();
 		const projects = page.entries.filter((x: any) => x.type === "project").map((x: any) => [x.id, x.data.title, x.pageOnly]);
 		expect(projects.slice(0, 2)).toEqual([[picked.id, "Picked", undefined], [onGeneral.id, "Its title there", true]]);
 		expect(projects).toContainEqual([other.id, "Other", true]);
