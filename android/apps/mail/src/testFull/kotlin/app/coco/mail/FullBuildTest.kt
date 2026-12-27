@@ -6,8 +6,8 @@ import org.junit.Test
 
 /** What the "full" flavor is made of. */
 class FullBuildTest {
-  @Test fun googlePushIsFound_andTheServersAreTheOwners() {
-    assertEquals(listOf("fcm", "unified"), PushTransport.discover().map { it.id })
+  @Test fun itGetsPushThroughTheHub_andTheServersAreTheOwners() {
+    assertEquals(listOf("unified"), PushTransport.discover().map { it.id })
     assertEquals("https://mail.cocoparrot.com", BuildConfig.DEFAULT_SERVER_URL)
   }
 }

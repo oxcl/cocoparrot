@@ -128,7 +128,7 @@ and the server have (at first start, and in Settings); an app with only one uses
 
 | id | How | Phone | Server |
 |---|---|---|---|
-| `fcm` | Google push | `core:push-fcm`, only in builds with `coco.firebase` | a Firebase service account |
+| `fcm` | Google push | `core:push-fcm`, only in Coco Hub's `full` build | the person's own Firebase service account |
 | `socket` | the app keeps its own WebSocket open, in a foreground service | `core:push-socket` | always there |
 | `unified` | another app receives for this one: Coco Hub, or any UnifiedPush distributor (ntfy…). The message is sealed for the app | `core:push-unified` | always there; `token` is `{"endpoint","p256dh","auth"}` as JSON |
 | `none` | nothing; the app checks now and then (Messenger, Pills) or when it is opened (Jobs) | `NoPush` | nothing |

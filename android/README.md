@@ -73,12 +73,11 @@ export ANDROID_HOME=/path/to/sdk          # or sdk.dir in local.properties
 ```
 
 Release APKs: `apps/<app>/build/outputs/apk/release/<app>-release.apk` (R8-shrunk, signed with the shared debug
-key unless `release.sh` signs them). Mail, Messenger, Jobs, Birthday, Pills and Coco Dialer have two flavors, in `apk/full/release` and `apk/foss/release`: `full` has Google push (not in Birthday and Coco Dialer, which have none) and the
-owner's servers, `foss` has no Google code and no servers (they are entered at sign-in), for F-Droid. Their variants are
+key unless `release.sh` signs them). Mail, Messenger, Jobs, Birthday, Pills and Coco Dialer have two flavors, in `apk/full/release` and `apk/foss/release`: `full` has the
+owner's servers, `foss` has no servers (they are entered at sign-in), for F-Droid. Coco Hub has them too, and its `full` alone has Google code. Their variants are
 `assembleFullDebug`, `testFossDebugUnitTest`…; `testDebugUnitTest` runs both flavors' tests. That the foss builds have no
 Google code is checked by their tests; to see it,
-`./gradlew :apps:mail:dependencies --configuration fossReleaseRuntimeClasspath`. `coco.firebase` gives Google
-push to a flavor named `full`, or to the whole app when it has none. The core modules ship consumer R8 rules (`core/*/consumer-rules.pro`) for kotlinx.serialization, Ktor and
+`./gradlew :apps:mail:dependencies --configuration fossReleaseRuntimeClasspath`. The core modules ship consumer R8 rules (`core/*/consumer-rules.pro`) for kotlinx.serialization, Ktor and
 OkHttp, so an app's `proguard-rules.pro` stays nearly empty.
 
 Live test against real servers (skipped unless set): `COCO_AUTH_URL`, `COCOMAIL_URL`, `COCOMAIL_USER`,
@@ -103,19 +102,15 @@ Example: Coco Docs.
        buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://docs.cocoparrot.com\"")
      }
    }
-   apply(plugin = "coco.firebase")   // only if it uses push; after android {}
    dependencies {
      implementation(project(":core:common")); implementation(project(":core:network"))
      implementation(project(":core:auth"));   implementation(project(":core:ui"))
      implementation(project(":core:push"))    // only with push
-     // implementation(project(":core:push-socket"))  // when its server has the push socket (docs/SHARED.md §5)
+     // implementation(project(":core:push-unified")); implementation(project(":core:push-socket"))  // its ways (docs/SHARED.md §5)
    }
    ```
 3. Keys: nothing to do. Every app is signed with the same key ("Keystores" below); never make one for an app.
-4. Firebase (optional): add an Android app with the new applicationId to the shared Firebase project and put its
-   `google-services.json` into the repo secret `GOOGLE_SERVICES_DOCS` and add it to the Release step of
-   `.github/workflows/android.yml` ("Secrets" below). Without the file the app builds and Google push is simply off.
-5. Code:
+4. Code:
    - `val DocsBrand = CocoBrand("Coco Docs", accent, accentDark)`: the name and one accent colour, light and dark (DESIGN.md).
    - `class DocsApp : Application` that calls `CrashReporter.install(this)` in `attachBaseContext`, then
      `CocoAuth.init(this, CocoAuthConfig(app = "docs", appName = "Coco Docs", defaultAuthUrl =
@@ -129,16 +124,15 @@ Example: Coco Docs.
      `AccountPage` (core:onboarding), whose `onSignOut` does the app's cleanup and then calls `CocoAuth.account.signOut()`.
    - Manifest: `android:name=".DocsApp"`, `android:theme="@style/Theme.Coco"`. INTERNET, notifications, the
      messaging service, backup exclusions and network security come from `core`.
-6. Server side: Coco Auth must know the app id (`docs`) and grant it to users. See ARCHITECTURE.md §3/§4.
-7. Push to `main`: CI tests it and publishes it as the GitHub release `docs`, with `coco-docs.apk`.
+5. Server side: Coco Auth must know the app id (`docs`) and grant it to users. See ARCHITECTURE.md §3/§4.
+6. Push to `main`: CI tests it and publishes it as the GitHub release `docs`, with `coco-docs.apk`.
 
 ## Notes
 
 - **Coco Auth.** Every app signs in with the same Coco account at `https://auth.cocoparrot.com` (changeable
   in the "Server" row of the sign-in screen; https only, plain http to `localhost`/`10.0.2.2` in debug builds only). Tokens
   are AES-256-GCM encrypted with an Android Keystore key and excluded from backups and device transfer.
-- **Firebase.** One Firebase project for every app. `coco.firebase` adds `core:push-fcm` and writes `google-services.json`
-  into its string resources; that module starts Firebase by hand (no google-services Gradle plugin).
+- **Firebase.** Only Coco Hub uses it, with a project the person brings while it runs (docs/push/API.md). No build holds any settings.
 - **A new way to deliver notifications**: a module `core/push-<name>` with one
   `PushTransport` (its `id`, texts, `registration()` = the address to tell the server, `start`/`stop`, and
   `CocoPush.dispatch` for each message), and one sender with the same id in `packages/push`. The setup screen, settings,
@@ -147,13 +141,10 @@ Example: Coco Docs.
   in (docs/auth/API.md). It is never in this repo, which is public: see "Secrets". Never sign a release with another key,
   and never change or delete it: without it no installed app can be updated again. Whoever has it can sign a false Coco
   app.
-- **Secrets.** The owner's release key and Firebase settings are GitHub secrets of the repo (Settings → Secrets and
+- **Secrets.** The owner's release key is a GitHub secret of the repo (Settings → Secrets and
   variables → Actions), which only the Release step of CI reads, on `main` of the owner's repo: `COCO_KEYSTORE_BASE64`
-  (the keystore, `base64 -w0 coco.keystore`), `COCO_KEYSTORE_PASSWORD` and `GOOGLE_SERVICES_<APP>` (the whole
-  `google-services.json` of each app with Google push). The step writes each into `apps/<app>/google-services.json`, which
-  git ignores, and `release.sh` signs with the key. Without them you can still build everything: debug builds use
-  `debug.keystore`, and an app without `google-services.json` has no Google push. A fork brings its own key and Firebase
-  project; it can keep the application ids (a Firebase app id is not unique across projects) but then can't be installed
+  (the keystore, `base64 -w0 coco.keystore`), `COCO_KEYSTORE_PASSWORD`; `release.sh` signs with it. Without them you can still build everything: debug builds use
+  `debug.keystore`. A fork brings its own key; it can keep the application ids but then can't be installed
   beside the owner's builds.
 - `signing/<app>.lineage`: the apps that once had a key of their own carry its approval of the shared one, so installed
   copies update in place. They are not secret and never change. A new app has none.

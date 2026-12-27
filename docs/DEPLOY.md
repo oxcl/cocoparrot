@@ -205,8 +205,7 @@ cd ../..
 ```
 
 It and the calendar worker bind each other (`CalendarService.pillsChanged`, `PillsService.doses`): when both exist, deploy Pills first;
-for the very first time see "Calendar" below. Deploy `coco-auth` first (its `APPS` has `pills`), then give users the app in the console. Firebase: add an Android app
-with the id `com.cocoparrot.pills`, put its `google-services.json` into the repo secret `GOOGLE_SERVICES_PILLS`.
+for the very first time see "Calendar" below. Deploy `coco-auth` first (its `APPS` has `pills`), then give users the app in the console.
 
 ## 6. Coco Lab
 
@@ -237,9 +236,6 @@ cd ../..
 
 `FCM_SERVICE_ACCOUNT` is the only secret, and optional: without it phones use their own connection. A cron every 10 minutes
 does what time alone brings about (follow-ups due, agents that went quiet, claims that ran out).
-
-Firebase: add an Android app with the id `com.cocoparrot.jobs`, put its `google-services.json` into the repo secret
-`GOOGLE_SERVICES_JOBS`. Without it the app builds, but Google push isn't offered.
 
 Agents get their own keys: in the app, Control → Agents → Add. The key is shown once; "Share it with instructions" also
 says where the agent finds its guide.
@@ -291,8 +287,7 @@ Then give users the app in the console. The calendar APIs must be on for the OAu
 **Google Calendar API** in the Google Cloud project, and add the Graph permissions `Calendars.ReadWrite` and
 `Calendars.ReadWrite.Shared` to the Azure app. An account connected before its sign-in covered calendars has to be
 connected again in Mail. Phones are told to sync over Coco Hub, over their own connection (the `PushHub` Durable Object,
-created by the deploy) or, with the Firebase key, over Google's push. Firebase: add an Android app with the id `com.cocoparrot.calendar`, put its
-`google-services.json` into the repo secret `GOOGLE_SERVICES_CALENDAR`.
+created by the deploy) or, with the Firebase key, over Google's push.
 
 ## 9. Coco Dialer
 
@@ -343,7 +338,7 @@ https://messenger.cocoparrot.com with the same account: the mail accounts and th
 - **Mail**: install the new build and sign in with the Coco account. The app registers its push token again.
 - **Messenger**: install the new build and sign in under Settings. The phone registers as a device by its
   installation id and uploads its SMS store. Signing in again later on the same phone keeps that device, its lines
-  and its messages. At first start (an updated install too, once) it asks how notifications should arrive: Google push,
+  and its messages. At first start (an updated install too, once) it asks how notifications should arrive: Coco Hub,
   the app's own connection ("Always connected") or only checking now and then. It can be changed in Settings.
 - **Coco Dialer**: install the APK, choose it as the phone app, go through what Settings says about calls, sign in.
 - **Birthday**: install the APK and sign in; its reminders come from Calendar, below.
@@ -387,8 +382,7 @@ more, so it needs Workers Paid.
    required secret.
 6. Check: `<auth address>/health` and `<messenger address>/health` both answer 200.
 7. In the app's sign-in screen open **Server**, enter the two addresses and sign in as the owner. For notifications choose
-   the app's own connection. Google push needs a Firebase project of your own *and* an app built with its
-   `google-services.json`; the F-Droid build has no Google push at all.
+   Coco Hub or the app's own connection. For Google push, Coco Hub takes a Firebase project of your own (docs/push/API.md).
 
 More people: add them in messenger's web settings or the auth console. Each `git pull` afterwards: apply the migrations,
 then deploy, auth first.

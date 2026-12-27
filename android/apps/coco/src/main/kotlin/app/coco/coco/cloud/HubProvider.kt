@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import app.coco.coco.HubApp
+import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.CloudAccess
 import app.coco.core.cloud.CocoHub
 import app.coco.core.common.CocoApps
@@ -26,7 +27,7 @@ class HubProvider : ContentProvider() {
     return runBlocking {
       // A call can arrive before Application.onCreate is through; it runs on the main thread.
       withContext(Dispatchers.Main) {}
-      answer(context, caller, method) { HubApp.of(context).cloudflare }
+      answer(context, caller, method, { CocoAuth.account.isSignedIn }) { HubApp.of(context).cloudflare }
     }
   }
 
@@ -38,7 +39,7 @@ class HubProvider : ContentProvider() {
   override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
 
   internal companion object {
-    suspend fun answer(context: Context, caller: String?, method: String, cloudflare: () -> Cloudflare): Bundle? {
+    suspend fun answer(context: Context, caller: String?, method: String, receives: () -> Boolean, cloudflare: () -> Cloudflare): Bundle? {
       if (caller == null || !CocoApps.isOurs(context, caller)) {
         Log.w("CocoCloud", "$caller isn't a Coco app: nothing for it")
         return null
@@ -52,6 +53,7 @@ class HubProvider : ContentProvider() {
         } catch (_: IOException) {
           Bundle().apply { putBoolean(CocoHub.OFFLINE, true) }
         }
+        CocoHub.RECEIVES -> Bundle().apply { putBoolean(CocoHub.RECEIVES, receives()) }
         else -> null
       }
     }

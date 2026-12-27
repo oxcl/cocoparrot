@@ -31,7 +31,7 @@ class UnifiedTransport internal constructor(private val store: (Context) -> KeyV
   constructor() : this({ SharedPreferencesStore(it, "coco_push_unified") })
 
   override val id = "unified"
-  override val title = "Coco Hub Hub"
+  override val title = "Coco Hub"
   override val summary = "Coco Hub receives for all your Coco apps: one connection and one permanent notification, or none with your own Firebase."
   override val rank = 110
   override val status = MutableStateFlow(OFF)

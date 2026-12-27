@@ -15,12 +15,12 @@ android {
   }
   flavorDimensions += "distribution"
   productFlavors {
-    // The owner's build: Google push and the owner's servers.
+    // The owner's build: with the owner's servers.
     create("full") {
       dimension = "distribution"
       isDefault = true
     }
-    // For F-Droid and GitHub: no Google code, and no servers (whoever installs it enters their own when signing in).
+    // For F-Droid and GitHub: no servers (whoever installs it enters their own when signing in).
     create("foss") {
       dimension = "distribution"
       buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
@@ -36,9 +36,6 @@ android {
 
 // The name every other module has for its unit tests, so that `./gradlew testDebugUnitTest` runs these too.
 tasks.register("testDebugUnitTest") { dependsOn("testFullDebugUnitTest", "testFossDebugUnitTest") }
-
-// After android {}: Google push for the full flavor, from google-services.json.
-apply(plugin = "coco.firebase")
 
 dependencies {
   implementation(project(":core:common"))

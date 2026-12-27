@@ -69,7 +69,7 @@ class CocoApp : Application() {
     if (account.isSignedIn && !CloudConfig(this).isRegistered) scope.launch { runCatching { Cloud.connect(this@CocoApp) }.onFailure { Log.w(TAG, "Couldn't finish signing in", it) } }
   }
 
-  /** The ways every build has; Google push comes with the build that includes it. */
+  /** The ways of the app itself; Coco Hub is a module (core:push-unified). */
   private fun pushTransports(account: CocoAccount) = listOf(
     SocketTransport(
       appName = MessengerBrand.appName,

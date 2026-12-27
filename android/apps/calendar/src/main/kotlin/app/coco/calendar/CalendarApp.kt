@@ -163,7 +163,7 @@ class CalendarApp : Application() {
     }
   }
 
-  /** The ways of the app itself; Google push and other apps that receive (Coco) are modules. */
+  /** The ways of the app itself; Coco Hub is a module (core:push-unified). */
   private fun pushTransports(account: CocoAccount) = listOf(
     SocketTransport(
       appName = CalendarBrand.appName,

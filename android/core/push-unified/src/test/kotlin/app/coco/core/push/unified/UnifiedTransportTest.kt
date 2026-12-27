@@ -58,6 +58,7 @@ class UnifiedTransportTest {
   private fun registration(): PushRegistration? = runBlocking { transport.registration(context) }
 
   @Test fun withoutADistributor_itCantBeChosen() {
+    assertEquals("Coco Hub", transport.title)
     assertTrue(transport.availability(context) is PushAvailability.Unavailable)
     assertNull(registration())
     assertTrue(asked(UnifiedPush.REGISTER).isEmpty())

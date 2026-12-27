@@ -35,9 +35,5 @@ gradlePlugin {
       id = "coco.server"
       implementationClass = "CocoServerPlugin"
     }
-    register("firebase") {
-      id = "coco.firebase"
-      implementationClass = "CocoFirebasePlugin"
-    }
   }
 }

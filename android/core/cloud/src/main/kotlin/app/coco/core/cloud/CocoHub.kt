@@ -37,6 +37,9 @@ class CocoHub(private val context: Context) {
   /** The account this app may work on, null when it isn't let in. */
   suspend fun access(): CloudAccess? = access(ACCESS)
 
+  /** Whether it is signed in to a server, and so receives notifications for the apps. False too when it can't say. */
+  suspend fun receives(): Boolean = try { call(RECEIVES)?.getBoolean(RECEIVES) == true } catch (_: IOException) { false }
+
   /** For the next call to Cloudflare. */
   suspend fun token(): String = call(TOKEN)?.getString(TOKEN) ?: throw NotLetInException()
 
@@ -69,6 +72,7 @@ class CocoHub(private val context: Context) {
     const val ASK = "ask"
     const val ACCESS = "access"
     const val TOKEN = "token"
+    const val RECEIVES = "receives"
     const val OFFLINE = "offline"
     private const val PATIENCE_MS = 20_000L
   }
