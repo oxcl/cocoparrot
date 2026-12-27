@@ -2,16 +2,9 @@
  * Firebase Cloud Messaging, HTTP v1 API, from a Worker.
  *
  * A Google service account signs a short JWT (RS256), Google exchanges it for an OAuth access token (cached per
- * isolate until shortly before it expires), and data messages are POSTed to fcm.googleapis.com. Products keep their
- * own decision logic (who to notify, which payload, what to do with dead tokens); this module only delivers.
- *
- * ```ts
- * const fcm = env.FCM_SERVICE_ACCOUNT ? createFcm(env.FCM_SERVICE_ACCOUNT) : null;
- * const r = await fcm?.send(deviceToken, { type: "sync" });
- * if (r && !r.ok && r.unregistered) await forgetToken(deviceToken);
- * ```
+ * isolate until shortly before it expires), and data messages are POSTed to fcm.googleapis.com.
  */
-import { base64url, pemToDer, utf8Encode } from "./encoding";
+import { base64url, pemToDer, utf8Encode } from "@coco/worker-kit";
 
 /** The fields of a Google service-account JSON key file that are used here. */
 export interface ServiceAccount {
@@ -24,7 +17,7 @@ export interface ServiceAccount {
 export const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 export const GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token";
 
-/** Parses (and minimally validates) a service-account JSON key, e.g. the `FCM_SERVICE_ACCOUNT` secret. */
+/** Parses (and minimally validates) a service-account JSON key. */
 export function parseServiceAccount(json: string | ServiceAccount): ServiceAccount {
 	const sa = typeof json === "string" ? (JSON.parse(json) as ServiceAccount) : json;
 	if (!sa?.project_id || !sa.client_email || !sa.private_key) {

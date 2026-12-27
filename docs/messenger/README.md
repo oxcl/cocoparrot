@@ -19,13 +19,11 @@ Device API (Coco Auth access token of the phone's sign-in session, see `API.md`)
 `/messages/action`, `/outbox`, `/push`, `/push/socket`. Data lives in D1 (`workers/messenger/migrations/`); apply with
 `npx wrangler d1 migrations apply coco-messenger --remote` in `workers/messenger`.
 
-After adding bindings to `wrangler.jsonc` run `npm run cf-typegen -w @coco/messenger-worker`. Local secrets go in
-`workers/messenger/.dev.vars` (see `.dev.vars.example`). The only secret is the optional `FCM_SERVICE_ACCOUNT`
-(`npx wrangler secret put FCM_SERVICE_ACCOUNT < key.json` in `workers/messenger`, then delete the file). Full deploy:
+After adding bindings to `wrangler.jsonc` run `npm run cf-typegen -w @coco/messenger-worker`. It has no secrets. Full deploy:
 [`docs/DEPLOY.md`](../DEPLOY.md); on a Cloudflare account of your own: the same page, "Your own server".
 
 Push has two ways to a phone ([`API.md`](API.md) §5, [`packages/push`](../../packages/push)): the phone's own WebSocket,
-held by one `PushHub` Durable Object per phone and always available, and Google's push when `FCM_SERVICE_ACCOUNT` is set.
+held by one `PushHub` Durable Object per phone, and Coco Hub or another UnifiedPush app.
 
 ## Android (`android/apps/messenger`)
 

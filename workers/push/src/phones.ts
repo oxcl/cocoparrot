@@ -1,19 +1,15 @@
 // The phones, the addresses their apps have here, and the person's Firebase project.
-import { connectSocket, deliver, endPush, parsePushRegistration, refuseUnsupported, supportedTransports, type PushRegistration, type PushTransport } from "@coco/push";
-import { encryptString, FCM_SCOPE, googleAccessToken, HttpError, parseServiceAccount, randomToken } from "@coco/worker-kit";
+import { connectSocket } from "@coco/push";
+import { encryptString, HttpError, randomToken } from "@coco/worker-kit";
+import { FCM_SCOPE, googleAccessToken, parseServiceAccount } from "./fcm";
 import { wakeAt } from "./hub";
-import { APP, sender, type AppEnv } from "./lib";
+import { APP, type AppEnv } from "./lib";
+import { end, parseRegistration, REACHABLE, send, transportsOf, type Phone, type ReachablePhone, type Registration } from "./send";
 
 const INSTALLATION_ID = /^[A-Za-z0-9_-]{16,128}$/;
 /** More apps than a phone has; every one can have an address per account. */
 const MAX_ADDRESSES = 500;
 
-export interface Phone {
-	id: string;
-	session_id: string;
-	push_transport: PushTransport;
-	push_token: string | null;
-}
 const COLUMNS = "id, session_id, push_transport, push_token";
 
 /** What a session says about itself: the user and the Coco Auth session. */
@@ -22,12 +18,10 @@ export interface Session {
 	sessionId: string;
 }
 
-const end = (env: AppEnv, p: Phone) => endPush(env, { id: p.id, sessionId: p.session_id, transport: p.push_transport });
-
 const firebaseOf = (env: AppEnv, userId: number) =>
-	env.DB.prepare("SELECT project, sealed_key FROM firebase WHERE user_id = ?").bind(userId).first<{ project: string; sealed_key: string }>();
+	env.DB.prepare("SELECT project FROM firebase WHERE user_id = ?").bind(userId).first<{ project: string }>();
 
-async function setPush(env: AppEnv, before: Phone, push: PushRegistration) {
+async function setPush(env: AppEnv, before: Phone, push: Registration) {
 	await env.DB.prepare("UPDATE phones SET push_transport = ?, push_token = ? WHERE id = ?").bind(push.transport, push.token, before.id).run();
 	if (before.push_transport !== push.transport) await end(env, before);
 }
@@ -36,11 +30,12 @@ async function setPush(env: AppEnv, before: Phone, push: PushRegistration) {
 export async function registerPhone(env: AppEnv, s: Session, body: Record<string, unknown>): Promise<Response> {
 	const { installationId } = body;
 	if (typeof installationId !== "string" || !INSTALLATION_ID.test(installationId)) throw new HttpError(400, "installationId must be 16–128 characters of A-Z, a-z, 0-9, _ and -");
-	const push = body.push === undefined ? undefined : parsePushRegistration(body.push);
+	const push = body.push === undefined ? undefined : parseRegistration(body.push);
 	const firebase = await firebaseOf(env, s.userId);
-	const can = await sender(env, firebase?.sealed_key);
-	const refused = push && refuseUnsupported(can, push);
-	if (refused) return refused;
+	const pushTransports = transportsOf(firebase);
+	if (push?.transport === "fcm" && !firebase) {
+		return Response.json({ error: "push_unsupported", message: "Google's push needs your own Firebase project", pushTransports }, { status: 409 });
+	}
 	// What this phone was under an older session, and what this session was under another installation.
 	const { results: old } = await env.DB.prepare(`DELETE FROM phones WHERE (user_id = ?1 AND installation_id = ?2) <> (session_id = ?3) AND (session_id = ?3 OR (user_id = ?1 AND installation_id = ?2)) RETURNING ${COLUMNS}`)
 		.bind(s.userId, installationId, s.sessionId)
@@ -52,7 +47,7 @@ export async function registerPhone(env: AppEnv, s: Session, body: Record<string
 	const phone = await phoneOf(env, s);
 	if (push) await setPush(env, phone, push);
 	const { results } = await env.DB.prepare("SELECT id FROM addresses WHERE phone_id = ?").bind(phone.id).all<{ id: string }>();
-	return Response.json({ addresses: results.map((a) => a.id), firebaseProject: firebase?.project ?? null, pushTransports: supportedTransports(can) });
+	return Response.json({ addresses: results.map((a) => a.id), firebaseProject: firebase?.project ?? null, pushTransports });
 }
 
 async function phoneOf(env: AppEnv, s: Session): Promise<Phone> {
@@ -82,14 +77,10 @@ export async function setWake(env: AppEnv, s: Session, { at }: Record<string, un
 
 /** A notice to this phone, to see that it arrives. */
 export async function sendTest(env: AppEnv, s: Session): Promise<void> {
-	const phone = await phoneOf(env, s);
-	const via = await sender(env, (await firebaseOf(env, s.userId))?.sealed_key);
-	let failed = phone.push_transport === "none";
+	const { id } = await phoneOf(env, s);
+	const phone = (await env.DB.prepare(`SELECT ${REACHABLE} WHERE p.id = ?`).bind(id).first<ReachablePhone>())!;
 	const data = { kind: "notice", app: APP, notice: "test", message: "This is a test. Your apps' notifications reach this phone.", expiresAt: String(Date.now() + 600_000) };
-	await deliver(via, [{ id: phone.id, sessionId: phone.session_id, transport: phone.push_transport, token: phone.push_token }], data, (_, r) => {
-		failed = !r.ok;
-	});
-	if (failed) throw new HttpError(503, "This phone can't be reached that way now");
+	if (!(await send(env, phone, data))) throw new HttpError(503, "This phone can't be reached that way now");
 }
 
 /** A new address for an app on this phone. */

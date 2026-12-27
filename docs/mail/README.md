@@ -28,7 +28,7 @@ Backend: `workers/mail` (worker `cocomail`, D1 `cocomail`). App: `android/apps/m
 2. Topic `gmail-push`; grant `gmail-api-push@system.gserviceaccount.com` Pub/Sub Publisher on it.
 3. Service account (e.g. `pubsub-push`); push subscription -> `$BASE_URL/pubsub` with OIDC auth using that service account and audience = `PUBSUB_AUDIENCE`.
 4. OAuth consent screen (External), publish to *In production* (unverified is fine for personal use; avoids 7-day token expiry). Web OAuth client with redirect `$BASE_URL/auth/callback`.
-5. Set `BASE_URL` and `PUBSUB_AUDIENCE` in `wrangler.jsonc`; secrets via `wrangler secret put` for `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBSUB_TOPIC`, `PUBSUB_SA_EMAIL`, `TOKEN_ENC_KEY`, `SESSION_SECRET` (OAuth state, connect tickets, `/img` links), optionally `MS_CLIENT_ID`/`MS_CLIENT_SECRET` and `FCM_SERVICE_ACCOUNT`.
+5. Set `BASE_URL` and `PUBSUB_AUDIENCE` in `wrangler.jsonc`; secrets via `wrangler secret put` for `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBSUB_TOPIC`, `PUBSUB_SA_EMAIL`, `TOKEN_ENC_KEY`, `SESSION_SECRET` (OAuth state, connect tickets, `/img` links), optionally `MS_CLIENT_ID`/`MS_CLIENT_SECRET`.
 
 ## Cloudflare setup
     npm run db:migrate:remote && npm run deploy   # in workers/mail, after coco-auth is deployed

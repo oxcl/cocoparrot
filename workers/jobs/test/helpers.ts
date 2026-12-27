@@ -1,11 +1,14 @@
 import { env, SELF } from "cloudflare:test";
 import { fakeSessionToken } from "@coco/auth-sdk/testing";
+import { pushToken } from "@coco/push/testing";
 import { expect, vi } from "vitest";
 import type { Activity } from "../src/activity";
 import { effectiveRights, RIGHTS, type Agent, type Right } from "../src/caller";
 import type { AppEnv } from "../src/lib";
 import { handOut, hold } from "../src/work/claims";
 import { SELECT_WORK, type WorkRow } from "../src/work/lifecycle";
+
+export { capturePushes, pushToken } from "@coco/push/testing";
 
 export const BASE = "https://jobs.test";
 let seq = 0;
@@ -142,12 +145,12 @@ export async function run(agentId: string, closed = false): Promise<string> {
 	return id;
 }
 
-/** A phone: a new session that registered with a way to be notified. `fcm` works inside {@link capturePushes} only. */
-export async function phone(transport = "fcm", pushToken: string | undefined = transport === "fcm" ? `fcm-${unique()}-xxxxxxxx` : undefined) {
+/** A phone: a new session that registered with a way to be notified. What is sent through `unified`, {@link capturePushes} records. */
+export async function phone(transport = "unified", address: string | undefined = transport === "unified" ? pushToken() : undefined) {
 	const token = signIn();
 	const installation = installationId();
-	const { deviceId } = await ok(token, "POST", "/devices", { installationId: installation, name: "Test phone", push: { transport, token: pushToken } });
-	return { token, installation, pushToken, deviceId: deviceId as string };
+	const { deviceId } = await ok(token, "POST", "/devices", { installationId: installation, name: "Test phone", push: { transport, token: address } });
+	return { token, installation, address, deviceId: deviceId as string };
 }
 
 /** Asks for the socket of a session. */
@@ -187,32 +190,3 @@ export async function connect(token: string, headers: Record<string, string> = {
 	};
 }
 
-/** Turns FCM on with a throwaway service account and records the data messages sent, by FCM token. `fail` makes FCM answer 500. */
-export async function capturePushes<T>(fn: (pushes: { token: string; data: Record<string, string> }[], control: { fail: boolean }) => Promise<T>): Promise<T> {
-	const kp = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
-	const der = new Uint8Array((await crypto.subtle.exportKey("pkcs8", kp.privateKey)) as ArrayBuffer);
-	let bin = "";
-	for (const b of der) bin += String.fromCharCode(b);
-	const e = env as unknown as { FCM_SERVICE_ACCOUNT?: string };
-	e.FCM_SERVICE_ACCOUNT = JSON.stringify({ project_id: "test", client_email: "test@test", private_key: `-----BEGIN PRIVATE KEY-----\n${btoa(bin)}\n-----END PRIVATE KEY-----` });
-	const pushes: { token: string; data: Record<string, string> }[] = [];
-	const control = { fail: false };
-	const realFetch = globalThis.fetch;
-	const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-		const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-		if (url.startsWith("https://oauth2.googleapis.com/")) return new Response(JSON.stringify({ access_token: "t", expires_in: 3600 }));
-		if (url.startsWith("https://fcm.googleapis.com/")) {
-			if (control.fail) return new Response("{}", { status: 500 });
-			const { message } = JSON.parse(String(init?.body));
-			pushes.push({ token: message.token, data: message.data });
-			return new Response("{}");
-		}
-		return realFetch(input, init);
-	});
-	try {
-		return await fn(pushes, control);
-	} finally {
-		spy.mockRestore();
-		delete e.FCM_SERVICE_ACCOUNT;
-	}
-}

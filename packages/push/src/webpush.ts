@@ -41,7 +41,7 @@ function isPublic(url: URL): boolean {
 	return url.protocol === "https:" && url.hostname.includes(".") && !/^[\d.]+$/.test(url.hostname) && !url.hostname.startsWith("[");
 }
 
-const concat = (...parts: BytesLike[]) => {
+export const concat = (...parts: BytesLike[]) => {
 	const all = parts.map(toBytes);
 	const out = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
 	let at = 0;
@@ -52,7 +52,7 @@ const concat = (...parts: BytesLike[]) => {
 	return out;
 };
 
-async function hkdf(salt: BytesLike, key: BytesLike, info: BytesLike, bytes: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function hkdf(salt: BytesLike, key: BytesLike, info: BytesLike, bytes: number): Promise<Uint8Array<ArrayBuffer>> {
 	const ikm = await crypto.subtle.importKey("raw", toBytes(key), "HKDF", false, ["deriveBits"]);
 	return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: toBytes(salt), info: toBytes(info) }, ikm, bytes * 8));
 }

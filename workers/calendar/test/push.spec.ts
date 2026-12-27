@@ -2,7 +2,7 @@
 import { SELF } from "cloudflare:test";
 import { fakeApiKey } from "@coco/auth-sdk/testing";
 import { describe, expect, it } from "vitest";
-import { appEnv, BASE, capturePushes, event, phone, sync, userPool, v1 } from "./helpers";
+import { appEnv, BASE, event, phone, pushToken, sync, userPool, v1 } from "./helpers";
 
 const nextUser = userPool(400);
 const SYNC = { kind: "sync", app: "calendar" };
@@ -35,11 +35,7 @@ describe("how a phone is reached", () => {
 		expect(p.data.pushTransports).toEqual(["socket", "unified"]);
 		await v1(p.token, "/devices", { body: { ...p.body, push: undefined } });
 		expect(await pushOf(p.token, p.deviceId)).toBe("socket");
-		// Google's push needs the Firebase key, which this server hasn't.
-		const refused = await put(p.token, { transport: "fcm", token: "fcm-token-1234" });
-		expect([refused.status, refused.data.error]).toEqual([409, "push_unsupported"]);
-		expect(await pushOf(p.token, p.deviceId)).toBe("socket");
-		for (const bad of [{ transport: "pigeon" }, { transport: "unified", token: "nowhere" }, null]) expect((await put(p.token, bad)).status).toBe(400);
+		for (const bad of [{ transport: "pigeon" }, { transport: "unified", token: "nowhere" }, { transport: "fcm", token: "fcm-token-1234" }, null]) expect((await put(p.token, bad)).status).toBe(400);
 		expect((await put(p.token, { transport: "none" })).status).toBe(200);
 		expect(await pushOf(p.token, p.deviceId)).toBe("none");
 	});
@@ -64,11 +60,9 @@ describe("how a phone is reached", () => {
 		expect([onA.closed, onB.closed]).toEqual([[4001], []]);
 	});
 
-	it("moves with Google's token to the phone that registered it last", async () => {
-		await capturePushes(async () => {
-			const push = { transport: "fcm", token: "one-token-for-two" };
-			const [a, b] = [await registered(nextUser(), "a", push), await registered(nextUser(), "b", push)];
-			expect([await pushOf(a.token, a.deviceId), await pushOf(b.token, b.deviceId)]).toEqual(["none", "fcm"]);
-		});
+	it("moves with its address to the phone that registered it last", async () => {
+		const push = { transport: "unified", token: pushToken() };
+		const [a, b] = [await registered(nextUser(), "a", push), await registered(nextUser(), "b", push)];
+		expect([await pushOf(a.token, a.deviceId), await pushOf(b.token, b.deviceId)]).toEqual(["none", "unified"]);
 	});
 });

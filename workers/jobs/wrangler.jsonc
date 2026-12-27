@@ -43,6 +43,4 @@
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }],
 	// Documents, the photo and CV files. Never public: everything is read through the Worker. Optional: without it the server keeps no files.
 	"r2_buckets": [{ "binding": "FILES", "bucket_name": "coco-jobs" }],
-	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
-	//   FCM_SERVICE_ACCOUNT  (optional) Firebase service-account JSON: phones may also use Google's push ("fcm")
 }

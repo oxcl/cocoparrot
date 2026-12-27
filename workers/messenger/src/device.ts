@@ -1,6 +1,6 @@
 import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { endLive } from "@coco/live";
-import { connectSocket, parsePushRegistration, refuseUnsupported, supportedTransports } from "@coco/push";
+import { connectSocket, parsePushRegistration, TRANSPORTS } from "@coco/push";
 import { readJsonObject } from "@coco/worker-kit";
 import { Hono } from "hono";
 import { APP, principalFor, type Principal } from "./auth";
@@ -76,8 +76,6 @@ deviceApi.post("/register", async (c) => {
 		return c.json({ error: "installationId must be 16–128 characters of A-Z, a-z, 0-9, _ and -" }, 400);
 	}
 	const push = body.push === undefined ? null : parsePushRegistration(body.push);
-	const refused = push && refuseUnsupported(c.env, push);
-	if (refused) return refused;
 	const p = c.var.p;
 	const installationId = body.installationId;
 	const sessionId = c.var.identity.sessionId!;
@@ -118,7 +116,7 @@ deviceApi.post("/register", async (c) => {
 	return c.json({
 		deviceId: device.id,
 		user: { id: p.user.id, username: p.user.username, kind: p.user.kind },
-		pushTransports: supportedTransports(c.env),
+		pushTransports: TRANSPORTS,
 	});
 });
 
@@ -136,13 +134,11 @@ deviceApi.get("/me", (c) =>
 	c.json({ id: c.var.deviceId, name: c.var.p.client.name, user: { id: c.var.p.user.id, username: c.var.p.user.username, kind: c.var.p.user.kind } }),
 );
 
-/** How this phone gets its pushes from now on: body { transport: "fcm" | "socket" | "none", token? } → { ok, pushTransports }. */
+/** How this phone gets its pushes from now on: body { transport: "socket" | "unified" | "none", token? } → { ok, pushTransports }. */
 deviceApi.put("/push", async (c) => {
 	const push = parsePushRegistration(await readJsonObject(c));
-	const refused = refuseUnsupported(c.env, push);
-	if (refused) return refused;
 	await setPush(c.env, c.var.deviceId, push);
-	return c.json({ ok: true, pushTransports: supportedTransports(c.env) });
+	return c.json({ ok: true, pushTransports: TRANSPORTS });
 });
 
 /** The phone's own push connection (transport "socket"), held by its PushHub object. */

@@ -128,7 +128,7 @@ and the server have (at first start, and in Settings); an app with only one uses
 
 | id | How | Phone | Server |
 |---|---|---|---|
-| `fcm` | Google push | `core:push-fcm`, only in Coco Hub's `full` build | the person's own Firebase service account |
+| `fcm` | Google push | `core:push-fcm`, only in Coco Hub's `full` build | only Coco Hub's (`workers/push`), with the person's own Firebase service account |
 | `socket` | the app keeps its own WebSocket open, in a foreground service | `core:push-socket` | always there |
 | `unified` | another app receives for this one: Coco Hub, or any UnifiedPush distributor (ntfy…). The message is sealed for the app | `core:push-unified` | always there; `token` is `{"endpoint","p256dh","auth"}` as JSON |
 | `none` | nothing; the app checks now and then (Messenger, Pills) or when it is opened (Jobs) | `NoPush` | nothing |
@@ -138,8 +138,8 @@ and `socket` ([`docs/push/API.md`](push/API.md)).
 
 - *Telling the server*: the body of `PUT /api/device/push` is `{ transport, token? }`. Messenger also takes it as `push` when
   the phone registers (`POST /api/device/register`); Mail has no register call and also takes `preview`; Jobs has one route
-  for both, `POST /api/devices`, and its socket is `/api/push/socket`. All answer `pushTransports`, what this server can do. A transport it can't do is
-  `409 { error: "push_unsupported", pushTransports }`, and the previous one stays.
+  for both, `POST /api/devices`, and its socket is `/api/push/socket`. All answer `pushTransports`, what this server can do: `["socket", "unified"]`.
+  Anything else is a `400`, and the previous one stays. Coco Hub's server answers `fcm` without a Firebase key with `409 push_unsupported`.
 - *Changing*: the phone keeps listening on the old transport until the server has accepted the new one, so nothing falls
   between.
 - *Checking* (`none`, mail): `GET /api/device/new?since=<ms>` returns the pushes the phone would have got (docs/mail/API.md §6b).
@@ -160,8 +160,8 @@ kind=notice  app  notice  message (a notice for the person, e.g. mail's notice=s
 
 Any of them may carry `expiresAt` (epoch ms): no transport delivers it after that (for what is wrong an hour later).
 
-`title`/`who`/`snippet` are left out when the user turned previews off; `snippet` is at most 1000 characters (FCM's
-4 KB limit). In a push, `data` carries ids and flags only, never content (mail: `account_id, account_email, id,
+`title`/`who`/`snippet` are left out when the user turned previews off; `snippet` is at most 1000 characters (a push
+service takes about 4 KB). In a push, `data` carries ids and flags only, never content (mail: `account_id, account_email, id,
 thread_id, internal_date, tier`; sms: `lineId, addressKey, address, deviceId, localId, type`, the body travels once,
 as `snippet`). `@coco/items` builds these: `itemPush(item, { preview })`, `syncPush(app)`, `noticePush(app, notice,
 message)`. Messenger's own incoming SMS (received on the

@@ -1,4 +1,4 @@
-import { connectSocket, endPush, isSupported, parsePushRegistration, supportedTransports, type PushTarget } from "@coco/push";
+import { connectSocket, endPush, parsePushRegistration, TRANSPORTS, type PushTarget } from "@coco/push";
 import type { Owner } from "./caller";
 import { HttpError, now, type AppEnv } from "./lib";
 
@@ -12,14 +12,11 @@ export interface Device {
 	id: string;
 	name: string;
 	lastSeenAt: number;
-	/** `fcm`, `socket`, or `none`: it gets no notifications. */
+	/** `unified`, `socket`, or `none`: it gets no notifications. */
 	transport: string;
 }
 
 const PHONE = "id, session_id AS sessionId, push_transport AS transport, push_token AS token";
-
-/** What a phone is told about this server: how it can be notified. */
-const abilities = (env: AppEnv) => ({ pushTransports: supportedTransports(env) });
 
 /**
  * Registers (or refreshes) the phone the owner is signed in on: one row per installation, pointing at the session that is
@@ -31,9 +28,6 @@ export async function registerDevice(env: AppEnv, owner: Owner, body: { installa
 		throw new HttpError(400, "installationId must be 16–128 characters of A-Z, a-z, 0-9, _ and -");
 	}
 	const push = parsePushRegistration(body.push);
-	if (!isSupported(env, push.transport)) {
-		return Response.json({ error: "push_unsupported", message: "This server can't send notifications that way", ...abilities(env) }, { status: 409 });
-	}
 	const name = ((typeof body.name === "string" && body.name.trim()) || owner.clientName || "Android phone").slice(0, 100);
 	const [before, , , saved] = await env.DB.batch<PushTarget>([
 		env.DB.prepare(`SELECT ${PHONE} FROM devices WHERE installation_id = ? OR session_id = ?`).bind(body.installationId, owner.sessionId),
@@ -47,7 +41,7 @@ export async function registerDevice(env: AppEnv, owner: Owner, body: { installa
 	]);
 	const [phone] = saved.results;
 	await Promise.all(before.results.filter((old) => old.id !== phone.id || old.sessionId !== phone.sessionId || old.transport !== phone.transport).map((old) => endPush(env, old)));
-	return Response.json({ deviceId: phone.id, ...abilities(env) });
+	return Response.json({ deviceId: phone.id, pushTransports: TRANSPORTS });
 }
 
 export async function listDevices(env: AppEnv): Promise<Device[]> {

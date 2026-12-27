@@ -1,5 +1,5 @@
 // The phones and how each is told about changes, the time zone, and the account.
-import { isSupported, type PushTransport } from "@coco/push";
+import type { PushTransport } from "@coco/push";
 import { Act, Button, CardHead, Choice, Form, Group, IconTile, textOf, type Tone } from "@coco/web-ui/pages";
 import { listDevices, removeDevice } from "../devices";
 import { HttpError } from "../lib";
@@ -10,7 +10,6 @@ import { onPost, show, uid, type Ctx, type Web } from "./view";
 
 /** How a phone is told about changes, in the person's words. */
 const REACHED: Record<PushTransport, { tone: Tone; label: string; meaning: string }> = {
-	fcm: { tone: "green", label: "Google push", meaning: "Google's push service tells it about changes at once." },
 	unified: { tone: "green", label: "Through Coco Hub", meaning: "Another app on the phone, such as Coco Hub, receives for all apps, so changes arrive at once." },
 	socket: { tone: "green", label: "Always connected", meaning: "The app keeps a connection open, so changes arrive at once." },
 	none: { tone: "neutral", label: "Checks now and then", meaning: "It hears about changes when the app is opened, and every few hours." },
@@ -44,7 +43,7 @@ async function settingsPage(c: Ctx): Promise<Response> {
 					return (
 						<CardHead lead={<IconTile name="phone" tone={how.tone} />} title={d.name} end={<Act action={`/settings/devices/${d.id}/remove`} label="Remove" icon="trash" />}>
 							<div>{how.label}</div>
-							<div class="muted">{isSupported(c.env, d.push) ? how.meaning : "This server can't send it that way."}</div>
+							<div class="muted">{how.meaning}</div>
 							<div class="muted">Last seen {nearDay(d.lastSeenAt, tz) ?? dayText(d.lastSeenAt, tz)}</div>
 						</CardHead>
 					);

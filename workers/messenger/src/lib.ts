@@ -6,8 +6,6 @@ export type AppEnv = Omit<Env, "AUTH" | "AI"> & {
 	AUTH: AuthBinding;
 	/** Coco AI over RPC (translation); a server set up without coco-ai has no translation. */
 	AI?: AiBinding;
-	/** Firebase service-account JSON; unset = phones can't use Google's push here (their own socket always works). */
-	FCM_SERVICE_ACCOUNT?: string;
 };
 
 /** A phone counts as online if it talked to us this recently. */

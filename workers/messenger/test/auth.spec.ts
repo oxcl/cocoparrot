@@ -2,7 +2,7 @@
 import { env, SELF } from "cloudflare:test";
 import { FAKE_USERS, fakeApiKey, fakeBearer, fakeExpiredToken, fakeSessionId, fakeSessionToken } from "@coco/auth-sdk/testing";
 import { describe, expect, it } from "vitest";
-import { BASE, capturePushes, createAgent, createUser, device, installationId, json, login, pair, phoneWithLine, register, setPush, signIn, unique, upload, v1 } from "./helpers";
+import { BASE, capturePushes, createAgent, createUser, device, installationId, json, login, pair, phoneWithLine, pushToken, register, setPush, signIn, unique, upload, v1 } from "./helpers";
 
 const calls = async () => (await (await env.AUTH.fetch(new Request("https://fake/calls"))).json()) as unknown[][];
 
@@ -143,18 +143,18 @@ describe("phones are Coco Auth sessions", () => {
 			const installation = installationId();
 			const ownerPhone = await pair("Shared phone", "admin", installation);
 			const ownerDevice = (await (await device(ownerPhone, "/me")).json<any>()).id;
-			const fcm = `fcm-${unique()}`;
-			await setPush(ownerPhone, { transport: "fcm", token: fcm });
+			const address = pushToken();
+			await setPush(ownerPhone, { transport: "unified", token: address });
 			const member = await createUser(await login(), "member", []);
 			const memberPhone = signIn(member.username);
-			const r = await register(memberPhone, { installationId: installation, name: "Shared phone", push: { transport: "fcm", token: fcm } });
+			const r = await register(memberPhone, { installationId: installation, name: "Shared phone", push: { transport: "unified", token: address } });
 			expect(r.status).toBe(200);
 			const memberDevice = (await r.json<any>()).deviceId;
 			expect(memberDevice).not.toBe(ownerDevice);
 			// The owner's sign-in on that phone is untouched; only one of the two rows gets pushes.
 			expect((await device(ownerPhone, "/me")).status).toBe(200);
 			const rows = await env.DB.prepare("SELECT id, push_token FROM devices WHERE installation_id = ? ORDER BY created_at, id").bind(installation).all<{ id: string; push_token: string | null }>();
-			expect(Object.fromEntries(rows.results.map((x) => [x.id, x.push_token]))).toEqual({ [ownerDevice]: null, [memberDevice]: fcm });
+			expect(Object.fromEntries(rows.results.map((x) => [x.id, x.push_token]))).toEqual({ [ownerDevice]: null, [memberDevice]: address });
 		});
 	});
 

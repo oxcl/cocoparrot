@@ -3,9 +3,10 @@
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
-	"description": "How a Coco worker reaches a phone: the push registration a phone sends, one sender per transport (Google's FCM, the phone's own WebSocket) and the PushHub Durable Object behind that socket.",
+	"description": "How a Coco worker reaches a phone: the push registration a phone sends, one sender per transport (the phone's own WebSocket, UnifiedPush) and the PushHub Durable Object behind that socket.",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./testing": "./src/testing.ts"
 	},
 	"scripts": {
 		"test": "vitest run",

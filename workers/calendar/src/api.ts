@@ -189,7 +189,7 @@ api.post("/devices", async (c) => {
 	return res;
 });
 
-/** How this phone gets its pushes from now on: { transport: "fcm" | "socket" | "unified" | "none", token? } → { ok, pushTransports }. */
+/** How this phone gets its pushes from now on: { transport: "socket" | "unified" | "none", token? } → { ok, pushTransports }. */
 api.put("/push", async (c) => changePush(c.env, userId(c), phoneSession(c), await readJsonObject(c)));
 
 /** The phone's own push connection (transport "socket"). */

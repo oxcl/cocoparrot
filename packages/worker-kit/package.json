@@ -3,12 +3,11 @@
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
-	"description": "Shared building blocks for Coco Cloudflare Workers: base64/crypto helpers, the FCM HTTP v1 sender, Hono error/security middleware.",
+	"description": "Shared building blocks for Coco Cloudflare Workers: base64/crypto helpers, Hono error/security middleware.",
 	"exports": {
 		".": "./src/index.ts",
 		"./encoding": "./src/encoding.ts",
 		"./crypto": "./src/crypto.ts",
-		"./fcm": "./src/fcm.ts",
 		"./hono": "./src/hono.ts"
 	},
 	"scripts": {

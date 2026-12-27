@@ -2,7 +2,7 @@
 import { createExecutionContext, env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
-import { BASE, capturePushes, createUser, device, incoming, installationId, login, pair, phoneWithLine, register, setPush, settle, signIn, unique, upload, v1 } from "./helpers";
+import { BASE, capturePushes, createUser, device, incoming, installationId, login, pair, phoneWithLine, pushToken, register, setPush, settle, signIn, unique, upload, v1 } from "./helpers";
 
 describe("pushes", () => {
 	it("a read on one phone wakes the user's other phones (not itself, not other users)", async () => {
@@ -12,9 +12,9 @@ describe("pushes", () => {
 			const b = await phoneWithLine("B", 2);
 			const m = await createUser(cookie, "member", [{ line: a.lineId, read: true }]);
 			const mp = await phoneWithLine("Member phone", 3, m.username);
-			const [ta, tb, tm] = [unique(), unique(), unique()];
+			const [ta, tb, tm] = [pushToken(), pushToken(), pushToken()];
 			for (const [p, t] of [[a, ta], [b, tb], [mp, tm]] as const) {
-				expect((await setPush(p.token, { transport: "fcm", token: t })).status).toBe(200);
+				expect((await setPush(p.token, { transport: "unified", token: t })).status).toBe(200);
 			}
 			const k = unique();
 			await upload(a.token, [incoming(1, k, Date.now() - 3_600_000), incoming(2, k, Date.now() - 3_500_000)]);
@@ -45,8 +45,8 @@ describe("pushes", () => {
 			const cookie = await login();
 			const m = await createUser(cookie, "member", []);
 			const mp = await phoneWithLine("Member phone", 4, m.username);
-			const tm = unique();
-			await setPush(mp.token, { transport: "fcm", token: tm });
+			const tm = pushToken();
+			await setPush(mp.token, { transport: "unified", token: tm });
 			await v1(cookie, `/users/${m.id}`, { method: "PATCH", body: { grants: [] } });
 			const k = unique();
 			await upload(mp.token, [incoming(1, k, Date.now() - 3_600_000, { subId: 4 })]);
@@ -61,8 +61,8 @@ describe("pushes", () => {
 		await capturePushes(async (pushes) => {
 			const a = await phoneWithLine("Source", 1);
 			const b = await pair("Other phone");
-			const tb = unique();
-			expect((await setPush(b, { transport: "fcm", token: tb })).status).toBe(200);
+			const tb = pushToken();
+			expect((await setPush(b, { transport: "unified", token: tb })).status).toBe(200);
 			const k = unique();
 			const date = Date.now() - 1000;
 			pushes.length = 0;
@@ -101,9 +101,9 @@ describe("pushes and Coco Auth", () => {
 			const p2 = await pair("No-app member phone", m2.username);
 			const stale = await pair("Silent owner phone");
 			const live = await pair("Live owner phone");
-			const [t1, t2, ts, tl] = [unique(), unique(), unique(), unique()];
+			const [t1, t2, ts, tl] = [pushToken(), pushToken(), pushToken(), pushToken()];
 			for (const [tok, f] of [[p1, t1], [p2, t2], [stale, ts], [live, tl]]) {
-				expect((await setPush(tok, { transport: "fcm", token: f })).status).toBe(200);
+				expect((await setPush(tok, { transport: "unified", token: f })).status).toBe(200);
 			}
 			// m1 gets disabled in Coco Auth, m2 loses the messenger app, the silent phone hasn't called in 31 days.
 			const owner = (await env.AUTH.authenticate("test-token-1"))!;
@@ -125,9 +125,9 @@ describe("pushes and Coco Auth", () => {
 			const a = await phoneWithLine("Source", 1);
 			const revoked = await pair("Revoked owner phone");
 			const kept = await pair("Kept owner phone");
-			const [tr, tk] = [unique(), unique()];
+			const [tr, tk] = [pushToken(), pushToken()];
 			for (const [tok, f] of [[revoked, tr], [kept, tk]]) {
-				expect((await setPush(tok, { transport: "fcm", token: f })).status).toBe(200);
+				expect((await setPush(tok, { transport: "unified", token: f })).status).toBe(200);
 			}
 			// Revoked from the Coco Auth console (or signed out elsewhere): the product worker isn't told.
 			await env.AUTH.logout(`test-session-${revoked.slice("test-token-".length)}`);
@@ -140,12 +140,12 @@ describe("pushes and Coco Auth", () => {
 		});
 	});
 
-	it("one FCM token belongs to one device (a factory-reset phone, new installation id, isn't pushed twice)", async () => {
+	it("one address belongs to one device (a factory-reset phone, new installation id, isn't pushed twice)", async () => {
 		await capturePushes(async () => {
-			const t = unique();
+			const t = pushToken();
 			const old = await pair("Phone, first install");
-			await setPush(old, { transport: "fcm", token: t });
-			const r = await register(signIn(), { installationId: installationId(), name: "Phone, after reset", push: { transport: "fcm", token: t } });
+			await setPush(old, { transport: "unified", token: t });
+			const r = await register(signIn(), { installationId: installationId(), name: "Phone, after reset", push: { transport: "unified", token: t } });
 			expect(r.status).toBe(200);
 			const rows = await env.DB.prepare("SELECT name FROM devices WHERE push_token = ?").bind(t).all<{ name: string }>();
 			expect(rows.results.map((x) => x.name)).toEqual(["Phone, after reset"]);
@@ -186,29 +186,14 @@ describe("choosing how pushes arrive", () => {
 		expect(await pushOf(id)).toEqual({ transport: "socket", token: null });
 		expect(await (await setPush(token, { transport: "none" })).json()).toEqual({ ok: true, pushTransports: ["socket", "unified"] });
 		expect(await pushOf(id)).toEqual(NONE);
-		await capturePushes(async () => {
-			expect(await (await setPush(token, { transport: "fcm", token: "firebase-token" })).json()).toEqual({ ok: true, pushTransports: ["socket", "unified", "fcm"] });
-			expect(await pushOf(id)).toEqual({ transport: "fcm", token: "firebase-token" });
-		});
-	});
-
-	it("409 for fcm on a server without the Firebase key, changing nothing", async () => {
-		const token = await pair();
-		const id = await deviceId(token);
-		await setPush(token, { transport: "socket" });
-		const refused = await setPush(token, { transport: "fcm", token: "firebase-token" });
-		expect(refused.status).toBe(409);
-		expect(await refused.json()).toMatchObject({ error: "push_unsupported", pushTransports: ["socket", "unified"] });
-		expect(await pushOf(id)).toEqual({ transport: "socket", token: null });
-		const fresh = signIn();
-		const r = await register(fresh, { installationId: installationId(), name: "Phone", push: { transport: "fcm", token: "firebase-token" } });
-		expect(r.status).toBe(409);
-		expect((await device(fresh, "/me")).status).toBe(403);
+		const address = pushToken();
+		expect(await (await setPush(token, { transport: "unified", token: address })).json()).toEqual({ ok: true, pushTransports: ["socket", "unified"] });
+		expect(await pushOf(id)).toEqual({ transport: "unified", token: address });
 	});
 
 	it("400 for a malformed registration", async () => {
 		const token = await pair();
-		for (const bad of [{}, { transport: "pigeon" }, { transport: "fcm" }, { transport: "socket", token: "firebase-token" }]) {
+		for (const bad of [{}, { transport: "pigeon" }, { transport: "unified" }, { transport: "fcm", token: "firebase-token" }, { transport: "socket", token: pushToken() }]) {
 			expect((await setPush(token, bad)).status, JSON.stringify(bad)).toBe(400);
 			expect((await register(token, { installationId: installationId(), push: bad })).status, JSON.stringify(bad)).toBe(400);
 		}

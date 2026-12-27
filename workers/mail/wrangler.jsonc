@@ -38,5 +38,4 @@
   //   PUBSUB_TOPIC          projects/<project>/topics/gmail-push (unset: no Gmail push, mail is polled)
   //   PUBSUB_SA_EMAIL       the service account Pub/Sub pushes as: pubsub-push@<project>.iam.gserviceaccount.com
   //   MS_CLIENT_ID, MS_CLIENT_SECRET  (optional) Microsoft OAuth
-  //   FCM_SERVICE_ACCOUNT   (optional) Firebase service-account JSON: phones may also use Google's push ("fcm")
 }

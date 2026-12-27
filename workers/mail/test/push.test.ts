@@ -5,6 +5,7 @@ import { env as testEnv, runInDurableObject, SELF } from "cloudflare:test";
 import { FAKE_USERS, fakeAccessToken, fakeApiKey, fakeSessionToken } from "@coco/auth-sdk/testing";
 import { noticePush } from "@coco/items";
 import { CLOSE_ENDED, hubFor } from "@coco/push";
+import { capturePushes, pushToken } from "@coco/push/testing";
 import { encryptString } from "@coco/worker-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OWNER as ownerPrincipal } from "../src/keys";
@@ -58,36 +59,6 @@ const store = (r: Row) =>
 /** Mail lands as every provider delivers it: stored, then announced. */
 const arrive = (acc: { id: number }, ...rows: (string | Row)[]) => upsertRows(env, rows.map((r) => (typeof r === "string" ? row(acc, r) : r)));
 
-/** FCM configured with a throwaway service account; records what is sent. `busy-…` tokens fail, `gone-…` are dead. */
-async function withFcm(fn: (sent: { token: string; data: Data }[]) => Promise<void>) {
-	const kp = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
-	const der = new Uint8Array((await crypto.subtle.exportKey("pkcs8", kp.privateKey)) as ArrayBuffer);
-	env.FCM_SERVICE_ACCOUNT = JSON.stringify({ project_id: "test", client_email: "test@test", private_key: `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----` });
-	const sent: { token: string; data: Data }[] = [];
-	const realFetch = globalThis.fetch;
-	const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-		const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-		if (url.startsWith("https://oauth2.googleapis.com/")) return Response.json({ access_token: "t", expires_in: 3600 });
-		if (url.startsWith("https://fcm.googleapis.com/")) {
-			const { message } = JSON.parse(String(init?.body));
-			if (message.token.startsWith("busy-")) return new Response("busy", { status: 503 });
-			if (message.token.startsWith("gone-")) return Response.json({ error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }, { status: 404 });
-			sent.push({ token: message.token, data: message.data });
-			return Response.json({});
-		}
-		return realFetch(input, init);
-	});
-	const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-	try {
-		await fn(sent);
-	} finally {
-		spy.mockRestore();
-		quiet.mockRestore();
-		delete env.FCM_SERVICE_ACCOUNT;
-	}
-}
-const fcmToken = (kind = "good") => `${kind}-${unique()}`;
-
 const open: WebSocket[] = [];
 const upgrade = (auth: Auth) => SELF.fetch(`${BASE}/api/device/push/socket`, { headers: { upgrade: "websocket", ...auth } });
 async function connect(p: Phone) {
@@ -127,20 +98,17 @@ describe("registering", () => {
 		const p = phone();
 		expect(await put(p, { transport: "socket" })).toEqual({ status: 200, data: { ok: true, pushTransports: ["socket", "unified"] } });
 		expect(await device(p)).toEqual({ session_id: p.session, auth_user_id: 1, transport: "socket", token: null, preview: 1 });
-		for (const bad of [{}, { transport: "pigeon" }, { transport: "fcm" }, { transport: "socket", token: "a-token-of-google" }, { transport: "socket", preview: "no" }]) {
+		for (const bad of [{}, { transport: "pigeon" }, { transport: "unified" }, { transport: "fcm", token: "a-token-of-google" }, { transport: "socket", token: pushToken() }, { transport: "socket", preview: "no" }]) {
 			expect((await put(p, bad)).status).toBe(400);
 		}
-		expect(await put(p, { transport: "fcm", token: fcmToken() })).toMatchObject({ status: 409, data: { error: "push_unsupported", message: expect.any(String), pushTransports: ["socket", "unified"] } });
 		expect(await device(p)).toMatchObject({ transport: "socket" }); // nothing changed
-		await withFcm(async () => {
-			const token = fcmToken();
-			expect(await put(p, { transport: "fcm", token, preview: false })).toEqual({ status: 200, data: { ok: true, pushTransports: ["socket", "unified", "fcm"] } });
-			expect(await device(p)).toMatchObject({ transport: "fcm", token, preview: 0 });
-			// The same token from a new sign-in is the same phone: one row.
-			const again = phone();
-			expect((await put(again, { transport: "fcm", token })).status).toBe(200);
-			expect([await device(p), await device(again)]).toEqual([null, expect.objectContaining({ token })]);
-		});
+		const token = pushToken();
+		expect(await put(p, { transport: "unified", token, preview: false })).toEqual({ status: 200, data: { ok: true, pushTransports: ["socket", "unified"] } });
+		expect(await device(p)).toMatchObject({ transport: "unified", token, preview: 0 });
+		// The same address from a new sign-in is the same phone: one row.
+		const again = phone();
+		expect((await put(again, { transport: "unified", token })).status).toBe(200);
+		expect([await device(p), await device(again)]).toEqual([null, expect.objectContaining({ token })]);
 	});
 
 	it("is only for a signed-in phone: no cookies, API keys or agents; any grant may register", async () => {
@@ -162,11 +130,11 @@ describe("registering", () => {
 describe("new mail", () => {
 	it("is one kind=item push per phone; without preview, no subject, sender or snippet; encrypted headers are decrypted", async () => {
 		const acc = await account();
-		await withFcm(async (sent) => {
+		await capturePushes(async (sent) => {
 			const [full, plain] = [phone(), phone()];
-			const [t1, t2] = [fcmToken(), fcmToken()];
-			await put(full, { transport: "fcm", token: t1 });
-			await put(plain, { transport: "fcm", token: t2, preview: false });
+			const [t1, t2] = [pushToken(), pushToken()];
+			await put(full, { transport: "unified", token: t1 });
+			await put(plain, { transport: "unified", token: t2, preview: false });
 			const m = row(acc, "it1", { subject: `enc:${await encryptString(env.TOKEN_ENC_KEY, "Lunch?")}` });
 			await arrive(acc, m);
 			const base = {
@@ -189,10 +157,10 @@ describe("new mail", () => {
 		const outsider = await member({ accounts: [other.id] });
 		const sender = await member({ scopes: ["send"], accounts: null });
 		const agentLike = await member({ scopes: ["read", "seen"], accounts: null, perspective: "agent" });
-		await withFcm(async (sent) => {
+		await capturePushes(async (sent) => {
 			const phones = [phone(), reader.phone, outsider.phone, sender.phone, agentLike.phone];
-			const tokens = phones.map(() => fcmToken());
-			for (const [i, p] of phones.entries()) await put(p, { transport: "fcm", token: tokens[i] });
+			const tokens = phones.map(() => pushToken());
+			for (const [i, p] of phones.entries()) await put(p, { transport: "unified", token: tokens[i] });
 			const got = () => sent.splice(0).map((s) => `${tokens.indexOf(s.token)} ${s.data.id.split(":")[1]}`).sort();
 
 			await arrive(acc, "a");
@@ -213,17 +181,17 @@ describe("new mail", () => {
 
 	it("is pushed once per phone, also when announced twice at once; a failed send may be repeated", async () => {
 		const acc = await account();
-		await withFcm(async (sent) => {
-			const good = phone(), busy = phone(), token = fcmToken(), flaky = fcmToken("busy");
-			await put(good, { transport: "fcm", token });
-			await put(busy, { transport: "fcm", token: flaky });
+		await capturePushes(async (sent) => {
+			const good = phone(), busy = phone(), token = pushToken(), flaky = pushToken(`busy-${unique()}`);
+			await put(good, { transport: "unified", token });
+			await put(busy, { transport: "unified", token: flaky });
 			const m = row(acc, "once");
 			await store(m);
 			await Promise.all([notifyNewMail(env, acc.id, [m, m]), notifyNewMail(env, acc.id, [m])]);
 			expect(sent).toHaveLength(1);
 			// The busy phone's push failed, so nothing says it has had it.
 			expect((await env.DB.prepare("SELECT session_id FROM pushed").all()).results).toEqual([{ session_id: good.session }]);
-			await put(busy, { transport: "fcm", token: fcmToken() });
+			await put(busy, { transport: "unified", token: pushToken() });
 			await notifyNewMail(env, acc.id, [m]);
 			expect(sent).toHaveLength(2);
 			await Promise.all([1, 2, 3].map(() => notifyNewMail(env, acc.id, [m])));
@@ -241,12 +209,12 @@ describe("new mail", () => {
 		expect(s.got).toHaveLength(5);
 	});
 
-	it("skips phones silent for 30 days; a dead FCM token is forgotten", async () => {
+	it("skips phones silent for 30 days; an address that is gone is forgotten", async () => {
 		const acc = await account();
-		await withFcm(async (sent) => {
+		await capturePushes(async (sent) => {
 			const silent = phone(), dead = phone();
-			await put(silent, { transport: "fcm", token: fcmToken() });
-			await put(dead, { transport: "fcm", token: fcmToken("gone") });
+			await put(silent, { transport: "unified", token: pushToken() });
+			await put(dead, { transport: "unified", token: pushToken(`gone-${unique()}`) });
 			await env.DB.prepare("UPDATE devices SET last_seen = ? WHERE session_id = ?").bind(Date.now() - PUSH_MAX_IDLE_MS - 1, silent.session).run();
 			await arrive(acc, "x");
 			expect(sent).toEqual([]);
@@ -257,21 +225,6 @@ describe("new mail", () => {
 			await arrive(acc, "y");
 			expect(sent).toHaveLength(1);
 		});
-	});
-
-	it("works for socket phones without a Firebase key, which only stops the fcm ones", async () => {
-		const acc = await account(), sock = phone(), google = phone(), token = fcmToken();
-		await put(sock, { transport: "socket" });
-		await withFcm(async () => void (await put(google, { transport: "fcm", token })));
-		const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-		try {
-			await arrive(acc, "n");
-		} finally {
-			quiet.mockRestore();
-		}
-		const s = await connect(sock);
-		await vi.waitFor(() => expect(s.ids()).toEqual([`${acc.id}:n`]));
-		expect(await device(google)).toMatchObject({ token }); // kept for when the key is back
 	});
 });
 
@@ -337,11 +290,11 @@ describe("the push socket", () => {
 
 	it("owner notices go to the owner's phones only, over either transport", async () => {
 		const m = await member({ accounts: null });
-		const sock = phone(), google = phone(), token = fcmToken(), theirs = fcmToken();
+		const sock = phone(), through = phone(), token = pushToken(), theirs = pushToken();
 		await put(sock, { transport: "socket" });
-		await withFcm(async (sent) => {
-			await put(google, { transport: "fcm", token });
-			await put(m.phone, { transport: "fcm", token: theirs });
+		await capturePushes(async (sent) => {
+			await put(through, { transport: "unified", token });
+			await put(m.phone, { transport: "unified", token: theirs });
 			await notifyOwner(env, noticePush("mail", "storage", "full"));
 			expect(sent).toEqual([{ token, data: { kind: "notice", app: "mail", notice: "storage", message: "full" } }]);
 		});

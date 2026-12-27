@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { ALICE, BASE, MALLORY, OWNER, capturePushes, dose, fcmPhone, phone, pill, signIn, stockEntry, sync, v1 } from "./helpers";
+import { ALICE, BASE, MALLORY, OWNER, capturePushes, dose, unifiedPhone, phone, pill, signIn, stockEntry, sync, v1 } from "./helpers";
 
 const T = Date.parse("2026-12-20T08:00:00Z");
 
@@ -141,11 +141,11 @@ describe("sync", () => {
 describe("push", () => {
 	it("nudges the user's other phones, not the one that synced", async () => {
 		await capturePushes(async (pushes) => {
-			const here = await fcmPhone();
-			const there = await fcmPhone();
+			const here = await unifiedPhone();
+			const there = await unifiedPhone();
 			const p = pill();
 			await sync(here.token, { pills: [p] });
-			expect(pushes.map((x) => x.token)).toEqual([there.fcmToken]);
+			expect(pushes.map((x) => x.token)).toEqual([there.address]);
 			expect(pushes[0].data).toEqual({ kind: "sync", app: "pills" });
 			// Nothing changed, nothing sent.
 			pushes.length = 0;
@@ -156,7 +156,7 @@ describe("push", () => {
 
 	it("sends a test notification to every phone", async () => {
 		await capturePushes(async (pushes) => {
-			const a = await fcmPhone(ALICE);
+			const a = await unifiedPhone(ALICE);
 			const r = await v1(a.token, "/test-push", { method: "POST", body: {} });
 			expect(r.data).toEqual({ devices: 1, delivered: 1, waiting: 0 });
 			expect(pushes.at(-1)?.data).toMatchObject({ kind: "notice", app: "pills", notice: "test" });

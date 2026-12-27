@@ -68,14 +68,14 @@ Secrets (`npx wrangler secret put NAME` inside the worker folder; locally in `.d
 | Worker | Secrets |
 |---|---|
 | auth | `AUTH_SIGNING_KEYS`, `PASSWORD_PEPPER`; `SETUP_TOKEN` only until the owner exists (all three from `npm run keygen -w @coco/auth-worker`) |
-| mail | `TOKEN_ENC_KEY`, `SESSION_SECRET` (OAuth state, connect tickets, `/img` links), `GOOGLE_CLIENT_SECRET`; optional `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `FCM_SERVICE_ACCOUNT` (Google push) |
-| messenger | optional `FCM_SERVICE_ACCOUNT` |
+| mail | `TOKEN_ENC_KEY`, `SESSION_SECRET` (OAuth state, connect tickets, `/img` links), `GOOGLE_CLIENT_SECRET`; optional `MS_CLIENT_ID`, `MS_CLIENT_SECRET` |
+| messenger | none |
 | birthday | none |
 | dialer | none |
-| calendar | optional `FCM_SERVICE_ACCOUNT` (without it phones only sync when opened or every few hours) |
-| pills | optional `FCM_SERVICE_ACCOUNT` (without it phones only sync when opened or every few hours) |
+| calendar | none |
+| pills | none |
 | assistant | none (each user gives their ElevenLabs and DeepSeek keys on the page) |
-| jobs | optional `FCM_SERVICE_ACCOUNT` (without it phones use their own connection) |
+| jobs | none |
 | push | `SEALING_KEY` (32 random bytes, base64: seals the people's own Firebase keys) |
 | ai | `OPENCODE_API_KEY` (OpenCode Go key; without it Workers AI answers, or what the app set in `AI_URL`, docs/ai/API.md) |
 
@@ -104,10 +104,6 @@ Only what more than one product needs and that behaves identically everywhere. P
   (base64url) / `randomHex` / `randomBytes`, HMAC-SHA256, `signToken` / `verifyToken` (short-lived signed payloads:
   OAuth state, tickets, image links), `encryptString` / `decryptString` (AES-256-GCM; mail's provider refresh
   tokens). The formats are pinned by fixed test vectors, because mail stores these blobs.
-- `fcm`: `createFcm(serviceAccountJson)` → `send(token, data, { priority, ttlSec, collapseKey })`, returning
-  `{ ok }` or `{ ok: false, status, error, unregistered }`. It signs the service-account JWT (RS256), caches the
-  access token per isolate (concurrent sends share one exchange). Who to notify, payloads and what to do with dead
-  tokens stay in the product (`messenger/src/push.ts` and `mail/src/push.ts`, both through `@coco/push`).
 - `hono`: `jsonErrorHandler()` (`HttpError` → `{ error }` + status, `HTTPException` passthrough, other errors logged
   and answered `500`), `jsonNotFound`, `cocoSecureHeaders()`, `noStore()`, `readJsonObject(c, { maxBytes })`
   (400 / 413), `intParam`, `clampLimit`.
@@ -196,6 +192,5 @@ Its own tests: `npm test -w @coco/web-ui`.
    product route calling `webLogin` / `webCompleteMfa` / `webLogout`. Keep a local row per Coco user keyed by
    `identity.userId` (see `messenger/src/auth.ts` `localUser`, `mail/src/keys.ts` `personFor`).
 5. Search, push payloads and the sidebar: `searchRoute`, `itemPush` / `syncPush`, `view` / `group` / `sidebar` from
-   `@coco/items`; push transport: `@coco/push` for a phone that may choose how it is reached, else
-   `createFcm(env.FCM_SERVICE_ACCOUNT)` from the kit. Web pages: `@coco/web-ui`, no styles of their own.
+   `@coco/items`; push: `@coco/push`. Web pages: `@coco/web-ui`, no styles of their own.
 6. `npm install` at the root, then `npm run typecheck` and `npm test`.

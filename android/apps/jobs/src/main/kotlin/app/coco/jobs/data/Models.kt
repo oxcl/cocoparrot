@@ -563,7 +563,7 @@ data class Run(
 /** With the [pushTransports] the server can use. */
 @Serializable data class DeviceResponse(val deviceId: String, val pushTransports: List<String> = emptyList())
 
-/** [transport]: `fcm`, `socket`, or `none` (it gets no notifications). */
+/** [transport]: `unified`, `socket`, or `none` (it gets no notifications). */
 @Serializable data class Device(val id: String, val name: String = "", val lastSeenAt: Long = 0, val transport: String = "none")
 
 @Serializable data class DevicesResponse(val devices: List<Device> = emptyList())

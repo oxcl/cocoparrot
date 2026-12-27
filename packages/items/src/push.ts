@@ -1,11 +1,11 @@
 import type { CocoItem } from "./item";
 
 /**
- * Push payloads (FCM data messages: every value a string), the same for every app (docs/SHARED.md §5). The phone's
+ * Push payloads (every value a string), the same for every app (docs/SHARED.md §5). The phone's
  * `core:push` reads `kind` and builds the notification itself.
  */
 
-/** FCM caps a data message at 4 KB: a preview never needs more than this much text. */
+/** A push service takes about 4 KB: a preview never needs more than this much text. */
 export const PUSH_SNIPPET_MAX = 1000;
 
 /**

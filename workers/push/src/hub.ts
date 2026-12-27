@@ -1,8 +1,8 @@
 // The phone's Durable Object, which here also knows when the phone's next alarm is due: some phones drop the alarms of an
 // app they put to sleep, and a push at that time wakes it. An alarm of the object's own, so no cron has to look.
-import { deliver, hubFor, PushHub as Connection } from "@coco/push";
-import { APP, sender, type AppEnv } from "./lib";
-import type { Phone } from "./phones";
+import { hubFor, PushHub as Connection } from "@coco/push";
+import { APP, type AppEnv } from "./lib";
+import { REACHABLE, send, type ReachablePhone } from "./send";
 
 interface Wake {
 	at: number;
@@ -31,16 +31,11 @@ export class PushHub extends Connection {
 
 	async #wake(id: string): Promise<void> {
 		const env = this.env as unknown as AppEnv;
-		const phone = await env.DB.prepare(
-			`SELECT p.id, p.session_id, p.push_transport, p.push_token, f.sealed_key FROM phones p
-			 LEFT JOIN firebase f ON f.user_id = p.user_id AND p.push_transport = 'fcm' WHERE p.id = ?`,
-		)
-			.bind(id)
-			.first<Phone & { sealed_key: string | null }>();
+		const phone = await env.DB.prepare(`SELECT ${REACHABLE} WHERE p.id = ?`).bind(id).first<ReachablePhone>();
 		if (!phone) return;
 		const data = { kind: "sync", app: APP };
 		if (phone.push_transport === "socket") return void (await this.deliver(phone.session_id, data));
-		await deliver(await sender(env, phone.sealed_key), [{ id, sessionId: phone.session_id, transport: phone.push_transport, token: phone.push_token }], data);
+		await send(env, phone, data);
 	}
 }
 

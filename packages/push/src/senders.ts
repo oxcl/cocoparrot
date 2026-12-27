@@ -5,16 +5,9 @@
  * Who is notified, about what, and whether the phone may still be told stays in the product: it calls {@link deliver}
  * with the phones it has just checked.
  */
-import { createFcm, parseServiceAccount } from "@coco/worker-kit";
 import { hubFor, type PushHubEnv } from "./hub";
 import type { PushTransport } from "./registration";
 import { parseWebPushAddress, sendWebPush } from "./webpush";
-
-/** What a worker that pushes needs: the hub binding, and the Firebase key if it offers Google's push. */
-export interface PushEnv extends PushHubEnv {
-	/** Firebase service-account JSON (a secret); unset = this server has no "fcm". */
-	FCM_SERVICE_ACCOUNT?: string;
-}
 
 /** One phone to deliver to, as registered. */
 export interface PushTarget {
@@ -27,44 +20,23 @@ export interface PushTarget {
 }
 
 /**
- * `waiting`: the phone isn't connected now and gets it when it connects. `gone`: the registration is dead for good (app uninstalled, token rotated), forget it.
+ * `waiting`: the phone isn't connected now and gets it when it connects. `gone`: the registration is dead for good (app uninstalled), forget it.
  */
 export type PushResult = { ok: true; waiting?: boolean } | { ok: false; gone: boolean; error: string };
 
 export interface PushSender {
-	/** Can this deployment send through it? */
-	available(env: PushEnv): boolean;
 	/** Checks the address a phone registers; null for a transport that needs none. */
 	validToken: ((token: string) => boolean) | null;
 	/** Sends one data message (or accepts it for later). May throw. */
-	send(env: PushEnv, to: PushTarget, data: Record<string, string>): Promise<PushResult>;
+	send(env: PushHubEnv, to: PushTarget, data: Record<string, string>): Promise<PushResult>;
 	/** The phone's registration ended: let go of what is held for it. */
-	end?(env: PushEnv, device: { id: string; sessionId: string }): Promise<void>;
+	end?(env: PushHubEnv, device: { id: string; sessionId: string }): Promise<void>;
 	/** The user may now read only these containers: let go of the items held from any other. May throw. */
-	keepContainers?(env: PushEnv, deviceId: string, containers: string[]): Promise<void>;
+	keepContainers?(env: PushHubEnv, deviceId: string, containers: string[]): Promise<void>;
 }
-
-const fcm: PushSender = {
-	available(env) {
-		if (!env.FCM_SERVICE_ACCOUNT) return false;
-		try {
-			parseServiceAccount(env.FCM_SERVICE_ACCOUNT);
-			return true;
-		} catch (err) {
-			console.error("FCM_SERVICE_ACCOUNT is not a valid service-account JSON", String(err));
-			return false;
-		}
-	},
-	validToken: (token) => token.length >= 8 && token.length <= 4096,
-	async send(env, to, data) {
-		const r = await createFcm(env.FCM_SERVICE_ACCOUNT!).send(to.token!, data, { ttlSec: data.expiresAt ? (Number(data.expiresAt) - Date.now()) / 1000 : undefined });
-		return r.ok ? { ok: true } : { ok: false, gone: r.unregistered, error: `${r.status} ${r.error}` };
-	},
-};
 
 /** The phone's own connection (hub.ts). A phone that is away gets its messages when it connects again. */
 const socket: PushSender = {
-	available: () => true,
 	validToken: null,
 	async send(env, to, data) {
 		return { ok: true, waiting: !(await hubFor(env, to.id).deliver(to.sessionId, data)) };
@@ -75,7 +47,6 @@ const socket: PushSender = {
 
 /** UnifiedPush: another app on the phone (Coco, ntfy) receives for all of them. The token is a {@link WebPushAddress}. */
 const unified: PushSender = {
-	available: () => true,
 	validToken: (token) => parseWebPushAddress(token) !== null,
 	async send(_env, to, data) {
 		const res = await sendWebPush(parseWebPushAddress(to.token!)!, data);
@@ -84,15 +55,12 @@ const unified: PushSender = {
 	},
 };
 
-export const SENDERS = { socket, unified, fcm } satisfies Record<string, PushSender>;
+export const SENDERS = { socket, unified } satisfies Record<string, PushSender>;
 export type SendingTransport = keyof typeof SENDERS;
 
-async function sendOne(env: PushEnv, target: PushTarget, transport: SendingTransport, data: Record<string, string>): Promise<PushResult> {
-	const sender: PushSender = SENDERS[transport];
-	// A phone may still be registered for a transport this deployment has lost (the Firebase key was removed).
-	if (!sender.available(env)) return { ok: false, gone: false, error: `this server can't send "${transport}"` };
+async function sendOne(env: PushHubEnv, target: PushTarget, transport: SendingTransport, data: Record<string, string>): Promise<PushResult> {
 	try {
-		return await sender.send(env, target, data);
+		return await SENDERS[transport].send(env, target, data);
 	} catch (err) {
 		return { ok: false, gone: false, error: String(err) };
 	}
@@ -105,7 +73,7 @@ async function sendOne(env: PushEnv, target: PushTarget, transport: SendingTrans
  * went (to send a message only once, to keep diagnostics) passes `report`.
  */
 export async function deliver<T extends PushTarget>(
-	env: PushEnv,
+	env: PushHubEnv,
 	to: T[],
 	data: Record<string, string>,
 	report?: (target: T, result: PushResult) => void | Promise<void>,
@@ -126,10 +94,11 @@ export async function deliver<T extends PushTarget>(
 }
 
 /** A phone's registration ended (signed out, removed, disabled, another transport chosen). Never throws. */
-export async function endPush(env: PushEnv, device: { id: string; sessionId: string; transport: PushTransport }): Promise<void> {
+export async function endPush(env: PushHubEnv, device: { id: string; sessionId: string; transport: PushTransport }): Promise<void> {
 	if (device.transport === "none") return;
 	try {
-		await SENDERS[device.transport].end?.(env, device);
+		const sender: PushSender = SENDERS[device.transport];
+		await sender.end?.(env, device);
 	} catch (err) {
 		console.error("ending push failed", device.transport, device.id, String(err));
 	}
@@ -139,7 +108,7 @@ export async function endPush(env: PushEnv, device: { id: string; sessionId: str
  * The phone's user lost access to something: items still held for the phone are forgotten unless they are from one of
  * these containers. Throws when that failed, so that the change is reported as failed and gets repeated.
  */
-export async function keepContainers(env: PushEnv, device: { id: string; transport: PushTransport }, containers: string[]): Promise<void> {
+export async function keepContainers(env: PushHubEnv, device: { id: string; transport: PushTransport }, containers: string[]): Promise<void> {
 	if (device.transport === "none") return;
 	const sender: PushSender = SENDERS[device.transport];
 	await sender.keepContainers?.(env, device.id, containers);
