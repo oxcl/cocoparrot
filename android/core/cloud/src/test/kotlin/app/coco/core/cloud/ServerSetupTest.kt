@@ -180,6 +180,29 @@ class ServerSetupTest {
     assertTrue("""{"type":"inherit","name":"AI_KEY"}""" in cloudflare.settings.getValue("coco-ai"))
   }
 
+  @Test fun searchGoesWithChatGpt_orHasAKeyOfItsOwn() = runTest {
+    for (w in listOf("auth", "push")) workers["coco-$w"] = made(w, 2)
+    fun ai(vararg vars: Pair<String, String?>) {
+      workers["coco-ai"] = made("ai", 2).dropLast(1) + vars.joinToString("") { (name, value) -> if (value == null) """,{"type":"secret_text","name":"$name"}""" else """,{"type":"plain_text","name":"$name","text":"$value"}""" } + "]"
+    }
+    ai("AI_URL" to "chatgpt", "CHATGPT_LOGIN" to null)
+    assertEquals(AiChoice.ChatGpt, setup().ai().search)
+    setup().setAi("push", AiPart.Search, AiChoice.Exa, "k") {}
+    val exa = cloudflare.settings.getValue("coco-ai")
+    assertTrue(exa, """"name":"SEARCH_URL","text":"exa"""" in exa && """{"type":"secret_text","name":"SEARCH_KEY","text":"k"}""" in exa && """{"type":"inherit","name":"CHATGPT_LOGIN"}""" in exa)
+
+    ai("AI_URL" to "cloudflare", "SEARCH_URL" to "tinyfish", "SEARCH_KEY" to null)
+    assertEquals(AiSetting(AiChoice.Cloudflare, ownSearch = AiChoice.TinyFish), setup().ai())
+    // Text is chosen anew: the search and its key stay.
+    setup().setAi("push", AiPart.Text, AiChoice.Off, null) {}
+    val text = cloudflare.settings.getValue("coco-ai")
+    assertTrue(text, listOf("SEARCH_URL", "SEARCH_KEY").all { """{"type":"inherit","name":"$it"}""" in text })
+    setup().setAi("push", AiPart.Search, AiChoice.Off, null) {}
+    assertFalse("SEARCH_KEY" in cloudflare.settings.getValue("coco-ai"))
+    ai("AI_URL" to "cloudflare")
+    assertEquals(AiChoice.Off, setup().ai().search)
+  }
+
   @Test fun filesAreOnlyThereForThoseWhoWantThem_andStay() = runTest {
     cloudflare.buckets = null
     setup().setUp("jobs")

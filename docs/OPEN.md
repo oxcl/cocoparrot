@@ -109,7 +109,8 @@ Every app starts the same way: `core:onboarding`. An app says what is its own (`
 **AI is chosen in Coco Hub**, once for all apps on the server: after signing in to Cloudflare there, and later on its first page.
 For reading and writing: Cloudflare's own models, the person's ChatGPT plan, any service that speaks OpenAI's protocol, a key
 somebody put on the server by hand, or none. For voice to text the same choices apart (`AiPart`); until it is chosen it goes with the
-first, and is off when that is a service of one's own. The Hub sets up Coco AI on the person's account and tells it whom to ask (`CloudSync.setAi`; [`docs/ai/API.md`](ai/API.md),
+first, and is off when that is a service of one's own. For web search: ChatGPT, Exa or TinyFish (with a key), or nobody; until it is
+chosen ChatGPT does it where it answers in text. The Hub sets up Coco AI on the person's account and tells it whom to ask (`CloudSync.setAi`; [`docs/ai/API.md`](ai/API.md),
 "Provider"). An app only says what AI does in it (`Onboarding.ai`), and its account page shows the choice and opens the Hub's page.
 Coco AI is packed into the Hub (`cocoServer { ai = true }`) and, to keep it up to date, into every app whose worker calls it.
 

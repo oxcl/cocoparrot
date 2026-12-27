@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StepRequest } from "@coco/ai-sdk";
 import { step } from "../src/step";
 import { transcribe, type VoiceEnv } from "../src/transcribe";
+import { read, search } from "../src/web";
 
 const jwt = (name: string, endsIn: number) => `x.${btoa(JSON.stringify({ name, exp: Math.floor(Date.now() / 1000) + endsIn }))}.x`;
 const HOUR = 3600;
@@ -110,10 +111,46 @@ describe("ChatGPT plan", () => {
 	});
 
 	it("says when the plan is used up, and an answer that is cut off is none", async () => {
-		answer = () => Response.json({ error: { type: "usage_limit_reached" } }, { status: 429 });
-		expect(await step(signedIn(), req)).toMatchObject({ message: "Your ChatGPT plan's limit is used up for now" });
+		answer = () => Response.json({ error: { type: "usage_limit_reached", resets_at: 1_900_000_000 } }, { status: 429 });
+		expect(await step(signedIn(), req)).toEqual({ error: "ai_used_up", status: 429, message: "What your AI plan allows is used up for now", retryAt: 1_900_000_000_000 });
 		answer = () => sse({ type: "response.output_text.delta", delta: "Not" });
 		expect(await step(signedIn(), req)).toMatchObject({ error: "ai_unavailable" });
+	});
+
+	it("work goes to Sol, and to Luna in a plan without it", async () => {
+		answer = finished;
+		await step(signedIn(), { ...req, feature: "work" });
+		expect(calls.at(-1)!.body).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "medium" } });
+		answer = () => (calls.at(-1)!.body.model === "gpt-6.2-sol" ? Response.json({ detail: "not supported" }, { status: 400 }) : finished());
+		expect(await step(signedIn(), { ...req, feature: "work" })).toMatchObject({ text: "Not found." });
+		expect(calls.at(-1)!.body.model).toBe("gpt-6-luna");
+	});
+
+	const browsed = (action: object | null, said: object) =>
+		sse(
+			...(action ? [{ type: "response.output_item.done", item: { type: "web_search_call", action } }] : []),
+			{ type: "response.output_item.done", item: { type: "message", content: [{ type: "output_text", text: JSON.stringify(said) }] } },
+			{ type: "response.completed", response: {} },
+		);
+
+	it("searches, and an answer without a search is none", async () => {
+		const results = [{ title: "A", url: "https://a.example/x?utm_source=openai", text: "About it", publishedAt: null }, { title: "B", url: "http://10.0.0.1/", text: "", publishedAt: null }];
+		answer = () => browsed({ type: "search" }, { results });
+		expect(await search(signedIn(), { userId: 1, query: "it" })).toEqual({ results: [{ title: "A", url: "https://a.example/x", text: "About it" }] });
+		expect(calls.at(-1)!.body).toMatchObject({ model: "gpt-6-luna", tools: [{ type: "web_search" }], text: { format: { type: "json_schema" } } });
+		answer = () => browsed(null, { results });
+		expect(await search(signedIn(), { userId: 1, query: "it" })).toMatchObject({ error: "ai_unavailable" });
+	});
+
+	it("reads a page only when it really opened it", async () => {
+		const openai = globalThis.fetch;
+		vi.stubGlobal("fetch", async (url: string, init: RequestInit) => (url.startsWith("https://jobs.example/") ? new Response("no robots", { status: 403 }) : openai(url, init)));
+		const said = { opened: true, title: "Job", text: "Do things" };
+		const page = { userId: 1, url: "https://jobs.example/1" };
+		answer = () => browsed({ type: "open_page", url: "https://jobs.example/1" }, said);
+		expect(await read(signedIn(), page)).toEqual({ url: page.url, title: "Job", text: "Do things", truncated: false });
+		answer = () => browsed({ type: "search" }, said);
+		expect(await read(signedIn(), page)).toMatchObject({ error: "page_unreadable" });
 	});
 
 	it("writes down speech, a recording a second time when the login had to be renewed", async () => {

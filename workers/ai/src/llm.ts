@@ -2,7 +2,8 @@
 // `complete` (the whole assistant message, for tool calls). A call that fails, answers an error body, answers nothing, or
 // whose answer is rejected, throws LlmUnavailableError.
 
-import { ProviderError, type CallOptions, type LlmRequest } from "./call";
+import type { AiError } from "@coco/ai-sdk";
+import { ProviderError, refused, type CallOptions, type LlmRequest } from "./call";
 import { MODEL, respond, type ChatGptEnv } from "./chatgpt";
 
 /** Where the calls go. A provider with a `url` speaks the OpenAI chat-completions protocol; the others are Workers AI and the person's ChatGPT plan. */
@@ -94,14 +95,21 @@ export interface ChatOptions<T> extends CallOptions {
 /** What the person can do something about. */
 const SAID: Record<string, string> = {
 	signed_out: "ChatGPT ended the sign-in. Sign in again in Coco Hub, under AI.",
-	limit: "Your ChatGPT plan's limit is used up for now",
+	limit: "What your AI plan allows is used up for now",
+	key: "The key for web search isn't accepted. Put in another in Coco Hub, under AI.",
 };
 
 /** The provider failed. The message is for the person; the provider's bodies and the key are never put into it. */
 export class LlmUnavailableError extends Error {
-	constructor(kind?: string) {
+	constructor(readonly kind?: string, readonly retryAt?: number) {
 		super(SAID[kind ?? ""] ?? "The AI is unavailable right now");
 		this.name = "LlmUnavailableError";
+	}
+
+	/** As the caller of Coco AI gets it. */
+	get answer(): AiError {
+		if (this.kind === "limit") return { error: "ai_used_up", status: 429, message: this.message, ...(this.retryAt ? { retryAt: this.retryAt } : {}) };
+		return { error: "ai_unavailable", status: 502, message: this.message };
 	}
 }
 
@@ -129,7 +137,7 @@ export async function complete<T>(env: LlmEnv, opts: CallOptions, request: LlmRe
 export function unavailable(provider: string | undefined, e: unknown): LlmUnavailableError {
 	const kind = e instanceof ProviderError ? e.kind : "bad_output";
 	console.error("llm provider failed", provider, kind);
-	return new LlmUnavailableError(kind);
+	return new LlmUnavailableError(kind, e instanceof ProviderError ? e.retryAt : undefined);
 }
 
 /** One system and one user message, answered in text. */
@@ -172,7 +180,7 @@ async function post(p: Provider, url: string, opts: CallOptions, headers: Record
 	}
 	if (!res.ok) {
 		await res.body?.cancel().catch(() => {});
-		throw new ProviderError(`http_${res.status}`);
+		throw refused(res);
 	}
 	try {
 		return await res.json();
@@ -188,8 +196,13 @@ async function runWorkersAi(env: LlmEnv, p: Provider, opts: CallOptions, content
 	const input = only ? { ...content, tools: content.tools.filter((t: any) => t.function.name === only), tool_choice: "required" } : content;
 	try {
 		return await env.AI.run(p.model as never, input as never, { signal: AbortSignal.timeout(opts.timeoutMs) } as never);
-	} catch {
-		// Its message may quote the prompt. Most often the day's free share is used up.
-		throw new ProviderError("workers_ai");
+	} catch (e) {
+		throw workersAiError(e);
 	}
+}
+
+/** Its message may quote the prompt, so only this is told of it: whether the day's free share, which begins again at 00:00 UTC, is used up. */
+export function workersAiError(e: unknown): ProviderError {
+	const usedUp = /\b4006\b|\bneurons\b/i.test(e instanceof Error ? e.message : "");
+	return usedUp ? new ProviderError("limit", new Date().setUTCHours(24, 0, 0, 0)) : new ProviderError("workers_ai");
 }

@@ -50,11 +50,12 @@ describe("whom to ask", () => {
 		expect((run.mock.calls[0][1] as { tools: unknown[] }).tools).toHaveLength(1);
 	});
 
-	it("a refusal of Workers AI is ai_unavailable, and what it says isn't logged", async () => {
+	it("what Workers AI says when it refuses isn't logged", async () => {
 		const log = vi.spyOn(console, "error").mockImplementation(() => {});
 		const run = async () => { throw new Error("4006: you have used up your daily share: hi"); };
-		expect(await step({ AI: { run } as never }, req)).toMatchObject({ error: "ai_unavailable" });
-		expect(log.mock.calls).toEqual([["llm provider failed", "workers-ai", "workers_ai"]]);
+		expect(await step({ AI: { run } as never }, req)).toMatchObject({ error: "ai_used_up" });
+		expect(await step({ AI: { run: async () => { throw new Error("5007: hi"); } } as never }, req)).toMatchObject({ error: "ai_unavailable" });
+		expect(log.mock.calls).toEqual([["llm provider failed", "workers-ai", "limit"], ["llm provider failed", "workers-ai", "workers_ai"]]);
 		log.mockRestore();
 	});
 });

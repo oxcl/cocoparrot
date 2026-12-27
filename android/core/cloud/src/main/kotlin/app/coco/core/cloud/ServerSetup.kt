@@ -125,32 +125,37 @@ class ServerSetup(
       OFF -> AiChoice.Off
       CLOUDFLARE -> AiChoice.Cloudflare
       CHATGPT -> AiChoice.ChatGpt
+      EXA -> AiChoice.Exa
+      TINYFISH -> AiChoice.TinyFish
       else -> AiChoice.Own(url, vars[part.model].orEmpty())
     }
     val byHand = HAND_KEY in vars
-    return AiSetting(chosen(AiPart.Text) ?: if (byHand) AiChoice.ByHand else AiChoice.Cloudflare, chosen(AiPart.Voice), byHand, LOGIN in vars)
+    return AiSetting(chosen(AiPart.Text) ?: if (byHand) AiChoice.ByHand else AiChoice.Cloudflare, chosen(AiPart.Voice), byHand, LOGIN in vars, chosen(AiPart.Search))
   }
 
   /**
-   * Sets up Coco AI if it isn't there and tells it who does [part]. [secret]: the key for [AiChoice.Own], the login for
+   * Sets up Coco AI if it isn't there and tells it who does [part]. [secret]: the key where [AiChoice.hasKey], the login for
    * [AiChoice.ChatGpt]; null: the one that is there stays.
    */
   suspend fun setAi(worker: String, part: AiPart, choice: AiChoice, secret: String?, progress: SetupProgress) {
     setUp(worker, withAi = true, progress)
     progress.now("Setting up AI")
-    val after = ai().with(part, choice)
+    val now = ai()
+    val after = now.with(part, choice)
     val name = if (choice == AiChoice.ChatGpt) LOGIN else part.key
     val new = when (choice) {
       AiChoice.Off -> listOf(text(part.url, OFF))
       AiChoice.Cloudflare -> listOf(text(part.url, CLOUDFLARE))
       AiChoice.ChatGpt -> listOf(text(part.url, CHATGPT))
+      AiChoice.Exa -> listOf(text(part.url, EXA))
+      AiChoice.TinyFish -> listOf(text(part.url, TINYFISH))
       AiChoice.ByHand -> emptyList()
       is AiChoice.Own -> listOf(text(part.url, choice.url), text(part.model, choice.model))
     } + listOfNotNull(secret?.takeIf { it.isNotEmpty() }?.let { buildJsonObject { put("type", "secret_text"); put("name", name); put("text", it) } })
     // What isn't named any more is gone: an old key too, and a login nobody uses.
     val gone = buildSet {
       addAll(listOf(part.url, part.model))
-      if (secret != null || choice !is AiChoice.Own) add(part.key)
+      if (secret != null || !choice.hasKey) add(part.key)
       if (!after.chatGpt || (choice == AiChoice.ChatGpt && secret != null)) add(LOGIN)
     }
     val kept = api.bindings(account, AI_NAME).mapNotNull { it.text("name") } - gone
@@ -396,11 +401,13 @@ class ServerSetup(
     const val AI = "ai"
     const val AI_NAME = "coco-ai"
 
-    // What Coco AI reads (workers/ai, llm.ts and transcribe.ts), besides the settings of each AiPart.
+    // What Coco AI reads (workers/ai, llm.ts, transcribe.ts and web.ts), besides the settings of each AiPart.
     const val LOGIN = "CHATGPT_LOGIN"
     const val OFF = "off"
     const val CLOUDFLARE = "cloudflare"
     const val CHATGPT = "chatgpt"
+    const val EXA = "exa"
+    const val TINYFISH = "tinyfish"
     /** A key of OpenCode Go that somebody put on the server. */
     const val HAND_KEY = "OPENCODE_API_KEY"
 
