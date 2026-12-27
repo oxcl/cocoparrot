@@ -7,8 +7,8 @@
 # One release per app, tagged <app> and moved to each new build, so its link always gives the newest APK:
 #   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (Coco itself: coco.apk; and …-foss.apk when it has a foss build:
 # no Google code, no servers set). Signed with the key every Coco app shares (README, "Keystores").
-# build needs ANDROID_HOME, VERSION_CODE, COCO_KEYSTORE and COCO_KEYSTORE_PASSWORD (files), and the app's
-# google-services.json in place for its Google push; publish needs GH_TOKEN and VERSION_CODE.
+# build needs ANDROID_HOME, VERSION_CODE, COCO_KEYSTORE and COCO_KEYSTORE_PASSWORD (files);
+# publish needs GH_TOKEN and VERSION_CODE.
 set -euo pipefail
 cd "$(dirname "$0")"
 KEY=4852d9ae1b8f36ff1a64a5ad986943795e817783b5774a0606bb930f61e04ad1 # SHA-256 of the shared key's certificate
@@ -49,6 +49,11 @@ sign() {
     { echo "$2 isn't signed with the shared key." >&2; exit 1; }
 }
 
+# Fails when APK $1 has $2 in it: class names in the code, and addresses anywhere (`unzip -p` puts out every file). No early end (-q): pipefail.
+lacks() {
+  if [ "$(unzip -p "$1" | sed 's/login\.cocoparrot\.com//g' | grep -acF "$2")" != 0 ]; then echo "$2 is in $1" >&2; exit 1; fi
+}
+
 build() {
   local app=$1 dir=out/$1 name
   name=$(apk "$app")
@@ -57,14 +62,15 @@ build() {
   if [ -d "apps/$app/build/outputs/apk/foss" ]; then
     cp "apps/$app/build/outputs/apk/full/release/"*.apk "$dir/$name.apk"
     cp "apps/$app/build/outputs/apk/foss/release/"*.apk "$dir/$name-foss.apk"
-    for unwanted in com/google/firebase com/google/android/gms cocoparrot.com; do
-      # The page that leads back from Cloudflare (workers/login) is the one address of ours there.
-      # Class names in the code, and addresses anywhere: `unzip -p` puts out every file of the APK. No early end (-q): pipefail.
-      if [ "$(unzip -p "$dir/$name-foss.apk" | sed 's/login\.cocoparrot\.com//g' | grep -acF "$unwanted")" != 0 ]; then echo "$unwanted is in the foss build of $app" >&2; exit 1; fi
-    done
+    # The page that leads back from Cloudflare (workers/login) is the one address of ours there.
+    lacks "$dir/$name-foss.apk" cocoparrot.com
   else
     cp "apps/$app/build/outputs/apk/release/"*.apk "$dir/$name.apk"
   fi
+  # Google's code is only in the Hub's own build.
+  for apk in "$dir"/*.apk; do
+    if [ "$apk" != "$dir/coco.apk" ]; then lacks "$apk" com/google/firebase; lacks "$apk" com/google/android/gms; fi
+  done
   for apk in "$dir"/*.apk; do sign "$app" "$apk"; done
 }
 

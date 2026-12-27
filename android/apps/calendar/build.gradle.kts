@@ -15,9 +15,6 @@ android {
   }
 }
 
-// After android {}: Google push, from google-services.json (off without it).
-apply(plugin = "coco.firebase")
-
 dependencies {
   implementation(project(":core:common"))
   implementation(project(":core:calendar"))

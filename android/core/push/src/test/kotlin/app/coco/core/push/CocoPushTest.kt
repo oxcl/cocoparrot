@@ -67,6 +67,18 @@ class CocoPushTest {
     assertEquals(PushRegistration("socket"), CocoPush.registration())
   }
 
+  @Test fun aWayThatAnUpdateTookAway_isChosenAnew_andTheServerHearsOfIt() = runTest {
+    start()
+    CocoPush.choose(context, "fcm")
+    register()
+    start(socket, none)
+    assertNull(CocoPush.choice.value)
+    assertFalse(socket.on)
+    CocoPush.choose(context, "socket")
+    register()
+    assertTrue(socket.on)
+  }
+
   @Test fun theOldTransport_stopsOnlyOnceTheServerHasTheNewOne() = runTest {
     start()
     CocoPush.choose(context, "fcm")

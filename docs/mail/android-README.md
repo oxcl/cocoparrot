@@ -31,7 +31,7 @@ Chosen after the first sign-in, and on the account page in Settings (docs/SHARED
 
 | Choice | How |
 |---|---|
-| Google push | FCM; only in the `full` build, and when the server has a Firebase key |
+| Coco Hub | it receives for all Coco apps (docs/push/API.md) |
 | Always connected | the app's own socket, `/api/device/push/socket`, in a foreground service |
 | Check now and then | WorkManager, about every 15 minutes: `GET /api/device/new`, shown the same way as a push |
 

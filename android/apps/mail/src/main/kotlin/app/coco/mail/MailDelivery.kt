@@ -43,7 +43,7 @@ object MailDelivery {
 
   private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-  /** The ways every build has; Google push comes with the build that includes it. */
+  /** The ways of the app itself; Coco Hub is a module (core:push-unified). */
   fun transports(account: CocoAccount): List<PushTransport> = listOf(
     SocketTransport(
       appName = MailBrand.appName,

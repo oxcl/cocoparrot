@@ -36,14 +36,14 @@ fun FirebaseSection(app: HubApp) {
   val uris = LocalUriHandler.current
   val scope = rememberCoroutineScope()
   val onServer by app.registration.firebaseProject.collectAsStateWithLifecycle()
-  var onPhone by remember { mutableStateOf(FirebaseSettings.own(context)?.projectId) }
+  var onPhone by remember { mutableStateOf(FirebaseSettings.of(context)?.projectId) }
   var said by remember { mutableStateOf<String?>(null) }
   var working by remember { mutableStateOf(false) }
 
   fun work(block: suspend () -> String?) = scope.launch {
     working = true
     said = runCatching { block() }.getOrElse { it.message ?: "That didn't work." }
-    onPhone = FirebaseSettings.own(context)?.projectId
+    onPhone = FirebaseSettings.of(context)?.projectId
     working = false
   }
 
@@ -96,7 +96,7 @@ internal suspend fun takeFirebase(app: HubApp, files: List<JsonObject>): String?
     }
   }
   app.registration.register()
-  val phone = FirebaseSettings.own(app)?.projectId
+  val phone = FirebaseSettings.of(app)?.projectId
   val server = app.registration.firebaseProject.value
   if (phone == null || server == null) return null
   if (phone != server) return "The two files are of different projects: $phone and $server."

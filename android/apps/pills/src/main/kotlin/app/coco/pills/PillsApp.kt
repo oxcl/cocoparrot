@@ -155,7 +155,7 @@ class PillsApp : Application() {
     SyncWorker.request(this)
   }
 
-  /** The ways every build has; Google push comes with the build that includes it. */
+  /** The ways of the app itself; Coco Hub is a module (core:push-unified). */
   private fun pushTransports(account: CocoAccount) = listOf(
     SocketTransport(
       appName = PillsBrand.appName,

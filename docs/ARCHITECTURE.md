@@ -9,7 +9,7 @@ Read it before changing anything that crosses a folder boundary.
 ```
 .
 ├── android/                 ONE Gradle build for every Android app
-│   ├── build-logic/         convention plugins (coco.android.application / library / compose, coco.firebase, coco.server)
+│   ├── build-logic/         convention plugins (coco.android.application / library / compose, coco.server)
 │   ├── gradle/libs.versions.toml   the only version catalog
 │   ├── core/
 │   │   ├── common/          storage (KeyValueStore), time formatting, crash reporter, OTP-code detection, text helpers
@@ -192,8 +192,7 @@ Details the contract above leaves open; the full reference is `docs/auth/API.md`
   registration is dropped).
   Phones use their access token everywhere; there are no device tokens.
 - **Push transports.** How a push reaches a phone is separate from what is pushed (docs/SHARED.md §5) and from who may get
-  it. In messenger, mail, jobs and pills the phone registers a transport: its own WebSocket (`socket`, always available), Google's FCM (`fcm`,
-  only on servers with a Firebase key; F-Droid builds don't have it) or `none`. `@coco/push` has one sender per transport
+  it. In messenger, mail, jobs and pills the phone registers a transport: its own WebSocket (`socket`, always available), Coco Hub (`unified`) or `none`. `@coco/push` has one sender per transport
   and the `PushHub` Durable Object, one per phone, that holds its hibernating WebSocket and keeps unconfirmed messages for
   3 days. The product checks the session with Coco Auth, then calls `deliver`; when a session ends it calls `endPush`, and
   when a user's access shrinks `keepContainers`. A message goes only to a socket of the session it was checked for.
@@ -223,13 +222,10 @@ Module guide, build commands and "add an app" steps: [`android/README.md`](../an
 
 - Toolchain: AGP 9.5 (built-in Kotlin), Kotlin 2.5, Gradle 9.9, compile/target SDK 37 (37.2), JDK 21 (bytecode 17).
   The convention plugins are `coco.android.application`, `coco.android.library`, `coco.android.compose` and
-  `coco.firebase`. `coco.firebase` adds `core:push-fcm` and writes `google-services.json` into that module's string
-  resources, and the module starts Firebase by hand, so there is no google-services Gradle plugin and a missing file
-  only turns Google push off.
+  `coco.server`.
 - Notifications: `core:push` holds no Google code. Each way of delivering is a `PushTransport` in its own module
-  (`core:push-fcm`, `core:push-socket`, `core:push-unified`, docs/SHARED.md §5). Mail, Messenger, Jobs, Birthday, Pills and Coco Dialer have two flavors: `full` (Google push,
-  the owner's servers as defaults) and `foss` (no Google code, no default servers, for F-Droid), and ask at first start
-  how notifications should arrive; Birthday and Coco Dialer have no push and don't ask. The other apps use Google push only. Work that follows a notification (its
+  (`core:push-fcm`, `core:push-socket`, `core:push-unified`, docs/SHARED.md §5). Mail, Messenger, Jobs, Birthday, Pills and Coco Dialer have two flavors: `full` (the owner's servers as defaults) and `foss` (no default servers, for F-Droid), and ask at first start
+  how notifications should arrive; Birthday and Coco Dialer have no push and don't ask. Only Coco Hub can use Google push, in its `full` build. Work that follows a notification (its
   translation) is `PushFollowUp`: it never holds up the next message.
 - Networking: Ktor (OkHttp engine) with kotlinx.serialization everywhere. `core:network` builds the client: the base
   URL is re-read on each request, any non-2xx response becomes `ApiException`, and a 401 triggers one refresh and one

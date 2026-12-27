@@ -9,22 +9,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/**
- * Which Firebase project an app gets Google's push from: one the person brought ([save]), or else the one its build put into
- * this module's resources (coco.firebase). None of it is secret.
- */
+/** The Firebase project the person brought ([save]), from which Google's push comes. None of it is secret. */
 @Serializable
 data class FirebaseSettings(val appId: String, val apiKey: String, val projectId: String, val senderId: String) {
   companion object {
     private const val KEY = "settings"
     private fun prefs(context: Context) = context.getSharedPreferences("coco_push_fcm", Context.MODE_PRIVATE)
 
-    fun of(context: Context): FirebaseSettings? = own(context) ?: context.run {
-      FirebaseSettings(getString(R.string.coco_fcm_app_id), getString(R.string.coco_fcm_api_key), getString(R.string.coco_fcm_project_id), getString(R.string.coco_fcm_sender_id))
-    }.takeIf { it.appId.isNotEmpty() && it.apiKey.isNotEmpty() && it.projectId.isNotEmpty() }
-
-    /** What the person brought. */
-    fun own(context: Context): FirebaseSettings? =
+    /** Null until the person brought one. */
+    fun of(context: Context): FirebaseSettings? =
       prefs(context).getString(KEY, null)?.let { runCatching { Json.decodeFromString(serializer(), it) }.getOrNull() }
 
     fun save(context: Context, settings: FirebaseSettings?) =

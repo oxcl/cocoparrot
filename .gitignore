@@ -22,8 +22,8 @@ local.properties
 *.keystore
 !android/debug.keystore
 captures/
-# Firebase settings of the owner's builds: CI writes them from the repo's secrets (android/README.md, "Secrets")
-android/apps/*/google-services.json
+# Firebase settings: a person's own, for Coco Hub (docs/push/API.md)
+google-services.json
 .externalNativeBuild
 .cxx
 dist/

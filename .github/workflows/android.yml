@@ -76,14 +76,11 @@ jobs:
           VERSION_CODE: ${{ needs.plan.outputs.version }}
           KEYSTORE_BASE64: ${{ secrets.COCO_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.COCO_KEYSTORE_PASSWORD }}
-          # Empty for an app without Google push.
-          GOOGLE_SERVICES: ${{ secrets[format('GOOGLE_SERVICES_{0}', matrix.app)] }}
         run: |
           [ -n "$KEYSTORE_BASE64" ] || { echo "::error::The secret COCO_KEYSTORE_BASE64 is missing (android/README.md, \"Secrets\")."; exit 1; }
           export COCO_KEYSTORE=$RUNNER_TEMP/coco.keystore COCO_KEYSTORE_PASSWORD=$RUNNER_TEMP/coco.keystore.password
           base64 -d <<< "$KEYSTORE_BASE64" > "$COCO_KEYSTORE"
           printf '%s' "$KEYSTORE_PASSWORD" > "$COCO_KEYSTORE_PASSWORD"
-          [ -z "$GOOGLE_SERVICES" ] || printf '%s' "$GOOGLE_SERVICES" > "apps/${{ matrix.app }}/google-services.json"
           ./release.sh build ${{ matrix.app }}
       - uses: actions/upload-artifact@v4
         with:
