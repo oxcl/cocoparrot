@@ -1,6 +1,7 @@
 package app.coco.coco
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,10 +15,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.net.toUri
 import androidx.work.Configuration
+import app.coco.coco.alarm.RingProvider
 import app.coco.coco.cloud.CloudReturnActivity
 import app.coco.coco.cloud.ShadowSigners
 import app.coco.core.cloud.CocoHub
 import app.coco.core.cloud.NotLetInException
+import app.coco.core.handover.AppLink
 import app.coco.core.push.CocoPush
 import app.coco.core.push.UnifiedPush
 import app.coco.coco.data.ReceivedApp
@@ -56,16 +59,29 @@ class PhoneTest {
 
   @Before fun pastTheFirstStart() {
     shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-    compose.onNodeWithText("Next").performClick()
+    repeat(2) { compose.onNodeWithText("Next").performClick() }
     compose.onNodeWithText("Get started").performClick()
+    // The simulated phone doesn't allow alarms; they can wait.
+    compose.onNodeWithText("Continue").performClick()
   }
 
   @Test fun itOffersTheOneSignIn_andAnAppThatAsksComesFirst() {
     compose.onNodeWithText("Sign in with Cloudflare").performScrollTo().assertIsDisplayed()
     compose.runOnUiThread { app.cloudflare.ask(app.packageName) }
-    compose.onNodeWithText("Sync Coco").assertIsDisplayed()
+    compose.onNodeWithText("Sync Coco Hub").assertIsDisplayed()
     compose.onNodeWithText("Not now").performScrollTo().performClick()
-    compose.onNodeWithText("Sync Coco").assertDoesNotExist()
+    compose.onNodeWithText("Sync Coco Hub").assertDoesNotExist()
+  }
+
+  /** The way every other app's reminders go: found by its action. Robolectric doesn't say who asks, so nothing is taken. */
+  @Test fun theOneThatRingsIsFound_andWhatWouldKeepItFromRingingIsSaidFirst() {
+    val ring = app.packageManager.resolveContentProvider("${app.packageName}.ring", 0)
+    assertEquals(RingProvider::class.java.name, ring?.name)
+    assertEquals(ring?.authority, app.packageManager.queryIntentContentProviders(Intent(AppLink.HUB), 0).single().providerInfo.authority)
+    assertNull(app.contentResolver.call("content://${app.packageName}.ring".toUri(), AppLink.EXCHANGE, null, null))
+    compose.onNodeWithText("Alarms may not ring").assertIsDisplayed()
+    compose.onNodeWithText("Try a loud alarm").performScrollTo().performClick()
+    compose.waitUntil(5_000) { shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.isNotEmpty() }
   }
 
   /** The way every other app goes: found by its action, asked through Android. Robolectric doesn't say who asks, and then nobody gets in. */
@@ -95,7 +111,7 @@ class PhoneTest {
     compose.waitUntil(5_000) { shadowOf(app).broadcastIntents.any { it.action == UnifiedPush.REGISTRATION_FAILED } }
     val answer = shadowOf(app).broadcastIntents.first { it.action == UnifiedPush.REGISTRATION_FAILED }
     assertEquals(listOf(app.packageName, "t1", UnifiedPush.ACTION_REQUIRED), listOf(answer.`package`, answer.getStringExtra(UnifiedPush.TOKEN), answer.getStringExtra(UnifiedPush.REASON)))
-    compose.onNodeWithText("Notifications wait until Coco is set up and online.").performScrollTo().assertIsDisplayed()
+    compose.onNodeWithText("Notifications wait until Coco Hub is set up and online.").performScrollTo().assertIsDisplayed()
   }
 
   @Test fun anAppThatDoesntSayWhoItIs_isIgnored() {

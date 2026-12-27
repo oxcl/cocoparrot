@@ -1,4 +1,4 @@
-// Coco Calendar reminds of the dates; when it does is decided here (docs/birthday/API.md, "What gets reminded").
+// Coco Calendar has the dates as events with alerts; when those ring is decided here (docs/birthday/API.md, "What gets reminded").
 import type { BirthdayReminder } from "@coco/calendar-sdk";
 import { waitUntil } from "cloudflare:workers";
 import type { AppEnv } from "./lib";

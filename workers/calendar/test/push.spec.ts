@@ -2,7 +2,6 @@
 import { SELF } from "cloudflare:test";
 import { fakeApiKey } from "@coco/auth-sdk/testing";
 import { describe, expect, it } from "vitest";
-import { wakePhones } from "../src/push";
 import { appEnv, BASE, capturePushes, event, phone, sync, userPool, v1 } from "./helpers";
 
 const nextUser = userPool(400);
@@ -53,18 +52,13 @@ describe("how a phone is reached", () => {
 		expect((await socketRequest({})).status).toBe(401);
 	});
 
-	it("over its own connection: a change made elsewhere, and its next alarm, to that phone alone", async () => {
+	it("over its own connection: a change made elsewhere, not its own", async () => {
 		const user = nextUser();
 		const [a, b] = [await registered(user, "a", SOCKET), await registered(user, "b", SOCKET)];
 		const [onA, onB] = [await connect(a.token), await connect(b.token)];
 		await sync(a.token, { events: [event(a.calendarId)] });
 		await settle();
 		expect([onA.got, onB.got]).toEqual([[], [SYNC]]);
-		const due = Date.now() + 3_600_000;
-		await v1(a.token, "/wake", { method: "PUT", body: { at: due } });
-		await wakePhones(appEnv, due);
-		await settle();
-		expect([onA.got, onB.got]).toEqual([[SYNC], [SYNC]]);
 		await v1(a.token, `/devices/${a.deviceId}`, { method: "DELETE" });
 		await settle();
 		expect([onA.closed, onB.closed]).toEqual([[4001], []]);

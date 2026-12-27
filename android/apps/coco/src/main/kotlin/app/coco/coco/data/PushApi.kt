@@ -11,6 +11,8 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable data class PhoneRequest(val installationId: String, val push: PushRegistration? = null)
 
@@ -26,6 +28,9 @@ class PushApi(serverUrl: () -> String, auth: BearerTokenProvider?, engine: HttpC
 
   suspend fun register(request: PhoneRequest): PhoneResponse = http.post("phone") { setBody(request) }.body()
   suspend fun removePhone() { http.delete("phone") }
+
+  /** When this phone's next alarm is due (null: none): the server pushes then, in case the phone dropped it. */
+  suspend fun setWake(at: Long?) { http.put("wake") { setBody(buildJsonObject { put("at", at) }) } }
   suspend fun test() { http.post("test") }
 
   suspend fun addAddress(): String = http.post("addresses").body<NewAddress>().id

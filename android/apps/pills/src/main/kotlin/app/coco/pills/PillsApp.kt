@@ -19,7 +19,7 @@ import app.coco.core.push.ItemApp
 import app.coco.core.push.NoItemActions
 import app.coco.core.push.NoPush
 import app.coco.core.push.socket.SocketTransport
-import app.coco.core.handover.CalendarReminders
+import app.coco.core.handover.HubReminders
 import app.coco.pills.data.KeepUpWorker
 import app.coco.pills.data.LocalDb
 import app.coco.pills.data.Owner
@@ -81,7 +81,7 @@ class PillsApp : Application() {
       ),
     )
     CloudSync.init(this, account, APP_ID).check()
-    CalendarReminders.install(this, PillReminders { repo })
+    HubReminders.install(this, PillReminders { repo })
     // Notices from the server (the test notification) use core:push's notifier.
     CocoNotifier.install(
       this,
@@ -113,10 +113,10 @@ class PillsApp : Application() {
         }
       }
     }
-    // Whatever changes the data (a tap here or in Calendar, a sync, a refill) can change what rings and when: tell Calendar, and sync what is new.
+    // Whatever changes the data (a tap here or in the Hub, a sync, a refill) can change what rings and when: tell the Hub, and sync what is new.
     scope.launch {
       repo.state.drop(0).debounce(300).collect {
-        CalendarReminders.publish()
+        HubReminders.publish()
         if (account.isSignedIn && !repo.dirty(1).isEmpty) SyncWorker.request(this@PillsApp)
       }
     }

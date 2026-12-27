@@ -4,7 +4,6 @@ import { logger } from "hono/logger";
 import { api } from "./api";
 import type { AppEnv } from "./lib";
 import { mcp } from "./mcp";
-import { wakePhones } from "./push";
 import { runCron } from "./refresh";
 import { web } from "./web";
 
@@ -31,9 +30,8 @@ app.onError(jsonErrorHandler());
 
 export default {
 	fetch: app.fetch,
-	/** The crons of wrangler.jsonc: every minute the alarms, every 5 minutes the external calendars. */
-	async scheduled({ cron }, env) {
-		if (cron === "* * * * *") return wakePhones(env);
+	/** Every 5 minutes: the external calendars. */
+	async scheduled(_, env) {
 		console.log("calendar refresh", JSON.stringify(await runCron(env)));
 	},
 } satisfies ExportedHandler<AppEnv>;

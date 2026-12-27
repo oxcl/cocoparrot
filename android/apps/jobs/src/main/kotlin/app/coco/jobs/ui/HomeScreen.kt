@@ -14,7 +14,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavKey
-import app.coco.core.handover.CalendarBanner
+import app.coco.core.handover.HubBanner
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.ListSelection
 import app.coco.core.ui.SelectionAction
@@ -50,7 +50,7 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
   LifecycleResumeEffect(data, tab) {
     val asking = lifecycleScope.launch {
       launch { failure { data.control.refreshAgents() } }
-      // Also when no Calendar is there to ask: then it is said that nothing rings.
+      // Also when no Hub is there to ask: then it is said that nothing rings.
       launch { data.refreshDue() }
     }
     onPauseOrDispose { asking.cancel() }
@@ -74,7 +74,7 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
   TabbedHome(tabs(assisted), tab, onTab, actions) { shown ->
     when (shown) {
       // Only once there is something to remind of.
-      TODAY -> TodayTab(go, above = listOfNotNull(if (!assisted && rings) ({ CalendarBanner(download = BuildConfig.CALENDAR_DOWNLOAD) }) else null))
+      TODAY -> TodayTab(go, above = listOfNotNull(if (!assisted && rings) ({ HubBanner() }) else null))
       JOBS -> JobsTab(selection, go)
       PROFILE -> ProfileTab(selection, go)
       else -> if (assisted) ControlTab(go) else SettingsScreen(go, onBack = null)

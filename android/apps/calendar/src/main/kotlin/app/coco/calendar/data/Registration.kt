@@ -12,8 +12,8 @@ import kotlinx.coroutines.withTimeout
 import java.util.TimeZone
 
 /**
- * Tells the server about this phone: how to reach it (docs/SHARED.md §5), its time zone, the session it is signed
- * in with and when its next alarm is due. [register] does that at sign-in, at every start and once in a while in the background, so the session never
+ * Tells the server about this phone: how to reach it (docs/SHARED.md §5), its time zone and the session it is signed
+ * in with. [register] does that at sign-in, at every start and once in a while in the background, so the session never
  * idles out and the server's copy stays right; [sendPush] when only the way to reach the phone changed. One thing at a
  * time, so the server ends up with the newest choice and a sign-out is not undone by a registration beside it.
  */
@@ -55,20 +55,6 @@ class Registration(
     CocoPush.registered(context, push, res.pushTransports)
   }
 
-  /** The next alarm is at [at] now. True when the server has yet to hear it ([sendWake]). */
-  fun wakeChanged(at: Long?): Boolean {
-    kv.putString(KEY_WAKE, at.toString())
-    return signedIn() && kv.getString(KEY_WAKE_SENT) != at.toString()
-  }
-
-  /** Tells the server when the next alarm is due, if it doesn't know yet. */
-  suspend fun sendWake() = lock.withLock {
-    val at = kv.getString(KEY_WAKE) ?: return@withLock
-    if (!signedIn() || kv.getString(KEY_DEVICE) == null || kv.getString(KEY_WAKE_SENT) == at) return@withLock
-    api().setWake(at.toLongOrNull())
-    kv.putString(KEY_WAKE_SENT, at)
-  }
-
   /** Signing out on purpose: the server stops sending to this phone, then [signOut]. */
   suspend fun signOut(signOut: suspend () -> Unit) = lock.withLock {
     kv.getString(KEY_DEVICE)?.let { id -> runCatching { withTimeout(5_000) { api().removeDevice(id) } } }
@@ -79,16 +65,11 @@ class Registration(
   /** The account is gone from this phone. */
   fun forget() {
     kv.remove(KEY_DEVICE)
-    kv.remove(KEY_WAKE_SENT)
     CocoPush.signedOut(context)
   }
 
   private companion object {
     /** The server's id of this phone, kept to remove it again when signing out. */
     const val KEY_DEVICE = "deviceId"
-
-    /** When the next alarm is due ("null": none is coming), and what the server was told last. */
-    const val KEY_WAKE = "wakeAt"
-    const val KEY_WAKE_SENT = "wakeSent"
   }
 }

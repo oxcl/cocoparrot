@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Coco Calendar, and the Coco apps it rings for (AppLink.kt). -->
+    <!-- Coco Hub, and the Coco apps it rings for (AppLink.kt). -->
     <queries>
         <intent>
-            <action android:name="app.coco.action.CALENDAR_REMINDERS" />
+            <action android:name="app.coco.action.RING" />
         </intent>
         <intent>
             <action android:name="app.coco.action.REMINDER_APP" />

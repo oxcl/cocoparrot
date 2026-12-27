@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.coco.core.common.CocoApps
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAccount
@@ -177,14 +178,14 @@ fun rememberCoco(onAccess: (CloudAccess) -> Unit): CocoLink {
   }
 }
 
-private const val NO_ANSWER = "Coco didn't answer. Open it once, then try again."
+private const val NO_ANSWER = "Coco Hub didn't answer. Open it once, then try again."
 
 /** [text] when Coco is here, else the way to get it. */
 @Composable
 fun CocoButton(coco: CocoLink, text: String) {
   val context = LocalContext.current
-  if (!coco.isHere) SettingsNote("It needs Coco, the app that looks after what all Coco apps share: your Cloudflare account and notifications.")
-  PrimaryButton(if (coco.isHere) coco.ask else ({ CocoHub.download(context) }), Modifier.fillMaxWidth()) { Text(if (coco.isHere) text else "Get Coco") }
+  if (!coco.isHere) SettingsNote("It needs Coco Hub, the app that looks after what all Coco apps share: your Cloudflare account, notifications and alarms.")
+  PrimaryButton(if (coco.isHere) coco.ask else ({ CocoApps.getHub(context) }), Modifier.fillMaxWidth()) { Text(if (coco.isHere) text else "Get Coco Hub") }
 }
 
 /** For CocoAccountScreen's `ownServer`: null when the app didn't set up the server itself. */
@@ -199,9 +200,9 @@ fun ownServer(sync: CloudSync?): (@Composable ColumnScope.() -> Unit)? {
     when {
       state.busy -> SettingsNote("${state.step}…")
       state.locked -> {
-        SettingsNote("Coco doesn't let the app in to Cloudflare, so it can't bring your server up to date. Everything else goes on.")
+        SettingsNote("Coco Hub doesn't let the app in to Cloudflare, so it can't bring your server up to date. Everything else goes on.")
         coco.error?.let { SettingsNote(it, error = true) }
-        CocoButton(coco, "Open Coco")
+        CocoButton(coco, "Open Coco Hub")
       }
       state.outdated -> {
         SettingsNote("Your server is older than this app.")

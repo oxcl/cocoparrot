@@ -14,20 +14,16 @@ class EventTextTest {
   private fun one(e: Event) = agenda(e).between(0, Long.MAX_VALUE / 2).single()
   private fun text(e: Event, now: String, use24: Boolean = true) = EventText.reminder(one(e), at(now), BERLIN, use24)
 
-  @Test fun saysHowSoon() {
+  @Test fun saysTheDayWhenItIsFar() {
     val e = event("e", "2026-12-24T15:00", "2026-12-24T16:00").copy(location = "Room 2")
-    assertEquals("In 10 minutes · 15:00–16:00 · Room 2", EventText.reminder(one(e), at("2026-12-24T14:50") + 1500, BERLIN, true))
-    assertEquals("In 1 minute · 3:00 PM–4:00 PM · Room 2", text(e, "2026-12-24T14:59", use24 = false))
-    assertEquals("Now · 15:00–16:00 · Room 2", text(e, "2026-12-24T15:00"))
-    assertEquals("Started 20 minutes ago · 15:00–16:00 · Room 2", text(e, "2026-12-24T15:20"))
-    assertEquals("In 1 hour 30 min · 15:00–16:00 · Room 2", text(e, "2026-12-24T13:30"))
-    assertEquals("Tomorrow · 15:00–16:00 · Room 2", text(e, "2026-12-23T15:00"))
-    assertEquals("In 3 days · 24 December · 3 Dey · 15:00–16:00 · Room 2", text(e, "2026-12-21T15:00"))
+    assertEquals("15:00–16:00 · Room 2", text(e, "2026-12-24T14:50"))
+    assertEquals("3:00 PM–4:00 PM · Room 2", text(e, "2026-12-23T15:00", use24 = false))
+    assertEquals("24 December · 3 Dey · 15:00–16:00 · Room 2", text(e, "2026-12-21T15:00"))
   }
 
   @Test fun allDayEventsHaveBothDates() {
-    assertEquals("Today · 24 December · 3 Dey", text(event("e", "2026-12-24", "2026-12-25"), "2026-12-24T09:00"))
-    assertEquals("Tomorrow · 24–26 December · 3–5 Dey", text(event("e", "2026-12-24", "2026-12-27"), "2026-12-23T18:00"))
+    assertEquals("24 December · 3 Dey", text(event("e", "2026-12-24", "2026-12-25"), "2026-12-24T09:00"))
+    assertEquals("24–26 December · 3–5 Dey", text(event("e", "2026-12-24", "2026-12-27"), "2026-12-23T18:00"))
     assertEquals("30 December 2026 – 2 January 2027 · 9–12 Dey 1405", EventText.dates(Zones.dayOf("2026-12-30"), Zones.dayOf("2027-01-02"), year = true))
   }
 

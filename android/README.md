@@ -20,10 +20,9 @@ android/
 │   ├── ui/        app.coco.core.ui       theme and shared Compose components
 │   ├── cloud/     app.coco.core.cloud    a server on the person's own Cloudflare account (docs/OPEN.md)
 │   ├── alarm/     app.coco.core.alarm    alarms: notification, nag or full screen, snooze, ringing again
-│   ├── reminders/ app.coco.core.reminders  reminders in Coco Calendar for the other apps on the phone, offline
 │   ├── push/        app.coco.core.push         how notifications arrive (transports), dispatch, notification helpers
 │   ├── push-fcm/    app.coco.core.push.fcm     transport: Google push. The only module with Google code
-│   ├── push-unified/ app.coco.core.push.unified transport: another app receives (Coco, ntfy…)
+│   ├── push-unified/ app.coco.core.push.unified transport: another app receives (Coco Hub, ntfy…)
 │   ├── onboarding/  app.coco.core.onboarding   the first start of every app (docs/OPEN.md §5)
 │   └── push-socket/ app.coco.core.push.socket  transport: the app's own, always open connection
 └── apps/
@@ -46,11 +45,10 @@ Toolchain: AGP 9.5 (built-in Kotlin), Kotlin 2.5, Gradle 9.9, compile/target SDK
 | `core:model` | Server-defined sidebar (`SidebarResponse`, groups, views, lines, tiers), lenient serializers | Anything one app alone sends |
 | `core:items` | `CocoItem`, `SearchResponse`, `ItemAction`, `TextFold` (folding, highlights), `CocoQuery` (query syntax), `ItemText` + `CocoQuery.matches` (what an item is matched on, on the phone) | Android UI, network |
 | `core:calendar` | `Cal` (convert, leap years, month lengths, `nextOccurrence`, month names, `reanchor`), `Calendar`, `CalDate` | nothing |
-| `core:handover` | What an app needs to have its reminders rung by Coco Calendar (`docs/SHARED.md` §12): `CalendarReminders`, `ReminderSource`, `ReminderAppProvider`, `CalendarBanner`, the calls between the two apps (`AppLink`), and `AlarmRule` with `AlarmStylePicker` and `AlarmNumberFields` (snooze, repeats) | The ringing itself (`core:alarm`) |
+| `core:handover` | What an app needs to have its reminders rung by Coco Hub (`docs/SHARED.md` §12): `HubReminders`, `ReminderSource`, `ReminderAppProvider`, `HubBanner`, the calls between the two apps (`AppLink`), and `AlarmRule` with `AlarmStylePicker` and `AlarmNumberFields` (snooze, repeats) | The ringing itself (`core:alarm`) |
 | `core:cloud` | Setting up and updating Coco Auth and an app's worker on the person's own Cloudflare account (`ServerSetup`, docs/OPEN.md) from the bundles `scripts/bundle-server.mjs` makes, and signing its owner in; `CloudSync`, `SyncRow` and `SyncScreen` are what an app uses | Screens |
 | `core:update` | Looking on GitHub once a day for a newer build (`NewVersionDialog`, `AboutSection`); not when a store installed the app | Screens |
 | `core:alarm` | `CocoAlarms` (what rings, the one exact alarm, channels, receivers, snooze and dismiss), `AlarmPlanner`, `AlarmSource` (what an app provides), `SqlAlarmStates`, `CocoAlarmActivity`, `AskAlarmPermissions`, `AlarmBanner`, `AlarmSetupActivity`, `AlarmSettingsSection`; its manifest brings the permissions, receivers and activities. Only Calendar has it | What is due, how it is shown and what its buttons do: that is the app's `AlarmSource` |
-| `core:reminders` | `CalendarReminders` (add, done, delete a reminder in the Coco Calendar app on this phone, without internet), the names both sides use | Alarms or storage: Calendar keeps the reminders and rings |
 | `core:ai` | Translation: `TranslateClient` (the product's `/translate` route), `LanguageDetector`, `TranslationPrefs` (target language, always/never rules per language and per contact), `ConversationTranslation` + `TranslateBar` (the Chrome-style bar), `TranslationSettingsSection`, `PushTranslation` (notifications are translated wherever an "always" rule matches) | network, items, ui |
 | `core:store` | `CocoStore` (items with full bodies, list orders, small JSON values; FTS4 search; eviction by size), `SqlDb` (`AndroidSqlDb`; JVM tests use `src/testShared` `JdbcSqlDb`) | What an app's lists mean |
 | `core:search` | `CocoSearch` (tiers device → index → upstream → agent on `AppendOnlySearch`), `SearchTiers`, `SearchClient` (`GET …/search`) | Screens |

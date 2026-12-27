@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.SyncRow
-import app.coco.core.handover.CalendarReminders
+import app.coco.core.handover.HubReminders
 import app.coco.core.ui.AllDone
 import app.coco.core.ui.CocoCard
 import app.coco.core.ui.EmptyState
@@ -76,7 +76,7 @@ fun TodayScreen(account: AccountState, onOpenPill: (String) -> Unit, onAccount: 
         tone = Tones.Amber, icon = Icons.Outlined.ShoppingCart, action = "Add stock", onAction = { onOpenPill(p.id) },
       )
     }
-    if (active.isEmpty()) item(key = "empty") { EmptyState("No pills yet. Tap + to add one. Coco Calendar rings the reminders on this phone.") }
+    if (active.isEmpty()) item(key = "empty") { EmptyState("No pills yet. Tap + to add one. Coco Hub rings the reminders on this phone.") }
     else if (due.isEmpty() && later.isEmpty()) item(key = "nothing") {
       val next = remember(snap, now) { active.mapNotNull { p -> Timetable.nextDose(p, snap.records(p.id), zone, now)?.let { DoseRow(p, it) } }.minByOrNull { it.occurrence.dueAt } }
       val coming = next?.let { "Next is ${it.pill.name}: ${whenText(it.occurrence.dueAt, now)}." }.orEmpty()
@@ -147,7 +147,7 @@ fun ColumnScope.DueDose(r: DoseRow, now: Long) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       SecondaryButton({ repo.answer(pill.id, dose.dueAt, SKIPPED, ZoneId.systemDefault()) }, Modifier.weight(1f)) { Text("Skip") }
-      SecondaryButton({ CalendarReminders.requestSnooze(pill.id, dose.dueAt) }, Modifier.weight(1.6f)) { Text("Snooze ${pill.snoozeMin} min", textAlign = TextAlign.Center) }
+      SecondaryButton({ HubReminders.requestSnooze(pill.id, dose.dueAt) }, Modifier.weight(1.6f)) { Text("Snooze ${pill.snoozeMin} min", textAlign = TextAlign.Center) }
     }
   }
 }

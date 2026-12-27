@@ -24,7 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.coco.core.auth.AccountState
-import app.coco.core.handover.CalendarBanner
+import app.coco.core.handover.HubBanner
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.CocoScaffold
@@ -105,7 +105,7 @@ fun PillsTab(title: String, subtitle: String? = null, selection: ListSelection? 
   topBar = { if (selection?.active == true) SelectionTopBar(selection) else CocoTopBar(title, subtitle = subtitle) },
 ) { padding ->
   LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = aboveBar(PaddingValues(bottom = 12.dp))) {
-    item(key = "calendar") { CalendarBanner(Block, BuildConfig.CALENDAR_DOWNLOAD) }
+    item(key = "hub") { HubBanner(Block) }
     content()
   }
 }

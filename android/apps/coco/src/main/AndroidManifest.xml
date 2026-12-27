@@ -44,6 +44,16 @@
             </intent-filter>
         </provider>
 
+        <!-- What the other Coco apps want rung (core:handover). The same rule: it answers only those signed with the same key. -->
+        <provider
+            android:name=".alarm.RingProvider"
+            android:authorities="${applicationId}.ring"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.coco.action.RING" />
+            </intent-filter>
+        </provider>
+
         <!-- Back from signing in at Cloudflare (CloudLogin.kt). Open to every app, so what it is given is checked there. -->
         <activity
             android:name=".cloud.CloudReturnActivity"

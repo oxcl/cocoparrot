@@ -84,7 +84,7 @@ class Cloudflare internal constructor(
         val all = accounts()
         val before = own.state.value.access?.accountId
         when {
-          all.isEmpty() -> throw SetupException("Cloudflare didn't give Coco an account to work with. Sign in again and choose one.")
+          all.isEmpty() -> throw SetupException("Cloudflare didn't give Coco Hub an account to work with. Sign in again and choose one.")
           all.size == 1 -> use(all.single())
           else -> all.firstOrNull { it.id == before }?.let(::use) ?: _state.update { it.copy(choices = all) }
         }

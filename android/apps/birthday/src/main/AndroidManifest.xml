@@ -14,10 +14,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Coco">
 
-        <!-- Coco Calendar rings for this app, with this icon (docs/SHARED.md §11). -->
+        <!-- Coco Hub rings for this app, with this icon (docs/SHARED.md §11). -->
         <meta-data android:name="app.coco.notification_icon" android:resource="@drawable/ic_stat_birthday" />
 
-        <!-- Coco Calendar rings the reminders and calls here for a new list (core:handover). -->
+        <!-- Coco Hub rings the reminders and calls here for a new list (core:handover). -->
         <provider
             android:name="app.coco.core.handover.ReminderAppProvider"
             android:authorities="${applicationId}.reminders"

@@ -13,10 +13,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-/** Calls between Coco Calendar and the apps it rings for, on this phone and without a connection. The bodies are JSON (Contract.kt). */
+/** Calls between Coco Hub and the apps it rings for, on this phone and without a connection. The bodies are JSON (Contract.kt). */
 object AppLink {
-  /** Coco Calendar's provider, which takes reminders. */
-  const val CALENDAR = "app.coco.action.CALENDAR_REMINDERS"
+  /** Coco Hub's provider, which takes reminders. */
+  const val HUB = "app.coco.action.RING"
 
   /** The provider of an app that has reminders. */
   const val APP = "app.coco.action.REMINDER_APP"

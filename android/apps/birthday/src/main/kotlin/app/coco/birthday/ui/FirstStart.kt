@@ -35,7 +35,7 @@ val BirthdayOnboarding = Onboarding(
     Slide("Your contacts are a start", "Take the birthdays that are in your contacts already, and add the others in a few seconds.") {
       SlidePicture(Icons.Outlined.Contacts, listOf(Icons.Outlined.PersonAdd, Icons.Outlined.Star, Icons.Outlined.Edit), it)
     },
-    Slide("Reminded in time", "Coco Calendar rings on the day, or some days before for those who get a present.") {
+    Slide("Reminded in time", "Coco Hub rings on the day, or some days before for those who get a present.") {
       SlidePicture(Icons.Outlined.NotificationsActive, listOf(Icons.Outlined.Event, Icons.Outlined.Schedule, Icons.Outlined.CardGiftcard), it)
     },
   ),

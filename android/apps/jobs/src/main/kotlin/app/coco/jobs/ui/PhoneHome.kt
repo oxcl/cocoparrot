@@ -21,15 +21,12 @@ import androidx.navigation3.runtime.NavKey
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.EndedSession
 import app.coco.core.cloud.SyncRow
-import app.coco.core.handover.CalendarBanner
-import app.coco.core.handover.CalendarReminders
-import app.coco.core.handover.CalendarState
-import app.coco.core.handover.openCalendar
+import app.coco.core.handover.HubBanner
+import app.coco.core.handover.HubSettings
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.NoticeCard
 import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
-import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsSection
 import app.coco.core.ui.TabbedHome
@@ -64,7 +61,7 @@ fun PhoneHome(phone: PhoneData, tab: Int, onTab: (Int) -> Unit, ended: EndedSess
   val above = listOfNotNull<@Composable () -> Unit>(
     ended?.let { { SessionEnded(it, go) } },
     // Only once there is something to remind of.
-    if (held?.reminds == true) ({ CalendarBanner(download = BuildConfig.CALENDAR_DOWNLOAD) }) else null,
+    if (held?.reminds == true) ({ HubBanner() }) else null,
   )
   TabbedHome(PHONE_TABS, tab, onTab, if (selection.active) rememberJobActions(jobs.jobs, selection, phone.jobs) else null) { shown ->
     when (shown) {
@@ -107,11 +104,7 @@ private fun PhoneSettingsTab(ended: EndedSession?, go: (NavKey) -> Unit) {
 /** Who reminds of what. [pushed]: the server notifies this phone of a follow-up itself. */
 @Composable
 fun RemindersSection(pushed: Boolean) = SettingsSection("Reminders") {
-  val context = LocalContext.current
-  val calendar by CalendarReminders.state.collectAsStateWithLifecycle()
-  CalendarBanner(download = BuildConfig.CALENDAR_DOWNLOAD)
-  SettingsNote("Coco Calendar reminds you at 9:00: the day before a deadline and on the day" + if (pushed) ". When a follow-up is due, your server notifies you." else ", and when a follow-up is due.")
-  if (calendar != CalendarState.MISSING) SecondaryButton(onClick = { openCalendar(context) }) { Text("Open Coco Calendar") }
+  HubSettings("Coco Hub reminds you at 9:00: the day before a deadline and on the day" + if (pushed) ". When a follow-up is due, your server notifies you." else ", and when a follow-up is due.")
 }
 
 /** The jobs that were on the phone before there was a server, on their way to it. */

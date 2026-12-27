@@ -19,14 +19,12 @@ android {
     create("full") {
       dimension = "distribution"
       isDefault = true
-      buildConfigField("String", "CALENDAR_DOWNLOAD", "\"https://github.com/oxcl/cocoparrot/releases/download/calendar/coco-calendar.apk\"")
     }
     // For F-Droid: no Google code, and no servers of the owner's.
     create("foss") {
       dimension = "distribution"
       buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
       buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
-      buildConfigField("String", "CALENDAR_DOWNLOAD", "\"\"")
     }
   }
 }

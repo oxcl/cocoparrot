@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- "Join" and the links of an event open in whatever app handles them. Birthdays ring with Coco Birthday's icon. -->
+    <!-- "Join" and the links of an event open in whatever app handles them. -->
     <queries>
-        <package android:name="com.cocoparrot.birthday" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
@@ -18,6 +17,9 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Coco">
+
+        <!-- Coco Hub rings for this app, with this icon (docs/SHARED.md §11). -->
+        <meta-data android:name="app.coco.notification_icon" android:resource="@drawable/ic_stat_calendar" />
 
         <activity
             android:name=".MainActivity"
@@ -74,23 +76,13 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
         </provider>
 
-        <!-- Reminders from the other Coco apps on the phone. Open to every app because they can't be named here; it answers only those signed with the same key. -->
+        <!-- Coco Hub rings the reminders and calls here with the answers (core:handover). -->
         <provider
-            android:name=".RemindersProvider"
+            android:name="app.coco.core.handover.ReminderAppProvider"
             android:authorities="${applicationId}.reminders"
             android:exported="true">
             <intent-filter>
-                <action android:name="app.coco.action.REMINDERS" />
-            </intent-filter>
-        </provider>
-
-        <!-- The apps that have their reminders rung here (core:handover). The same rule: only those signed with the same key. -->
-        <provider
-            android:name=".alarm.AppRemindersProvider"
-            android:authorities="${applicationId}.handover"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="app.coco.action.CALENDAR_REMINDERS" />
+                <action android:name="app.coco.action.REMINDER_APP" />
             </intent-filter>
         </provider>
     </application>

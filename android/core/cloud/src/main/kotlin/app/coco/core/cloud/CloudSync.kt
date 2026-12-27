@@ -228,7 +228,7 @@ class CloudSync internal constructor(
 
   private fun describe(e: Exception): String = when {
     e is SetupException -> e.message!!
-    e is CloudflareException && (e.status == 401 || e.code == 10000) -> "Cloudflare says the app may not do this. Sign in to Cloudflare again in Coco and allow everything it asks for."
+    e is CloudflareException && (e.status == 401 || e.code == 10000) -> "Cloudflare says the app may not do this. Sign in to Cloudflare again in Coco Hub and allow everything it asks for."
     e is CloudflareException -> "Cloudflare refused: ${e.message}"
     e is IOException -> "No connection. Nothing is lost: try again and it goes on where it stopped."
     else -> e.message ?: e.toString()

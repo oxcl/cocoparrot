@@ -58,7 +58,7 @@ const Nobody = ({ starred }: { starred: boolean }) =>
 				</Button>
 			}
 		>
-			Nobody here yet. Add someone and their dates, and Coco Calendar reminds you on your phone.
+			Nobody here yet. Add someone and their dates, and your phone reminds you.
 		</Empty>
 	);
 

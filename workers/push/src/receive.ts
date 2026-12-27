@@ -9,7 +9,7 @@ import type { Phone } from "./phones";
 const MAX_MESSAGE = 4096;
 const MAX_TTL_SEC = 3 * 86_400;
 
-const SIGNED_OUT = { kind: "notice", app: APP, notice: "signed-out", message: "Coco was signed out, so your apps get no notifications. Open it and sign in again." };
+const SIGNED_OUT = { kind: "notice", app: APP, notice: "signed-out", message: "Coco Hub was signed out, so your apps get no notifications. Open it and sign in again." };
 
 export async function receive(env: AppEnv, id: string, request: Request): Promise<Response> {
 	if (Number(request.headers.get("content-length") ?? 0) > MAX_MESSAGE) throw new HttpError(413, "At most 4096 bytes");

@@ -20,7 +20,6 @@ apply(plugin = "coco.firebase")
 
 dependencies {
   implementation(project(":core:common"))
-  implementation(project(":core:alarm"))
   implementation(project(":core:calendar"))
   implementation(project(":core:items"))
   implementation(project(":core:store"))
@@ -32,7 +31,6 @@ dependencies {
   implementation(project(":core:push"))
   implementation(project(":core:push-socket"))
   implementation(project(":core:push-unified"))
-  implementation(project(":core:reminders"))
   implementation(project(":core:handover"))
 
   implementation(libs.androidx.core.ktx)
@@ -46,7 +44,7 @@ dependencies {
 
   testImplementation(libs.ktor.client.mock)
   testImplementation(libs.sqlite.jdbc)
-  // The alarm code on a simulated Android: notifications, alarms and the phone's own SQLite.
+  // The reminders and screens on a simulated Android, with the phone's own SQLite.
   testImplementation(libs.robolectric)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.compose.ui.test.junit4)

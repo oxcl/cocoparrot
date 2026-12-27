@@ -2,7 +2,7 @@ package app.coco.jobs
 
 import android.content.Context
 import app.coco.core.auth.CocoAuth
-import app.coco.core.handover.CalendarReminders
+import app.coco.core.handover.HubReminders
 import app.coco.core.items.CocoItem
 import app.coco.core.push.PushHandler
 import app.coco.jobs.data.Registration
@@ -19,8 +19,8 @@ object JobsPush : PushHandler {
     if (!CocoAuth.account.isSignedIn) return
     JobsApp.of(context).scope.launch {
       runCatching { Registration.register(context) }
-      // With push follow-ups come from the server, without it Calendar rings for them.
-      CalendarReminders.publish()
+      // With push follow-ups come from the server, without it the Hub rings for them.
+      HubReminders.publish()
     }
   }
 

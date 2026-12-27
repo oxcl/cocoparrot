@@ -1,4 +1,5 @@
-import { env, SELF } from "cloudflare:test";
+import { env, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
+import { hubFor } from "@coco/push";
 import { fakeApiKey, fakeSessionToken } from "@coco/auth-sdk/testing";
 import { clearGoogleTokenCache } from "@coco/worker-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -61,6 +62,65 @@ async function google(status = { of: 200 }) {
 	const key = (client_email = "good@p") => ({ type: "service_account", project_id: "my-project", client_email, private_key: `-----BEGIN PRIVATE KEY-----\n${der}\n-----END PRIVATE KEY-----`, token_uri: "https://evil.example.org/token" });
 	return { key, sent, urls, status };
 }
+
+/** The time the phone gave has come. */
+async function pass(token: string) {
+	const { id } = (await env.DB.prepare("SELECT id FROM phones WHERE session_id = ?").bind(sessionOf(token)).first<{ id: string }>())!;
+	const hub = hubFor(env, id);
+	await runInDurableObject(hub, async (_, state) => {
+		const wake = await state.storage.get<{ at: number }>("wake");
+		if (wake) await state.storage.put("wake", { ...wake, at: Date.now() - 1 });
+	});
+	return runDurableObjectAlarm(hub);
+}
+
+describe("waking a phone for its next alarm", () => {
+	const wake = (token: string, at: unknown) => call(token, "PUT", "/wake", { at });
+
+	it("pushes once when the time has come, whichever way it is reached", async () => {
+		const p = await phone();
+		const { got } = await connect(p.token);
+		const due = Date.now() + 3_600_000;
+		expect((await wake(p.token, due)).status).toBe(200);
+		await settle();
+		expect(got).toEqual([]);
+		expect(await pass(p.token)).toBe(true);
+		await pass(p.token);
+		await settle();
+		expect(got).toEqual([{ kind: "sync", app: "push" }]);
+		await wake(p.token, due);
+		await wake(p.token, null);
+		await pass(p.token);
+		await settle();
+		expect(got).toHaveLength(1);
+	});
+
+	it("goes through Google where that is the phone's way", async () => {
+		const { key, sent } = await google();
+		const token = signIn();
+		expect((await call(token, "PUT", "/firebase", key())).status).toBe(200);
+		expect((await call(token, "POST", "/phone", { installationId: installation(), push: { transport: "fcm", token: "google-token-1" } })).status).toBe(200);
+		await wake(token, Date.now() + 3_600_000);
+		await pass(token);
+		expect(sent.map((m) => [m.token, m.data])).toEqual([["google-token-1", { kind: "sync", app: "push" }]]);
+		await call(token, "DELETE", "/firebase");
+	});
+
+	it("keeps waiting messages as short as before", async () => {
+		const p = await phone();
+		await wake(p.token, Date.now() + 30 * 86_400_000);
+		await send(p.address, "one");
+		const { id } = (await env.DB.prepare("SELECT id FROM phones WHERE session_id = ?").bind(sessionOf(p.token)).first<{ id: string }>())!;
+		const at = await runInDurableObject(hubFor(env, id), (_, state) => state.storage.getAlarm());
+		expect(at!).toBeLessThan(Date.now() + 4 * 86_400_000);
+	});
+
+	it("refuses what isn't a time, and a phone it doesn't know", async () => {
+		const p = await phone();
+		for (const at of ["soon", 1.5, -1, undefined]) expect((await wake(p.token, at)).status).toBe(400);
+		expect((await wake(signIn(), Date.now())).status).toBe(403);
+	});
+});
 
 describe("a phone", () => {
 	it("gets what was sent to its app, also what came while it was away", async () => {

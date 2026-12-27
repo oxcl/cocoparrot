@@ -32,15 +32,15 @@ import app.coco.pills.PillsBrand
 import app.coco.pills.core.State
 
 /** What the choice of notifications is about here, at the first start and on the account's page. */
-private const val NOTIFICATIONS_ABOUT = "Coco Calendar rings your pill reminders on this phone whichever you choose. This only brings what you " +
+private const val NOTIFICATIONS_ABOUT = "Coco Hub rings your pill reminders on this phone whichever you choose. This only brings what you " +
   "changed on your other devices and the web, so a dose you answered there stops ringing here."
 
-/** What Coco Pills says and asks at its first start. It needs no permission: Coco Calendar does the ringing. */
+/** What Coco Pills says and asks at its first start. It needs no permission: Coco Hub does the ringing. */
 val PillsOnboarding = Onboarding(
   appName = PillsBrand.appName,
   slides = listOf(
     Slide("Every pill at its time", "Add what you take and when: every day, every few weeks or every few hours. Today shows what is next.") { SampleDay(it) },
-    Slide("Rings until you answer", "Or one quiet notification: you choose for each pill. Coco Calendar does the ringing, so have it on this phone too.") {
+    Slide("Rings until you answer", "Or one quiet notification: you choose for each pill. Coco Hub does the ringing, so have it on this phone too.") {
       SlidePicture(Icons.Outlined.Alarm, listOf(Icons.Outlined.Check, Icons.Outlined.Snooze, Icons.Outlined.Notifications), it)
     },
     Slide("Always enough at home", "It counts what is left and tells you when to buy more. The history shows what you took.") {
