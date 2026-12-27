@@ -1,23 +1,17 @@
 package app.coco.core.cloud
 
-import android.content.ActivityNotFoundException
-import android.content.ClipboardManager
-import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,12 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.AuthUser
@@ -43,13 +32,10 @@ import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoSignInScreen
 import app.coco.core.ui.ChoiceCard
-import app.coco.core.ui.CocoTextField
 import app.coco.core.ui.FormScaffold
 import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
-import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
-import app.coco.core.ui.SettingsSection
 import app.coco.core.ui.SwitchRow
 
 /**
@@ -94,6 +80,7 @@ fun SyncScreen(
   val state by sync.state.collectAsStateWithLifecycle()
   val signedIn by account.state.collectAsStateWithLifecycle()
   var haveOne by rememberSaveable { mutableStateOf(false) }
+  val browser = cloudBrowser()
   BackHandler(haveOne) { haveOne = false }
   if (haveOne) return CocoSignInScreen(account, appName, onSignedIn = { onDone() }, onBack = { haveOne = false }, afterSignIn = afterSignIn)
   // Somebody signed in is here to let the app look after the server they have.
@@ -101,23 +88,24 @@ fun SyncScreen(
 
   FormScaffold(title, onBack) {
     when {
-      state.busy -> Working(state.step!!)
+      state.busy -> Working(state.step!!, sync::stopWaiting.takeIf { state.waiting })
       state.byHand != null -> TakeOver(state.byHand!!, state.error, sync::takeOver, sync::dismiss)
       state.choices.isNotEmpty() -> ChooseAccount(state.choices, sync::choose)
-      else -> Start(what, why, sync.tokenPage, state.error, onConnect = { sync.connect(it, afterSignIn) }, onHaveOne = { sync.dismiss(); haveOne = true }.takeIf { signedIn !is AccountState.SignedIn })
+      else -> Start(what, why, state.error, onSignIn = { sync.signIn(browser, afterSignIn = afterSignIn) }, onHaveOne = { sync.dismiss(); haveOne = true }.takeIf { signedIn !is AccountState.SignedIn })
     }
   }
 }
 
 @Composable
-private fun Working(step: String) {
+private fun Working(step: String, onStop: (() -> Unit)?) {
   PaddedCard {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
       CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
       Text(step, style = MaterialTheme.typography.bodyLarge)
     }
   }
-  SettingsNote("This takes about half a minute. You can leave this page meanwhile.")
+  if (onStop != null) TextButton(onStop) { Text("Cancel") }
+  else SettingsNote("This takes about half a minute. You can leave this page meanwhile.")
 }
 
 @Composable
@@ -143,44 +131,23 @@ fun TakeOver(on: CloudflareAccount, error: String?, onTakeOver: () -> Unit, onCa
 }
 
 @Composable
-private fun ColumnScope.Start(what: String, why: String?, tokenPage: String, error: String?, onConnect: (String) -> Unit, onHaveOne: (() -> Unit)?) {
-  val context = LocalContext.current
-  var token by remember { mutableStateOf("") } // a secret: never saved into instance state
-  var noBrowser by remember { mutableStateOf(false) }
+private fun Start(what: String, why: String?, error: String?, onSignIn: () -> Unit, onHaveOne: (() -> Unit)?) {
   Text(why ?: "Have $what on your other phones and in the browser. They go to a server of your own.", style = MaterialTheme.typography.bodyLarge)
   Text(
-    "The app sets the server up on your Cloudflare account${if (why == null) ", and a free one is enough" else ""}. The makers of this app can't see it.",
+    "Sign in at Cloudflare and let the app in. It then sets the server up on your account${if (why == null) ", and a free one is enough" else ""}. The makers of this app can't see it.",
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
-  SettingsSection("1. Let the app in") {
-    Text("Sign in at Cloudflare. At the bottom of the page tap Continue to summary, then Create Token, and copy it. Everything is filled in already.")
-    SecondaryButton({
-      try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, tokenPage.toUri()))
-      } catch (_: ActivityNotFoundException) {
-        noBrowser = true
-      }
-    }) { Text("Open Cloudflare") }
-    if (noBrowser) SettingsNote("This phone has no browser.", error = true)
-  }
-  SettingsSection("2. Paste the token") {
-    CocoTextField(
-      token, { token = it.trim() }, Modifier.fillMaxWidth(),
-      label = { Text("Token") }, singleLine = true,
-      visualTransformation = PasswordVisualTransformation(),
-      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-      keyboardActions = KeyboardActions(onDone = { if (token.isNotEmpty()) onConnect(token) }),
-      trailingIcon = {
-        IconButton({
-          val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
-          clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.let { token = it.toString().trim() }
-        }) { Icon(Icons.Outlined.ContentPaste, "Paste") }
-      },
-    )
-    error?.let { SettingsNote(it, error = true) }
-    PrimaryButton({ onConnect(token) }, Modifier.fillMaxWidth(), enabled = token.isNotEmpty()) { Text("Set up") }
-  }
+  error?.let { SettingsNote(it, error = true) }
+  PrimaryButton(onSignIn, Modifier.fillMaxWidth()) { Text("Sign in with Cloudflare") }
+  SettingsNote("No account there yet? You can make one on the same page.")
   onHaveOne?.let { TextButton(it) { Text("I have a server already") } }
+}
+
+/** For [CloudSync.signIn]. */
+@Composable
+fun cloudBrowser(): CloudBrowser {
+  val activity = checkNotNull(LocalActivity.current) { "Not in an activity" }
+  return remember(activity) { ActivityBrowser(activity) }
 }
 
 /** For CocoAccountScreen's `ownServer`: null when the app didn't set up the server itself. */
@@ -191,8 +158,13 @@ fun ownServer(sync: CloudSync?): (@Composable ColumnScope.() -> Unit)? {
   val access = state.access ?: return null
   return {
     Text("On your Cloudflare account ${access.accountName}")
+    val browser = cloudBrowser()
     when {
       state.busy -> SettingsNote("${state.step}…")
+      state.signInAgain -> {
+        SettingsNote("Cloudflare doesn't let the app in any more, so it can't bring your server up to date. Everything else goes on.")
+        PrimaryButton({ sync.signIn(browser) }) { Text("Sign in with Cloudflare") }
+      }
       state.outdated -> {
         SettingsNote("Your server is older than this app.")
         PrimaryButton(sync::update) { Text("Update your server") }

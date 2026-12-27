@@ -13,7 +13,6 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import java.net.URLDecoder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -43,7 +42,6 @@ class CloudSyncTest {
     else respond("""{"user":{"id":1,"username":"owner","kind":"owner","apps":["birthday"]}}""", headers = json)
   }
   private val account = CocoAccount(SecureTokenStore(MemoryKeyValueStore(), Open, ServerUrls("", "")), "birthday", "Pixel", engine = auth)
-  private val good = "t".repeat(40)
 
   /** An AI service that knows one key and one model. */
   private val ai = MockEngine { req ->
@@ -60,13 +58,17 @@ class CloudSyncTest {
     while (coroutineContext.job.children.any()) coroutineContext.job.children.toList().joinAll()
   }
 
-  private fun CoroutineScope.sync(version: Long = 2) =
-    CloudSync(account, "birthday", "Pixel", cloudflare.files(version), SealedStore(kv, Open), this, { token -> CloudflareApi({ token }, cloudflare.engine) }, answers = { true }, checkAi = { own, key -> checkAi(own, key, ai) })
+  private val page = FakeLogin()
+
+  private fun CoroutineScope.sync(version: Long = 2): CloudSync {
+    val login = page.login(SealedStore(kv, Open))
+    return CloudSync(account, "birthday", "Pixel", cloudflare.files(version), SealedStore(kv, Open), this, login, CloudflareApi(login::token, cloudflare.engine), answers = { true }, checkAi = { own, key -> checkAi(own, key, ai) })
+  }
 
   @Test fun aPastedToken_setsUpTheServer_andSignsIn() = runTest {
     val sync = sync()
     var who = ""
-    sync.connect("  $good\n") { who = it.username }
+    sync.signIn(page) { who = it.username }
     done()
     assertNull(sync.state.value.error)
     assertFalse(sync.state.value.busy)
@@ -75,22 +77,27 @@ class CloudSyncTest {
     assertEquals(ServerUrls("https://coco-auth.me.workers.dev", "https://coco-birthday.me.workers.dev"), account.servers)
     assertEquals(listOf("coco-auth.me.workers.dev /v1/token", "coco-auth.me.workers.dev /v1/me"), asked)
     // Known after a restart, to keep the server up to date; forgotten when signing out.
-    assertEquals(CloudAccess(good, "acc", "Mine"), sync().state.value.access)
+    assertEquals(CloudAccess("acc", "Mine"), sync().state.value.access)
     sync.forget()
     assertNull(sync().state.value.access)
   }
 
   @Test fun whatCantWork_isSaidInWords_andNothingIsMade() = runTest {
     val sync = sync()
-    for ((token, says) in listOf("hello" to "isn't a token", "x".repeat(40) to "missing a permission")) {
-      sync.connect(token) {}
-      done()
-      assertTrue(sync.state.value.error, says in sync.state.value.error!!)
-    }
-    cloudflare.accounts = ""
-    sync.connect(good) {}
+    page.refuses = true
+    sync.signIn(page)
     done()
-    assertTrue(sync.state.value.error, "doesn't lead to a Cloudflare account" in sync.state.value.error!!)
+    assertTrue(sync.state.value.error, "You didn't let the app in" in sync.state.value.error!!)
+    page.refuses = false
+    page.access = "x".repeat(40)
+    sync.signIn(page)
+    done()
+    assertTrue(sync.state.value.error, "allow everything" in sync.state.value.error!!)
+    page.access = "good"
+    cloudflare.accounts = ""
+    sync.signIn(page)
+    done()
+    assertTrue(sync.state.value.error, "didn't give the app an account" in sync.state.value.error!!)
     assertEquals(emptyList<String>(), cloudflare.changes)
     assertTrue(account.state.value is AccountState.SignedOut)
   }
@@ -98,7 +105,7 @@ class CloudSyncTest {
   @Test fun withSeveralAccounts_itAsksWhich() = runTest {
     cloudflare.accounts = """{"id":"other","name":"Work"},{"id":"acc","name":"Mine"}"""
     val sync = sync()
-    sync.connect(good) {}
+    sync.signIn(page)
     done()
     assertEquals(listOf("Work", "Mine"), sync.state.value.choices.map { it.name })
     assertEquals(emptyList<String>(), cloudflare.changes)
@@ -117,7 +124,7 @@ class CloudSyncTest {
     account.signInWithSession("mine")
     asked.clear()
     val sync = sync()
-    sync.connect(good) { throw AssertionError("signed in again") }
+    sync.signIn(page) { throw AssertionError("signed in again") }
     done()
     assertEquals("Mine", sync.state.value.byHand?.name)
     assertNull(sync.state.value.access)
@@ -125,14 +132,15 @@ class CloudSyncTest {
     sync.takeOver()
     done()
     assertNull(sync.state.value.error)
-    assertEquals(CloudAccess(good, "acc", "Mine", tookOver = true), sync.state.value.access)
+    assertEquals(CloudAccess("acc", "Mine", tookOver = true), sync.state.value.access)
     assertNull(sync.state.value.byHand)
     assertEquals(emptyList<String>(), asked)
     assertTrue(account.isSignedIn)
   }
 
   @Test fun anOlderServer_isUpdatedByItself_orOffered() = runTest {
-    SealedStore(kv, Open).write("access", CloudAccess(good, "acc", "Mine", updatesItself = false), CloudAccess.serializer())
+    SealedStore(kv, Open).write("access", CloudAccess("acc", "Mine", updatesItself = false), CloudAccess.serializer())
+    SealedStore(kv, Open).write("login", CloudLogin.Grant("r0", "good", Long.MAX_VALUE), CloudLogin.Grant.serializer())
     for (w in listOf("auth", "birthday")) cloudflare.workers["coco-$w"] = """[{"type":"plain_text","name":"COCO_BUNDLE","text":"1 ${w}1"},{"type":"plain_text","name":"COCO_WANTS","text":"[]"}]"""
     val sync = sync()
     sync.check()
@@ -148,7 +156,7 @@ class CloudSyncTest {
 
   @Test fun anAiServiceIsAskedFirst_andOnlyThenKept() = runTest {
     val sync = sync()
-    sync.connect(good) {}
+    sync.signIn(page)
     done()
     for ((own, key, says) in listOf(
       Triple(AiChoice.Own("http://ai.example/v1", "m"), "right", "https://"),
@@ -163,9 +171,31 @@ class CloudSyncTest {
     assertFalse("coco-ai" in cloudflare.settings)
   }
 
-  @Test fun theTokenPage_asksForWhatTheServerNeeds() = runTest {
-    val page = URLDecoder.decode(sync().tokenPage, "UTF-8")
-    assertTrue(page, page.startsWith("""https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=[{"key":"workers_scripts","type":"edit"},{"key":"d1","type":"edit"},{"key":"account_settings","type":"read"}]&"""))
-    assertFalse(page.contains("r2"))
+  @Test fun givingUp_stopsWaiting_andTakenBackLater_itAsksAgain() = runTest {
+    val sync = sync()
+    sync.signIn(object : CloudBrowser {
+      override fun open(url: String) = Unit
+      override fun close() = Unit
+    })
+    assertTrue(sync.state.value.waiting)
+    sync.stopWaiting()
+    done()
+    assertFalse(sync.state.value.busy)
+    assertNull(sync.state.value.error)
+
+    sync.signIn(page)
+    done()
+    assertEquals(1, page.opened)
+    page.now += 3_600_000
+    page.takenBack = true
+    sync.check()
+    done()
+    assertTrue(sync.state.value.signInAgain)
+    assertTrue(account.isSignedIn)
+    page.takenBack = false
+    sync.signIn(page)
+    done()
+    assertFalse(sync.state.value.signInAgain)
+    assertEquals(2, page.opened)
   }
 }

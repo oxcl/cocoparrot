@@ -68,6 +68,7 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.PhoneApps
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.TakeOver
+import app.coco.core.cloud.cloudBrowser
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.BrandName
 import app.coco.core.ui.CocoTheme
@@ -241,6 +242,7 @@ internal fun TakeOverPage(from: PhoneSettings, onboarding: Onboarding, sync: Clo
   val scope = rememberCoroutineScope()
   val state by sync.state.collectAsStateWithLifecycle()
   val account = CocoAuth.account
+  val browser = cloudBrowser()
   var working by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   val transport = CocoPush.transport(from.notifications).takeIf { onboarding.notifications != null }
@@ -262,7 +264,7 @@ internal fun TakeOverPage(from: PhoneSettings, onboarding: Onboarding, sync: Clo
     PrimaryButton({
       error = null
       val phone = from.account
-      if (from.cloud != null) sync.connect(from.cloud, onboarding.afterSignIn)
+      if (from.cloud != null) sync.signIn(browser, from.cloud, onboarding.afterSignIn)
       else if (phone != null) scope.launch {
         working = true
         try {
@@ -281,12 +283,13 @@ internal fun TakeOverPage(from: PhoneSettings, onboarding: Onboarding, sync: Clo
     Text("As in ${from.appName}?", style = MaterialTheme.typography.headlineSmall)
     Text("You have set this up on this phone already.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     PaddedCard {
-      Settled(Icons.Outlined.CloudSync, "Sync ${onboarding.syncs}", from.cloud?.let { "With your Cloudflare account ${it.accountName}" } ?: "Signed in as ${from.account?.username}")
+      Settled(Icons.Outlined.CloudSync, "Sync ${onboarding.syncs}", from.cloud?.let { "With your Cloudflare account ${it.accountName}. Cloudflare asks you once for this app too." } ?: "Signed in as ${from.account?.username}")
       if (transport != null) Settled(Icons.Outlined.Notifications, "Notifications", transport.title)
     }
     if (working || state.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
       CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-      Text(state.step ?: "Signing in")
+      Text(state.step ?: "Signing in", Modifier.weight(1f))
+      if (state.waiting) TextButton(sync::stopWaiting) { Text("Cancel") }
     }
     (error ?: state.error)?.let { SettingsNote(it, error = true) }
   }
