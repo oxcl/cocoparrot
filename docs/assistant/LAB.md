@@ -15,34 +15,23 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
 - **"You"** (`public/voice.js`, `embed.js`): a small model in the browser (WeSpeaker's CAM++, 28 MB, through `GET /api/voice-model`, kept
   there) turns a voice into numbers and compares each sentence with a sample of the user's, which never leaves the browser. On people reading
   aloud: the same one 0.46 or more, two different ones 0.36 or less; it counts from 0.4. Too short a word goes by how that speaker sounded
-  before. ElevenLabs' own library can do it too, but only for recordings (in Compare models), not in Live.
+  before. ElevenLabs' own library can do it too, but only for recordings, not in Live.
 - **For the assistant or not** (`src/gate.ts`, `POST /api/gate`): nothing bigger may run for talk that isn't meant for it. Clef 2 gets each
   sentence with the conversation before it (who, how long ago, whether it was for the assistant) and says how sure it is. The owner may
   move on to Jev. The name is Jarvis: Scribe wrote "Juno" as "جناب" in Persian.
   With a voice sample only the user can command it: what others say is context and never asked about. In the page, "Wrong"
   corrects a decision, and the next ones build on that.
-- **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash on the user's key, or to GPT-6 Luna in
+- **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash, on Cloudflare (10,000 neurons
+  a day are free, some 400 short answers) or on the user's DeepSeek key, or to GPT-6 Luna in
   fast mode on their ChatGPT plan (`src/chatgpt.ts`, the Codex sign-in). It gets only what was said to the assistant and its own answers,
   never what others said. Written only, not spoken yet, and it can do nothing on a phone.
-- **Compare models**: the page (`public/lab.js`) opens the microphone, cuts the sound into sentences at pauses (`public/sound.js`) and sends each one to
-  `POST /api/hear` with the ticked models. Each writes it down, side by side, and the answer is a line of JSON as each gets there.
-- The models (`src/hear.ts`): Whisper Large v3 Turbo and Nova 3 on Workers AI, and every speech model of OpenRouter, from its own list. Scribe v3
-  also goes straight to ElevenLabs. Those need the user's own keys, given on the page, checked with the service, and kept in their Durable
-  Object (`src/lab.ts`).
-- "After you stopped" is the time the user feels: the pause, the way there and back, and the model.
+- **The page** (`src/web.tsx`, `public/lab.js`): a conversation with the microphone under it; what one sets once is behind the button at the
+  top. Under each answer a chart shows where the time went, from the user's last word on: noticing the end (ElevenLabs, with the pause),
+  the voice check, the gate, the model's first word, the rest. Those are times in the browser, with the way there and back.
+- The user's own keys are given on the page, checked with the service (`src/services.ts`) and kept in their Durable Object (`src/lab.ts`).
 
-## Known so far (26 December 2026)
-
-Measured with a few sentences by computer voices, so only a first idea:
-
-| Model | Time | Found |
-|---|---|---|
-| Whisper Large v3 Turbo on Workers AI | 1.2 to 2 s, sometimes 6 | English and Persian |
-| Nova 3 on Workers AI | 0.45 s | English as good as Whisper; has no Persian there and writes nonsense for it |
-
-The owner finds Nova 3 good so far (their own voice, no language named).
-
-From the makers' lists: ElevenLabs Scribe has all five languages, and so has Nova 3 at Deepgram (on OpenRouter; Armenian only if told); Grok STT and Soniox have no Armenian. Soniox isn't on OpenRouter.
+Other speech models (Whisper, Nova 3, OpenRouter's) could be compared here until the owner chose Scribe v3 Live; that is in the history
+(before 27 December 2026).
 
 ## Local
 

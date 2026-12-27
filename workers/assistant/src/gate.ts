@@ -1,6 +1,5 @@
 // Whether what was just said is meant for the assistant. A small model that only ever answers how sure it is, so that nothing bigger runs
 // for talk that isn't. It sees the conversation: "and tomorrow?" alone tells nothing.
-import { run } from "./hear";
 import type { AppEnv } from "./lib";
 
 export const GATES = [
@@ -21,7 +20,7 @@ export interface Line {
 /** From 0, surely not for the assistant, to 1. `before`: oldest first. */
 export async function isForIt(env: AppEnv, model: string, name: string, before: Line[], now: string[]): Promise<number> {
 	const lines = before.map((l) => `${l.ago} s ago, ${l.who}${l.forIt ? ", to you" : ""}: ${l.text}`);
-	const answer = run<{ answers: { for_it: { noul: number } } }>(env, model, {
+	const answer = env.AI.run(model as keyof AiModels, {
 		// Only Cloudflare's own want to be named again.
 		...(model.startsWith("@cf/") && { model: model.split("/").pop() }),
 		state: {
@@ -35,7 +34,7 @@ export async function isForIt(env: AppEnv, model: string, name: string, before: 
 				instructions: `Is your owner talking to you in \`just_said\`? Your name, ${name}, may be misspelled. Without your name, judge from the conversation: a follow-up to something said to you is for you, talk with other people is not.`,
 			},
 		},
-	});
+	} as never) as unknown as Promise<{ answers: { for_it: { noul: number } } }>;
 	const { answers } = await Promise.race([
 		answer,
 		scheduler.wait(MAX_MS).then((): never => {

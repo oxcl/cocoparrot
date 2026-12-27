@@ -1,15 +1,10 @@
-// What the page's script asks for (public/lab.js). A sentence is answered by a stream of JSON lines, as each model gets there.
+// What the page's script asks for (public/lab.js).
 import { HttpError } from "@coco/worker-kit";
 import { Hono } from "hono";
-import { answer, ANSWERERS, THINKING, type Turn } from "./answer";
+import { answer, ANSWERERS, THINKING, type Answerer, type Turn } from "./answer";
 import { GATES, isForIt, type Line } from "./gate";
-import { allModels, isKey, livePass, SERVICES, writeDown, type Service } from "./hear";
 import type { AppEnv, HonoEnv } from "./lib";
-
-/** A minute of speech. */
-const MAX_RECORDING = 1_950_000;
-/** Each costs the user something. */
-const MAX_MODELS = 12;
+import { isKey, livePass, SERVICES, type Service } from "./services";
 
 export const api = new Hono<HonoEnv>();
 const mine = (c: { env: AppEnv; var: HonoEnv["Variables"] }) => c.env.LAB.getByName(String(c.var.identity.userId));
@@ -21,8 +16,8 @@ const serviceOf = (name: string): Service => {
 };
 
 api.get("/lab", async (c) => {
-	const [models, keys, connected] = await Promise.all([allModels(), mine(c).keys(), mine(c).connected()]);
-	return c.json({ models, keys: Object.keys(keys), connected, most: MAX_MODELS, gates: GATES, answerers: ANSWERERS });
+	const [keys, connected] = await Promise.all([mine(c).keys(), mine(c).connected()]);
+	return c.json({ keys: Object.keys(keys), connected, gates: GATES, answerers: ANSWERERS });
 });
 
 /** A key goes in and is never given out again. */
@@ -107,13 +102,17 @@ api.post("/answer", async (c) => {
 	if (!name || !model || !thinking || turns.at(-1)?.role !== "user") throw new HttpError(400, "Expected a name, a model and what was said");
 	const timeZone = timeZoneOf(asked.timeZone);
 	const began = Date.now();
-	const login = await (model.from === "chatgpt" ? mine(c).login() : mine(c).keys().then(({ deepseek }) => deepseek && { authorization: `Bearer ${deepseek}` })).catch(orSay);
+	const login = await loginFor(c, model).catch(orSay);
 	if (!login) throw new HttpError(409, model.from === "chatgpt" ? "Connect ChatGPT first" : "It needs your DeepSeek key");
 	const stop = new AbortController();
-	const { tell, close, response } = jsonLines(() => stop.abort());
+	const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+	const writer = writable.getWriter();
+	const encoder = new TextEncoder();
+	// Nobody reads it any more: the model may stop.
+	const tell = (message: object) => void writer.write(encoder.encode(`${JSON.stringify(message)}\n`)).catch(() => stop.abort());
 	const work = async () => {
 		try {
-			for await (const text of answer(model, { name, thinking, timeZone, turns }, login, stop.signal)) tell({ text });
+			for await (const text of answer(c.env, model, { name, thinking, timeZone, turns }, login, stop.signal)) tell({ text });
 			tell({ ms: Date.now() - began });
 		} catch (e) {
 			if (stop.signal.aborted) return;
@@ -121,9 +120,16 @@ api.post("/answer", async (c) => {
 			tell({ failed: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
 		}
 	};
-	c.executionCtx.waitUntil(work().then(close));
-	return response;
+	c.executionCtx.waitUntil(work().then(() => writer.close()).catch(() => {}));
+	return new Response(readable, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
 });
+/** The headers that say whose account an answer is on; undefined if the user has to give it first. */
+async function loginFor(c: Parameters<typeof mine>[0], { from }: Answerer): Promise<Record<string, string> | undefined> {
+	if (from === "cloudflare") return {};
+	if (from === "chatgpt") return mine(c).login();
+	const { deepseek } = await mine(c).keys();
+	return deepseek ? { authorization: `Bearer ${deepseek}` } : undefined;
+}
 function timeZoneOf(v: unknown): string {
 	try {
 		return new Intl.DateTimeFormat("en", { timeZone: String(v) }).resolvedOptions().timeZone;
@@ -131,44 +137,3 @@ function timeZoneOf(v: unknown): string {
 		return "UTC";
 	}
 }
-
-/** An answer of JSON lines that is sent as it comes. `onLeft`: nobody reads it any more. */
-function jsonLines(onLeft?: () => void) {
-	const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-	const writer = writable.getWriter();
-	const encoder = new TextEncoder();
-	return {
-		tell: (message: object) => void writer.write(encoder.encode(`${JSON.stringify(message)}\n`)).catch(() => onLeft?.()),
-		close: () => writer.close().catch(() => {}),
-		response: new Response(readable, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } }),
-	};
-}
-
-api.post("/hear", async (c) => {
-	if (Number(c.req.header("content-length") ?? 0) > MAX_RECORDING + 100_000) throw new HttpError(413, "The recording is too long");
-	const form = await c.req.raw.formData().catch(() => undefined);
-	const file = form?.get("file") as unknown;
-	if (!(file instanceof File) || !file.size) throw new HttpError(400, "Expected a recording");
-	if (file.size > MAX_RECORDING) throw new HttpError(413, "The recording is too long");
-	const language = String(form!.get("language") ?? "") || undefined;
-	if (language && !/^[a-z]{2}$/.test(language)) throw new HttpError(400, "Expected the code of a language");
-	const asked = new Set(form!.getAll("model").map(String));
-	const [recording, all, keys] = await Promise.all([file.arrayBuffer(), allModels(), mine(c).keys()]);
-	const models = all.filter((m) => asked.has(m.id));
-	if (!models.length || models.length > MAX_MODELS) throw new HttpError(400, `Choose 1 to ${MAX_MODELS} models`);
-
-	const { tell, close, response } = jsonLines();
-	const work = models.map(async (model) => {
-		const { id } = model;
-		const began = Date.now();
-		try {
-			const text = await writeDown(c.env, model, recording, language, keys);
-			tell({ model: id, text, ms: Date.now() - began });
-		} catch (e) {
-			console.error("model", id, e);
-			tell({ model: id, failed: (e instanceof Error ? e.message : String(e)).slice(0, 300), ms: Date.now() - began });
-		}
-	});
-	c.executionCtx.waitUntil(Promise.all(work).then(close));
-	return response;
-});

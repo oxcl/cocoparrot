@@ -1,48 +1,25 @@
-// The microphone, cut into sentences, and WAV files.
+// The microphone, and WAV files.
 export const RATE = 16_000;
 
-/** Finds what someone says: from a moment before the first word until a pause. Takes pieces of 10 ms. */
-export class Sentences {
-	#before = [];
-	#words = null;
-	#quiet = 0;
+/** Notices when someone speaks. Takes pieces of 10 ms. */
+export class Speech {
+	#last = [];
 	#room = 100;
 	/** When the last loud enough piece came. */
 	spoke = 0;
 
-	/** `pause`: how long someone is silent when they have finished, in ms. */
-	constructor(pause) {
-		this.pause = pause;
-	}
-	get hearing() {
-		return this.#words !== null;
-	}
-	/** The whole sentence, when this piece ends it. */
 	hear(piece) {
 		const loudness = loud(piece);
 		// How loud the room is by itself: a quieter moment counts at once, a louder one only slowly.
 		this.#room = loudness < this.#room ? Math.max(loudness, 1) : this.#room * 1.0005;
 		const speaks = loudness >= Math.min(Math.max(this.#room * 4, 150), 900);
 		if (speaks) this.spoke = performance.now();
-		if (!this.#words) {
-			this.#before.push({ piece, speaks });
-			if (this.#before.length > 40) this.#before.shift();
-			if (this.#before.slice(-20).filter((p) => p.speaks).length >= 10) {
-				this.#words = this.#before.map((p) => p.piece);
-				this.#before = [];
-				this.#quiet = 0;
-			}
-			return null;
-		}
-		this.#words.push(piece);
-		this.#quiet = speaks ? 0 : this.#quiet + 1;
-		return this.#quiet * 10 < this.pause && this.#words.length < 5900 ? null : this.end();
+		this.#last.push(speaks);
+		if (this.#last.length > 30) this.#last.shift();
 	}
-	/** What was said so far, as it ends now. */
-	end() {
-		const said = this.#words && join(this.#words);
-		this.#words = null;
-		return said;
+	/** Now, and not only a click. */
+	get going() {
+		return this.#last.filter(Boolean).length >= 10;
 	}
 }
 

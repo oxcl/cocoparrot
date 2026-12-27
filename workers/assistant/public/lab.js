@@ -1,5 +1,5 @@
 import { Live } from "./live.js";
-import { join, loud, openMicrophone, pack, RATE, Sentences, unpack, wav } from "./sound.js";
+import { join, loud, openMicrophone, pack, Speech, unpack, wav } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
 /** An element: attributes, properties that start with "on" as listeners, and what is in it. */
@@ -21,7 +21,8 @@ async function ask(path, options = {}) {
 }
 function problem(text) {
 	$("problem").hidden = !text;
-	$("problem").textContent = text ?? "";
+	// The settings lie over the page.
+	$("problem").textContent = $("wrong").textContent = text ?? "";
 }
 const tried = (work) => async (...args) => {
 	try {
@@ -37,21 +38,17 @@ const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
 
 const LANGUAGES = [["", "Finds out by itself"], ["en", "English"], ["fa", "Persian"], ["hy", "Armenian"], ["de", "German"], ["ru", "Russian"], ["mixed", "Several in one sentence"]];
 const set = {
-	models: ["@cf/openai/whisper-large-v3-turbo", "@cf/deepgram/nova-3", "elevenlabs/scribe-v3", "openai/whisper-large-v3-turbo", "openai/gpt-4o-transcribe"],
-	mode: "live",
 	language: "",
-	pause: 600, // that ends a sentence for the models to compare
-	longest: 1200, // inside a sentence, for Live
 	called: "Jarvis",
 	listening: {},
 	gate: "@cf/cloudflare/clef-2",
 	enough: 0.5,
-	answerer: "deepseek-flash",
+	answerer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 	thinking: "none",
 	...JSON.parse(localStorage.getItem("ears") ?? "{}"),
 };
 /** How Scribe v3 Live listens, unless changed: less to the background than ElevenLabs' own 0.4 and 100 ms. */
-const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, like: 0.4, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, words: [] };
+const SCRIBE = { guess: true, finished: 0.9, shortPause: 400, longest: 1200, like: 0.4, boost: false, loudness: 0.65, minSpeech: 250, minSilence: 100, speakers: true, names: false, filter: false, tidy: false, words: [] };
 set.listening = { ...SCRIBE, ...set.listening };
 function change(changes) {
 	Object.assign(set, changes);
@@ -60,59 +57,32 @@ function change(changes) {
 
 const lab = await (await ask("/lab")).json();
 const SERVICES = {
-	elevenlabs: { name: "ElevenLabs", page: "https://elevenlabs.io/app/settings/api-keys" },
-	openrouter: { name: "OpenRouter", page: "https://openrouter.ai/settings/keys" },
-	deepseek: { name: "DeepSeek", page: "https://platform.deepseek.com/api_keys" },
+	elevenlabs: { name: "ElevenLabs", about: "hears you", page: "https://elevenlabs.io/app/settings/api-keys" },
+	deepseek: { name: "DeepSeek", about: "for DeepSeek Flash with your own key", page: "https://platform.deepseek.com/api_keys" },
 };
-const usable = (m) => m.from === "cloudflare" || lab.keys.includes(m.from);
-const chosen = () => lab.models.filter((m) => set.models.includes(m.id) && usable(m));
+const answerer = () => lab.answerers.find((a) => a.id === set.answerer);
 
-// ---------- One sentence ----------
+// ---------- What is still missing ----------
 
-const times = new Map(); // model → how long it took each time
-const usual = (id) => {
-	const all = [...(times.get(id) ?? [])].sort((a, b) => a - b);
-	return all.length ? all[all.length >> 1] : undefined;
-};
-
-/** `ended`: when the user stopped speaking, if they just did. */
-const hear = tried(async (samples, ended) => {
-	const models = chosen();
-	if (!models.length) throw new Error("Tick at least one model.");
-	if (models.length > lab.most) throw new Error(`Tick at most ${lab.most} models at once.`);
-	const recording = wav(samples);
-	const rows = new Map(models.map((m) => [m.id, el("div", { class: "wrote" }, el("small", {}, nameOf(m)), el("b", {}, "…"), el("p", { dir: "auto" }))]));
-	const list = el("div", {}, [...rows.values()]);
-	const card = el("article", { class: "card" },
-		el("div", { class: "head" }, el("small", {}, `${seconds((samples.length / RATE) * 1000)} of sound`), el("span", {},
-			el("button", { type: "button", class: "button small", onclick: tried(() => play(recording)) }, "Play"),
-			el("button", { type: "button", class: "button small", onclick: () => hear(samples) }, "Try again"))),
-		list);
-	$("feed").querySelector(":scope > .nothing")?.remove();
-	$("feed").prepend(card);
-
-	const body = new FormData();
-	body.append("language", set.language === "mixed" ? "" : set.language);
-	for (const m of models) body.append("model", m.id);
-	body.append("file", recording, "audio.wav");
-	let done = 0;
-	try {
-		for await (const { model, text, failed, ms } of lines(await ask("/hear", { method: "POST", body }))) {
-			const row = rows.get(model);
-			rows.delete(model);
-			row.children[1].textContent = failed ? "Failed" : seconds(ms);
-			row.children[2].textContent = failed ?? (text || "(heard nothing)");
-			if (failed || !text) row.children[2].className = failed ? "failed" : "nothing";
-			if (failed) continue;
-			times.set(model, [...(times.get(model) ?? []), ms]);
-			list.insertBefore(row, list.children[done++]);
-			if (ended) row.children[0].append(` · ${seconds(performance.now() - ended)} after you stopped`);
-		}
-	} finally {
-		for (const row of rows.values()) row.children[1].textContent = "Failed";
-		drawModels();
-	}
-});
+function openSettings(part) {
+	if (part) $(part).open = true;
+	if (!$("sheet").open) $("sheet").showModal();
+}
+/** What to do before the first word, or what to say. */
+function drawStart() {
+	const { from, name } = answerer();
+	const steps = [
+		[lab.keys.includes("elevenlabs"), "Give your ElevenLabs key", "It writes down what you say.", "accounts"],
+		[from === "cloudflare" || (from === "chatgpt" ? lab.connected : lab.keys.includes(from)), from === "chatgpt" ? "Connect ChatGPT" : "Give your DeepSeek key", `${name} answers with it. You can pick another one at the top.`, "accounts"],
+		[!!localStorage.getItem("voice"), "Record your voice", "So that it listens only to you.", "voice"],
+	].filter(([done]) => !done);
+	$("start").hidden = !steps.length && conversation.length > 0;
+	$("start").replaceChildren(
+		...(steps.length
+			? [el("h1", {}, "Before you start"), ...steps.map(([, what, why, part]) => el("button", { type: "button", class: "step", onclick: () => openSettings(part) }, el("b", {}, what), el("small", {}, why)))]
+			: [el("h1", {}, `Talk to ${set.called}`), el("p", {}, `Tap the microphone and say “${set.called}, …”. Under each answer you see where the time went.`)]),
+	);
+}
 
 async function* lines(r) {
 	const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -141,47 +111,31 @@ let shown = 0;
 function showSound(piece, state) {
 	if (performance.now() - shown < 60) return;
 	shown = performance.now();
-	$("level").style.width = `${Math.min(100, Math.max(0, (20 * Math.log10(loud(piece) / 32768 + 1e-6) + 55) * 2.4))}%`;
-	$("state").textContent = state;
+	const level = Math.min(1, Math.max(0, ((20 * Math.log10(loud(piece) / 32768 + 1e-6) + 55) * 2.4) / 100));
+	$("mic").style.boxShadow = `0 0 0 ${(level * 0.9).toFixed(2)}rem color-mix(in srgb, var(--accent) 30%, transparent)`;
+	if ($("state").textContent !== state) $("state").textContent = state;
 }
-function silent() {
-	$("mic").textContent = "Start listening";
-	$("state").textContent = "The microphone is off";
-	$("level").style.width = "0";
-}
-
-/** Each sentence to every ticked model. */
-async function compare() {
-	const sentences = new Sentences(set.pause);
-	const close = await openMicrophone((piece) => {
-		sentences.pause = set.pause;
-		const said = sentences.hear(piece);
-		// The pause that ended it is part of the wait.
-		if (said) void hear(said, performance.now() - set.pause);
-		showSound(piece, sentences.hearing ? "Hearing you" : "Listening");
-	}, set.listening.boost);
-	return () => {
-		close();
-		// In the middle of a sentence, that ends it, without the pause.
-		const said = sentences.end();
-		if (said) void hear(said, performance.now());
-	};
+function drawMic() {
+	$("mic").setAttribute("aria-pressed", String(!!stopListening));
+	$("mic").setAttribute("aria-label", stopListening ? "Stop listening" : "Start listening");
+	$("mic").style.boxShadow = "";
+	$("state").textContent = stopListening ? "Listening, tap to stop" : "Tap to talk";
 }
 
 /** Everything to Scribe v3 Live, while it is said. */
 async function live() {
-	const sentences = new Sentences(set.longest); // only to know when someone speaks
+	const speech = new Speech();
 	const opened = performance.now();
 	const early = []; // said before there is a connection
 	let session;
 	const pass = ask("/live", { method: "POST" }).then((r) => r.json());
 	pass.catch(() => {});
 	const close = await openMicrophone((piece) => {
-		sentences.hear(piece);
+		speech.hear(piece);
 		if (session) session.hear(piece);
 		else early.push(piece);
-		showSound(piece, sentences.hearing ? "Hearing you" : "Listening");
-		if (performance.now() - Math.max(opened, sentences.spoke) > FORGOTTEN_MS) {
+		showSound(piece, speech.going ? "Hearing you" : "Listening, tap to stop");
+		if (performance.now() - Math.max(opened, speech.spoke) > FORGOTTEN_MS) {
 			stopListening?.();
 			problem("Nobody spoke for three minutes, so the microphone was turned off.");
 		}
@@ -193,13 +147,13 @@ async function live() {
 	session = new Live({
 		token,
 		language: set.language,
-		longest: set.longest,
+		longest: set.listening.longest,
 		scribe: set.listening,
 		me: myVoice(),
 		embed: (sound) => voiceOf(sound),
 		like: () => set.listening.like,
 		onUnknown: (why) => problem(`Your voice can't be recognised: ${why}`),
-		onSaid: (said) => showSaid(said, performance.now() - sentences.spoke),
+		onSaid: (said) => showSaid(said, speech.spoke),
 		onDraft: showDraft,
 		onLost: (why) => {
 			stopListening?.();
@@ -215,22 +169,19 @@ async function live() {
 
 $("mic").addEventListener("click", tried(async () => {
 	if (stopListening) return stopListening();
+	if (!lab.keys.includes("elevenlabs")) return openSettings("accounts");
 	$("mic").disabled = true;
-	for (const radio of modes) radio.disabled = true;
+	$("state").textContent = "Starting…";
 	try {
-		const stop = await (set.mode === "live" ? live : compare)();
+		const stop = await live();
 		stopListening = () => {
 			stopListening = undefined;
-			for (const radio of modes) radio.disabled = false;
 			stop();
-			silent();
+			drawMic();
 		};
-		$("mic").textContent = "Stop listening";
-	} catch (e) {
-		for (const radio of modes) radio.disabled = false;
-		throw e;
 	} finally {
 		$("mic").disabled = false;
+		drawMic();
 	}
 }));
 
@@ -277,36 +228,53 @@ function myVoice() {
 	return mine.voice;
 }
 
-// ---------- What Live wrote ----------
+// ---------- The conversation ----------
+
+/** Does something to the page, and stays at its end if that is where one was. */
+function atEnd(change) {
+	const page = document.documentElement;
+	const was = page.scrollHeight - page.scrollTop - innerHeight < 120;
+	change();
+	if (was) page.scrollTop = page.scrollHeight;
+}
 
 let draft;
 function showDraft(text) {
-	if (!text) return void (draft?.remove(), (draft = undefined));
-	draft ??= el("article", { class: "card draft" }, el("p", { dir: "auto" }));
-	draft.firstChild.textContent = text;
-	if (!draft.isConnected) $("feed").prepend(draft);
+	atEnd(() => {
+		if (!text) return void (draft?.remove(), (draft = undefined));
+		draft ??= el("div", { class: "said mine draft" }, el("p", { class: "bubble", dir: "auto" }));
+		draft.firstChild.textContent = text;
+		$("feed").append(draft);
+	});
 }
-/** What was said, oldest first: { said, at, forIt, answer }. The gate and whoever answers look back at it. */
+/** What was said, oldest first: { said, at, times, forIt, answer }. The gate and whoever answers look back at it. */
 const conversation = [];
 const REMEMBERED_MS = 600_000;
 
-/** `said` changes later, as the speakers are found out: it gets a `redraw`. */
-function showSaid(said, waited) {
-	$("feed").querySelector(":scope > .nothing")?.remove();
-	const line = { said, at: Date.now(), ended: performance.now() - waited };
+/** `said` changes later, as the speakers are found out: it gets a `redraw`. `ended`: when the last word was over. */
+function showSaid(said, ended) {
+	const line = { said, at: Date.now(), times: { ended, written: performance.now() }, verdict: el("div", { class: "verdict" }, el("small", {}, "…")), shown: el("div", { class: "answer", hidden: true }) };
 	conversation.push(line);
-	const parts = el("div");
-	const verdict = el("div", { class: "head" }, el("p", {}, "…"));
-	line.shown = el("div", { class: "answer", hidden: true });
-	const card = el("article", { class: "card" }, parts, verdict, line.shown, el("small", {}, `Written down ${seconds(waited)} after the last word`));
+	const parts = el("div", { class: "parts" });
+	line.card = el("article", {}, parts, line.verdict, line.shown);
 	said.redraw = () => {
-		parts.replaceChildren(...said.parts().map(({ who, alikeness, text }) => el("div", { class: `spoken${who === "You" ? " you" : ""}` }, who && el("small", {}, alikeness === undefined ? who : `${who} · ${Math.round(Math.max(0, alikeness) * 100)}% like your voice`), el("p", { dir: "auto" }, text))));
+		parts.replaceChildren(...said.parts().map(({ who, alikeness, text }) => {
+			const mine = maybeYou(said, who);
+			const about = [who === "You" ? undefined : who, alikeness !== undefined && `${Math.round(Math.max(0, alikeness) * 100)}% like your voice`].filter(Boolean).join(" · ");
+			return el("div", { class: `said${mine ? " mine" : ""}` }, about && el("small", {}, about), el("p", { class: "bubble", dir: "auto" }, text));
+		}));
 		// It turned out later who spoke.
-		if (line.byYou !== undefined && line.byYou !== byYou(said) && !line.corrected) void judge(line, card, verdict);
+		if (line.byYou !== undefined && line.byYou !== byYou(said) && !line.corrected) void judge(line);
 	};
 	said.redraw();
-	$("feed").prepend(card);
-	void said.settled.then(() => judge(line, card, verdict));
+	atEnd(() => {
+		$("feed").append(line.card);
+		drawStart();
+	});
+	void said.settled.then(() => {
+		line.times.known = performance.now();
+		return judge(line);
+	});
 }
 
 /** Too short a word to know may be the user's. */
@@ -314,37 +282,38 @@ const maybeYou = (said, who) => !said.knowsYou || who === "You" || who === "Mayb
 const byYou = (said) => said.parts().some(({ who }) => maybeYou(said, who));
 
 /** Decides whether it was for the assistant. */
-async function judge(line, card, verdict) {
+async function judge(line) {
 	const { called: name, gate, enough } = set;
 	line.byYou = byYou(line.said);
 	const linesOf = ({ said, at, forIt }) => said.parts().map(({ who, text }) => ({ who: who === "You" ? "Your owner" : who === "Maybe you" ? "Someone, maybe your owner" : who, text, ago: (Date.now() - at) / 1000, forIt: maybeYou(said, who) ? forIt : false, mine: maybeYou(said, who) }));
 	const show = (why) => {
-		card.classList.toggle("for", line.forIt);
-		verdict.replaceChildren(el("p", {}, el("b", {}, line.forIt ? `For ${name}` : `Not for ${name}`), el("small", {}, why)), el("button", { type: "button", class: "button small", onclick: () => {
+		line.card.classList.toggle("for", line.forIt);
+		line.verdict.replaceChildren(el("small", {}, `${line.forIt ? `For ${name}` : `Not for ${name}`} · ${why}`), el("button", { type: "button", onclick: () => {
 			// The next sentences are judged by what it really was.
 			line.forIt = !line.forIt;
 			line.corrected = true;
-			show("You corrected this");
-			line.ended = undefined; // how long it took says nothing now
+			line.times = {}; // how long it took says nothing now
+			show("you said so");
 			reply(line);
-		} }, "Wrong"));
+		} }, line.forIt ? "It wasn't" : "It was"));
+		line.verdict.classList.toggle("mine", line.byYou);
 	};
 	const all = linesOf(line);
 	const now = all.filter((l) => l.mine);
 	if (!now.length) {
 		line.forIt = false;
 		reply(line);
-		return show("Someone else spoke");
+		return show("someone else spoke");
 	}
 	const before = conversation.slice(0, conversation.indexOf(line)).filter((l) => Date.now() - l.at < REMEMBERED_MS);
 	try {
-		const { sure, ms } = await (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, gate, before: [...before.flatMap((l) => [...linesOf(l), ...(l.answer ? [{ who: "You", text: l.answer, ago: (Date.now() - l.answered) / 1000 }] : [])]), ...all.filter((l) => !l.mine)], now }) })).json();
+		const { sure } = await (await ask("/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, gate, before: [...before.flatMap((l) => [...linesOf(l), ...(l.answer ? [{ who: "You", text: l.answer, ago: (Date.now() - l.answered) / 1000 }] : [])]), ...all.filter((l) => !l.mine)], now }) })).json();
 		if (line.corrected) return;
 		line.forIt = sure >= enough;
-		show(`${Math.round(sure * 100)}% sure it is, decided in ${seconds(ms)}`);
+		show(`${Math.round((line.forIt ? sure : 1 - sure) * 100)}% sure`);
 		reply(line);
 	} catch (e) {
-		verdict.replaceChildren(el("p", { class: "failed" }, `Couldn't decide: ${e.message}`));
+		line.verdict.replaceChildren(el("small", { class: "failed" }, `Couldn't decide: ${e.message}`));
 	}
 }
 
@@ -359,33 +328,38 @@ async function reply(line) {
 		line.shown.hidden = true;
 		return;
 	}
-	const { called, answerer, thinking } = set;
+	const { called, thinking } = set;
+	const { id: model } = answerer();
 	const mine = (l) => l.said.parts().filter(({ who }) => maybeYou(l.said, who)).map(({ text }) => text.trim()).join(" ");
 	const turns = conversation.slice(0, conversation.indexOf(line) + 1).filter((l) => l.forIt).flatMap((l) => [{ role: "user", text: mine(l) }, ...(l !== line && l.answer ? [{ role: "assistant", text: l.answer }] : [])]);
 	// Whoever says more before the answer is there gets one answer to all of it.
 	answering?.abort();
 	const stop = (answering = line.reply = new AbortController());
 	const text = el("p", { dir: "auto" }, "…");
-	const about = el("small", {}, lab.answerers.find((a) => a.id === answerer).name);
-	line.shown.replaceChildren(el("small", {}, called), text, about);
-	line.shown.hidden = false;
-	const began = performance.now();
+	const chart = el("div", { class: "times", hidden: true });
+	const { times } = line;
+	times.asked = performance.now();
+	atEnd(() => {
+		line.shown.replaceChildren(text, chart);
+		line.shown.hidden = false;
+	});
 	let answer = "";
 	try {
-		const r = await ask("/answer", { method: "POST", signal: stop.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: called, model: answerer, thinking, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, turns }) });
+		const r = await ask("/answer", { method: "POST", signal: stop.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: called, model, thinking, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, turns }) });
 		for await (const m of lines(r)) {
 			if (m.failed) throw new Error(m.failed);
 			if (!m.text) continue;
-			if (!answer) about.append(` · first words after ${seconds(performance.now() - began)}${line.ended === undefined ? "" : `, ${seconds(performance.now() - line.ended)} after you stopped`}`);
-			text.textContent = answer += m.text;
+			times.first ??= performance.now();
+			atEnd(() => (text.textContent = answer += m.text));
 		}
 		if (!answer) throw new Error("It answered nothing");
+		times.done = performance.now();
 		line.answer = answer;
 		line.answered = Date.now();
-		about.append(` · done after ${seconds(performance.now() - began)}`);
+		atEnd(() => drawTimes(chart, times, called));
 	} catch (e) {
 		if (stop.signal.aborted) {
-			if (line.reply === stop) text.textContent = answer ? `${answer} …` : "You went on";
+			if (line.reply === stop) text.textContent = answer ? `${answer} …` : "You went on, so it answers below.";
 			return;
 		}
 		text.className = "failed";
@@ -395,18 +369,72 @@ async function reply(line) {
 	}
 }
 
-$("answerer").append(...lab.answerers.map(({ id, name }) => el("option", { value: id, selected: id === set.answerer }, name)));
-$("answerer").addEventListener("change", (e) => {
-	change({ answerer: e.target.value });
-	drawChatGpt();
-});
-$("thinking").value = set.thinking;
-$("thinking").addEventListener("change", (e) => change({ thinking: e.target.value }));
+/** Where the time went, one bar after the other; the one the first word waited for longest stands out. */
+function drawTimes(chart, { ended, written, known, asked, first, done }, called) {
+	const from = ended ?? asked;
+	const steps = [
+		...(ended === undefined ? [] : [["End of speech", ended, written], ["Voice check", written, known], [`For ${called}?`, known, asked]]),
+		["First word", asked, first],
+	];
+	const slowest = steps.reduce((a, b) => (b[2] - b[1] > a[2] - a[1] ? b : a));
+	const whole = done - from;
+	chart.replaceChildren(
+		el("p", {}, el("b", {}, seconds(first - from)), ended === undefined ? " until the first word" : " from your last word to its first"),
+		el("ul", {}, [...steps, ["The rest", first, done]].map((step) => {
+			const [what, begins, ends] = step;
+			const bar = el("i");
+			bar.style.marginInlineStart = `${((begins - from) / whole) * 100}%`;
+			bar.style.width = `${((ends - begins) / whole) * 100}%`;
+			return el("li", { class: step === slowest ? "slowest" : null }, el("span", {}, what), el("span", { class: "track" }, bar), el("span", { class: "took" }, seconds(ends - begins)));
+		})),
+	);
+	chart.hidden = false;
+}
 
-/** What the chosen model still needs. `code`: a sign-in at ChatGPT that has begun. */
+$("forget").addEventListener("click", () => {
+	answering?.abort();
+	conversation.length = 0;
+	$("feed").replaceChildren();
+	draft = undefined;
+	drawStart();
+});
+
+// ---------- Settings ----------
+
+$("open").addEventListener("click", () => openSettings());
+$("close").addEventListener("click", () => $("sheet").close());
+$("sheet").addEventListener("click", (e) => e.target === $("sheet") && $("sheet").close());
+const choice = (id, options, key, then) => {
+	$(id).append(...options.map(([value, name]) => el("option", { value }, name)));
+	$(id).value = set[key];
+	$(id).addEventListener("change", (e) => {
+		change({ [key]: e.target.value });
+		then?.();
+	});
+};
+const named = (all) => all.map(({ id, name }) => [id, name]);
+choice("answerer", named(lab.answerers), "answerer", drawStart);
+choice("gate", named(lab.gates), "gate");
+choice("language", LANGUAGES, "language");
+choice("thinking", [], "thinking");
+$("name").value = set.called;
+$("name").addEventListener("change", (e) => {
+	change({ called: e.target.value.trim() || "Jarvis" });
+	e.target.value = set.called;
+	drawStart();
+});
+const showEnough = () => ($("enoughs").textContent = `${Math.round(set.enough * 100)}%`);
+$("enough").value = set.enough;
+$("enough").addEventListener("input", (e) => {
+	change({ enough: Number(e.target.value) });
+	showEnough();
+});
+showEnough();
+
+/** `code`: a sign-in at ChatGPT that has begun. */
 function drawChatGpt(code) {
-	const { from } = lab.answerers.find((a) => a.id === set.answerer);
-	const button = (name, onclick) => el("button", { type: "button", class: "button small", onclick: tried(onclick) }, name);
+	const button = (name, onclick) => el("button", { type: "button", class: "button small", onclick: () => onclick().catch((e) => ($("chatgpt").lastChild.textContent = e.message)) }, name);
+	const failed = el("p", { class: "failed", role: "alert" });
 	const connect = async () => {
 		const code = await (await ask("/chatgpt/connect", { method: "POST" })).json();
 		drawChatGpt(code);
@@ -415,8 +443,10 @@ function drawChatGpt(code) {
 				await new Promise((done) => setTimeout(done, code.intervalSec * 1000));
 				({ connected: lab.connected } = await (await ask("/chatgpt/poll", { method: "POST" })).json());
 			}
-		} finally {
 			drawChatGpt();
+		} catch (e) {
+			drawChatGpt();
+			throw e;
 		}
 	};
 	const disconnect = async () => {
@@ -424,36 +454,16 @@ function drawChatGpt(code) {
 		lab.connected = false;
 		drawChatGpt();
 	};
-	let parts = [];
-	if (from === "deepseek") parts = lab.keys.includes("deepseek") ? [] : [el("p", {}, "It needs your DeepSeek key, under Keys.")];
-	else if (lab.connected) parts = [el("p", {}, "Answers on your ChatGPT plan."), button("Disconnect ChatGPT", disconnect)];
-	else if (code) parts = [el("p", {}, "Open ", el("a", { href: code.url, target: "_blank", rel: "noreferrer" }, "ChatGPT's sign-in page"), " and enter this code:"), el("p", { class: "code" }, code.userCode)];
-	else parts = [el("p", {}, "It needs your ChatGPT plan."), button("Connect ChatGPT", connect)];
-	$("chatgpt").hidden = !parts.length;
-	$("chatgpt").replaceChildren(...parts);
+	$("chatgpt").replaceChildren(
+		...(lab.connected
+			? [el("div", { class: "head" }, el("p", {}, "ChatGPT: connected"), button("Disconnect", disconnect))]
+			: code
+				? [el("p", {}, "Open ", el("a", { href: code.url, target: "_blank", rel: "noreferrer" }, "ChatGPT's sign-in page"), " and enter this code:"), el("p", { class: "code" }, code.userCode)]
+				: [el("div", { class: "head" }, el("p", {}, "ChatGPT: for GPT-6 Luna"), button("Connect", connect))]),
+		failed,
+	);
+	drawStart();
 }
-drawChatGpt();
-
-$("name").value = set.called;
-$("name").addEventListener("change", (e) => {
-	change({ called: e.target.value.trim() || "Jarvis" });
-	e.target.value = set.called;
-});
-$("gate").append(...lab.gates.map(({ id, name }) => el("option", { value: id, selected: id === set.gate }, name)));
-$("gate").addEventListener("change", (e) => change({ gate: e.target.value }));
-const showEnough = () => ($("enoughs").textContent = `${Math.round(set.enough * 100)}%`);
-$("enough").value = set.enough;
-$("enough").addEventListener("input", (e) => {
-	change({ enough: Number(e.target.value) });
-	showEnough();
-});
-showEnough();
-$("forget").addEventListener("click", () => {
-	answering?.abort();
-	conversation.length = 0;
-	$("feed").replaceChildren();
-	draft = undefined;
-});
 
 // ---------- Scribe's settings ----------
 
@@ -489,8 +499,9 @@ function drawScribe() {
 		e.target.reset();
 		drawWords();
 	};
+	$("knowing").replaceChildren(range("like", 0.2, 0.7, 0.01, percent, "Counts as you from", "Lower if it doesn't know you, higher if it takes others for you."));
 	$("settings").replaceChildren(
-		el("small", {}, "They count from the next time you press Start listening."),
+		el("small", {}, "These count from the next time you turn the microphone on."),
 		check("guess", "Guess when you have finished", "From what you say, not only from the pause."),
 		...(now.guess
 			? [
@@ -499,7 +510,7 @@ function drawScribe() {
 				]
 			: []),
 		check("boost", "Boost quiet sound", "Hears you from further away, and everyone else too."),
-		range("like", 0.2, 0.7, 0.01, percent, "Counts as you from", "Lower if it doesn't know you, higher if it takes others for you."),
+		range("longest", 500, 3000, 50, ms, "Longest pause in a sentence", "After this it always counts as finished."),
 		range("loudness", 0.1, 0.9, 0.05, percent, "Counts as speech from", "Higher ignores more noise, and quiet speech."),
 		range("minSpeech", 50, 2000, 50, ms, "Shortest speech", "Anything shorter is ignored."),
 		range("minSilence", 50, 2000, 50, ms, "Shortest silence", "Anything shorter isn't a pause."),
@@ -545,6 +556,7 @@ function drawVoice() {
 		} finally {
 			$("mic").disabled = false;
 			drawVoice();
+			drawStart();
 		}
 	});
 	$("teach").replaceChildren(
@@ -561,79 +573,18 @@ function drawVoice() {
 			has && el("button", { type: "button", class: "button small", onclick: () => {
 				localStorage.removeItem("voice");
 				drawVoice();
+				drawStart();
 			} }, "Remove")),
 	);
 }
 
-// ---------- What to try ----------
-
-$("language").append(...LANGUAGES.map(([code, name]) => el("option", { value: code, selected: code === set.language }, name)));
-$("language").addEventListener("change", (e) => change({ language: e.target.value }));
-const modes = [...document.querySelectorAll("input[name=mode]")];
-function drawMode() {
-	const isLive = set.mode === "live";
-	for (const radio of modes) radio.checked = radio.value === set.mode;
-	$("voice").hidden = $("assistant").hidden = $("scribe").hidden = !isLive;
-	$("list").hidden = isLive;
-	$("pausing").textContent = isLive ? "Longest pause in a sentence" : "Pause that ends a sentence";
-	const pause = $("pause");
-	[pause.min, pause.max] = isLive ? [500, 3000] : [200, 1500];
-	pause.value = isLive ? set.longest : set.pause;
-	$("paused").textContent = seconds(pause.value);
-	const intro = $("intro");
-	if (intro)
-		intro.textContent = !isLive
-			? "Say something. Every model you ticked writes down the same sentence, and you see what each wrote and how long it took, the fastest first."
-			: lab.keys.includes("elevenlabs")
-				? "Press Start listening and talk. It writes down who said what, and decides whether each sentence was for the assistant. It costs $0.22 an hour for as long as the microphone is on, also while nobody speaks."
-				: "Live runs on ElevenLabs. Give your key under Keys first.";
-}
-for (const radio of modes)
-	radio.addEventListener("change", () => {
-		change({ mode: radio.value });
-		drawMode();
-	});
-$("pause").addEventListener("input", (e) => {
-	change({ [set.mode === "live" ? "longest" : "pause"]: Number(e.target.value) });
-	$("paused").textContent = seconds(e.target.value);
-});
-
-// On a phone the sentences come right after it.
-$("list").open = matchMedia("(min-width: 62rem)").matches;
-const nameOf = (m) => (m.from === "openrouter" ? m.name : `${m.name} (${SERVICES[m.from]?.name ?? "Cloudflare"})`);
-const count = () => ($("ticked").textContent = `${chosen().length} ticked`);
-function drawModels() {
-	count();
-	const find = $("find").value.trim().toLowerCase();
-	const found = lab.models.filter((m) => nameOf(m).toLowerCase().includes(find));
-	const one = (m) => {
-		const ms = usual(m.id);
-		return el("label", { class: usable(m) ? null : "off" },
-			el("input", { type: "checkbox", checked: usable(m) && set.models.includes(m.id), disabled: !usable(m), onchange: (e) => {
-				change({ models: e.target.checked ? [...set.models, m.id] : set.models.filter((id) => id !== m.id) });
-				count();
-			} }),
-			el("span", {}, m.name, ms !== undefined && el("small", {}, `Usually ${seconds(ms)}`)));
-	};
-	const group = (title, all) => (all.length ? [el("h3", {}, title), ...all.map(one)] : []);
-	const of = (from, name) => {
-		const all = found.filter((m) => m.from === from);
-		return group(`On ${name}${all.length && !usable(all[0]) ? ", once you gave a key" : ""}`, all);
-	};
-	const parts = [...of("cloudflare", "Cloudflare"), ...Object.entries(SERVICES).flatMap(([id, { name }]) => of(id, name))];
-	$("models").replaceChildren(...(parts.length ? parts : [el("p", { class: "nothing" }, "No model is called that.")]));
-}
-$("find").addEventListener("input", drawModels);
-
 function drawKeys() {
-	$("keys").replaceChildren(...Object.entries(SERVICES).map(([id, { name, page }]) => {
+	$("keys").replaceChildren(...Object.entries(SERVICES).map(([id, { name, page, about }]) => {
 		const has = lab.keys.includes(id);
 		const now = (keys) => {
 			lab.keys = keys;
 			drawKeys();
-			drawModels();
-			drawMode();
-			drawChatGpt();
+			drawStart();
 		};
 		if (has)
 			return el("div", { class: "head" }, el("p", {}, `${name}: saved`), el("button", { type: "button", class: "button small", "aria-label": `Remove the ${name} key`, onclick: tried(async () => {
@@ -648,20 +599,16 @@ function drawKeys() {
 			failed.textContent = "";
 			try {
 				await ask(`/keys/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: e.target.key.value }) });
-				// The first is what the key was given for.
-				const all = lab.models.filter((m) => m.from === id);
-				if (id === "elevenlabs" && !set.models.includes(all[0].id)) change({ models: [...set.models, all[0].id] });
 				now([...lab.keys, id]);
 			} catch (problem) {
 				failed.textContent = problem.message;
 				button.disabled = false;
 			}
-		} }, el("p", {}, `${name}: `, el("a", { href: page, target: "_blank", rel: "noreferrer" }, "get a key")), el("span", {}, el("input", { name: "key", class: "input", type: "password", required: true, autocomplete: "off", "aria-label": `${name} key` }), el("button", { class: "button small" }, "Save")), failed);
-	}), el("small", {}, "Kept on the server and never shown again. Every sentence uses a little of the credit there."));
+		} }, el("p", {}, `${name}: ${about}, `, el("a", { href: page, target: "_blank", rel: "noreferrer" }, "get a key")), el("span", {}, el("input", { name: "key", class: "input", type: "password", required: true, autocomplete: "off", "aria-label": `${name} key` }), el("button", { class: "button small" }, "Save")), failed);
+	}), el("small", {}, "Keys are kept on the server and never shown again."));
 }
-drawMode();
 drawScribe();
 myVoice();
 drawVoice();
-drawModels();
 drawKeys();
+drawChatGpt();

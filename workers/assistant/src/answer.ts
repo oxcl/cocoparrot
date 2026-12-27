@@ -1,14 +1,16 @@
-// What answers: a language model on the user's own account, asked only for what was said to the assistant.
+// What answers: a language model on the Cloudflare account this runs on or on the user's own, asked only for what was said to the assistant.
+import type { AppEnv } from "./lib";
+import { DEEPSEEK } from "./services";
 import { events } from "./sse";
 
 export const ANSWERERS = [
-	{ id: "deepseek-flash", name: "DeepSeek Flash", from: "deepseek" },
+	{ id: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", name: "DeepSeek 1214, Cloudflare", from: "cloudflare" },
+	{ id: "deepseek-flash", name: "DeepSeek Flash, own key", from: "deepseek" },
 	{ id: "gpt-6-luna", name: "GPT-6 Luna, fast mode", from: "chatgpt" },
 ] as const;
 export type Answerer = (typeof ANSWERERS)[number];
 export const THINKING = ["none", "low"] as const;
 
-const DEEPSEEK = "https://api.deepseek.com";
 const CHATGPT = "https://chatgpt.com/backend-api/codex/responses";
 const MAX_MS = 60_000;
 
@@ -31,24 +33,22 @@ const instructions = ({ name, timeZone }: Wanted) =>
 		`It is ${new Date().toLocaleString("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" })}.`,
 	].join("\n");
 
-export const isDeepSeekKey = async (key: string): Promise<boolean> => {
-	const r = await fetch(`${DEEPSEEK}/models`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
-	if (r.ok || r.status === 401) return r.ok;
-	throw new Error(`DeepSeek answered ${r.status}`);
-};
-
-/** The answer, piece by piece. `login`: the headers that say whose account it is on. */
-export async function* answer(model: Answerer, wanted: Wanted, login: Record<string, string>, stop: AbortSignal): AsyncGenerator<string> {
+/** The answer, piece by piece. `login`: the headers that say whose account it is on; none on Cloudflare. */
+export async function* answer(env: AppEnv, model: Answerer, wanted: Wanted, login: Record<string, string>, stop: AbortSignal): AsyncGenerator<string> {
 	const signal = AbortSignal.any([stop, AbortSignal.timeout(MAX_MS)]);
 	const ask = async (url: string, headers: Record<string, string>, body: object) => {
 		const r = await fetch(url, { method: "POST", signal, headers: { ...login, ...headers, "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ model: model.id, stream: true, ...body }) });
 		if (!r.ok || !r.body) throw new Error(why(r.status, await r.text()));
 		return events(r.body);
 	};
-	if (model.from === "deepseek") {
+	if (model.from !== "chatgpt") {
 		const messages = [{ role: "system", content: instructions(wanted) }, ...wanted.turns.map(({ role, text }) => ({ role, content: text }))];
-		const thinking = wanted.thinking === "none" ? { thinking: { type: "disabled" } } : { thinking: { type: "enabled" }, reasoning_effort: wanted.thinking };
-		for await (const e of await ask(`${DEEPSEEK}/chat/completions`, {}, { messages, max_tokens: 2000, ...thinking })) {
+		const asked = { messages, max_tokens: 2000, reasoning_effort: wanted.thinking };
+		const said =
+			model.from === "cloudflare"
+				? events((await env.AI.run(model.id as keyof AiModels, { ...asked, stream: true } as never, { signal })) as unknown as ReadableStream<Uint8Array>)
+				: await ask(`${DEEPSEEK}/chat/completions`, {}, { ...asked, thinking: { type: wanted.thinking === "none" ? "disabled" : "enabled" } });
+		for await (const e of said) {
 			const text = e.choices?.[0]?.delta?.content;
 			if (text) yield text;
 		}

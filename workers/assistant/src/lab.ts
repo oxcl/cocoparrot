@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { ChatGpt } from "./chatgpt";
-import { SERVICES, type Keys, type Service } from "./hear";
+import { SERVICES, type Keys, type Service } from "./services";
 import type { AppEnv } from "./lib";
 
 /** What the lab keeps of one user: their keys, each under the name of its service, and their ChatGPT login. */
