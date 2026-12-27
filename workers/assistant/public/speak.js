@@ -4,8 +4,10 @@ import { note, recordPlayed } from "./record.js";
 
 const RATE = 24_000;
 const KEEP_MS = 15_000; // it closes after 20 s without a word
-/** So long after the last sound the microphone may still bring it. */
-const ECHO_MS = 1500;
+/** So long after the last sound Scribe may still write it down. */
+const ECHO_MS = 1000;
+/** How fast it speaks, roughly: for an answer that was stopped before all of its sound was there. */
+const CHARACTERS_A_SECOND = 19;
 /** How much faster it speaks; the model itself has no such setting. */
 const SPEED = 1.2;
 /** Whole sentences, so many characters at least: from half a sentence it makes a whole one, and "for you" comes after a pause. The first
@@ -23,9 +25,12 @@ class Utterance {
 	#socket;
 	#waiting = [];
 	#sources = [];
+	#seconds = 0; // of sound so far
+	#whole = false; // whether that is all of it
 	#half = []; // the first byte of a sample whose second one hasn't come
 	#unsent = "";
 	#began = false;
+	#stopped = false;
 	#faster = new Faster(SPEED);
 	#keep;
 	constructor(context, { pass, voice, onFailed }) {
@@ -70,8 +75,18 @@ class Utterance {
 		if (this.#unsent.trim()) this.#say(this.#unsent);
 		this.#send({ close_socket: true });
 	}
+	/** `onCut(heard)`: gets as much of the text as was said by then, if that isn't all. */
 	stop() {
-		if (this.until > this.context.currentTime) note("stopped");
+		const left = this.until - this.context.currentTime;
+		if (this.begun && !this.#stopped && (left > 0 || !this.over)) {
+			const played = Math.max(0, this.#seconds - Math.max(0, left));
+			const heard = this.text.slice(0, Math.round(played * (this.#whole ? this.text.length / this.#seconds : CHARACTERS_A_SECOND)));
+			// Only whole words.
+			const words = heard.length < this.text.length ? heard.replace(/\S*$/, "").trim() : heard;
+			note("cut", { heard: words, played, of: this.#seconds });
+			this.#stopped = true;
+			this.onCut?.(words);
+		}
 		for (const source of this.#sources) source.stop();
 		this.until = Math.min(this.until, this.context.currentTime);
 		this.#end();
@@ -83,6 +98,7 @@ class Utterance {
 		if (m.audio) this.#play(this.#faster.push(this.#samples(m.audio)));
 		if (m.is_final) {
 			this.#play(this.#faster.end());
+			this.#whole = true;
 			this.#end();
 		}
 	}
@@ -103,6 +119,7 @@ class Utterance {
 		if (!this.#sources.length) this.onSound?.(performance.now() + 40);
 		this.#sources.push(source);
 		this.until = at + buffer.duration;
+		this.#seconds += buffer.duration;
 	}
 	#end(failed) {
 		if (this.over) return;
@@ -120,6 +137,7 @@ export class Mouth {
 	#next; // ready for the next answer
 	#now;
 	#ready = false;
+	paused = false;
 	/** `pass()`: lets it speak once; `voice()`: whose, if any; `onFailed(why)`. */
 	constructor(options) {
 		this.#options = options;
@@ -163,6 +181,17 @@ export class Mouth {
 	}
 	stop() {
 		this.#now?.stop();
+		this.goOn();
+	}
+	/** Holds its tongue until it goes on or stops. */
+	pause() {
+		this.paused = true;
+		void this.#context?.suspend();
+	}
+	goOn() {
+		if (!this.paused) return;
+		this.paused = false;
+		void this.#context.resume();
 	}
 	/** The answer that the microphone may be hearing now. */
 	get echo() {

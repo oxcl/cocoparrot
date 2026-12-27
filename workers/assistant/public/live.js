@@ -2,7 +2,7 @@
 // who speaks is found out here, from the same sound.
 import { alike } from "./embed.js";
 import { note } from "./record.js";
-import { join, pack, RATE } from "./sound.js";
+import { join, loud, pack, RATE } from "./sound.js";
 
 const LANGUAGES = ["en", "fa", "hy", "de", "ru"];
 const LAST_WORDS_MS = 3000;
@@ -27,10 +27,18 @@ const HURRY_MS = 500;
 const HURRY_AFTER_MS = 250;
 /** So much of a voice is enough to begin with. */
 const FIRST_SECONDS = 0.6;
-/** While the assistant speaks: how often it is checked whether the user does, and in how much of the last sound. */
-const INTERRUPT_EVERY_SECONDS = 0.4;
-const INTERRUPT_SECONDS = 1.5;
-const INTERRUPT_LEAST_SECONDS = 0.8;
+/** While the assistant speaks, the phone takes its voice out of the sound almost wholly, and with it the likeness of the user's own, so only
+ *  loudness tells that somebody speaks: this many pieces of 10 ms among the last ones, this loud beside the user's usual loudness. */
+const LOUD_PIECES = 10;
+const AMONG_PIECES = 20;
+const LOUD_SHARE = 0.4;
+const LOUD_LEAST = 350;
+const LOUD_MOST = 900;
+const USUAL = 1500;
+/** Then it pauses, and goes on if nobody says anything for this long. */
+const NOBODY_MS = 900;
+/** So much of the user's voice is enough to stop it for good. */
+const SURE_SECONDS = 0.6;
 /** After so much silence it is over, whatever the models think. */
 const SILENT_MS = 450;
 /** Between languages it may end an English question with the Persian mark. */
@@ -60,11 +68,10 @@ export class Live {
 	#speaks; // where the sound of the sentence begins
 	#heard; // { voice, seconds, alikeness, whole, to }: the voice in it so far
 	#following; // finding that out: a promise, while it lasts
-	#checked; // whether the user interrupts: a promise, while it is found out
-	#checkedTo = 0;
-	#answer; // what the assistant says aloud, and since when
-	#answerFrom = 0;
-	#interrupted; // the answer the user interrupted
+	#usual = USUAL; // how loud the user is
+	#last = []; // how loud the last pieces were
+	#interrupted; // the answer somebody spoke into
+	#settled = false; // whether it is known who that was
 	#hurried = true; // whether Scribe got its silence in this pause
 	#early; // what was given out before ElevenLabs said that the sentence is over
 	#finishing = false;
@@ -76,8 +83,8 @@ export class Live {
 
 	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `words`: to listen for;
 	 *  `quiet()`: for how long nobody spoke; `ask(text)`: what the gate says about a draft; `forIt(verdict)` and
-	 *  `finished(verdict)`: what that means; `saying()`: { text } that the assistant says aloud now, which the microphone may bring back;
-	 *  `onInterrupted()`: the user speaks meanwhile. */
+	 *  `finished(verdict)`: what that means; `saying()`: the answer that the assistant says aloud now, if any, and whether it is `paused()`;
+	 *  `onSpokenInto()`: somebody speaks meanwhile, `onInterrupted()`: it is the user, `onNobody()`: it was nothing. */
 	constructor(options) {
 		this.#options = options;
 		const { token, language, words } = options;
@@ -114,6 +121,7 @@ export class Live {
 		this.#waiting.push(piece);
 		if (this.ready && this.#waiting.length >= 10) this.#flush();
 		if (!this.ready) return;
+		if (this.#onlyIt(piece)) return;
 		const quiet = this.#options.quiet();
 		if (quiet < 50) {
 			this.#speaks ??= Math.max(this.#from, this.#sent - 0.4 * RATE);
@@ -126,7 +134,6 @@ export class Live {
 		// It was only a noise, or someone far away.
 		if (quiet > 1500 && !this.#draft) this.#speaks = this.#heard = undefined;
 		this.#follow();
-		this.#listenIn();
 		this.#consider();
 	}
 	/** At a pause: whether what was said so far is for the assistant and over. If so it is given out at once; should the user go on, it is
@@ -167,50 +174,61 @@ export class Live {
 		// Once more when they stop: a short sentence is over before there was enough of it.
 		if (fresh < (quiet() < PAUSE_MS || this.#heard?.whole ? RATE * FIRST_SECONDS : RATE / 10)) return;
 		const from = this.#speaks;
-		this.#following = this.#listen(from, this.#sent, quiet() >= PAUSE_MS, "follow").then((heard) => {
+		this.#following = this.#listen(from, this.#sent, quiet() >= PAUSE_MS).then((heard) => {
 			this.#following = undefined;
 			if (from === this.#speaks) this.#heard = heard;
 			return heard;
 		});
 	}
-	/** While the assistant speaks its own voice is there too, so only the latest sound tells whether the user does. */
-	#listenIn() {
-		const { me, quiet, saying, onInterrupted } = this.#options;
+	/** Whether only the assistant speaks, so that what is heard is its own voice. Notices when somebody speaks into it, and who. */
+	#onlyIt(piece) {
+		const { me, quiet, saying, paused, onSpokenInto, onInterrupted, onNobody } = this.#options;
 		const answer = saying();
-		// What the user said before is no interruption.
-		if (answer !== this.#answer) [this.#answer, this.#answerFrom] = [answer, this.#sent];
-		if (!me || this.#checked || !answer || this.#interrupted === answer || quiet() > PAUSE_MS || this.#sent - this.#checkedTo < INTERRUPT_EVERY_SECONDS * RATE) return;
-		const to = (this.#checkedTo = this.#sent);
-		const from = Math.max(this.#answerFrom, to - INTERRUPT_SECONDS * RATE);
-		if (to - from < INTERRUPT_LEAST_SECONDS * RATE) return;
-		this.#checked = this.#listen(from, to, false, "interrupt").then((heard) => {
-			this.#checked = undefined;
-			if (!heard || heard.alikeness < ALIKE || saying() !== answer) return;
-			this.#speaks = Math.max(this.#from, from);
-			this.#heard = heard;
+		const loudness = loud(piece);
+		if (!answer) {
+			if (loudness > 150) this.#usual += (loudness - this.#usual) * 0.005;
+			this.#last = [];
+			return false;
+		}
+		// It went on after somebody else had spoken.
+		if (this.#interrupted === answer && !this.#settled && !paused()) this.#interrupted = undefined;
+		if (this.#interrupted !== answer) {
+			this.#last.push(loudness);
+			if (this.#last.length > AMONG_PIECES) this.#last.shift();
+			const least = Math.min(LOUD_MOST, Math.max(LOUD_LEAST, this.#usual * LOUD_SHARE));
+			if (this.#last.filter((l) => l >= least).length < LOUD_PIECES) return !this.#draft;
 			this.#interrupted = answer;
-			note("interrupted", { alikeness: heard.alikeness });
-			onInterrupted();
-		});
-	}
-	/** Whether it is only what the assistant says itself. */
-	#isEcho(text) {
-		const own = new Set(bare(this.#options.saying()?.text ?? "").split(" "));
-		if (!own.has("") && text && !this.#early && !(this.#heard?.alikeness >= ALIKE)) {
-			const words = bare(text).split(" ");
-			const share = words.filter((w) => own.has(w)).length / words.length;
-			note("echo", { text, share });
-			return share >= 0.7;
+			this.#settled = false;
+			this.#speaks = Math.max(this.#from, this.#sent - (AMONG_PIECES / 100) * RATE);
+			this.#heard = undefined;
+			this.#last = [];
+			note("spoken into", { least });
+			onSpokenInto();
+		} else if (!this.#settled) {
+			if (me && this.#heard?.seconds >= SURE_SECONDS && this.#heard.alikeness >= ALIKE) {
+				this.#settled = true;
+				note("interrupted", { alikeness: this.#heard.alikeness });
+				onInterrupted();
+			} else if (quiet() > NOBODY_MS && !this.#draft && !this.#early) {
+				this.#interrupted = undefined;
+				note("nobody");
+				onNobody();
+			}
 		}
 		return false;
 	}
-	async #listen(from, to, whole, why) {
+	/** Whether what Scribe writes now can only be the assistant's own voice: nothing was being said when it began. */
+	get #hearsIt() {
+		const answer = this.#options.saying();
+		return !!answer && !this.#draft && this.#interrupted !== answer;
+	}
+	async #listen(from, to, whole) {
 		const { me, embed, onUnknown } = this.#options;
 		try {
 			const { seconds, voice } = await embed(join(this.#cut(from, to)));
 			const alikeness = voice ? alike(voice, await me) : 0;
 			// Both in seconds before now.
-			note("voice", { why, from: (from - this.#sent) / RATE, to: (to - this.#sent) / RATE, seconds, alikeness });
+			note("voice", { from: (from - this.#sent) / RATE, to: (to - this.#sent) / RATE, seconds, alikeness });
 			return { seconds, whole, to, alikeness };
 		} catch (e) {
 			onUnknown(e.message);
@@ -268,7 +286,8 @@ export class Live {
 			this.ready = true;
 			if (this.#finishing) this.#sendLast();
 		} else if (m.message_type === "partial_transcript") {
-			const text = this.#isEcho(tidy(m.text)) ? "" : tidy(m.text);
+			if (this.#hearsIt) return;
+			const text = tidy(m.text);
 			if (bare(text) !== bare(this.#draft)) this.#drafted = performance.now();
 			// Someone too quiet to be noticed here.
 			if (text) this.#speaks ??= Math.max(this.#from, this.#sent - 2 * RATE);
@@ -278,9 +297,9 @@ export class Live {
 			this.#takeBack(text);
 			if (!this.#early) this.#options.onDraft(text);
 		} else if (m.message_type === "committed_transcript") {
+			const text = this.#hearsIt ? "" : tidy(m.text);
 			this.#draft = "";
 			this.#options.onDraft("");
-			const text = this.#isEcho(tidy(m.text)) ? "" : tidy(m.text);
 			this.#takeBack(text);
 			const [asked, heard] = [this.#asked, this.#heard ?? this.#following];
 			this.#asked = this.#heard = this.#speaks = undefined;
