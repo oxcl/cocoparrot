@@ -61,6 +61,10 @@ if (stored.listening) change({ words: stored.listening.words ?? [] });
 
 /** It is for the assistant, and the user has finished, from this sure on. Tuned here from what happens in use, not by the user. */
 const FOR_IT = 0.7;
+/** Enough when it is surely the user's voice and the assistant answered so recently. In the first recordings the gate had 49% and 67% for what was
+ *  meant for it. */
+const FOR_IT_TALKING = 0.4;
+const TALKING_MS = 30_000;
 /** As sure the gate has to be that the user said all of it. Whoever hums or looks for words is left alone, but not longer than this. */
 const FINISHED = 0.7;
 const PATIENCE_MS = 10_000;
@@ -187,7 +191,7 @@ async function live() {
 			const first = unanswered();
 			return decide([{ who: "Your owner", text: [first && textOf(first), text].filter(Boolean).join(" ") }], first);
 		},
-		forIt: ({ sure }) => sure >= FOR_IT,
+		forIt: ({ sure }, surely) => sure >= needed(surely),
 		finished: ({ finished }) => finished >= FINISHED,
 		patience: PATIENCE_MS,
 		onSaid: (said, verdict) => showSaid(said, speech.spoke, verdict),
@@ -195,9 +199,12 @@ async function live() {
 		onDraft: showDraft,
 		saying: () => mouth.echo,
 		paused: () => mouth.paused,
-		onSpokenInto: () => mouth.pause(),
+		onSpokenInto: () => {
+			spokenInto = true;
+			mouth.pause();
+		},
 		onInterrupted: () => mouth.stop(),
-		onNobody: () => mouth.goOn(),
+		onNobody: goOn,
 		onLost: (why) => {
 			stopListening?.();
 			problem(why);
@@ -319,6 +326,19 @@ const REMEMBERED_MS = 600_000;
 /** For how long nobody spoke, while the microphone is on. */
 let quietFor = () => Infinity;
 const textOf = (line) => line.said.parts().map(({ text }) => text.trim()).join(" ");
+/** Whether somebody spoke into its last answer. */
+let spokenInto = false;
+function goOn() {
+	spokenInto = false;
+	mouth.goOn();
+}
+/** How sure the gate has to be. `surely`: it is the user's voice. Who talks over the assistant means it, whatever the gate thinks. */
+function needed(surely) {
+	if (!surely) return FOR_IT;
+	if (spokenInto) return 0;
+	return conversation.some((l) => l.answer && Date.now() - l.answered < TALKING_MS) ? FOR_IT_TALKING : FOR_IT;
+}
+const surelyYou = (said) => said.parts().some(({ who }) => who === "You");
 /** What the user said before `line`, or before now, that isn't being answered yet: until it is, all they say is one message. What others say in
  *  between doesn't matter. */
 function unanswered(line) {
@@ -421,10 +441,11 @@ function showVerdict(line, why) {
 	};
 	if (typeof why === "object") {
 		const { sure, finished } = why;
-		line.forIt = sure >= FOR_IT;
+		const least = needed(surelyYou(line.said));
+		line.forIt = sure >= least;
 		line.gate = why;
 		const percent = (n) => `${Math.round(n * 100)}%`;
-		show(`${percent(sure)} sure${line.forIt ? "" : `, needs ${percent(FOR_IT)}`} · ${percent(finished)} finished${line.forIt && finished < FINISHED ? ", waiting for the rest" : ""}`);
+		show(`${percent(sure)} sure${line.forIt ? "" : `, needs ${percent(least)}`} · ${percent(finished)} finished${line.forIt && finished < FINISHED ? ", waiting for the rest" : ""}`);
 		if (line.forIt && !line.reply && finished < FINISHED) {
 			// Given out only now, it has waited already.
 			line.silent = !!why.drafted;
@@ -435,7 +456,7 @@ function showVerdict(line, why) {
 		show(why);
 	}
 	// Somebody spoke into its answer. The user is meant to be listened to; for others it goes on.
-	if (!line.forIt && mouth.paused) line.said.parts().some(({ who }) => who === "You") ? mouth.stop() : mouth.goOn();
+	if (!line.forIt && mouth.paused) surelyYou(line.said) ? mouth.stop() : goOn();
 	reply(line);
 }
 
@@ -465,7 +486,7 @@ async function judge(line) {
 		const verdict = await (answer?.catch(() => undefined) ?? undefined) ?? (await decide(now, line, all.filter((l) => !l.mine)));
 		if (!line.corrected && line.judging === judging && conversation.includes(line)) showVerdict(line, verdict);
 	} catch (e) {
-		mouth.goOn();
+		goOn();
 		line.verdict.replaceChildren(el("small", { class: "failed" }, `Couldn't decide: ${e.message}`));
 	}
 }
@@ -483,6 +504,7 @@ async function reply(line) {
 	}
 	// What it says now ends here, and it remembers only that much of it.
 	mouth.stop();
+	spokenInto = false;
 	const { called, thinking } = set;
 	const { id: model } = answerer();
 	const mine = (l) => l.said.parts().filter(({ who }) => maybeYou(l.said, who)).map(({ text }) => text.trim()).join(" ");

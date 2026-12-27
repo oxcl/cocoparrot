@@ -28,6 +28,8 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
   then it answers what is clear or asks whether they are still there.
   Scribe also gets 0.5 s of silence at once at a pause, as it counts silence in sound and not in time.
   If more words come, the answer is taken back and the longer sentence is judged. Speaker labels only correct it afterwards.
+- **How sure the gate has to be** (`needed` in `public/lab.js`): 70%; 40% for the user's own voice within 30 s of an answer; and what they say in their own
+  voice into an answer is for the assistant whatever the gate thinks.
 - **One message** (`unanswered`, `joinUp` in `public/lab.js`): all that the user says until there is an answer is one message, however often Scribe ends
   it, and has one timer, which counts from their last word or hum.
 - **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash, on Cloudflare (10,000 neurons
