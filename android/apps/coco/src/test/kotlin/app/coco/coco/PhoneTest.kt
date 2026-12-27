@@ -68,8 +68,8 @@ class PhoneTest {
     compose.onNodeWithText("Sync Coco?").assertDoesNotExist()
   }
 
-  /** The way every other app goes: found by its action, asked through Android, let in here. */
-  @Test fun anApp_findsCoco_andGetsInOnceAllowed() {
+  /** The way every other app goes: found by its action, asked through Android. Robolectric doesn't say who asks, and then nobody gets in. */
+  @Test fun cocoIsFound_andWhoCantBeNamedGetsNothing() {
     val own = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName)
     own.signingInfo = Shadow.newInstanceOf(SigningInfo::class.java).also { Shadow.extract<ShadowSigningInfo>(it).setSignatures(arrayOf(Signature("aa"))) }
     val hub = CocoHub(app)
@@ -77,7 +77,7 @@ class PhoneTest {
     val asked = GlobalScope.async(Dispatchers.IO) { hub.ask() }
     compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idle(); asked.isCompleted }
     assertNull(runBlocking { asked.await() })
-    compose.onNodeWithText("Sync Coco?").assertIsDisplayed()
+    assertNull(app.cloudflare.state.value.asking)
     val token = GlobalScope.async(Dispatchers.IO) { runCatching { hub.token() } }
     compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idle(); token.isCompleted }
     assertTrue(runBlocking { token.await() }.exceptionOrNull() is NotLetInException)
