@@ -64,7 +64,7 @@ fun CloudSteps(cloudflare: Cloudflare, sync: CloudSync, otherwise: @Composable (
       BackHandler(onBack = back)
       FormScaffold("Cloudflare", back) { ChooseAccount(state.choices, cloudflare::use) }
     }
-    state.asksAi -> AiScreen(sync, onBack = null, onDone = cloudflare::aiIsAnswered)
+    state.asksAi -> FirstAi(sync, onDone = cloudflare::aiIsAnswered)
     byHand != null && !own.busy -> {
       BackHandler(onBack = sync::dismiss)
       FormScaffold("Cloudflare", sync::dismiss) { TakeOver(byHand, own.error, sync::takeOver, sync::dismiss) }

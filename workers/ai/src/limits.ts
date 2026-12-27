@@ -22,6 +22,11 @@ export const BATCH_TOKENS = 8_000;
 /** LLM calls of one request at the same time. */
 export const PARALLEL_CALLS = 3;
 
+/** What may be sent as speech, and what a file of it is called: the services look at the name. */
+export const AUDIO_TYPES: Record<string, string> = { "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/flac": "flac" };
+export const MAX_AUDIO_BYTES = AI_LIMITS.maxAudioBytes;
+export const TRANSCRIBE_TIMEOUT_MS = 120_000;
+
 export const MAX_STEP_CHARS = AI_LIMITS.maxStepChars;
 export const MAX_STEP_TOOLS = AI_LIMITS.maxStepTools;
 /** By feature: the most tokens one model turn may write, and how long the provider may take for it. Nobody waits for `writing` in front of a screen. */

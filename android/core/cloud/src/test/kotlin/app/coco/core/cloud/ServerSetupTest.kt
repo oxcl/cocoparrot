@@ -102,7 +102,7 @@ class ServerSetupTest {
     setup().setUp("mail")
     assertFalse("coco-ai" in uploads)
     assertEquals(AiSetting(), setup().ai())
-    setup().setAi("mail", AiChoice.Cloudflare, "") {}
+    setup().setAi("mail", AiPart.Text, AiChoice.Cloudflare, null) {}
     assertTrue(uploads.getValue("coco-ai").contains(""""type":"ai","name":"AI""""))
     assertTrue(changes.any { it.endsWith("coco-mail/subdomain") })
     assertFalse(changes.any { it.endsWith("coco-ai/subdomain") })
@@ -120,16 +120,16 @@ class ServerSetupTest {
 
   @Test fun aiAsksWhoWasChosen_andAnOldKeyDoesntStay() = runTest {
     for (w in listOf("auth", "mail", "ai")) workers["coco-$w"] = made(w, 2)
-    setup().setAi("mail", AiChoice.Own("https://ai.example/v1", "m"), "secret") {}
+    setup().setAi("mail", AiPart.Text, AiChoice.Own("https://ai.example/v1", "m"), "secret") {}
     val own = cloudflare.settings.getValue("coco-ai")
     assertTrue(own, own.contains("""{"type":"inherit","name":"COCO_BUNDLE"}""") && own.contains("""{"type":"secret_text","name":"AI_KEY","text":"secret"}"""))
 
     workers["coco-ai"] = made("ai", 2).dropLast(1) + """,{"type":"plain_text","name":"AI_URL","text":"https://ai.example/v1"},{"type":"plain_text","name":"AI_MODEL","text":"m"},{"type":"secret_text","name":"AI_KEY"}]"""
     assertEquals(AiSetting(AiChoice.Own("https://ai.example/v1", "m")), setup().ai())
-    setup().setAi("mail", AiChoice.Off, "") {}
+    setup().setAi("mail", AiPart.Text, AiChoice.Off, null) {}
     val off = cloudflare.settings.getValue("coco-ai")
     assertTrue(off, off.contains(""""name":"AI_URL","text":"off"""") && !off.contains("AI_KEY"))
-    setup().setAi("mail", AiChoice.Cloudflare, "") {}
+    setup().setAi("mail", AiPart.Text, AiChoice.Cloudflare, null) {}
     val cloud = cloudflare.settings.getValue("coco-ai")
     assertTrue(cloud, cloud.contains(""""name":"AI_URL","text":"cloudflare"""") && !cloud.contains("AI_KEY"))
   }
@@ -140,12 +140,44 @@ class ServerSetupTest {
     workers["coco-ai"] = ai("")
     assertEquals(AiSetting(AiChoice.ByHand, byHand = true), setup().ai())
     // Coco Hub sets it, whose own server calls no AI.
-    setup().setAi("push", AiChoice.Cloudflare, "") {}
+    setup().setAi("push", AiPart.Text, AiChoice.Cloudflare, null) {}
     assertTrue("""{"type":"inherit","name":"OPENCODE_API_KEY"}""" in cloudflare.settings.getValue("coco-ai"))
     workers["coco-ai"] = ai(""",{"type":"plain_text","name":"AI_URL","text":"cloudflare"}""")
     assertEquals(AiSetting(AiChoice.Cloudflare, byHand = true), setup().ai())
-    setup().setAi("push", AiChoice.ByHand, "") {}
+    setup().setAi("push", AiPart.Text, AiChoice.ByHand, null) {}
     assertFalse("AI_URL" in cloudflare.settings.getValue("coco-ai"))
+  }
+
+  @Test fun voiceGoesWithText_untilItIsChosenByItself() = runTest {
+    for (w in listOf("auth", "push")) workers["coco-$w"] = made(w, 2)
+    fun ai(vararg vars: Pair<String, String?>) {
+      workers["coco-ai"] = made("ai", 2).dropLast(1) + vars.joinToString("") { (name, value) -> if (value == null) """,{"type":"secret_text","name":"$name"}""" else """,{"type":"plain_text","name":"$name","text":"$value"}""" } + "]"
+    }
+    ai()
+    setup().setAi("push", AiPart.Text, AiChoice.ChatGpt, "login") {}
+    val chatGpt = cloudflare.settings.getValue("coco-ai")
+    assertTrue(chatGpt, chatGpt.contains(""""name":"AI_URL","text":"chatgpt"""") && chatGpt.contains("""{"type":"secret_text","name":"CHATGPT_LOGIN","text":"login"}""") && "VOICE" !in chatGpt)
+
+    ai("AI_URL" to "chatgpt", "CHATGPT_LOGIN" to null)
+    assertEquals(AiSetting(AiChoice.ChatGpt, chatGpt = true), setup().ai())
+    assertEquals(AiChoice.ChatGpt, setup().ai().voice)
+    // Text goes elsewhere; voice, which went with it, too, and nobody needs the login any more.
+    setup().setAi("push", AiPart.Text, AiChoice.Cloudflare, null) {}
+    assertFalse("CHATGPT_LOGIN" in cloudflare.settings.getValue("coco-ai"))
+
+    ai("AI_URL" to "chatgpt", "VOICE_URL" to "chatgpt", "CHATGPT_LOGIN" to null)
+    setup().setAi("push", AiPart.Text, AiChoice.Own("https://ai.example/v1", "m"), "") {}
+    val both = cloudflare.settings.getValue("coco-ai")
+    assertTrue(both, listOf("CHATGPT_LOGIN", "VOICE_URL").all { """{"type":"inherit","name":"$it"}""" in both } && "AI_KEY" !in both)
+
+    ai("AI_URL" to "https://ai.example/v1", "AI_MODEL" to "m", "AI_KEY" to null)
+    assertEquals(AiChoice.Off, setup().ai().voice)
+    setup().setAi("push", AiPart.Voice, AiChoice.Own("https://voice.example/v1", "whisper-1"), "v") {}
+    val voice = cloudflare.settings.getValue("coco-ai")
+    assertTrue(voice, """{"type":"inherit","name":"AI_KEY"}""" in voice && """"name":"VOICE_KEY","text":"v"""" in voice)
+    // Another model at the same address: the key stays.
+    setup().setAi("push", AiPart.Text, AiChoice.Own("https://ai.example/v1", "other"), null) {}
+    assertTrue("""{"type":"inherit","name":"AI_KEY"}""" in cloudflare.settings.getValue("coco-ai"))
   }
 
   @Test fun filesAreOnlyThereForThoseWhoWantThem_andStay() = runTest {

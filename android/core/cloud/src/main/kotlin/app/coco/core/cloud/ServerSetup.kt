@@ -116,34 +116,50 @@ class ServerSetup(
     }.any { it }
   }
 
-  /** What answers the apps' AI features. */
+  /** Who does what the apps use AI for. */
   suspend fun ai(): AiSetting {
     if (AI_NAME !in api.workers(account)) return AiSetting()
     val vars = api.bindings(account, AI_NAME).associate { it.text("name") to it.text("text") }
-    val byHand = HAND_KEY in vars
-    val choice = when (val url = vars[AI_URL]) {
-      null -> if (byHand) AiChoice.ByHand else AiChoice.Cloudflare
-      CLOUDFLARE -> AiChoice.Cloudflare
+    fun chosen(part: AiPart): AiChoice? = when (val url = vars[part.url]) {
+      null -> null
       OFF -> AiChoice.Off
-      else -> AiChoice.Own(url, vars[AI_MODEL].orEmpty())
+      CLOUDFLARE -> AiChoice.Cloudflare
+      CHATGPT -> AiChoice.ChatGpt
+      else -> AiChoice.Own(url, vars[part.model].orEmpty())
     }
-    return AiSetting(choice, byHand)
+    val byHand = HAND_KEY in vars
+    return AiSetting(chosen(AiPart.Text) ?: if (byHand) AiChoice.ByHand else AiChoice.Cloudflare, chosen(AiPart.Voice), byHand, LOGIN in vars)
   }
 
-  /** Sets up Coco AI if it isn't there and tells it whom to ask; [key] is for [AiChoice.Own]. */
-  suspend fun setAi(worker: String, choice: AiChoice, key: String, progress: SetupProgress) {
+  /**
+   * Sets up Coco AI if it isn't there and tells it who does [part]. [secret]: the key for [AiChoice.Own], the login for
+   * [AiChoice.ChatGpt]; null: the one that is there stays.
+   */
+  suspend fun setAi(worker: String, part: AiPart, choice: AiChoice, secret: String?, progress: SetupProgress) {
     setUp(worker, withAi = true, progress)
     progress.now("Setting up AI")
+    val after = ai().with(part, choice)
+    val name = if (choice == AiChoice.ChatGpt) LOGIN else part.key
     val new = when (choice) {
-      AiChoice.Off -> listOf(text(AI_URL, OFF))
-      AiChoice.Cloudflare -> listOf(text(AI_URL, CLOUDFLARE))
+      AiChoice.Off -> listOf(text(part.url, OFF))
+      AiChoice.Cloudflare -> listOf(text(part.url, CLOUDFLARE))
+      AiChoice.ChatGpt -> listOf(text(part.url, CHATGPT))
       AiChoice.ByHand -> emptyList()
-      is AiChoice.Own -> listOf(text(AI_URL, choice.url), text(AI_MODEL, choice.model), buildJsonObject { put("type", "secret_text"); put("name", AI_KEY); put("text", key) })
+      is AiChoice.Own -> listOf(text(part.url, choice.url), text(part.model, choice.model))
+    } + listOfNotNull(secret?.takeIf { it.isNotEmpty() }?.let { buildJsonObject { put("type", "secret_text"); put("name", name); put("text", it) } })
+    // What isn't named any more is gone: an old key too, and a login nobody uses.
+    val gone = buildSet {
+      addAll(listOf(part.url, part.model))
+      if (secret != null || choice !is AiChoice.Own) add(part.key)
+      if (!after.chatGpt || (choice == AiChoice.ChatGpt && secret != null)) add(LOGIN)
     }
-    // What isn't named any more is gone, an old key too.
-    val kept = api.bindings(account, AI_NAME).mapNotNull { it.text("name") } - setOf(AI_URL, AI_MODEL, AI_KEY)
+    val kept = api.bindings(account, AI_NAME).mapNotNull { it.text("name") } - gone
     api.changeBindings(account, AI_NAME, kept.map(::inherit) + new)
   }
+
+  private val AiPart.url get() = "${prefix}_URL"
+  private val AiPart.model get() = "${prefix}_MODEL"
+  private val AiPart.key get() = "${prefix}_KEY"
 
   /** Whether [worker] keeps files. Null: that isn't up to the person. */
   suspend fun keepsFiles(worker: String): Boolean? {
@@ -380,12 +396,11 @@ class ServerSetup(
     const val AI = "ai"
     const val AI_NAME = "coco-ai"
 
-    // What Coco AI reads (workers/ai/src/llm.ts).
-    const val AI_URL = "AI_URL"
-    const val AI_MODEL = "AI_MODEL"
-    const val AI_KEY = "AI_KEY"
+    // What Coco AI reads (workers/ai, llm.ts and transcribe.ts), besides the settings of each AiPart.
+    const val LOGIN = "CHATGPT_LOGIN"
     const val OFF = "off"
     const val CLOUDFLARE = "cloudflare"
+    const val CHATGPT = "chatgpt"
     /** A key of OpenCode Go that somebody put on the server. */
     const val HAND_KEY = "OPENCODE_API_KEY"
 

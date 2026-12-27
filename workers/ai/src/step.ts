@@ -1,7 +1,8 @@
 // One model turn of an agent loop (the loop runs in the product, `runAgent` of @coco/ai-sdk): one LLM call with
 // OpenAI tool calling. What a run may cost is the loop's limit (`totalTokens`); message content is never logged or stored.
 import type { AiError, ChatMessage, StepRequest, StepResult, ToolCall } from "@coco/ai-sdk";
-import { complete, LlmUnavailableError, ProviderError, sessionId, type LlmEnv } from "./llm";
+import { ProviderError } from "./call";
+import { complete, LlmUnavailableError, sessionId, type LlmEnv } from "./llm";
 import { MAX_STEP_CHARS, MAX_STEP_TOOLS, STEP } from "./limits";
 
 const fail = (error: AiError["error"], status: AiError["status"], message?: string): AiError => ({ error, status, ...(message ? { message } : {}) });
@@ -52,6 +53,6 @@ export async function step(env: LlmEnv, req: StepRequest): Promise<StepResult | 
 		return (await complete(env, { session, timeoutMs }, request, answer)).value;
 	} catch (e) {
 		if (!(e instanceof LlmUnavailableError)) console.error("step failed", e instanceof Error ? e.name : "unknown");
-		return fail("ai_unavailable", 502, "The AI is unavailable right now");
+		return fail("ai_unavailable", 502, e instanceof LlmUnavailableError ? e.message : new LlmUnavailableError().message);
 	}
 }

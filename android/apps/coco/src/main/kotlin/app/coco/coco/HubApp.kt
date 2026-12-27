@@ -29,6 +29,7 @@ import app.coco.core.push.PushMessage
 import app.coco.core.push.socket.SocketTransport
 import app.coco.coco.alarm.AppReminders
 import app.coco.coco.alarm.hubAlarms
+import app.coco.coco.cloud.ChatGptSignIn
 import app.coco.coco.cloud.CloudLogin
 import app.coco.coco.cloud.Cloudflare
 import app.coco.coco.cloud.OwnServer
@@ -64,6 +65,9 @@ open class HubApp : Application() {
 
   /** What the apps want rung. */
   val reminders: AppReminders by lazy { AppReminders(this) }
+
+  /** Their ChatGPT plan, for AI. */
+  val chatGpt: ChatGptSignIn by lazy { ChatGptSignIn(CocoHttp.engine(), scope) }
 
   /** Set up in [onCreate]. */
   lateinit var cloudflare: Cloudflare

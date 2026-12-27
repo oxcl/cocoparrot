@@ -19,6 +19,7 @@ import app.coco.core.auth.CocoAccountScreen
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.AccountState
 import app.coco.core.cloud.CloudState
+import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.CocoHub
 import app.coco.core.cloud.ownServer
@@ -112,7 +113,7 @@ private fun AiSection(sync: CloudSync, does: String) {
   }
   val hub = remember { CocoHub(context.applicationContext) }
   SettingsLink("AI", onOpen = { if (hub.isHere()) hub.open(context, CocoHub.AI) else CocoApps.getHub(context) }) {
-    state.ai?.let { Text(it.title, style = MaterialTheme.typography.bodyLarge) }
+    state.ai?.let { Text((it.text ?: AiChoice.Off).title, style = MaterialTheme.typography.bodyLarge) }
     SettingsNote("AI $does. It is set in Coco Hub, for all Coco apps.")
   }
 }

@@ -15,6 +15,8 @@ export const AI_LIMITS = {
 	maxDocumentSegments: 1_500,
 	/** One model turn (`step`): characters of messages and tool schemas, number of tools, completion tokens (and of the feature `writing`). */
 	maxStepChars: 800_000,
+	/** One recording for transcribe: over an hour of speech as phones and browsers record it. */
+	maxAudioBytes: 20 * 1024 * 1024,
 	maxStepTools: 16,
 	maxStepTokens: 4_000,
 	maxWritingTokens: 12_000,
@@ -71,7 +73,7 @@ export interface TranslateDocumentResult {
 export type AiErrorCode =
 	| "invalid_request" // 400: bad target / texts / document
 	| "too_large" // 413: over a per-request cap
-	| "ai_off" // 501: the person turned AI off
+	| "ai_off" // 501: the person turned AI (or voice to text) off
 	| "ai_unavailable"; // 502: the provider failed
 
 export interface AiError {
@@ -126,10 +128,28 @@ export interface StepResult {
 	tokens?: number;
 }
 
+/** Speech to write down: a whole recording. */
+export interface TranscribeRequest {
+	/** Who asks; as above. */
+	userId: number;
+	/** At most AI_LIMITS.maxAudioBytes. */
+	audio: Uint8Array;
+	/** `audio/webm`, `audio/ogg`, `audio/mp4`, `audio/mpeg`, `audio/wav` or `audio/flac`; what follows a `;` doesn't matter. */
+	type: string;
+	/** The language spoken (ISO 639, `fa`), when it is known. */
+	language?: string;
+}
+
+export interface TranscribeResult {
+	/** Empty when nothing was said. */
+	text: string;
+}
+
 export interface AiServiceMethods {
 	translate(req: TranslateRequest): Promise<TranslateResult | AiError>;
 	translateDocument(req: TranslateDocumentRequest): Promise<TranslateDocumentResult | AiError>;
 	step(req: StepRequest): Promise<StepResult | AiError>;
+	transcribe(req: TranscribeRequest): Promise<TranscribeResult | AiError>;
 }
 
 export interface AiServiceRpc extends AiServiceMethods, Rpc.WorkerEntrypointBranded {}

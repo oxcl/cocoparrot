@@ -114,7 +114,7 @@ class Cloudflare internal constructor(
     settling?.cancel()
     settling = scope.launch {
       ownIsDone()
-      if (!own.state.value.run { access != null && error == null && ai?.choice == null }) return@launch
+      if (!own.state.value.run { access != null && error == null && ai?.text == null }) return@launch
       _state.update { it.copy(asksAi = true) }
       _state.first { !it.asksAi }
     }

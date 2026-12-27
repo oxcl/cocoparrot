@@ -112,7 +112,7 @@ private fun Pages(app: HubApp, wanted: MutableStateFlow<String?>) {
           if (page.backToApp) activity?.moveTaskToBack(true)
         }
         BackHandler(onBack = leave)
-        AiScreen(CloudSync.shared, onBack = leave, onDone = leave)
+        AiScreen(CloudSync.shared, onBack = leave)
       }
       entry<SignIn> { CocoSignInScreen(CocoAuth.account, HubBrand.appName, onSignedIn = { back() }, onBack = back) }
     },

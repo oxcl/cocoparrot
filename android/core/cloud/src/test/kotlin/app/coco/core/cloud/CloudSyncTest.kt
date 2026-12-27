@@ -48,6 +48,11 @@ class CloudSyncTest {
     asked += req.url.toString()
     when {
       req.headers[HttpHeaders.Authorization] != "Bearer right" -> respond("{}", HttpStatusCode.Unauthorized)
+      req.url.encodedPath.endsWith("/audio/transcriptions") -> {
+        val form = req.body.toByteArray().decodeToString()
+        assertTrue(form, "filename=\"voice.wav\"" in form && "whisper-1" in form && "RIFF" in form)
+        respond("""{"text":""}""")
+      }
       "\"model\":\"m\"" !in req.body.toByteArray().decodeToString() -> respond("{}", HttpStatusCode.NotFound)
       else -> respond("""{"choices":[{"message":{"content":"hi"}}]}""")
     }
@@ -64,7 +69,7 @@ class CloudSyncTest {
   private var pass: String? = "good"
 
   private fun CoroutineScope.sync(version: Long = 2, worker: String = "birthday"): CloudSync =
-    CloudSync(account, worker, "Pixel", cloudflare.files(version), SealedStore(kv, Open), this, CloudflareApi({ pass ?: throw NotLetInException() }, cloudflare.engine), answers = { true }, checkAi = { own, key -> checkAi(own, key, ai) })
+    CloudSync(account, worker, "Pixel", cloudflare.files(version), SealedStore(kv, Open), this, CloudflareApi({ pass ?: throw NotLetInException() }, cloudflare.engine), answers = { true }, checkAi = { part, own, key -> checkAi(part, own, key, ai) })
 
   @Test fun beingLetIn_setsUpTheServer_andSignsIn() = runTest {
     val sync = sync()
@@ -144,12 +149,26 @@ class CloudSyncTest {
       Triple(AiChoice.Own("https://ai.example/v1", "m"), "wrong", "doesn't accept this key"),
       Triple(AiChoice.Own("https://ai.example/v1", "x"), "right", "model"),
     )) {
-      sync.setAi(own, key)
+      sync.setAi(AiPart.Text, own, key)
       done()
       assertTrue(sync.state.value.error, says in sync.state.value.error!!)
       assertEquals(AiSetting(), sync.state.value.ai)
     }
     assertFalse("coco-ai" in cloudflare.settings)
+  }
+
+  @Test fun aServiceForVoice_hasToHear() = runTest {
+    val sync = sync(worker = "mail")
+    sync.connect(mine)
+    done()
+    sync.setAi(AiPart.Voice, AiChoice.Own("https://ai.example/v1", "whisper-1"), "wrong")
+    done()
+    assertTrue(sync.state.value.error, "doesn't accept this key" in sync.state.value.error!!)
+    sync.setAi(AiPart.Voice, AiChoice.Own("https://ai.example/v1", "whisper-1"), "right")
+    done()
+    assertNull(sync.state.value.error)
+    assertEquals("https://ai.example/v1/audio/transcriptions", asked.last())
+    assertEquals("ai.example", sync.state.value.ai?.voice?.title)
   }
 
   @Test fun whatWasChosenInCocoHub_isSeenWithoutARestart() = runTest {

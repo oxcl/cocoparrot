@@ -2,7 +2,10 @@
 // `complete` (the whole assistant message, for tool calls). A call that fails, answers an error body, answers nothing, or
 // whose answer is rejected, throws LlmUnavailableError.
 
-/** Where the calls go. A provider with a `url` speaks the OpenAI chat-completions protocol; one without is Workers AI. */
+import { ProviderError, type CallOptions, type LlmRequest } from "./call";
+import { MODEL, respond, type ChatGptEnv } from "./chatgpt";
+
+/** Where the calls go. A provider with a `url` speaks the OpenAI chat-completions protocol; the others are Workers AI and the person's ChatGPT plan. */
 export interface Provider {
 	name: string;
 	url?: string;
@@ -32,15 +35,17 @@ const WORKERS_AI: Provider = {
 	maxTokens: "max_completion_tokens",
 };
 
+const CHATGPT: Provider = { name: "chatgpt", model: MODEL, extra: () => ({}), maxTokens: "max_tokens" };
+
 export const USER_AGENT = "coco-ai/1.0";
 
-export interface LlmEnv {
+export interface LlmEnv extends ChatGptEnv {
 	/** Workers AI. */
 	AI?: Pick<Ai, "run">;
 	/**
-	 * The person's own choice, set by the app (core:cloud): the address of a service that speaks OpenAI's protocol
-	 * ("https://openrouter.ai/api/v1"), with AI_MODEL and the secret AI_KEY; or "off". Empty: OpenCode if there is a key for it, else
-	 * Workers AI.
+	 * The person's own choice, set by Coco Hub: "cloudflare"; "chatgpt", their plan, with the secret CHATGPT_LOGIN; the address of a
+	 * service that speaks OpenAI's protocol ("https://openrouter.ai/api/v1"), with AI_MODEL and the secret AI_KEY; or "off". Empty:
+	 * OpenCode if there is a key for it, else Workers AI. For voice there are VOICE_URL, VOICE_MODEL and VOICE_KEY (transcribe.ts).
 	 */
 	AI_URL?: string;
 	AI_MODEL?: string;
@@ -69,6 +74,7 @@ export function providerOf(env: LlmEnv): Provider | null {
 	if (dev) return dev;
 	if (env.AI_URL === "off") return null;
 	if (env.AI_URL === "cloudflare") return WORKERS_AI;
+	if (env.AI_URL === "chatgpt") return CHATGPT;
 	if (env.AI_URL) {
 		const url = `${env.AI_URL.replace(/\/+$/, "").replace(/\/chat\/completions$/, "")}/chat/completions`;
 		const openai = URL.canParse(url) && new URL(url).hostname === "api.openai.com";
@@ -85,10 +91,16 @@ export interface ChatOptions<T> extends CallOptions {
 	parse?: (text: string) => T;
 }
 
-/** The provider failed. The message is safe to log; its bodies and the key are never put into it. */
+/** What the person can do something about. */
+const SAID: Record<string, string> = {
+	signed_out: "ChatGPT ended the sign-in. Sign in again in Coco Hub, under AI.",
+	limit: "Your ChatGPT plan's limit is used up for now",
+};
+
+/** The provider failed. The message is for the person; the provider's bodies and the key are never put into it. */
 export class LlmUnavailableError extends Error {
-	constructor() {
-		super("The LLM provider failed");
+	constructor(kind?: string) {
+		super(SAID[kind ?? ""] ?? "The AI is unavailable right now");
 		this.name = "LlmUnavailableError";
 	}
 }
@@ -101,20 +113,6 @@ export async function sha256Hex(s: string): Promise<string> {
 /** The stable session id of a feature and a user (who is not named to the provider). */
 export const sessionId = async (feature: string, userId: number): Promise<string> => `coco-ai-${feature}-${(await sha256Hex(String(userId))).slice(0, 12)}`;
 
-export interface CallOptions {
-	/** How long the provider may take for the whole answer. */
-	timeoutMs: number;
-	/** `sessionId(feature, userId)`: which calls belong together. */
-	session: string;
-}
-
-export interface LlmRequest {
-	messages: object[];
-	tools?: { type: "function"; function: { name: string } }[];
-	tool_choice?: string | { type: "function"; function: { name: string } };
-	maxTokens: number;
-}
-
 /** The assistant message (and the tokens it cost, if told) as `accept` takes it; `accept` throws to reject an answer. `request` is the messages and tools. */
 export async function complete<T>(env: LlmEnv, opts: CallOptions, request: LlmRequest, accept: (message: any, tokens?: number) => T): Promise<{ value: T; model: string }> {
 	const provider = providerOf(env);
@@ -123,10 +121,15 @@ export async function complete<T>(env: LlmEnv, opts: CallOptions, request: LlmRe
 		const { message, tokens } = await callProvider(env, provider, opts, request);
 		return { value: accept(message, tokens), model: provider.model };
 	} catch (e) {
-		// Only the provider and the failure kind: never the body, the prompt or the key.
-		console.error("llm provider failed", provider?.name, e instanceof ProviderError ? e.kind : "bad_output");
-		throw new LlmUnavailableError();
+		throw unavailable(provider?.name, e);
 	}
+}
+
+/** Logs what failed: only the provider and the kind, never the body, the prompt or the key. */
+export function unavailable(provider: string | undefined, e: unknown): LlmUnavailableError {
+	const kind = e instanceof ProviderError ? e.kind : "bad_output";
+	console.error("llm provider failed", provider, kind);
+	return new LlmUnavailableError(kind);
 }
 
 /** One system and one user message, answered in text. */
@@ -145,29 +148,22 @@ export async function chat<T = string>(env: LlmEnv, opts: ChatOptions<T>): Promi
 	});
 }
 
-export class ProviderError extends Error {
-	constructor(readonly kind: string) {
-		super(kind);
-	}
-}
-
 /** One chat-completions call; returns the assistant message and the tokens of prompt and answer. */
 async function callProvider(env: LlmEnv, p: Provider, opts: CallOptions, { maxTokens, ...request }: LlmRequest): Promise<{ message: any; tokens?: number }> {
 	const extra = p.extra(opts);
 	const content = { ...request, [p.maxTokens]: maxTokens, ...extra.body };
-	const body = p.url ? await post(p, p.url, opts, extra.headers, content) : await runWorkersAi(env, p, opts, content);
+	const body = p.url ? await post(p, p.url, opts, extra.headers, content) : p === CHATGPT ? await respond(env, opts, request) : await runWorkersAi(env, p, opts, content);
 	if (body?.error || body?.type === "error") throw new ProviderError("error_body");
 	const tokens = body?.usage?.total_tokens;
 	return { message: body?.choices?.[0]?.message, ...(typeof tokens === "number" ? { tokens } : {}) };
 }
 
 async function post(p: Provider, url: string, opts: CallOptions, headers: Record<string, string> | undefined, content: object): Promise<any> {
-	if (!p.key) throw new ProviderError("no_key");
 	let res: Response;
 	try {
 		res = await fetch(url, {
 			method: "POST",
-			headers: { Authorization: `Bearer ${p.key}`, "Content-Type": "application/json", "User-Agent": USER_AGENT, ...headers },
+			headers: { ...(p.key ? { Authorization: `Bearer ${p.key}` } : {}), "Content-Type": "application/json", "User-Agent": USER_AGENT, ...headers },
 			body: JSON.stringify({ model: p.model, ...content }),
 			signal: AbortSignal.timeout(opts.timeoutMs),
 		});

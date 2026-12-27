@@ -51,7 +51,7 @@ data class CloudState(
   val locked: Boolean = false,
   /** The server is older than the app. */
   val outdated: Boolean = false,
-  /** What answers the AI features. Null: not looked at yet. */
+  /** Who does what the apps use AI for. Null: not looked at yet. */
   val ai: AiSetting? = null,
   /** Whether the server keeps files, as far as it was looked at. Null: not known, or not up to the person. */
   val files: Boolean? = null,
@@ -72,7 +72,7 @@ class CloudSync internal constructor(
   private val scope: CoroutineScope,
   private val api: CloudflareApi,
   private val answers: suspend (String) -> Boolean,
-  private val checkAi: suspend (AiChoice.Own, String) -> Unit,
+  private val checkAi: suspend (AiPart, AiChoice.Own, String) -> Unit,
 ) {
   private val _state = MutableStateFlow(CloudState(access = store.read(KEY, CloudAccess.serializer())))
   val state: StateFlow<CloudState> = _state.asStateFlow()
@@ -185,13 +185,17 @@ class CloudSync internal constructor(
     }
   }
 
-  /** Chooses what answers the AI features, for every app on this server. The [key] goes to the server and isn't kept here. */
-  fun setAi(choice: AiChoice, key: String = "") {
+  /**
+   * Chooses who does [part], for every app on this server. [secret], a key or the login of ChatGPT, goes to the server and isn't
+   * kept here; null leaves the one that is there.
+   */
+  fun setAi(part: AiPart, choice: AiChoice, secret: String? = null) {
     val access = _state.value.access ?: return
     run(if (choice is AiChoice.Own) "Asking the AI service" else "Setting up AI") {
-      if (choice is AiChoice.Own) checkAi(choice, key)
-      setup(access.accountId, access.tookOver).setAi(worker, choice, key, ::say)
-      _state.update { it.copy(ai = AiSetting(choice, it.ai?.byHand == true), outdated = false) }
+      if (choice is AiChoice.Own && secret != null) checkAi(part, choice, secret)
+      val setup = setup(access.accountId, access.tookOver)
+      setup.setAi(worker, part, choice, secret, ::say)
+      _state.update { it.copy(ai = (it.ai ?: AiSetting()).with(part, choice), outdated = false) }
     }
   }
 
@@ -270,7 +274,7 @@ class CloudSync internal constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
         CloudflareApi(token, engine),
         answers = { url -> runCatching { CocoHttp.client(url, engine).get("health") }.isSuccess },
-        checkAi = { own, key -> checkAi(own, key, engine) },
+        checkAi = { part, own, key -> checkAi(part, own, key, engine) },
       ).also { instance = it }
     }
   }

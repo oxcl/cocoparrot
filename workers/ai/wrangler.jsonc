@@ -19,7 +19,11 @@
 	],
 	// Workers AI: used when nothing else is set (src/llm.ts, providerOf).
 	"ai": { "binding": "AI" },
+	// Keeps the person's ChatGPT login fresh (src/chatgpt.ts).
+	"durable_objects": { "bindings": [{ "name": "CHATGPT", "class_name": "ChatGptLogin" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatGptLogin"] }],
 	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
 	//   OPENCODE_API_KEY  OpenCode Go API key (also accepted by the OpenCode Zen free endpoint).
-	//   AI_URL, AI_MODEL, AI_KEY  another service instead; Coco Hub sets them (docs/OPEN.md)
+	//   AI_URL, AI_MODEL, AI_KEY  another service instead, VOICE_URL, VOICE_MODEL, VOICE_KEY the same for voice to text, and
+	//   CHATGPT_LOGIN  the person's ChatGPT plan; Coco Hub sets them all (docs/ai/API.md)
 }

@@ -26,6 +26,7 @@ import app.coco.core.alarm.AlarmSettingsSection
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.ownServer
 import app.coco.core.ui.NotificationSettingsSection
@@ -98,8 +99,8 @@ private fun AiSection(onOpen: () -> Unit) {
   val state by CloudSync.shared.state.collectAsStateWithLifecycle()
   if (state.access == null) return
   SettingsLink("AI", onOpen) {
-    state.ai?.let { Text(it.title, style = MaterialTheme.typography.bodyLarge) }
-    SettingsNote("Translates, searches and answers in your Coco apps.")
+    state.ai?.let { Text((it.text ?: AiChoice.Off).title, style = MaterialTheme.typography.bodyLarge) }
+    SettingsNote(listOfNotNull("Translates, searches and answers in your Coco apps.", state.ai?.voice?.let { "Voice to text: ${it.title}." }).joinToString(" "))
   }
 }
 

@@ -1,96 +1,171 @@
 package app.coco.coco.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import android.content.ClipData
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.coco.coco.HubApp
+import app.coco.coco.cloud.ChatGptSignIn
 import app.coco.core.cloud.AiChoice
+import app.coco.core.cloud.AiPart
 import app.coco.core.cloud.CloudSync
+import app.coco.core.cloud.Working
 import app.coco.core.ui.ChoiceCard
 import app.coco.core.ui.CocoTextField
 import app.coco.core.ui.FormScaffold
-import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
+import app.coco.core.ui.SettingsLink
 import app.coco.core.ui.SettingsNote
+import kotlinx.coroutines.launch
 
 private const val CLOUDFLARE = "cloudflare"
+private const val CHATGPT = "chatgpt"
 private const val OWN = "own"
 private const val OFF = "off"
 private const val BY_HAND = "by hand"
 
-/**
- * What answers the AI features of all apps on the person's server. [onDone] once it is set; without a way back, after signing in to
- * Cloudflare, "No AI" sets nothing up.
- */
+/** What the apps on the person's server use AI for, and who does it. One choice for all of them. */
 @Composable
-fun AiScreen(sync: CloudSync, onBack: (() -> Unit)?, onDone: () -> Unit) {
+fun AiScreen(sync: CloudSync, onBack: () -> Unit) {
   val state by sync.state.collectAsStateWithLifecycle()
-  val now = state.ai?.choice
-  var picked by rememberSaveable { mutableStateOf(when (now) { null, AiChoice.Cloudflare -> CLOUDFLARE; AiChoice.Off -> OFF; is AiChoice.Own -> OWN; AiChoice.ByHand -> BY_HAND }) }
-  var url by rememberSaveable { mutableStateOf((now as? AiChoice.Own)?.url.orEmpty()) }
-  var model by rememberSaveable { mutableStateOf((now as? AiChoice.Own)?.model.orEmpty()) }
-  var key by remember { mutableStateOf("") } // a secret: never saved into instance state
-  var sent by rememberSaveable { mutableStateOf(false) }
-  LaunchedEffect(state.busy, sent) {
-    if (sent && !state.busy) {
-      sent = false
-      if (state.error == null) onDone()
+  var open by rememberSaveable { mutableStateOf<AiPart?>(null) }
+  val chatGpt = HubApp.of(LocalContext.current).chatGpt
+  open?.let { part ->
+    val close: () -> Unit = { sync.dismiss(); chatGpt.stop(); open = null }
+    BackHandler(onBack = close)
+    return AiChoicePage(sync, part, onBack = close, onDone = close)
+  }
+  FormScaffold("AI", onBack) {
+    Text("What you choose here is for all your Coco apps. Everything else in them works without AI.", style = MaterialTheme.typography.bodyLarge)
+    AiPart.entries.forEach { part ->
+      SettingsLink(part.title, onOpen = { open = part }) {
+        state.ai?.let { Text((it[part] ?: AiChoice.Off).title, style = MaterialTheme.typography.bodyLarge) }
+        (state.ai?.get(part) as? AiChoice.Own)?.let { SettingsNote(it.model) }
+        SettingsNote(part.does)
+      }
     }
   }
+}
 
-  FormScaffold("AI", onBack) {
-    if (state.busy) {
-      PaddedCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-          CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-          Text(state.step!!, style = MaterialTheme.typography.bodyLarge)
-        }
-      }
-      return@FormScaffold
+/** Once, after signing in to Cloudflare. Voice goes with what is chosen for text; only a service of one's own is asked about apart. */
+@Composable
+fun FirstAi(sync: CloudSync, onDone: () -> Unit) {
+  var voice by rememberSaveable { mutableStateOf(false) }
+  if (voice) AiChoicePage(sync, AiPart.Voice, onBack = null, onDone = onDone)
+  else AiChoicePage(sync, AiPart.Text, onBack = null, onDone = { if (sync.state.value.ai?.text is AiChoice.Own) voice = true else onDone() })
+}
+
+private val AiPart.title get() = if (this == AiPart.Text) "Reading and writing" else "Voice to text"
+private val AiPart.does get() = if (this == AiPart.Text) "Translates messages and mail, finds messages by what you mean, and answers in Coco Jobs." else "Writes down what you say. No Coco app uses it yet."
+
+/** Who does [part]. [onDone] once it is set; without a way back, at the first time, "No AI" sets nothing up. */
+@Composable
+private fun AiChoicePage(sync: CloudSync, part: AiPart, onBack: (() -> Unit)?, onDone: () -> Unit) {
+  val state by sync.state.collectAsStateWithLifecycle()
+  val chatGpt = HubApp.of(LocalContext.current).chatGpt
+  val signIn by chatGpt.state.collectAsStateWithLifecycle()
+  val now = state.ai?.get(part)
+  val own = now as? AiChoice.Own
+  var picked by rememberSaveable(part) {
+    mutableStateOf(when (now) { null, AiChoice.Cloudflare -> CLOUDFLARE; AiChoice.ChatGpt -> CHATGPT; AiChoice.Off -> OFF; is AiChoice.Own -> OWN; AiChoice.ByHand -> BY_HAND })
+  }
+  var url by rememberSaveable(part) { mutableStateOf(own?.url.orEmpty()) }
+  var model by rememberSaveable(part) { mutableStateOf(own?.model.orEmpty()) }
+  var key by remember(part) { mutableStateOf("") } // a secret: never saved into instance state
+  var sent by rememberSaveable(part) { mutableStateOf(false) }
+  LaunchedEffect(state.busy, signIn.waiting, sent) {
+    if (sent && !state.busy && !signIn.waiting) {
+      sent = false
+      if (state.error == null && signIn.error == null) onDone()
     }
-    Text("AI translates messages and mail, finds messages by what you mean, and answers in Coco Jobs. One choice for all your Coco apps, and everything else works without it.", style = MaterialTheme.typography.bodyLarge)
-    if (state.ai?.byHand == true) ChoiceCard("The key on your server", "The AI service whose key you put on your server yourself.", selected = picked == BY_HAND, onClick = { picked = BY_HAND })
+  }
+  val signInAndSet: () -> Unit = {
+    sync.dismiss()
+    sent = true
+    chatGpt.signIn { login -> sync.setAi(part, AiChoice.ChatGpt, login) }
+  }
+
+  val signInAgain: @Composable ColumnScope.() -> Unit = { TextButton(signInAndSet) { Text("Sign in again") } }
+
+  if (signIn.waiting) {
+    val stop: () -> Unit = { sent = false; chatGpt.stop() }
+    BackHandler(onBack = stop)
+    return FormScaffold("ChatGPT", stop) { EnterCode(signIn.code, stop) }
+  }
+  FormScaffold(if (onBack == null) "AI" else part.title, onBack) {
+    if (state.busy) return@FormScaffold Working(state.step!!)
+    Text(if (part == AiPart.Text && onBack == null) "AI ${part.does.replaceFirstChar(Char::lowercase)} Choose once for all your Coco apps; everything else works without it." else part.does, style = MaterialTheme.typography.bodyLarge)
+    if (part == AiPart.Text && state.ai?.byHand == true) ChoiceCard("The key on your server", "The AI service whose key you put on your server yourself.", selected = picked == BY_HAND, onClick = { picked = BY_HAND })
     ChoiceCard("Cloudflare's AI", "Runs on your own Cloudflare account. The free plan includes some use every day.", selected = picked == CLOUDFLARE, onClick = { picked = CLOUDFLARE })
-    ChoiceCard("Another AI service", "With your own key, from OpenRouter, OpenAI or any service with an API like OpenAI's.", selected = picked == OWN, onClick = { picked = OWN })
-    ChoiceCard("No AI", "You can turn it on later, here in Coco Hub.", selected = picked == OFF, onClick = { picked = OFF })
+    ChoiceCard("ChatGPT", "Uses your ChatGPT plan, the way Codex does. You sign in with a code.", selected = picked == CHATGPT, onClick = { picked = CHATGPT }, content = if (state.ai?.chatGpt == true) signInAgain else null)
+    ChoiceCard(
+      "Your own service",
+      if (part == AiPart.Text) "OpenRouter, OpenAI, a server of your own: any with an API like OpenAI's. For voice to text you choose another." else "OpenAI, Groq, a Whisper server of your own: any with OpenAI's API for transcriptions.",
+      selected = picked == OWN, onClick = { picked = OWN },
+    )
+    ChoiceCard(if (part == AiPart.Text) "No AI" else "No voice to text", "You can turn it on later, here in Coco Hub.", selected = picked == OFF, onClick = { picked = OFF })
+    // The key that is there is for that address only.
+    val keeps = own != null && url == own.url && key.isEmpty()
     if (picked == OWN) {
       val plain = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)
-      CocoTextField(url, { url = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Address") }, placeholder = { Text("https://openrouter.ai/api/v1") }, singleLine = true, keyboardOptions = plain)
+      CocoTextField(url, { url = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Address") }, placeholder = { Text(if (part == AiPart.Text) "https://openrouter.ai/api/v1" else "https://api.openai.com/v1") }, singleLine = true, keyboardOptions = plain)
       CocoTextField(model, { model = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Model") }, singleLine = true, keyboardOptions = plain)
       CocoTextField(
-        key, { key = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Key") }, singleLine = true,
+        key, { key = it.trim() }, Modifier.fillMaxWidth(), label = { Text(if (keeps) "Key (empty: it stays as it is)" else "Key, if it wants one") }, singleLine = true,
         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
       )
-      SettingsNote("The key is kept on your own server. What you use AI for is sent to this service.")
+      SettingsNote("The key is kept on your own server. What you use this for is sent to that service.")
     }
-    state.error?.let { SettingsNote(it, error = true) }
+    (state.error ?: signIn.error)?.let { SettingsNote(it, error = true) }
     PrimaryButton(
       {
-        if (picked == OFF && now == null) onDone()
-        else {
-          sent = true
-          sync.setAi(when (picked) { CLOUDFLARE -> AiChoice.Cloudflare; OFF -> AiChoice.Off; BY_HAND -> AiChoice.ByHand; else -> AiChoice.Own(url, model) }, key)
+        when {
+          picked == OFF && now == null -> onDone()
+          picked == CHATGPT && state.ai?.chatGpt != true -> signInAndSet()
+          else -> {
+            sent = true
+            chatGpt.stop() // its last error, too
+            sync.setAi(part, when (picked) { CLOUDFLARE -> AiChoice.Cloudflare; CHATGPT -> AiChoice.ChatGpt; OFF -> AiChoice.Off; BY_HAND -> AiChoice.ByHand; else -> AiChoice.Own(url, model) }, if (picked == OWN && !keeps) key else null)
+          }
         }
       },
       Modifier.fillMaxWidth(),
-      enabled = picked != OWN || (url.isNotEmpty() && model.isNotEmpty() && key.isNotEmpty()),
-    ) { Text(if (onBack == null) "Continue" else "Save") }
+      enabled = picked != OWN || (url.isNotEmpty() && model.isNotEmpty()),
+    ) { Text(if (picked == CHATGPT && state.ai?.chatGpt != true) "Sign in with ChatGPT" else if (onBack == null) "Continue" else "Save") }
   }
+}
+
+@Composable
+private fun EnterCode(code: String?, onStop: () -> Unit) {
+  if (code == null) return Working("Asking ChatGPT for a code", onStop)
+  val browser = cloudBrowser()
+  val clipboard = LocalClipboard.current
+  val scope = rememberCoroutineScope()
+  Text("Enter this code at ChatGPT", style = MaterialTheme.typography.titleMedium)
+  Text(code, style = MaterialTheme.typography.displaySmall)
+  PrimaryButton(
+    { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Code", code))); browser.open(ChatGptSignIn.PAGE) } },
+    Modifier.fillMaxWidth(),
+  ) { Text("Copy it and open ChatGPT") }
+  SettingsNote("Then come back here. If ChatGPT says that codes are turned off, turn them on in its settings under Security, for Codex.")
+  Working("Waiting for you at ChatGPT", onStop)
 }

@@ -1,6 +1,6 @@
 # Coco AI
 
-LLM features for the suite: translation of messages and mails, and agentic search. Worker `coco-ai` (`workers/ai`), SDK
+LLM features for the suite: translation of messages and mails, agentic search, and voice to text. Worker `coco-ai` (`workers/ai`), SDK
 `@coco/ai-sdk` (`packages/ai-sdk`). The worker has no public URL: products call it over a service binding, the apps call
 the product.
 
@@ -240,6 +240,12 @@ step({ userId, feature: "search" | "assistant" | "writing", messages, tools, too
 provider counted. Nothing of the
 conversation is stored or logged.
 
+### Voice to text: `AiService.transcribe`
+
+`{ userId, audio, type, language? }` → `{ text }`, empty when nothing was said. `audio` is a whole recording (`Uint8Array`, at most
+20 MB) as phones and browsers make it: `audio/webm`, `ogg`, `mp4`, `mpeg`, `wav` or `flac`. Who writes it down is chosen apart from
+who answers in text ("Whom it asks"); `ai_off` when nobody does. No app calls it yet.
+
 ## Provider
 
 `src/llm.ts` is a generic client (`chat(env, { system, user, maxTokens, timeoutMs, session, parse })` for text,
@@ -258,14 +264,28 @@ cached hard, a search has a token limit) and the client identifies itself honest
 
 ### Whom it asks
 
-`providerOf` in `workers/ai/src/llm.ts`, the first that is set:
+The person chooses in Coco Hub, for text and for voice apart (`CloudSync.setAi`, docs/OPEN.md). For text, `providerOf` in
+`workers/ai/src/llm.ts` goes by `AI_URL`:
 
-1. `AI_URL` = `off`: nobody. Every call answers `501 ai_off`. `AI_URL` = `cloudflare`: Workers AI, whatever else is set.
-2. `AI_URL` (`https://openrouter.ai/api/v1`), `AI_MODEL` and the secret `AI_KEY`: any service that speaks OpenAI's chat completions. The
-   Coco Hub sets them for the person (`CloudSync.setAi`), after asking the service one word.
-3. `OPENCODE_API_KEY`: OpenCode Go, as above.
-4. Workers AI (binding `AI`) with `@cf/google/gemma-4-26b-a4b-it`, on the account the worker runs on. Cloudflare's Free plan includes 10,000
-   neurons a day, some hundred short translations; after that calls fail with `ai_unavailable` until 00:00 UTC.
+| `AI_URL` | Who answers |
+|---|---|
+| `off` | nobody. Every call answers `501 ai_off` |
+| `cloudflare` | Workers AI (binding `AI`) with `@cf/google/gemma-4-26b-a4b-it`, on the account the worker runs on. Cloudflare's Free plan includes 10,000 neurons a day, some hundred short translations; after that calls fail with `ai_unavailable` until 00:00 UTC |
+| `chatgpt` | the person's ChatGPT plan, below |
+| `https://…` | any service that speaks OpenAI's chat completions, with `AI_MODEL` and, if it wants one, the secret `AI_KEY`. The Hub asks it one word before it sets them |
+| not set | OpenCode Go when there is the secret `OPENCODE_API_KEY`, else Workers AI |
+
+For voice, `voiceOf` in `transcribe.ts` goes by `VOICE_URL`, which has the same values: `cloudflare` is
+`@cf/openai/whisper-large-v3-turbo` (about $0.0005 a minute beyond the free share), an address is a service with OpenAI's
+`/audio/transcriptions` (`VOICE_MODEL`, `VOICE_KEY`). Not set, voice goes with text: ChatGPT with ChatGPT, nobody with a language
+model of the person's own, which doesn't hear, else Workers AI.
+
+**ChatGPT** (`chatgpt.ts`): `chatgpt.com/backend-api`, the way OpenAI's Codex uses a plan: `/codex/responses` (always streamed, model
+`gpt-6-luna`, no token limit and no temperature, both are refused) and `/transcribe`. Neither is a public API: OpenAI may change
+them, and then this choice stops working until we follow. Coco Hub signs in with a code (`ChatGptSignIn`) and gives the login to the
+worker as the secret `CHATGPT_LOGIN`. What renews a login works once, so the Durable Object `ChatGptLogin` alone does it, and keeps
+the renewed one sealed with a key made from that secret. A login that ended, and a plan that is used up, are said in the `message` of
+`ai_unavailable`.
 
 Secret: `OPENCODE_API_KEY` (`npx wrangler secret put OPENCODE_API_KEY` in `workers/ai`).
 

@@ -14,7 +14,8 @@
 		"cf-typegen": "wrangler types"
 	},
 	"dependencies": {
-		"@coco/ai-sdk": "*"
+		"@coco/ai-sdk": "*",
+		"@coco/worker-kit": "*"
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-plugin": "^1.12.1",

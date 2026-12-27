@@ -13,7 +13,7 @@ does what is left in its app.
 | **Coco account** | a session of its own | a session each, so that signing out of one touches no other |
 | **Notifications** | receives for all (UnifiedPush) | register with it |
 | **Alarms** | the only app that rings: permissions, engine, full screen, snooze | say what to ring and when, hear which button was tapped |
-| **AI** | the choice, for all apps on the server | say what they use it for, open the Hub's page |
+| **AI** | the choice, for text and for voice to text, for all apps on the server | say what they use it for, open the Hub's page |
 
 ## Rules
 

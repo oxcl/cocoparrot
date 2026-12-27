@@ -23,6 +23,7 @@ describe("whom to ask", () => {
 		expect(providerOf({ OPENCODE_API_KEY: "k", AI_URL: "" })?.name).toBe("opencode-go");
 		expect(providerOf({ OPENCODE_API_KEY: "k", AI_URL: "off" })).toBeNull();
 		expect(providerOf({ OPENCODE_API_KEY: "k", AI_URL: "cloudflare" })?.name).toBe("workers-ai");
+		expect(providerOf({ OPENCODE_API_KEY: "k", AI_URL: "chatgpt" })?.name).toBe("chatgpt");
 		for (const AI_URL of ["https://ai.example/v1", "https://ai.example/v1/", "https://ai.example/v1/chat/completions"])
 			expect(providerOf({ OPENCODE_API_KEY: "k", AI_URL, AI_MODEL: "m", AI_KEY: "own" })).toMatchObject({ url: "https://ai.example/v1/chat/completions", model: "m", key: "own" });
 	});
@@ -36,8 +37,10 @@ describe("whom to ask", () => {
 		expect(url).toBe("https://ai.example/v1/chat/completions");
 		expect(new Headers(init.headers).get("authorization")).toBe("Bearer own");
 		expect(Object.keys(JSON.parse(init.body as string)).sort()).toEqual(["max_tokens", "messages", "model", "tool_choice", "tools"]);
+		await step({ ...own, AI_KEY: undefined }, req);
+		expect(new Headers(fetchMock.mock.calls[1][1].headers).get("authorization")).toBeNull();
 		await step({ ...own, AI_URL: "https://api.openai.com/v1" }, req);
-		expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toMatchObject({ max_completion_tokens: 500 });
+		expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toMatchObject({ max_completion_tokens: 500 });
 	});
 
 	it("asks Workers AI, with only the tool it has to call", async () => {
