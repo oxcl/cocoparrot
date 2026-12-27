@@ -3,12 +3,15 @@ package app.coco.push
 import android.Manifest
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.net.toUri
 import androidx.work.Configuration
+import app.coco.core.cloud.CloudReturnActivity
 import app.coco.core.push.CocoPush
 import app.coco.core.push.UnifiedPush
 import app.coco.push.data.ReceivedApp
@@ -47,6 +50,11 @@ class PhoneTest {
     compose.onNodeWithText("It needs a server of yours").assertIsDisplayed()
     compose.onNodeWithText("Set up").performClick()
     compose.onNodeWithText("Sign in with Cloudflare").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test fun thePageAfterSigningInAtCloudflare_opensThisApp() {
+    val link = Intent(Intent.ACTION_VIEW, "${app.packageName}://cloudflare?code=c".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+    assertEquals(CloudReturnActivity::class.java.name, app.packageManager.resolveActivity(link, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.name)
   }
 
   @Test fun anAppThatAsks_isToldToWait_andListed() {

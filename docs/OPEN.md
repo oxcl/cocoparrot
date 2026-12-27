@@ -49,8 +49,9 @@ that fails, after which the database is put back.
 - **No password.** Whoever may write to the database is the owner: the app adds a session there and uses it like any other.
   Coco Auth itself is unchanged. (Checking a password also takes more CPU time than the Free plan gives.)
 - **Access to Cloudflare**: "Sign in with Cloudflare" (`CloudLogin`): OAuth with PKCE, no secret in the app and nothing to copy. The
-  browser comes back to `http://127.0.0.1:47631/cloudflare`, where the app listens only meanwhile: Cloudflare takes no app links, and
-  third-party apps may not use the way with a code that Wrangler has. What renews the sign-in works once, so it is never shared: a
+  browser comes back to `https://login.cocoparrot.com/cloudflare` (`workers/login`, files only), which opens the app: Cloudflare takes no
+  address of an app, an address on the phone itself hung in the owner's browser, and third-party apps may not use the way with a code
+  that Wrangler has. That page is the one address of ours in the `foss` builds. What renews the sign-in works once, so it is never shared: a
   second app has its own (one more touch in the browser). `CloudLogin.CLIENT` is Coco's public id there, registered on the owner's account
   (Manage Account → OAuth clients). Its scopes: Workers Edit, D1 Edit, R2 Edit, Account Settings Read. A client starts private, for members of that account only; for everybody else it has to be made
   public, which takes a logo and a website whose domain is verified, and can't be undone.

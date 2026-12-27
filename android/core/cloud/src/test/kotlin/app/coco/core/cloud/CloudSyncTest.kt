@@ -173,10 +173,7 @@ class CloudSyncTest {
 
   @Test fun givingUp_stopsWaiting_andTakenBackLater_itAsksAgain() = runTest {
     val sync = sync()
-    sync.signIn(object : CloudBrowser {
-      override fun open(url: String) = Unit
-      override fun close() = Unit
-    })
+    sync.signIn({})
     assertTrue(sync.state.value.waiting)
     sync.stopWaiting()
     done()

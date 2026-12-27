@@ -245,7 +245,7 @@ class CloudSync internal constructor(
       instance?.let { return it }
       val engine: HttpClientEngine = CocoHttp.engine()
       val store = SealedStore(SharedPreferencesStore(context, "coco_cloud"), KeystoreTokenCipher())
-      val login = CloudLogin(store, engine)
+      val login = CloudLogin(store, engine, context.packageName)
       return CloudSync(
         account, worker, clientName,
         BundleFiles.of(context.applicationContext),

@@ -9,7 +9,8 @@ Read these before changing anything in this repository. They apply to the whole 
   without an account, sync runs on the person's *own* Cloudflare account, which the app sets up for them, and nobody
   uses the owner's servers.
 - Whoever runs it brings their own Cloudflare, Firebase and AI. Don't add other providers.
-- Keep the `foss` builds free of Google code and of the owner's addresses; `android/release.sh` checks it.
+- Keep the `foss` builds free of Google code and of the owner's addresses, except `login.cocoparrot.com` (`docs/OPEN.md`);
+  `android/release.sh` checks it.
 - **Nothing secret is ever committed**: no keys, passwords, tokens, `google-services.json`, personal addresses or test
   accounts. The release key and the Firebase settings are GitHub secrets of this repo, which only CI can read
   (`android/README.md`, "Secrets"); the rest the owner gives when asked. Everything pushed here is public at once and for
