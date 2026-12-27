@@ -50,6 +50,8 @@ const LOUD_SHARE = 0.4;
 const LOUD_LEAST = 350;
 const LOUD_MOST = 900;
 const USUAL = 1500;
+/** After so much silence it is another breath. */
+const RESTED_MS = 1500;
 /** It goes on if nobody says anything for this long. */
 const NOBODY_MS = 900;
 /** So much of the user's voice is enough to stop it for good. */
@@ -93,6 +95,7 @@ export class Live {
 	#hurried = true; // whether Scribe got its silence in this pause
 	#early; // what was given out before ElevenLabs said that the sentence is over
 	#earlyAt = 0;
+	#rested = false; // whether nobody spoke for a while
 	#done; // the same, when it is over without that
 	#finishing = false;
 	#over = false;
@@ -144,12 +147,16 @@ export class Live {
 		if (this.ready && this.#waiting.length >= 10) this.#flush();
 		if (!this.ready) return;
 		const quiet = this.#options.quiet();
-		if (this.#early && performance.now() - this.#earlyAt > 2000 && (only || quiet > 1500)) this.#endEarly();
+		if (this.#early && performance.now() - this.#earlyAt > 2000 && (only || quiet > RESTED_MS)) this.#endEarly();
 		if (only) {
 			if (!this.#draft && !this.#early) this.#speaks = this.#heard = undefined;
 			return;
 		}
+		if (quiet > RESTED_MS) this.#rested = true;
 		if (quiet < 50) {
+			// Whatever Scribe hasn't ended yet: what they say now is told by its own sound, not by a hum from before.
+			if (this.#rested && !this.#early) this.#speaks = this.#heard = undefined;
+			this.#rested = false;
 			this.#speaks ??= Math.max(this.#from, this.#sent - 0.4 * RATE);
 			this.#hurried = false;
 		} else if (quiet >= HURRY_AFTER_MS && !this.#hurried) {
@@ -158,7 +165,7 @@ export class Live {
 			this.#send(new Int16Array((HURRY_MS / 1000) * RATE));
 		}
 		// It was only a noise, or someone far away.
-		if (quiet > 1500 && !this.#draft) this.#speaks = this.#heard = undefined;
+		if (quiet > RESTED_MS && !this.#draft) this.#speaks = this.#heard = undefined;
 		this.#follow();
 		this.#consider();
 	}
@@ -180,7 +187,7 @@ export class Live {
 		}
 		const { verdict } = this.#asked;
 		if (!verdict || !forIt(verdict)) return;
-		const over = finished(verdict) || still >= patience;
+		const over = finished(verdict) || (still >= patience && silent >= patience) || still >= 3 * patience;
 		if (!over || (this.#options.me && !heard)) return;
 		const said = this.#make(this.#draft);
 		if (heard) said.voices.set(undefined, this.#whose(heard, heard.seconds));
@@ -388,6 +395,8 @@ export class Live {
 				if (this.#early) said.redraw();
 				else {
 					if (this.#answers(text, asked)) said.answer = asked.answer;
+					// While it is still being found out whose voice it is.
+					else if (heard?.alikeness === undefined || this.#whose(heard, heard.seconds).is) (said.answer = this.#options.ask(text)).catch(() => {});
 					this.#options.onSaid(said);
 				}
 				this.#early = undefined;

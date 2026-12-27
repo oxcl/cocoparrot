@@ -184,7 +184,7 @@ async function live() {
 		onUnknown: (why) => problem(`Your voice can't be recognised: ${why}`),
 		quiet: () => performance.now() - speech.spoke,
 		ask: (text) => {
-			const first = unfinished();
+			const first = unanswered();
 			return decide([{ who: "Your owner", text: [first && textOf(first), text].filter(Boolean).join(" ") }], first);
 		},
 		forIt: ({ sure }) => sure >= FOR_IT,
@@ -302,7 +302,9 @@ function atEnd(change) {
 }
 
 let draft;
+let draftedAt = 0;
 function showDraft(text) {
+	if (text && text !== draft?.textContent) draftedAt = Date.now();
 	atEnd(() => {
 		if (!text) return void (draft?.remove(), (draft = undefined));
 		draft ??= el("div", { class: "said mine draft" }, el("p", { class: "bubble", dir: "auto" }));
@@ -317,14 +319,16 @@ const REMEMBERED_MS = 600_000;
 /** For how long nobody spoke, while the microphone is on. */
 let quietFor = () => Infinity;
 const textOf = (line) => line.said.parts().map(({ text }) => text.trim()).join(" ");
-/** The user's last sentence, if it wasn't all and has no answer yet. `line`: the one after it. */
-function unfinished(line) {
-	const last = conversation[(line ? conversation.indexOf(line) : conversation.length) - 1];
-	return last?.byYou && last.gate?.finished < FINISHED && !last.answer && !last.corrected && Date.now() - last.at < 2 * PATIENCE_MS ? last : undefined;
+/** What the user said before `line`, or before now, that isn't being answered yet: until it is, all they say is one message. What others say in
+ *  between doesn't matter. */
+function unanswered(line) {
+	const before = line ? conversation.slice(0, conversation.indexOf(line)) : conversation;
+	const last = before.findLast((l) => l.byYou);
+	return last && (last.forIt || last.gate?.finished < FINISHED) && !last.reply && !last.answer && !last.corrected && Date.now() - last.at < 4 * PATIENCE_MS ? last : undefined;
 }
-/** Makes one sentence of it and the one before, if that wasn't over. */
+/** Makes one message of it and the one before, if that has no answer. */
 function joinUp(line) {
-	const first = unfinished(line);
+	const first = !line.first && unanswered(line);
 	if (!first) return;
 	conversation.splice(conversation.indexOf(first), 1);
 	first.reply?.abort();
@@ -381,7 +385,6 @@ function showSaid(said, ended, early) {
 	}
 	void said.settled.then(() => {
 		line.times.known = performance.now();
-		if (byYou(said)) joinUp(line);
 		return judge(line);
 	});
 }
@@ -439,8 +442,11 @@ function showVerdict(line, why) {
 /** Answers a sentence that seemed unfinished when nothing more comes. */
 function waitForRest(line) {
 	if (!conversation.includes(line) || !line.forIt) return;
-	const waited = Date.now() - line.at;
-	if (draft || waited < PATIENCE_MS || (quietFor() < 1500 && waited < 2 * PATIENCE_MS)) return void setTimeout(waitForRest, 300, line);
+	// Only a hum, while the answer to what they had said before was coming.
+	if (conversation.some((l) => l !== line && l.answered > line.at)) return;
+	// It counts from the last word or hum, whichever message that is in. A noise that never ends doesn't keep it for good.
+	const waited = Date.now() - Math.max(line.at, draftedAt);
+	if (waited < PATIENCE_MS || (quietFor() < PATIENCE_MS && waited < 3 * PATIENCE_MS) || conversation.slice(conversation.indexOf(line) + 1).some((l) => l.byYou === undefined)) return void setTimeout(waitForRest, 300, line);
 	line.silent = true;
 	reply(line);
 }
@@ -449,6 +455,7 @@ function waitForRest(line) {
 async function judge(line) {
 	const judging = (line.judging = {});
 	line.byYou = byYou(line.said);
+	if (line.byYou) joinUp(line);
 	const all = linesOf(line);
 	const now = all.filter((l) => l.mine);
 	if (!now.length) return showVerdict(line, "someone else spoke");
@@ -479,7 +486,12 @@ async function reply(line) {
 	const { called, thinking } = set;
 	const { id: model } = answerer();
 	const mine = (l) => l.said.parts().filter(({ who }) => maybeYou(l.said, who)).map(({ text }) => text.trim()).join(" ");
-	const turns = conversation.slice(0, conversation.indexOf(line) + 1).filter((l) => l.forIt).flatMap((l) => [{ role: "user", text: mine(l) }, ...(l !== line && l.answer ? [{ role: "assistant", text: l.cut ? `${l.answer}—` : l.answer }] : [])]);
+	const turns = conversation.slice(0, conversation.indexOf(line) + 1).filter((l) => l.forIt).flatMap((l) => [{ role: "user", text: mine(l) }, ...(l !== line && l.answer ? [{ role: "assistant", text: l.cut ? `${l.answer}—` : l.answer }] : [])]).reduce((all, turn) => {
+		// They said it before the answer to the last one was there.
+		if (turn.role === "user" && all.at(-1)?.role === "user") all.at(-1).text += ` ${turn.text}`;
+		else all.push(turn);
+		return all;
+	}, []);
 	// Whoever says more before the answer is there gets one answer to all of it.
 	answering?.abort();
 	const stop = (answering = line.reply = new AbortController());

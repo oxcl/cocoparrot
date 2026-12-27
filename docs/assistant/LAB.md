@@ -28,8 +28,8 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
   then it answers what is clear or asks whether they are still there.
   Scribe also gets 0.5 s of silence at once at a pause, as it counts silence in sound and not in time.
   If more words come, the answer is taken back and the longer sentence is judged. Speaker labels only correct it afterwards.
-- **Cut in two**: if the gate says that a sentence isn't finished (under 70%), the answer waits, and what the user says next is joined to
-  it and judged as one.
+- **One message** (`unanswered`, `joinUp` in `public/lab.js`): all that the user says until there is an answer is one message, however often Scribe ends
+  it, and has one timer, which counts from their last word or hum.
 - **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash, on Cloudflare (10,000 neurons
   a day are free, some 400 short answers) or on the user's DeepSeek key, or to GPT-6 Luna in
   fast mode on their ChatGPT plan (`src/chatgpt.ts`, the Codex sign-in). It gets only what was said to the assistant and its own answers,
