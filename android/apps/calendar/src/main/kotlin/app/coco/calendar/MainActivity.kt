@@ -28,6 +28,7 @@ import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CrashDialog
 import app.coco.core.update.NewVersionDialog
+import app.coco.core.voice.ProvideMicrophone
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -56,7 +57,9 @@ class MainActivity : ComponentActivity() {
               }
             }
             OnboardingGate(CalendarOnboarding) {
-              CompositionLocalProvider(LocalRepository provides app.repo, LocalRefresh provides app::refresh) { MainNavigation(app.incoming) }
+              CompositionLocalProvider(LocalRepository provides app.repo, LocalRefresh provides app::refresh) {
+                ProvideMicrophone({ app.api.voice }) { MainNavigation(app.incoming) }
+              }
               OtherAccountsEvents(app)
             }
           }

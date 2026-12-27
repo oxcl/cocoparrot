@@ -78,6 +78,7 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | A label | `LabelPill`, in one of the eight `Tones` picked by its name (Mail's importances have fixed ones); `Tones.Neutral` for one that is only information |
 | Buttons | `PrimaryButton` (one per screen), `SecondaryButton`, `CocoFab`; for deleting, see below |
 | Fields | `CocoTextField`, `MessageComposer`, `SearchInputBar`, `SwitchRow` |
+| Speaking instead of typing | Nothing to add: `MessageComposer`, `SearchInputBar` and a `CocoTextField` with `minLines` over 1 have the microphone wherever the app is in `ProvideMicrophone` (core:voice). A field of another kind uses `rememberDictation`, `MicrophoneButton` and `VoiceWave`. While the words aren't known yet the whole bar is the sound wave, with cancel at its left and done at its right; words that are known at once appear in the field |
 | Things with a body of their own (a to-do, a job) | `ItemCard`s, lying apart on the page: `CocoPagedList(cards = true)` |
 | The parts of a detail screen | `SectionHeading`, `PaddedCard`, `FactGroup` (label and value), `IconLine`, `Inset` for a quoted text |
 | A choice in a form | `ChipChoice`, `ChoiceChip` for a few (`many` when several can be on); `MenuField` or `PickerField` for more; `RemovableChip` for what someone added |

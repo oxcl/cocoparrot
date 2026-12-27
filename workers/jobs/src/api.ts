@@ -1,3 +1,4 @@
+import { voiceRoutes } from "@coco/ai-sdk";
 import { cocoAuth } from "@coco/auth-sdk";
 import { jsonErrorHandler } from "@coco/worker-kit";
 import { Hono } from "hono";
@@ -50,5 +51,6 @@ export const api = new Hono<ApiEnv>();
 // opened for jobs. Then only the owner and the agents pass.
 api.use("*", cocoAuth({ app: APP }));
 api.use("*", identifyCaller);
+api.route("/transcribe", voiceRoutes());
 api.onError(jsonErrorHandler());
 mount(api, ROUTES);

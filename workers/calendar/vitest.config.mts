@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { fakeAiWorker } from "@coco/ai-sdk/testing/vitest";
 import { fakeAuthWorker } from "@coco/auth-sdk/testing/vitest";
 import { defineConfig } from "vitest/config";
 
@@ -23,6 +24,7 @@ export default defineConfig(async () => {
 				miniflare: {
 					bindings: { TEST_MIGRATIONS: migrations },
 					workers: [
+						fakeAiWorker(),
 						fakeAuthWorker({
 							sessionApp: "calendar",
 							apps: ["mail", "messenger", "birthday", "pills", "calendar"],

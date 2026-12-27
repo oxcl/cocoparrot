@@ -19,6 +19,7 @@ import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
+import app.coco.core.voice.ProvideMicrophone
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,7 +33,7 @@ class MainActivity : ComponentActivity() {
           NewVersionDialog(BirthdayBrand.appName)
           CompositionLocalProvider(LocalData provides app.data, LocalMessages provides rememberMessages()) {
             OnboardingGate(BirthdayOnboarding) {
-              MainNavigation()
+              ProvideMicrophone({ app.api.voice }) { MainNavigation() }
               ContactImportOffer()
               OtherAccountsPeople(app)
             }

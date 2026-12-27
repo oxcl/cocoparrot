@@ -23,6 +23,10 @@ export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv> impleme
 		return this.finish(() => step(this.env, req));
 	}
 
+	async hears(): Promise<boolean> {
+		return voiceOf(this.env) !== "off";
+	}
+
 	transcribe(req: TranscribeRequest): Promise<TranscribeResult | AiError> {
 		return this.finish(() => transcribe(this.env, req), voiceOf(this.env) !== "off");
 	}

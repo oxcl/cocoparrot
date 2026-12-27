@@ -25,12 +25,14 @@ Read it before changing anything that crosses a folder boundary.
 │   │   ├── push/            how notifications arrive (transports, the choice, registration), dispatch, notification helpers
 │   │   ├── push-fcm/        transport: Google push, the only module with Google code
 │   │   ├── onboarding/      the first start of every app: slides, permissions, sync, notifications
+│   │   ├── voice/           voice to text for every shared field: the server's, or Coco Dictation's
 │   │   ├── push-unified/    transport: another app on the phone receives (UnifiedPush)
 │   │   └── push-socket/     transport: the app's own, always open WebSocket
 │   └── apps/
 │       ├── mail/            Coco Mail       (applicationId com.cocoparrot.cocomail, kept so installs update)
 │       ├── messenger/       Coco Messenger  (applicationId com.cocoparrot.messenger)
 │       ├── dialer/          Coco Dialer     (applicationId com.cocoparrot.dialer)
+│       ├── dictation/       Coco Dictation  (applicationId com.cocoparrot.dictation; voice to text on the phone)
 │       ├── birthday/        Coco Birthday   (applicationId com.cocoparrot.birthday)
 │       ├── pills/           Coco Pills      (applicationId com.cocoparrot.pills)
 │       ├── calendar/        Coco Calendar   (applicationId com.cocoparrot.calendar)

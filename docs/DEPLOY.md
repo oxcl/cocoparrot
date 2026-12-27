@@ -90,7 +90,7 @@ anyway with `(cd workers/auth && npx wrangler secret delete SETUP_TOKEN)`.
 Sign in to the console at https://auth.cocoparrot.com and turn on two-step verification. To make it mandatory for the
 owner, set `REQUIRE_OWNER_MFA` to `"true"` in `workers/auth/wrangler.jsonc` and deploy again.
 
-## 1a. Coco AI (before Mail and Messenger, they bind it)
+## 1a. Coco AI (before every product but Pills, they bind it)
 
 Translation and agentic search. No domain: it is reachable only through service bindings. OpenCode Go is meant for
 coding-agent traffic, so this is for the owner's low-volume use: results are cached hard and calls identify as
@@ -105,9 +105,9 @@ npx wrangler deploy
 cd ../..
 ```
 
-Mail and Messenger fail to deploy while `coco-ai` does not exist, and must be deployed after a `coco-ai` that has every
+The products that bind it fail to deploy while `coco-ai` does not exist, and must be deployed after a `coco-ai` that has every
 method they call (`/translate/document` needs `translateDocument`, `/search/agent` needs `step`). So the order is always
-`coco-ai` (migration, then deploy), then Mail and Messenger, then the apps. Never set `DEV_LLM_URL` here: it is for local
+`coco-ai` (migration, then deploy), then the products, then the apps. Never set `DEV_LLM_URL` here: it is for local
 development and ignored unless it points at the machine itself. Details: [`docs/ai/API.md`](ai/API.md).
 
 ## 2. Mail

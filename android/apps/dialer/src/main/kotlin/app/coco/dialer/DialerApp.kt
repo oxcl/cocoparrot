@@ -40,12 +40,14 @@ class DialerApp : Application() {
   /** Background work. A failure in it is recorded (the next launch shows it) instead of taking the app down. */
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> CrashReporter.record(this, error) })
 
+  val api: DialerApi by lazy { DialerApi({ CocoAuth.account.servers.serverUrl }, CocoAuth.account) }
+
   val data: DialerData by lazy {
     val auth = CocoAuth.account
     val phone = AndroidPhone(this)
     DialerData(
       phone, scope,
-      ContactSync(phone, DialerApi({ auth.servers.serverUrl }, auth), SyncFile(File(filesDir, "sync.json"))),
+      ContactSync(phone, api, SyncFile(File(filesDir, "sync.json"))),
       account = { (auth.state.value as? AccountState.SignedIn)?.let { "${it.user.id}@${auth.servers.serverUrl}" } },
       signedIn = auth.state.map { it is AccountState.SignedIn }.stateIn(scope, SharingStarted.Eagerly, auth.isSignedIn),
       ended = auth.state.map { (it as? AccountState.SignedOut)?.ended?.reason }.stateIn(scope, SharingStarted.Eagerly, (auth.state.value as? AccountState.SignedOut)?.ended?.reason),

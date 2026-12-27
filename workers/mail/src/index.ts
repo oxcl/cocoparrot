@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Env } from "./types";
 import { base64, clampLimit, cocoSecureHeaders, decryptString, encryptString, jsonErrorHandler, noStore, randomToken, signToken, timingSafeEqual, verifyToken } from "@coco/worker-kit";
-import { agenticSearchRoute, translateRoutes } from "@coco/ai-sdk";
+import { agenticSearchRoute, translateRoutes, voiceRoutes } from "@coco/ai-sdk";
 import { ACCENTS, webAssets } from "@coco/web-ui";
 import { cocoAuth, csrfAllowed, isAuthError, isMfaChallenge, webCompleteMfa, webLogin, webLogout, type AuthError, type Identity, type PublicUser, type WebLoginResult } from "@coco/auth-sdk";
 import { authUrl, exchangeCode, idTokenClaims } from "./google";
@@ -321,6 +321,7 @@ function touchDevices(c: any, identity: Identity) {
 app.use("/api/*", requireAuth, requireSession);
 // Translation through Coco AI (cached server-side, docs/ai/API.md). For logins that may read mail; `needs` refuses scoped keys.
 app.route("/api/translate", translateRoutes());
+app.route("/api/transcribe", voiceRoutes());
 app.use("/ws", requireAuth, requireSession);
 // The phone's push registration, its push socket and its own check for new mail.
 app.route("/api/device", deviceApi);

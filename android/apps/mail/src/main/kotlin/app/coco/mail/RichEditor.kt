@@ -76,6 +76,12 @@ class RichState(start: Rich, private val onChange: (Rich) -> Unit) {
   private val redos = ArrayDeque<Pair<Rich, Int>>()
   private var lastTyped = 0L
 
+  /** What is being said, from where to where it is in the text so far. */
+  private var said: IntRange? = null
+
+  /** Typing ends the listening. */
+  internal var onTyped: () -> Unit = {}
+
   internal fun selected(start: Int, end: Int) {
     if (start to end == selection) return
     selection = start to end
@@ -100,6 +106,8 @@ class RichState(start: Rich, private val onChange: (Rich) -> Unit) {
     val from = at + same
     val words = put.substring(same, put.length - tail)
     if (cut - same - tail == 0 && words.isEmpty()) return
+    said = null
+    onTyped()
     remember(together = now - lastTyped < TOGETHER_MS && words != "\n")
     lastTyped = now
     rich = rich.replaced(from, cut - same - tail, words, styles)
@@ -144,6 +152,19 @@ class RichState(start: Rich, private val onChange: (Rich) -> Unit) {
     lastTyped = 0
     show(after, minOf(cursor, after.text.length))
   }
+
+  /** [words] is all that was said until now: it goes to the cursor or over the selection, and then over what it was before. */
+  fun say(words: String) {
+    val (start, end) = said?.let { it.first to it.last + 1 } ?: selection
+    remember(together = said != null)
+    val put = if (said == null && start > 0 && !rich.text[start - 1].isWhitespace()) " $words" else words
+    val from = if (put.length > words.length) start + 1 else start
+    show(rich.replaced(start, end - start, put, rich.stylesAt(start - 1)), start + put.length)
+    said = from until from + words.length
+  }
+
+  /** The next words are another speech. */
+  fun saidAll() { said = null }
 
   fun toggle(type: String) {
     val (start, end) = selection

@@ -244,7 +244,17 @@ conversation is stored or logged.
 
 `{ userId, audio, type, language? }` → `{ text }`, empty when nothing was said. `audio` is a whole recording (`Uint8Array`, at most
 20 MB) as phones and browsers make it: `audio/webm`, `ogg`, `mp4`, `mpeg`, `wav` or `flac`. Who writes it down is chosen apart from
-who answers in text ("Whom it asks"); `ai_off` when nobody does. No app calls it yet.
+who answers in text ("Whom it asks"); `ai_off` when nobody does. `hears()` says beforehand whether anybody does.
+
+The products mount `voiceRoutes()` of `@coco/ai-sdk` behind their own sign-in: messenger `/api/v1/transcribe`, mail and jobs
+`/api/transcribe`, dialer, calendar and birthday `/api/v1/transcribe`.
+
+- `GET` → `{ on }`: whether speech is written down here.
+- `POST`, the recording itself as the body, its type as `Content-Type`, optionally `?language=fa` → `{ text }`; else
+  `{ error, message }` with `400 invalid_request`, `413`, `501` (this server has no Coco AI) or what Coco AI answered.
+
+In the apps `core:voice` is the microphone of every shared field (DESIGN.md §6). It asks `GET` first; when the server can't be
+reached or doesn't do it, Coco Dictation on the phone writes, and also what the server failed at.
 
 ## Provider
 

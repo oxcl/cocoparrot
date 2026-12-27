@@ -8,6 +8,7 @@ import app.coco.core.network.pathSegment
 import app.coco.core.push.PushRegistration
 import app.coco.core.search.AgentSearchClient
 import app.coco.core.search.SearchClient
+import app.coco.core.voice.VoiceClient
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
@@ -64,6 +65,9 @@ class MailApi(
 
   /** Translation of mail (the shared core:ai client; the server caches every answer). */
   val translate = TranslateClient(http, "api/translate")
+
+  /** Voice to text (the shared core:voice client). */
+  val voice = VoiceClient(http, "api/transcribe")
 
   /** One account, one folder (limit ≤ 30). Items from this endpoint lack the account fields, so fill them in. */
   suspend fun accountMessages(account: Int, label: String, email: String, before: Long? = null, limit: Int = 30): InboxPage {

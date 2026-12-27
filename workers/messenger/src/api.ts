@@ -1,4 +1,4 @@
-import { agenticSearchRoute, translateRoutes } from "@coco/ai-sdk";
+import { agenticSearchRoute, translateRoutes, voiceRoutes } from "@coco/ai-sdk";
 import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { isTimeZone, searchRoute } from "@coco/items";
 import { connectLive } from "@coco/live";
@@ -41,6 +41,7 @@ api.onError(jsonErrorHandler());
 
 // Translation through Coco AI (cached server-side, docs/ai/API.md).
 api.route("/translate", translateRoutes());
+api.route("/transcribe", voiceRoutes());
 
 /** The request's JSON object body (400 if it isn't one, 413 over 1 MiB). */
 const body = <T extends object>(c: Context): Promise<T> => readJsonObject<T>(c);

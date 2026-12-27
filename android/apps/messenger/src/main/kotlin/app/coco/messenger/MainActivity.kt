@@ -22,6 +22,7 @@ import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
+import app.coco.core.voice.ProvideMicrophone
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.data.Contacts
@@ -59,7 +60,9 @@ class MainActivity : ComponentActivity() {
           }
           UnseenCrashDialog(MessengerBrand.appName)
           NewVersionDialog(MessengerBrand.appName)
-          OnboardingGate(onboarding) { MainNavigation(navRequest, onboarding, onRequestHandled = { navRequest = null }) }
+          OnboardingGate(onboarding) {
+            ProvideMicrophone({ Cloud.api(this@MainActivity).voice }) { MainNavigation(navRequest, onboarding, onRequestHandled = { navRequest = null }) }
+          }
           // Over whichever page somebody signs in on.
           val asked by Cloud.otherAccounts.collectAsStateWithLifecycle()
           asked?.let { OtherAccountsData(KEPT_HERE, it.owner, it.signedInAs, it.unsent, onCancel = it::cancel, onAnswer = it::answer) }

@@ -32,6 +32,7 @@ import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
+import app.coco.core.voice.ProvideMicrophone
 import app.coco.dialer.call.CallActivity
 import app.coco.dialer.call.Calls
 import app.coco.dialer.call.Phase
@@ -73,7 +74,7 @@ class MainActivity : ComponentActivity() {
                   Text("Back to the call with ${callerName(call, people)}", Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.titleSmall)
                 }
                 Column(if (call != null) Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars) else Modifier.weight(1f)) {
-                  MainNavigation(wanted, onShown = { wanted = null })
+                  ProvideMicrophone({ app.api.voice }) { MainNavigation(wanted, onShown = { wanted = null }) }
                 }
               }
             }

@@ -13,6 +13,7 @@
 		"cf-typegen": "wrangler types"
 	},
 	"dependencies": {
+		"@coco/ai-sdk": "*",
 		"@coco/auth-sdk": "*",
 		"@coco/items": "*",
 		"@coco/web-ui": "*",

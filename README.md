@@ -14,6 +14,7 @@ account system, **Coco Auth**.
 | Coco Jobs | `android/apps/jobs` | `workers/jobs` (jobs.cocoparrot.com) | `docs/jobs/` |
 | Coco Dialer (phone and contacts) | `android/apps/dialer` | `workers/dialer` (dialer.cocoparrot.com) | `docs/dialer/` |
 | Coco Hub (alarms, notifications and the Cloudflare sign-in for the others) | `android/apps/coco` | `workers/push` (push.cocoparrot.com) | `docs/push/` |
+| Coco Dictation (voice to text on the phone, for the others without internet) | `android/apps/dictation` | none | `android/README.md`, "Rust" |
 | The way back from signing in at Cloudflare | – | `workers/login` (login.cocoparrot.com, only files) | `docs/OPEN.md` |
 | Coco AI (translation, no app) | used by Messenger and Mail | `workers/ai` (service binding only, no URL) | `docs/ai/` |
 | Coco Auth (one sign-in for every app) | `android/core/auth` | `workers/auth` (auth.cocoparrot.com) | `docs/auth/` |

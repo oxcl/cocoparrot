@@ -8,6 +8,7 @@ import app.coco.core.network.BearerTokenProvider
 import app.coco.core.network.CocoHttp
 import app.coco.core.network.pathSegment
 import app.coco.core.push.PushRegistration
+import app.coco.core.voice.VoiceClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
@@ -32,6 +33,9 @@ class CalendarApi(
 ) : AutoCloseable {
   // Reading external calendars takes the server a while.
   private val http = CocoHttp.client(baseUrl = { serverUrl().trimEnd('/') + "/api/v1/" }, engine = engine, auth = auth, requestTimeoutMs = 60_000)
+
+  /** Voice to text (the shared core:voice client). */
+  val voice = VoiceClient(http, "transcribe")
 
   /** The rows are the API's JSON, or tombstones. */
   suspend fun sync(request: SyncBody): SyncAnswer = http.post("sync") { setBody(request) }.body()

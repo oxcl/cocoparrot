@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { fakeAiWorker } from "@coco/ai-sdk/testing/vitest";
 import { fakeAuthWorker } from "@coco/auth-sdk/testing/vitest";
 import { defineConfig } from "vitest/config";
 
@@ -16,7 +17,7 @@ export default defineConfig(async () => {
 				wrangler: { configPath: "./wrangler.jsonc" },
 				miniflare: {
 					bindings: { TEST_MIGRATIONS: migrations },
-					workers: [fakeAuthWorker({
+					workers: [fakeAiWorker(), fakeAuthWorker({
 						sessionApp: "birthday",
 						apps: ["mail", "messenger", "birthday"],
 						users: [

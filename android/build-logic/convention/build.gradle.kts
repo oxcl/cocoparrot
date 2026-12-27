@@ -35,5 +35,9 @@ gradlePlugin {
       id = "coco.server"
       implementationClass = "CocoServerPlugin"
     }
+    register("rust") {
+      id = "coco.rust"
+      implementationClass = "CocoRustPlugin"
+    }
   }
 }

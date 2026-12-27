@@ -75,7 +75,7 @@ fun FirstAi(sync: CloudSync, onDone: () -> Unit) {
 }
 
 private val AiPart.title get() = if (this == AiPart.Text) "Reading and writing" else "Voice to text"
-private val AiPart.does get() = if (this == AiPart.Text) "Translates messages and mail, finds messages by what you mean, and answers in Coco Jobs." else "Writes down what you say. No Coco app uses it yet."
+private val AiPart.does get() = if (this == AiPart.Text) "Translates messages and mail, finds messages by what you mean, and answers in Coco Jobs." else "Writes down what you say into a message, a note or a search. Without internet Coco Dictation does it on the phone."
 
 /** Who does [part]. [onDone] once it is set; without a way back, at the first time, "No AI" sets nothing up. */
 @Composable

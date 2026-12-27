@@ -4,7 +4,7 @@
 // translate() answers "[<target>] <text>" with from "xx", unless a text contains one of the trigger words:
 //   UNAVAILABLE  → { error: "ai_unavailable", status: 502 }
 //   "ENGLISH:"   → the text unchanged with from = target (already in the target language)
-// step() is the scripted model of scripted-model.js (POST /script queues its turns).
+// transcribe() answers what it was given. step() is the scripted model of scripted-model.js (POST /script queues its turns).
 // Calls are recorded: GET /calls lists translate requests, GET /steps the step requests (through the AI binding's
 // fetch()), POST /reset clears them and the script.
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -30,6 +30,15 @@ export class AiService extends WorkerEntrypoint {
 		steps.push(req);
 		const turn = await nextTurn(req.messages);
 		return turn.error ? turn : { text: turn.text, toolCalls: turn.toolCalls.map((c, i) => ({ id: `fake_${steps.length}_${i}`, ...c })) };
+	}
+
+	async hears() {
+		return true;
+	}
+
+	async transcribe(req) {
+		if (!req.type.startsWith("audio/")) return { error: "invalid_request", status: 400, message: "Bad recording" };
+		return { text: `${req.audio.length} bytes of ${req.type} in ${req.language ?? "any language"} for ${req.userId}` };
 	}
 
 	async translate(req) {

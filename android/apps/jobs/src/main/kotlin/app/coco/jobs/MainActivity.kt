@@ -23,6 +23,7 @@ import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
+import app.coco.core.voice.ProvideMicrophone
 import app.coco.jobs.ui.JobsOnboarding
 import app.coco.jobs.ui.LocalData
 import app.coco.jobs.ui.LocalDrafts
@@ -60,7 +61,7 @@ class MainActivity : ComponentActivity() {
               LocalToServer provides toServer,
               LocalDrafts provides app.drafts,
               LocalNewJob provides app.newJob,
-            ) { MainNavigation(showToday, (account as? AccountState.SignedOut)?.ended) }
+            ) { ProvideMicrophone({ app.api.voice }) { MainNavigation(showToday, (account as? AccountState.SignedOut)?.ended) } }
           }
         }
       }

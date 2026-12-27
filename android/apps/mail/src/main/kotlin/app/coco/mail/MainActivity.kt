@@ -31,6 +31,7 @@ import app.coco.core.ui.PushRequestPrompt
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
+import app.coco.core.voice.ProvideMicrophone
 import kotlinx.coroutines.launch
 
 /** The mail that [i] asks to have written, without its files; null when it is about something else. */
@@ -95,7 +96,7 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     UnseenCrashDialog(MailBrand.appName)
                     NewVersionDialog(MailBrand.appName)
-                    OnboardingGate(MailOnboarding) { App(vm) }
+                    OnboardingGate(MailOnboarding) { ProvideMicrophone({ vm.api.voice }) { App(vm) } }
                 }
             }
         }

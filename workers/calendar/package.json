@@ -14,6 +14,7 @@
 		"cf-typegen": "wrangler types"
 	},
 	"dependencies": {
+		"@coco/ai-sdk": "*",
 		"@coco/auth-sdk": "*",
 		"@coco/calendar": "*",
 		"@coco/calendar-sdk": "*",

@@ -4,6 +4,7 @@ import app.coco.core.network.BearerTokenProvider
 import app.coco.core.network.CocoHttp
 import app.coco.core.network.CocoJson
 import app.coco.core.network.pathSegment
+import app.coco.core.voice.VoiceClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
@@ -52,6 +53,9 @@ class JobsApi(
   )
 
   suspend fun me(): Me = http.get("me").body()
+
+  /** Voice to text (the shared core:voice client). */
+  val voice = VoiceClient(http, "transcribe")
 
   // ---------------------------------------------------------------- Profile
 

@@ -25,6 +25,7 @@ dependencies {
   implementation(project(":core:onboarding"))
   implementation(project(":core:ui"))
   implementation(project(":core:update"))
+  implementation(project(":core:voice"))
 
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)

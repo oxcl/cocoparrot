@@ -24,11 +24,13 @@ android/
 │   ├── push-fcm/    app.coco.core.push.fcm     transport: Google push. The only module with Google code
 │   ├── push-unified/ app.coco.core.push.unified transport: another app receives (Coco Hub, ntfy…)
 │   ├── onboarding/  app.coco.core.onboarding   the first start of every app (docs/OPEN.md §5)
+│   ├── voice/       app.coco.core.voice        the microphone of every shared field, and the way to Coco Dictation
 │   └── push-socket/ app.coco.core.push.socket  transport: the app's own, always open connection
 └── apps/
     ├── mail/        Coco Mail       namespace app.coco.mail, applicationId com.cocoparrot.cocomail, minSdk 28
     ├── messenger/   Coco Messenger  namespace app.coco.messenger, applicationId com.cocoparrot.messenger, minSdk 29 (SMS role APIs)
     ├── dialer/      Coco Dialer     namespace app.coco.dialer, applicationId com.cocoparrot.dialer, minSdk 29
+    ├── dictation/   Coco Dictation  namespace app.coco.dictation, applicationId com.cocoparrot.dictation (no server; TinyASR in rust/)
     ├── birthday/    Coco Birthday   namespace app.coco.birthday, applicationId com.cocoparrot.birthday, minSdk 28
     ├── pills/       Coco Pills      namespace app.coco.pills, applicationId com.cocoparrot.pills, minSdk 28
     ├── calendar/    Coco Calendar   namespace app.coco.calendar, applicationId com.cocoparrot.calendar, minSdk 28
@@ -81,6 +83,16 @@ OkHttp, so an app's `proguard-rules.pro` stays nearly empty.
 
 Live test against real servers (skipped unless set): `COCO_AUTH_URL`, `COCOMAIL_URL`, `COCOMAIL_USER`,
 `COCOMAIL_PASS` then `./gradlew :apps:mail:testDebugUnitTest`.
+
+## Rust
+
+Coco Dictation understands speech with TinyASR, a Rust crate by Telegram (GPL 3, as its languages are); `coco.rust` builds
+`apps/dictation/rust` for it. That takes cargo, `rustup target add aarch64-linux-android x86_64-linux-android` and
+`sdkmanager --install "ndk;28.2.13676358"`. The languages aren't in the APK: the app downloads those one wants from Hugging Face, each
+pinned by its checksum in `engine/Packs.kt`. For a new version of them, change the commit there and all checksums.
+
+The other apps reach it through `core:voice` (`IDictation`): they record and send the sound, it answers the text so far. It only
+listens to apps with Coco's signature.
 
 ## Adding an app
 

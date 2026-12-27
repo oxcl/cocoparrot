@@ -9,6 +9,7 @@ import app.coco.core.network.pathSegment
 import app.coco.core.push.PushRegistration
 import app.coco.core.search.AgentSearchClient
 import app.coco.core.search.SearchClient
+import app.coco.core.voice.VoiceClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
@@ -87,6 +88,9 @@ class CloudApi(
 
   /** Translation of messages (the shared core:ai client; this phone keeps the answers). */
   val translate = TranslateClient(http, "v1/translate", translations)
+
+  /** Voice to text (the shared core:voice client). */
+  val voice = VoiceClient(http, "v1/transcribe")
 
   suspend fun lines(): List<Line> = http.get("v1/lines").body<LinesResponse>().lines
 

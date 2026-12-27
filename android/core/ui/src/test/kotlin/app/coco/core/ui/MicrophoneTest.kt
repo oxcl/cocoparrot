@@ -1,0 +1,119 @@
+package app.coco.core.ui
+
+import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The shared fields while somebody speaks into them. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MicrophoneTest {
+  @get:Rule val compose = createComposeRule()
+
+  private class FakeMicrophone(val mode: Hearing) : Microphone {
+    override var field by mutableStateOf<Any?>(null)
+    override var hearing by mutableStateOf<Hearing?>(null)
+    override val levels = mutableStateListOf(0.2f, 0.8f)
+    var say: (String) -> Unit = {}
+    override fun listen(field: Any, onText: (String) -> Unit) { this.field = field; hearing = mode; say = onText }
+    override fun done() { if (hearing == Hearing.Recording) hearing = Hearing.Writing else cancel() }
+    override fun cancel() { field = null; hearing = null }
+  }
+
+  private var text by mutableStateOf("Dear Ann,")
+  private var sent = 0
+
+  /** The [content] in an app with [mic]. */
+  private fun show(mic: () -> Microphone?, content: @Composable () -> Unit) = compose.setContent {
+    CocoTheme(CocoBrand("Coco", Icons.Outlined.Mic, Accents.Blue)) { CompositionLocalProvider(LocalMicrophone provides mic(), content = content) }
+  }
+
+  private fun composer(mic: Microphone) = show({ mic }) {
+    MessageComposer(text, { text = it }, "Message", onSend = { sent++; text = "" })
+  }
+
+  @Test fun theWholeBarBecomesTheVoice() {
+    val mic = FakeMicrophone(Hearing.Recording)
+    composer(mic)
+    compose.onNodeWithContentDescription("Speak").performClick()
+    compose.onNodeWithContentDescription("Listening").assertExists()
+    compose.onNodeWithText("Dear Ann,").assertDoesNotExist()
+    compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+    compose.onNodeWithContentDescription("Write it down").performClick()
+    compose.onNodeWithContentDescription("Writing it down").assertExists()
+    compose.runOnIdle { mic.say("how are you?"); mic.cancel() }
+    compose.onNodeWithText("Dear Ann, how are you?").assertExists()
+    assertEquals(0, sent)
+  }
+
+  @Test fun aCancelledRecordingLeavesTheText() {
+    composer(FakeMicrophone(Hearing.Recording))
+    compose.onNodeWithContentDescription("Speak").performClick()
+    compose.onNodeWithContentDescription("Cancel the recording").performClick()
+    compose.onNodeWithText("Dear Ann,").assertExists()
+  }
+
+  @Test fun liveWordsAppearInTheFieldUntilSomethingIsTypedOrSent() {
+    val mic = FakeMicrophone(Hearing.Live)
+    composer(mic)
+    compose.onNodeWithContentDescription("Speak").performClick()
+    compose.runOnIdle { mic.say("how") }
+    compose.runOnIdle { mic.say("how are") }
+    compose.onNodeWithText("Dear Ann, how are").performTextInput("!")
+    compose.runOnIdle { assertNull(mic.hearing) }
+    compose.onNodeWithContentDescription("Speak").performClick()
+    compose.onNodeWithContentDescription("Send").performClick()
+    compose.runOnIdle { assertNull(mic.hearing); assertEquals("", text); assertEquals(1, sent) }
+    compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+  }
+
+  @Test fun aSearchIsSpokenAfreshAndWithoutTheFullStop() {
+    val mic = FakeMicrophone(Hearing.Live)
+    show({ mic }) { SearchInputBar(text, { text = it }, "Search", leading = {}) }
+    compose.onNodeWithContentDescription("Speak").performClick()
+    compose.runOnIdle { mic.say("Coffee in Yerevan."); assertEquals("Coffee in Yerevan", text) }
+  }
+
+  @Test fun onlyLongFieldsAndOnlyWhereTheAppHasAMicrophone() {
+    var mic by mutableStateOf<Microphone?>(null)
+    show({ mic }) {
+      Column {
+        CocoTextField(text, { text = it }, minLines = 3)
+        CocoTextField("", {}, label = { Text("Name") })
+      }
+    }
+    compose.onNodeWithContentDescription("Speak").assertDoesNotExist()
+    compose.runOnIdle { mic = FakeMicrophone(Hearing.Recording) }
+    compose.onNodeWithContentDescription("Speak").performClick() // the only one
+    compose.onNodeWithContentDescription("Listening").assertExists()
+    compose.onNodeWithText("Dear Ann,").assertExists()
+  }
+
+  @Test fun whatIsSaidGoesBehindWhatIsThere() {
+    assertEquals("a b", spoken("a", "b"))
+    assertEquals("a\nb", spoken("a\n", "b"))
+    assertEquals("b", spoken("", "b"))
+    assertEquals("a", spoken("a", ""))
+  }
+}

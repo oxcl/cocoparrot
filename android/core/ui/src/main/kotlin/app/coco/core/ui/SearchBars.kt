@@ -46,8 +46,8 @@ fun SearchBarFrame(modifier: Modifier = Modifier, atBottom: Boolean = false, con
 }
 
 /**
- * The bar with the query typed into it. [onSubmit] is the keyboard's search key. With a query, a clear button replaces
- * [trailing].
+ * The bar with the query typed or spoken into it. [onSubmit] is the keyboard's search key. With a query, a clear button
+ * replaces [trailing].
  */
 @Composable
 fun SearchInputBar(
@@ -62,7 +62,13 @@ fun SearchInputBar(
   atBottom: Boolean = false,
   trailing: @Composable () -> Unit = {},
 ) {
+  // Speech comes as sentences; a search has no use for the full stop.
+  val dictation = rememberDictation(query) { onQueryChange(it.trimEnd('.', '!', '?', '؟', '。', '।', '։', ' ')) }
   SearchBarFrame(modifier, atBottom) {
+    if (dictation?.waves == true) {
+      VoiceWave(dictation)
+      return@SearchBarFrame
+    }
     leading()
     Box(Modifier.weight(1f).padding(start = 4.dp)) {
       if (query.isEmpty()) {
@@ -70,7 +76,7 @@ fun SearchInputBar(
       }
       BasicTextField(
         value = query,
-        onValueChange = onQueryChange,
+        onValueChange = { dictation?.cancel(); onQueryChange(it) },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -79,8 +85,9 @@ fun SearchInputBar(
         modifier = Modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
       )
     }
+    if (dictation != null) MicrophoneButton(dictation, afresh = true)
     if (query.isNotEmpty()) {
-      IconButton(onClick = onClear) { Icon(Icons.Outlined.Close, "Clear search") }
+      IconButton(onClick = { dictation?.cancel(); onClear() }) { Icon(Icons.Outlined.Close, "Clear search") }
     } else {
       trailing()
     }

@@ -1,3 +1,4 @@
+import { voiceRoutes } from "@coco/ai-sdk";
 import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { HttpError, jsonErrorHandler, readJsonObject } from "@coco/worker-kit";
 import { Hono } from "hono";
@@ -16,6 +17,7 @@ export const api = new Hono<Env>();
 // Coco Auth: a Bearer access token (phones, CLIs), an API key (agents) or the web's cookies. Sessions must have been
 // opened for birthday.
 api.use("*", cocoAuth({ app: APP }));
+api.route("/transcribe", voiceRoutes());
 api.onError(jsonErrorHandler());
 
 const userId = (c: { var: { identity: Identity } }) => c.var.identity.userId;

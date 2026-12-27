@@ -2,6 +2,7 @@ package app.coco.dialer.data
 
 import app.coco.core.network.BearerTokenProvider
 import app.coco.core.network.CocoHttp
+import app.coco.core.voice.VoiceClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.request.get
@@ -59,6 +60,9 @@ interface ContactServer {
 /** HTTP client for the dialer Worker (docs/dialer/API.md). Every call carries the Coco Auth access token from [auth]. */
 class DialerApi(serverUrl: () -> String, auth: BearerTokenProvider?, engine: HttpClientEngine = CocoHttp.engine()) : ContactServer {
   private val http = CocoHttp.client(baseUrl = { serverUrl().trimEnd('/') + "/api/v1/" }, engine = engine, auth = auth, requestTimeoutMs = 30_000)
+
+  /** Voice to text (the shared core:voice client). */
+  val voice = VoiceClient(http, "transcribe")
 
   override suspend fun changes(since: Long): ChangesPage = http.get("changes") { parameter("since", since) }.body()
 

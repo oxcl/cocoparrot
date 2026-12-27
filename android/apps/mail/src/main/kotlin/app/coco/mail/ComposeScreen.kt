@@ -105,9 +105,12 @@ import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.ConfirmDelete
 import app.coco.core.ui.FormDialog
+import app.coco.core.ui.MicrophoneButton
 import app.coco.core.ui.RemovableChip
 import app.coco.core.ui.SettingsNote
+import app.coco.core.ui.VoiceWave
 import app.coco.core.ui.highlightedMatches
+import app.coco.core.ui.rememberDictation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -318,9 +321,17 @@ private fun WritingBar(text: RichState, onAttach: () -> Unit, onImage: () -> Uni
         type in text.active, { text.toggle(type); text.focus() },
         colors = IconButtonDefaults.iconToggleButtonColors(checkedContainerColor = CocoTheme.colors.quiet, checkedContentColor = MaterialTheme.colorScheme.primary),
     ) { Icon(icon, name) }
+    val dictation = rememberDictation("") { text.say(it) }
+    text.onTyped = { dictation?.cancel() }
+    LaunchedEffect(dictation?.hearing) { if (dictation?.hearing == null) text.saidAll() }
     Column {
         HorizontalDivider(color = CocoTheme.colors.divider)
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (dictation?.waves == true) {
+                VoiceWave(dictation)
+                return@Row
+            }
+            if (dictation != null) MicrophoneButton(dictation)
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                 if (styles) {
                     tool(Icons.Outlined.Close, "Close the styles") { styles = false }

@@ -1,0 +1,22 @@
+[package]
+name = "dictation"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "TinyASR, Telegram's speech recognition for phones, for the JVM (app.coco.dictation.engine.TinyAsr)"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = { version = "0.21.1", default-features = false }
+tinyasr = "=0.1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+# Unwinding, so that a panic becomes an exception in the app and not its end.
+panic = "unwind"

@@ -151,5 +151,6 @@ second one, with Google's push.
 | First start: Mail | done; setting up its server waits for core:cloud |
 | First start: the others | their sessions |
 | AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |
+| Voice to text (`core:voice`, `apps/dictation`, `/transcribe`) | done; Coco Dictation not yet tried on a real phone |
 | One build | done |
 | Reproducible, F-Droid | last |

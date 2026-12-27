@@ -84,4 +84,27 @@ class RichFieldTest {
     assertEquals(Rich("a\n\nb"), kept)
     assertEquals(0, field.styled())
   }
+
+  @Test fun whatIsSaidGrowsAtTheCursorUntilSomethingIsTyped() {
+    val (state, field) = editor(Rich("Dear Ann, bye", listOf(Mark("bold", 0, 8))))
+    field.setSelection(9)
+    state.say("how")
+    state.say("how are you")
+    assertEquals(Rich("Dear Ann, how are you bye", listOf(Mark("bold", 0, 8))), kept)
+    state.say("how were you")
+    assertEquals("Dear Ann, how were you bye", field.text.toString())
+    assertEquals(22, field.selectionStart)
+    state.undo() // one step
+    assertEquals("Dear Ann, bye", kept.text)
+    state.redo()
+    var stopped = false
+    state.onTyped = { stopped = true }
+    field.type("?")
+    assertEquals(true, stopped)
+    state.say("Fine")
+    assertEquals("Dear Ann, how were you? Fine bye", kept.text)
+    state.saidAll()
+    state.say("so")
+    assertEquals("Dear Ann, how were you? Fine so bye", kept.text)
+  }
 }

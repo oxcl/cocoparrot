@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- A phone without a microphone can do everything else. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Coco Dictation (PhoneDictation.kt). -->
+    <queries>
+        <intent>
+            <action android:name="app.coco.action.DICTATION" />
+        </intent>
+    </queries>
+</manifest>
