@@ -73,11 +73,10 @@ export ANDROID_HOME=/path/to/sdk          # or sdk.dir in local.properties
 ```
 
 Release APKs: `apps/<app>/build/outputs/apk/release/<app>-release.apk` (R8-shrunk, signed with the shared debug
-key unless `release.sh` signs them). Mail, Messenger, Jobs, Birthday, Pills and Coco Dialer have two flavors, in `apk/full/release` and `apk/foss/release`: `full` has the
-owner's servers, `foss` has no servers (they are entered at sign-in), for F-Droid. Coco Hub has them too, and its `full` alone has Google code. Their variants are
-`assembleFullDebug`, `testFossDebugUnitTest`…; `testDebugUnitTest` runs both flavors' tests. That the foss builds have no
-Google code is checked by their tests; to see it,
-`./gradlew :apps:mail:dependencies --configuration fossReleaseRuntimeClasspath`. The core modules ship consumer R8 rules (`core/*/consumer-rules.pro`) for kotlinx.serialization, Ktor and
+key unless `release.sh` signs them). Every app is one build, for GitHub and F-Droid: no Google code, and no servers (the app
+sets them up or they are entered at sign-in). Only Coco Hub has two flavors, `full` with Google push and `foss` without Google code
+(`assembleFullDebug`, `testFossDebugUnitTest`…; `testDebugUnitTest` runs both). `release.sh` checks all of this in the APKs.
+The core modules ship consumer R8 rules (`core/*/consumer-rules.pro`) for kotlinx.serialization, Ktor and
 OkHttp, so an app's `proguard-rules.pro` stays nearly empty.
 
 Live test against real servers (skipped unless set): `COCO_AUTH_URL`, `COCOMAIL_URL`, `COCOMAIL_USER`,
@@ -99,7 +98,6 @@ Example: Coco Docs.
      defaultConfig {
        applicationId = "com.cocoparrot.docs"
        minSdk = 28
-       buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://docs.cocoparrot.com\"")
      }
    }
    dependencies {
@@ -113,8 +111,7 @@ Example: Coco Docs.
 4. Code:
    - `val DocsBrand = CocoBrand("Coco Docs", accent, accentDark)`: the name and one accent colour, light and dark (DESIGN.md).
    - `class DocsApp : Application` that calls `CrashReporter.install(this)` in `attachBaseContext`, then
-     `CocoAuth.init(this, CocoAuthConfig(app = "docs", appName = "Coco Docs", defaultAuthUrl =
-     BuildConfig.DEFAULT_AUTH_URL, defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL, debug = BuildConfig.DEBUG))`,
+     `CocoAuth.init(this, CocoAuthConfig(app = "docs", appName = "Coco Docs", debug = BuildConfig.DEBUG))`,
      and if it has push, `CocoPush.init(this, DocsPush)`; with the own connection also `own = listOf(SocketTransport(...), NoPush(...))`
      and `NotificationSetupScreen` at first start (see messenger). An app with one transport uses it without asking.
    - `DocsApi(serverUrl = { CocoAuth.account.servers.serverUrl }, auth = CocoAuth.account)` built on
@@ -129,7 +126,7 @@ Example: Coco Docs.
 
 ## Notes
 
-- **Coco Auth.** Every app signs in with the same Coco account at `https://auth.cocoparrot.com` (changeable
+- **Coco Auth.** Every app signs in with the same Coco account at the person's own Coco Auth (entered
   in the "Server" row of the sign-in screen; https only, plain http to `localhost`/`10.0.2.2` in debug builds only). Tokens
   are AES-256-GCM encrypted with an Android Keystore key and excluded from backups and device transfer.
 - **Firebase.** Only Coco Hub uses it, with a project the person brings while it runs (docs/push/API.md). No build holds any settings.

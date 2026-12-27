@@ -111,9 +111,9 @@ class InviteCardTest {
     addIntentFilterForActivity(activity, IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_DEFAULT); addDataScheme("cococalendar") })
   }
 
-  @Test fun opensTheAppWhenItIsInstalled_elseTheWebsiteIfTheBuildHasOne() {
+  @Test fun opensTheAppWhenItIsInstalled_elseNothing() {
     openInCalendar(context, "e 1/x")
-    assertEquals(BuildConfig.CALENDAR_URL.ifEmpty { null }, shadowOf(context).nextStartedActivity?.dataString)
+    assertEquals(null, shadowOf(context).nextStartedActivity)
     installCalendar()
     openInCalendar(context, "e 1/x")
     val started = shadowOf(context).nextStartedActivity
@@ -124,6 +124,6 @@ class InviteCardTest {
   @Test fun withNowhereToOpenItThereIsNoButton() {
     invite = invite.copy(canRespond = false, events = invite.events.map { it.copy(eventId = "e1", calendar = InviteCalendar("Private")) })
     show()
-    if (BuildConfig.CALENDAR_URL.isEmpty()) rule.onNodeWithText("Open in Calendar").assertDoesNotExist() else rule.onNodeWithText("Open in Calendar").assertExists()
+    rule.onNodeWithText("Open in Calendar").assertDoesNotExist()
   }
 }

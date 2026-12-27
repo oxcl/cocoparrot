@@ -11,7 +11,6 @@ android {
   defaultConfig {
     applicationId = "com.cocoparrot.calendar"
     minSdk = 28
-    buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://calendar.cocoparrot.com\"")
   }
 }
 

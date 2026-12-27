@@ -52,7 +52,7 @@ class OnboardingTest {
   private val contacts = AppPermission(Icons.Outlined.Contacts, "Contacts", "For names.", listOf("android.permission.READ_CONTACTS"), required = true)
 
   @Before fun account() {
-    CocoAuth.init(app, CocoAuthConfig(app = "test", appName = "Test", defaultAuthUrl = "", defaultServerUrl = "", debug = false))
+    CocoAuth.init(app, CocoAuthConfig(app = "test", appName = "Test", debug = false))
   }
 
   private fun show(onboarding: Onboarding) = compose.setContent {

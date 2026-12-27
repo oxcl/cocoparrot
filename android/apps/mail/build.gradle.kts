@@ -11,29 +11,8 @@ android {
     // The id Cocomail was released under: installed builds update in place.
     applicationId = "com.cocoparrot.cocomail"
     minSdk = 28
-    buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://mail.cocoparrot.com\"")
-    // Where an event opens when Coco Calendar isn't on the phone; empty: nowhere.
-    buildConfigField("String", "CALENDAR_URL", "\"https://calendar.cocoparrot.com\"")
-  }
-  flavorDimensions += "distribution"
-  productFlavors {
-    // The owner's build: with the owner's servers.
-    create("full") {
-      dimension = "distribution"
-      isDefault = true
-    }
-    // For F-Droid: no servers (whoever installs it enters their own when signing in).
-    create("foss") {
-      dimension = "distribution"
-      buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
-      buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
-      buildConfigField("String", "CALENDAR_URL", "\"\"")
-    }
   }
 }
-
-// The name every other module has for its unit tests, so that `./gradlew testDebugUnitTest` runs these too.
-tasks.register("testDebugUnitTest") { dependsOn("testFullDebugUnitTest", "testFossDebugUnitTest") }
 
 dependencies {
   implementation(project(":core:common"))

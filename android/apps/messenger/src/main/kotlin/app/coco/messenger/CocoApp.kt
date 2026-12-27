@@ -46,8 +46,6 @@ class CocoApp : Application() {
       CocoAuthConfig(
         app = "messenger",
         appName = MessengerBrand.appName,
-        defaultAuthUrl = BuildConfig.DEFAULT_AUTH_URL,
-        defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
         debug = BuildConfig.DEBUG,
       ),
     )

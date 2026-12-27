@@ -9,33 +9,10 @@ android {
   defaultConfig {
     applicationId = "com.cocoparrot.birthday"
     minSdk = 28
-    buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://birthday.cocoparrot.com\"")
   }
   // core:store's JdbcSqlDb: the local database tested on a real SQLite.
   sourceSets.getByName("test").kotlin.srcDir("../../core/store/src/testShared/kotlin")
-  flavorDimensions += "distribution"
-  productFlavors {
-    // The owner's build, with the owner's servers.
-    create("full") {
-      dimension = "distribution"
-      isDefault = true
-    }
-    // For F-Droid and GitHub: no servers of the owner's.
-    create("foss") {
-      dimension = "distribution"
-      buildConfigField("String", "DEFAULT_AUTH_URL", "\"\"")
-      buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
-    }
-  }
-  // No block of dependency metadata (signed for Google) in the APK.
-  dependenciesInfo {
-    includeInApk = false
-    includeInBundle = false
-  }
 }
-
-// The name every other module has for its unit tests, so that `./gradlew testDebugUnitTest` runs these too.
-tasks.register("testDebugUnitTest") { dependsOn("testFullDebugUnitTest", "testFossDebugUnitTest") }
 
 dependencies {
   implementation(project(":core:common"))

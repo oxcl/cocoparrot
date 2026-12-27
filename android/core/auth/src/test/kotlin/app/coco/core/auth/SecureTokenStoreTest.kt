@@ -31,17 +31,11 @@ class SecureTokenStoreTest {
     assertEquals("https://mail.example.com", newStore(kv).servers.serverUrl)
   }
 
-  @Test fun servers_defaultUntilChanged() {
-    assertEquals(DEFAULT_URLS, newStore().servers)
-  }
-
-  @Test fun aSignedInAppKeepsItsServers_whenTheNextVersionComesWithNone() {
+  @Test fun withoutServers_thereAreNone_untilTheyAreSet() {
     val kv = MemoryKeyValueStore()
-    newStore(kv).session = session
-    kv.remove("servers") // as an app left it that signed in before they were kept
-    newStore(kv).session // any start of the version that keeps them
-    val later = SecureTokenStore(kv, FakeCipher(), ServerUrls("", ""))
-    assertEquals(DEFAULT_URLS, later.servers)
+    assertFalse(SecureTokenStore(kv, FakeCipher()).servers.isComplete)
+    SecureTokenStore(kv, FakeCipher()).servers = URLS
+    assertEquals(URLS, SecureTokenStore(kv, FakeCipher()).servers)
   }
 
   @Test fun undecryptableBlob_countsAsSignedOut_andIsRemoved() {
@@ -86,7 +80,7 @@ class SecureTokenStoreTest {
   @Test fun storeWithRealAesGcm_works() {
     val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     val kv = MemoryKeyValueStore()
-    SecureTokenStore(kv, AesGcmTokenCipher { key }, DEFAULT_URLS).session = session
-    assertEquals(session, SecureTokenStore(kv, AesGcmTokenCipher { key }, DEFAULT_URLS).session)
+    SecureTokenStore(kv, AesGcmTokenCipher { key }).session = session
+    assertEquals(session, SecureTokenStore(kv, AesGcmTokenCipher { key }).session)
   }
 }

@@ -70,9 +70,6 @@ class CocoAccount(
   val user: AuthUser? get() = store.session?.user
   val sessionId: String? get() = store.session?.sessionId
 
-  /** The servers the build comes with; not complete in a build without any. */
-  val defaultServers: ServerUrls get() = store.defaults
-
   /** Coco Auth and product server URLs (validated with [ServerUrlRule]; see [ServerCheck] for ones someone typed in). */
   var servers: ServerUrls
     get() = store.servers

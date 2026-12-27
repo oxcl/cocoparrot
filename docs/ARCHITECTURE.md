@@ -224,8 +224,7 @@ Module guide, build commands and "add an app" steps: [`android/README.md`](../an
   The convention plugins are `coco.android.application`, `coco.android.library`, `coco.android.compose` and
   `coco.server`.
 - Notifications: `core:push` holds no Google code. Each way of delivering is a `PushTransport` in its own module
-  (`core:push-fcm`, `core:push-socket`, `core:push-unified`, docs/SHARED.md §5). Mail, Messenger, Jobs, Birthday, Pills and Coco Dialer have two flavors: `full` (the owner's servers as defaults) and `foss` (no default servers, for F-Droid), and ask at first start
-  how notifications should arrive; Birthday and Coco Dialer have no push and don't ask. Only Coco Hub can use Google push, in its `full` build. Work that follows a notification (its
+  (`core:push-fcm`, `core:push-socket`, `core:push-unified`, docs/SHARED.md §5). The apps with push ask at first start how notifications should arrive, unless Coco Hub receives already; Birthday and Coco Dialer have no push and don't ask. Only Coco Hub can use Google push, in its `full` build. Work that follows a notification (its
   translation) is `PushFollowUp`: it never holds up the next message.
 - Networking: Ktor (OkHttp engine) with kotlinx.serialization everywhere. `core:network` builds the client: the base
   URL is re-read on each request, any non-2xx response becomes `ApiException`, and a 401 triggers one refresh and one

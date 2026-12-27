@@ -99,8 +99,6 @@ reads and which can lose something. There are no sessions and no streams (`worke
 
 Reuses `core:*` (theme, sign-in, account section, settings scaffold, crash dialog). Specific to the app:
 
-- **Two builds**: `full` (the owner's: `birthday.cocoparrot.com` by default)
-  and `foss` (F-Droid and GitHub: no servers or addresses of the owner's, checked by `android/release.sh`). Neither has Google code.
 - **No account needed**: everything is in `birthday.db` on the phone (`Birthdays`). **Sync** in Settings sets up a server on the person's
   own Cloudflare account, which the app carries (`coco.server`, `core:cloud`, docs/OPEN.md), or signs in to one there is.
 - **First run**: the contacts (read and write) permission question, then the offer to import contacts.

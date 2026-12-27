@@ -119,7 +119,7 @@ class SignInControllerTest {
 
   private class FakePhone(val answer: (String) -> String) : PhoneSignIn {
     override suspend fun accounts(authUrl: String) =
-      if (authUrl == DEFAULT_URLS.authUrl) listOf(PhoneAccount("ann", "Coco Mail", "mail.signin")) else emptyList()
+      if (authUrl == URLS.authUrl) listOf(PhoneAccount("ann", "Coco Mail", "mail.signin")) else emptyList()
     override suspend fun code(account: PhoneAccount, app: String) = answer(app)
   }
 

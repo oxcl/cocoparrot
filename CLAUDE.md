@@ -9,8 +9,8 @@ Read these before changing anything in this repository. They apply to the whole 
   without an account, sync runs on the person's *own* Cloudflare account, which the app sets up for them, and nobody
   uses the owner's servers.
 - Whoever runs it brings their own Cloudflare, Firebase and AI. Don't add other providers.
-- Keep the `foss` builds free of Google code and of the owner's addresses, except `login.cocoparrot.com` (`docs/OPEN.md`);
-  `android/release.sh` checks it.
+- Every app is one build, without Google code and without addresses of the owner's, except `login.cocoparrot.com`
+  (`docs/OPEN.md`). Only Coco Hub has two: `full` with Google push, and `foss`. `android/release.sh` checks it.
 - **Nothing secret is ever committed**: no keys, passwords, tokens, `google-services.json`, personal addresses or test
   accounts. The release key is a GitHub secret of this repo, which only CI can read
   (`android/README.md`, "Secrets"); the rest the owner gives when asked. Everything pushed here is public at once and for
@@ -109,7 +109,7 @@ Read these before changing anything in this repository. They apply to the whole 
   emulator or KVM (`ghcr.io/aglose/apksim`). Unit tests and lint don't show layout problems; this does.
 - Set up once per container: if `docker info` says no server, start one with `dockerd --iptables=false --bridge=none &`,
   then `docker pull ghcr.io/aglose/apksim:latest`.
-- Build the APK (`./gradlew :apps:<app>:assembleDebug` in `android/`; Birthday, Jobs and Messenger have two builds, `assembleFullDebug` and `assembleFossDebug`), then start it with a control port and drive it:
+- Build the APK (`./gradlew :apps:<app>:assembleDebug` in `android/`; Coco Hub has two builds, `assembleFullDebug` and `assembleFossDebug`), then start it with a control port and drive it:
   `docker run -d --rm --name sim --network host -v "$PWD:/work" ghcr.io/aglose/apksim:latest --control 7400 app.apk`,
   `docker exec sim python3 /opt/apksim/scripts/drive.py 7400 'tap X Y' 'type text' 'key DEL' 'swipe x1 y1 x2 y2' 'back' 'wait 500' 'shot /work/a.png' 'ui tree'`
   (coordinates are pixels of the screenshot; `ui tree` lists every node with its text and bounds). One-off first-frame

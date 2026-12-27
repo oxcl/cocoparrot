@@ -38,13 +38,12 @@ Chosen after the first sign-in, and on the account page in Settings (docs/SHARED
 The server is told with `PUT /api/device/push` after sign-in, at each start and on change (`MailDelivery.kt`), and
 `"none"` before signing out. While the app is on screen nothing buzzes.
 
-## Builds
+## Build
 
-`full` (`coco-mail.apk`, application id `com.cocoparrot.cocomail`) and `foss` (`coco-mail-foss.apk`, the same id: no
-Google code, no default servers).
+`coco-mail.apk`, application id `com.cocoparrot.cocomail`.
 
     cd android
-    ./gradlew :apps:mail:testDebugUnitTest :apps:mail:assembleDebug   # apps/mail/build/outputs/apk/<flavor>/debug/
+    ./gradlew :apps:mail:testDebugUnitTest :apps:mail:assembleDebug   # apps/mail/build/outputs/apk/debug/
 
 ## Dates and navigation
 
