@@ -63,7 +63,7 @@ fun SyncRow(account: CocoAccount, what: String, onSetUp: () -> Unit, onAccount: 
 /**
  * Turning on sync: a server on the person's own Cloudflare account, or signing in to one they have. [onDone] is called
  * once signed in; [afterSignIn] is the app's own part of signing in. [title] and [why] are for an app
- * whose server is more than sync, or may cost something: [why] says so.
+ * whose server is more than sync: [why] says so.
  */
 @Composable
 fun SyncScreen(
@@ -134,7 +134,7 @@ fun TakeOver(on: CloudflareAccount, error: String?, onTakeOver: () -> Unit, onCa
 private fun Start(what: String, why: String?, error: String?, onSignIn: () -> Unit, onHaveOne: (() -> Unit)?) {
   Text(why ?: "Have $what on your other phones and in the browser. They go to a server of your own.", style = MaterialTheme.typography.bodyLarge)
   Text(
-    "Sign in at Cloudflare and let the app in. It then sets the server up on your account${if (why == null) ", and a free one is enough" else ""}. The makers of this app can't see it.",
+    "Sign in at Cloudflare and let the app in. It then sets the server up on your account, and a free one is enough. The makers of this app can't see it.",
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
   error?.let { SettingsNote(it, error = true) }

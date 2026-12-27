@@ -75,7 +75,8 @@ fun PhotoCard(photo: String) {
     }
     Hint("It goes on a resume only where you want one: tell Coco on a job, like “put my photo on resumes for jobs in Armenia”. It is never on your website.")
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (!keepsFiles()) Hint(NO_FILES)
+    else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       SecondaryButton(enabled = !busy, onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
         Text(if (busy) "Saving…" else if (photo.isEmpty()) "Choose a photo" else "Choose another")
       }

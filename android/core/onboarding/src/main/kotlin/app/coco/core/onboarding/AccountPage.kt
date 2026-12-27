@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +24,9 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.AiScreen
 import app.coco.core.auth.AccountState
+import app.coco.core.cloud.CloudState
 import app.coco.core.cloud.CloudSync
+import app.coco.core.cloud.cloudBrowser
 import app.coco.core.cloud.ownServer
 import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.PaddedCard
@@ -60,6 +63,11 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
     more = {
       if (sync != null && access == null && (signedIn as? AccountState.SignedIn)?.user?.kind == "owner") LookAfterServer { page = SYNC }
       if (onboarding.ai != null && sync != null) AiSection(sync, onboarding.ai) { page = AI }
+      if (onboarding.files != null && sync != null && access != null) {
+        val state by sync.state.collectAsStateWithLifecycle()
+        val browser = cloudBrowser()
+        FilesSection(state, onboarding.files, onTurnOn = { sync.keepFiles(browser) }, onStop = sync::stopWaiting)
+      }
       if (onboarding.notifications != null && account.isSignedIn) NotificationSettingsSection(onboarding.notifications)
     },
     signedOut = {
@@ -79,6 +87,21 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
 private fun LookAfterServer(onOpen: () -> Unit) = SettingsSection("Your server") {
   SettingsNote("The app can keep your server up to date by itself. Your data and its address stay as they are.")
   PrimaryButton(onOpen) { Text("Sign in with Cloudflare") }
+}
+
+/** Files take a card at Cloudflare, so they are apart from the server, and what they are for and cost is said before. */
+@Composable
+internal fun FilesSection(state: CloudState, about: String, onTurnOn: () -> Unit, onStop: () -> Unit) {
+  val on = state.files ?: return
+  SettingsSection("Files") {
+    Text(if (on) "On" else "Off", style = MaterialTheme.typography.bodyLarge)
+    SettingsNote(about)
+    if (on) return@SettingsSection
+    // What is being done, and what went wrong, is said under "Your server".
+    if (state.waiting) TextButton(onStop) { Text("Cancel") }
+    else PrimaryButton(onTurnOn, enabled = !state.busy) { Text("Turn on files") }
+    state.error?.let { SettingsNote(it, error = true) }
+  }
 }
 
 @Composable

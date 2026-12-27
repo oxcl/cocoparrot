@@ -3,7 +3,7 @@
 import { sha256Hex } from "@coco/worker-kit";
 import type { Caller } from "../caller";
 import { edit } from "../change";
-import { HttpError, type AppEnv } from "../lib";
+import { filesOf, HttpError, type AppEnv } from "../lib";
 import { basicsTarget, getBasics } from "./basics";
 
 /** It goes into every PDF as it is, and forms often refuse large files. */
@@ -32,7 +32,7 @@ export async function setPhoto(env: AppEnv, caller: Caller, file: ArrayBuffer): 
 	if (!size) throw new HttpError(400, "The photo must be a JPEG file (.jpg)");
 	if (Math.min(size.width, size.height) < NARROWEST) throw new HttpError(400, `The photo is too small: it needs at least ${NARROWEST} pixels on each side`);
 	const photo = await sha256Hex(new Uint8Array(file));
-	await env.FILES.put(keyOf(photo), file, { httpMetadata: { contentType: "image/jpeg" } });
+	await filesOf(env).put(keyOf(photo), file, { httpMetadata: { contentType: "image/jpeg" } });
 	const before = (await getBasics(env)).photo;
 	await edit(env, caller, basicsTarget, "1", { photo: before }, { photo }, { summary: before ? "Changed the photo for CVs" : "Added a photo for CVs" });
 	return { photo };
@@ -43,7 +43,7 @@ export const removePhoto = async (env: AppEnv, caller: Caller): Promise<void> =>
 	edit(env, caller, basicsTarget, "1", { photo: (await getBasics(env)).photo }, { photo: "" }, { summary: "Took the photo for CVs away" });
 
 export async function readPhoto(env: AppEnv, photo: string): Promise<ArrayBuffer> {
-	const file = photo && (await env.FILES.get(keyOf(photo)));
+	const file = photo && (await env.FILES?.get(keyOf(photo)));
 	if (!file) throw new HttpError(404, "There is no photo");
 	return file.arrayBuffer();
 }

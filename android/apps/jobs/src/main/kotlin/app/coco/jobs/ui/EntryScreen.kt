@@ -169,6 +169,7 @@ fun EntryScreen(entryId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
     },
   ) { padding ->
     val e = entry ?: return@Scaffold Waiting(error, Modifier.padding(padding))
+    val files = keepsFiles()
     LazyColumn(
       Modifier.padding(padding).fillMaxSize(),
       contentPadding = PaddingValues(12.dp),
@@ -195,7 +196,7 @@ fun EntryScreen(entryId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
         )
       }
 
-      item { SectionHeading("Documents", addLabel = "Add".takeIf { uploading == null }) { picker.launch("*/*") } }
+      item { SectionHeading("Documents", addLabel = "Add".takeIf { uploading == null && files }) { picker.launch("*/*") } }
       uploading?.let { uri ->
         item {
           Column {
@@ -207,7 +208,7 @@ fun EntryScreen(entryId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
           }
         }
       }
-      if (e.documents.isEmpty() && uploading == null) item { Hint("Certificates, letters and the like, up to 20 MB each. An assistant never gets the files.", Modifier.padding(horizontal = 4.dp)) }
+      if (e.documents.isEmpty() && uploading == null) item { Hint(if (files) "Certificates, letters and the like, up to 20 MB each. An assistant never gets the files." else NO_FILES, Modifier.padding(horizontal = 4.dp)) }
       items(e.documents, key = { it.id }) { d ->
         ItemCard(
           title = d.name,

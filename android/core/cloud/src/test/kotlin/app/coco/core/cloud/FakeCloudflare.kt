@@ -20,6 +20,10 @@ class FakeCloudflare {
   /** The migrations every database has had. */
   var migrated = listOf<String>()
   val queries = mutableListOf<String>()
+  /** R2 of the account. Null: it isn't turned on. */
+  var buckets: MutableSet<String>? = mutableSetOf()
+  /** What is asked of R2, looking included. */
+  val askedR2 = mutableListOf<String>()
   var accounts = """{"id":"acc","name":"Mine"}"""
 
   val engine = MockEngine { req ->
@@ -31,6 +35,9 @@ class FakeCloudflare {
     when {
       req.headers["Authorization"] == "Bearer ${"x".repeat(40)}" -> respond("""{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}""", HttpStatusCode.Forbidden)
       path == "accounts" -> ok("[$accounts]")
+      path.startsWith("r2/") && buckets == null -> respond("""{"success":false,"errors":[{"code":10042,"message":"Please enable R2"}]}""", HttpStatusCode.Forbidden).also { askedR2 += path }
+      path == "r2/buckets" -> ok("{}").also { askedR2 += path; buckets!! += "coco-jobs" }
+      path.startsWith("r2/") -> (if (path.substringAfterLast('/') in buckets!!) ok("{}") else respond("""{"success":false,"errors":[{"code":10006,"message":"No bucket"}]}""", HttpStatusCode.NotFound)).also { askedR2 += path }
       path == "workers/subdomain" -> ok("""{"subdomain":"me"}""")
       path == "workers/scripts" -> ok(workers.keys.joinToString(",", "[", "]") { """{"id":"$it"}""" })
       path == "workers/domains" -> ok(domains.filterKeys { it == req.url.parameters["service"] }.entries.joinToString(",", "[", "]") { """{"hostname":"${it.value}","service":"${it.key}"}""" })
@@ -46,10 +53,10 @@ class FakeCloudflare {
     }
   }
 
-  private fun bundle(worker: String, version: Long, services: String = "") = """
+  private fun bundle(worker: String, version: Long, services: String = "", buckets: String = "") = """
     {"version":$version,"hash":"$worker$version","worker":"$worker","name":"coco-$worker","main":"index.js","compatibilityDate":"2026-12-01",
      "modules":[{"name":"index.js","type":"application/javascript+module","file":"0"}],"vars":{"AT":"{auth} {self}"},
-     "secrets":${if (worker == "auth") """["PASSWORD_PEPPER"]""" else "[]"},"services":[$services],
+     "secrets":${if (worker == "auth") """["PASSWORD_PEPPER"]""" else "[]"},"services":[$services],"buckets":[$buckets],
      ${if (worker == "ai") """"ai":"AI","public":false,""" else ""}
      "database":{"binding":"DB","name":"coco-$worker","migrations":[{"name":"1.sql","file":"0"}]}}"""
 
@@ -60,6 +67,7 @@ class FakeCloudflare {
       "auth/manifest.json" -> bundle("auth", version).encodeToByteArray()
       "birthday/manifest.json" -> bundle("birthday", version, calls).encodeToByteArray()
       "mail/manifest.json" -> bundle("mail", version, """$calls,{"binding":"AI","service":"coco-ai"}""").encodeToByteArray()
+      "jobs/manifest.json" -> bundle("jobs", version, calls, """{"binding":"FILES","name":"coco-jobs","optional":true}""").encodeToByteArray()
       "ai/manifest.json" -> bundle("ai", version).encodeToByteArray()
       else -> "code".encodeToByteArray()
     }

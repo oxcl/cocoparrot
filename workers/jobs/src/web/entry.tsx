@@ -3,7 +3,7 @@ import {
 	Act, Actions, addressOf, Area, Away, backTo, Beside, Button, Callout, Card, Choice, Columns, Copyable, Facts, FileField, FileLink, Fold, Form, FormEnd, Group, IconTile, Line, LinkFields, linksOf, Marked, Meta, Options, Pill, Pills, Prose, Row, Rows, Section, textOf, textsOf, useRefused,
 } from "@coco/web-ui/pages";
 import type { Child } from "hono/jsx";
-import { HttpError, newId } from "../lib";
+import { HttpError, newId, NO_FILES } from "../lib";
 import { addBullet, deleteBullet, getBullet, updateBullet, type Bullet } from "../profile/bullets";
 import { addDocument, deleteDocument, documentFile } from "../profile/documents";
 import { addEntry, deleteEntry, getEntry, listEntries, updateEntry, withDetails, type Entry, type EntryDetails } from "../profile/entries";
@@ -194,7 +194,7 @@ async function bulletPage(c: Ctx): Promise<Response> {
 
 // ---------- Documents ----------
 
-function Documents({ e }: { e: EntryDetails }) {
+function Documents({ e, files }: { e: EntryDetails; files: boolean }) {
 	const action = `${entryPath(e.id)}/documents`;
 	return (
 		<Section title="Documents" id="documents" count={e.documents.length || undefined}>
@@ -210,8 +210,9 @@ function Documents({ e }: { e: EntryDetails }) {
 					end={<Act action={`/profile/documents/${d.id}/delete`} label="Delete" icon="trash" />}
 				/>
 			))}
-			{!e.documents.length && <p class="muted">Certificates, letters and the like, up to 20 MB each. An assistant never gets the files.</p>}
-			<Fold label="Add a document" icon="plus" button open={useRefused(action)}>
+			{files && !e.documents.length && <p class="muted">Certificates, letters and the like, up to 20 MB each. An assistant never gets the files.</p>}
+			{!files && <p class="muted">{NO_FILES}.</p>}
+			{files && <Fold label="Add a document" icon="plus" button open={useRefused(action)}>
 				<Form action={action} files card>
 					<input type="hidden" name="id" value={newId()} />
 					<FileField name="file" label="The file" hint="At most 20 MB" />
@@ -219,7 +220,7 @@ function Documents({ e }: { e: EntryDetails }) {
 						Add it
 					</Button>
 				</Form>
-			</Fold>
+			</Fold>}
 		</Section>
 	);
 }
@@ -411,7 +412,7 @@ async function entryPage(c: Ctx): Promise<Response> {
 							/>
 						</Card>
 					</Section>
-					<Documents e={e} />
+					<Documents e={e} files={!!c.env.FILES} />
 				</>
 			}
 		>

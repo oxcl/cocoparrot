@@ -1,15 +1,18 @@
 package app.coco.core.onboarding
 
-import androidx.activity.ComponentActivity
 import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +21,7 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
 import app.coco.core.auth.PhoneAccount
 import app.coco.core.cloud.CloudAccess
+import app.coco.core.cloud.CloudState
 import app.coco.core.ui.Accents
 import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoTheme
@@ -131,12 +135,28 @@ class OnboardingTest {
     compose.onNodeWithText("Not now").assertIsDisplayed()
   }
 
-  @Test fun whatAServerMayCost_isSaidWithoutMakingItNeeded() {
-    showSyncPage(Onboarding("Test", emptyList(), syncs = "your cakes", serverNote = "The server bakes. It may cost something."))
+  @Test fun whatAServerIsBesides_isSaidWithoutMakingItNeeded() {
+    showSyncPage(Onboarding("Test", emptyList(), syncs = "your cakes", serverNote = "The server bakes."))
     compose.onNodeWithText("Everything works on this phone alone.", substring = true).assertIsDisplayed()
-    compose.onNodeWithText("The server bakes. It may cost something.").assertIsDisplayed()
+    compose.onNodeWithText("The server bakes.").assertIsDisplayed()
     compose.onNodeWithText("Not now").assertIsDisplayed()
-    compose.onNodeWithText("free", substring = true).assertDoesNotExist()
+    compose.onNodeWithText("A free one is enough.", substring = true).assertIsDisplayed()
+  }
+
+  @Test fun files_sayWhatTheyCost_beforeTheyAreTurnedOn() {
+    var state by mutableStateOf(CloudState())
+    var asked = 0
+    compose.setContent {
+      CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { Column { FilesSection(state, "Pictures of cakes. It takes a card.", onTurnOn = { asked++ }, onStop = {}) } }
+    }
+    compose.onNodeWithText("Files").assertDoesNotExist()
+    state = CloudState(files = false)
+    compose.onNodeWithText("Pictures of cakes. It takes a card.").assertIsDisplayed()
+    compose.onNodeWithText("Turn on files").performClick()
+    compose.runOnIdle { assertEquals(1, asked) }
+    state = CloudState(files = true)
+    compose.onNodeWithText("Turn on files").assertDoesNotExist()
+    compose.onNodeWithText("On").assertIsDisplayed()
   }
 
   @Test fun whatOtherAppsSettled_isPutTogether() {

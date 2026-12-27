@@ -53,6 +53,8 @@ data class CloudState(
   val outdated: Boolean = false,
   /** What answers the AI features, as far as it was looked at. Null: not chosen yet. */
   val ai: AiChoice? = null,
+  /** Whether the server keeps files, as far as it was looked at. Null: not known, or not up to the person. */
+  val files: Boolean? = null,
 ) {
   val busy get() = step != null
 
@@ -82,20 +84,30 @@ class CloudSync internal constructor(
   private var working: Job? = null
   private var afterSignIn: suspend (AuthUser) -> Unit = {}
 
+  /** The person turned down what was found, or it didn't work: the next try is at Cloudflare's page, maybe with another account. */
+  private var startOver = false
+
+  /** For another Coco app on this phone ([CloudLoginProvider]). */
+  internal suspend fun lend(files: Boolean): String? = login.own(files)
+
   /**
-   * Lets the app in to the person's Cloudflare account, on Cloudflare's page in [browser]; then sets up the server there and
-   * signs in to it. [afterSignIn] is the app's own part of that. [like] is what another Coco app on this phone has
+   * Lets the app in to the person's Cloudflare account: with the sign-in of another Coco app on this phone, or on Cloudflare's
+   * page in [browser]. Then sets up the server there and signs in to it. [afterSignIn] is the app's own part of that. [like] is what another Coco app on this phone has
    * ([PhoneSettings] in core:onboarding): the same account, without asking which.
    */
-  fun signIn(browser: CloudBrowser, like: CloudAccess? = null, afterSignIn: suspend (AuthUser) -> Unit = {}) = run(if (login.isIn && !_state.value.signInAgain) ASKING else WAITING) {
+  fun signIn(browser: CloudBrowser, like: CloudAccess? = null, afterSignIn: suspend (AuthUser) -> Unit = {}) = run(ASKING) {
     this.afterSignIn = afterSignIn
-    if (_state.value.signInAgain) login.signOut()
-    if (!login.isIn) login.signIn(CloudLogin.scopes(files.bundle(worker).buckets.isNotEmpty()), browser)
-    say(ASKING)
+    val again = _state.value.signInAgain
+    if (again) login.signOut()
+    if (!login.isIn && (again || startOver || !login.othersAreIn())) {
+      say(WAITING)
+      login.signIn(browser)
+      say(ASKING)
+    }
     val accounts = api.accounts()
     val known = (_state.value.access ?: like)?.takeIf { k -> accounts.any { it.id == k.accountId } }
     when {
-      accounts.isEmpty() -> throw SetupException("Cloudflare didn't give the app an account to work with. Sign in again and choose one.").also { login.signOut() }
+      accounts.isEmpty() -> throw SetupException("Cloudflare didn't give the app an account to work with. Sign in again and choose one.")
       known != null -> setUp(CloudflareAccount(known.accountId, known.accountName), known.tookOver)
       accounts.size == 1 -> setUp(accounts.single())
       else -> _state.update { it.copy(choices = accounts) }
@@ -131,15 +143,19 @@ class CloudSync internal constructor(
       account.servers = ServerUrls(at.auth, at.server)
       val user = account.signInWithSession(setup.signIn(worker, clientName))
       keep(access)
-      val ai = setup.ai()
+      look(setup)
       afterSignIn(user)
-      _state.update { it.copy(ai = ai) }
     } else {
       keep(access)
-      val ai = setup.ai()
-      _state.update { it.copy(ai = ai) }
+      look(setup)
     }
     _state.update { it.copy(choices = emptyList(), byHand = null, outdated = false, signInAgain = false) }
+  }
+
+  private suspend fun look(setup: ServerSetup) {
+    val ai = setup.ai()
+    val files = setup.keepsFiles(worker)
+    _state.update { it.copy(ai = ai, files = files) }
   }
 
   /** At the app's start: looks whether the server is older than the app, and brings it up to date if the person lets it. */
@@ -149,8 +165,8 @@ class CloudSync internal constructor(
       try {
         val setup = setup(access.accountId)
         val outdated = setup.isOutdated(worker) ?: return@launch
-        val ai = setup.ai()
-        _state.update { it.copy(outdated = outdated, ai = ai) }
+        look(setup)
+        _state.update { it.copy(outdated = outdated) }
         if (outdated && access.updatesItself) update()
       } catch (e: CancellationException) {
         throw e
@@ -180,6 +196,31 @@ class CloudSync internal constructor(
     }
   }
 
+  /** Gives the server a place for files, with a sign-in at Cloudflare that covers them: one of a Coco app on this phone, or a new one. */
+  fun keepFiles(browser: CloudBrowser) {
+    val access = _state.value.access ?: return
+    run(ASKING) {
+      login.turningOnFiles = true
+      try {
+        if (startOver || login.own(files = true) == null && !login.othersAreIn()) {
+          say(WAITING)
+          login.signIn(browser)
+          say(ASKING)
+        }
+        if (api.accounts().none { it.id == access.accountId }) {
+          startOver = true
+          login.signOut()
+          throw SignInAgainException("Your server is on the account ${access.accountName}, and that isn't the one you chose. Sign in again and choose it.")
+        }
+        startOver = false
+        setup(access.accountId, access.tookOver).keepFiles(worker, ::say)
+        _state.update { it.copy(files = true, outdated = false, signInAgain = false) }
+      } finally {
+        login.turningOnFiles = false
+      }
+    }
+  }
+
   fun setUpdatesItself(on: Boolean) = _state.value.access?.let { keep(it.copy(updatesItself = on)) }
 
   /** Signed out: the server stays, the app just has no more to do with it. */
@@ -192,11 +233,15 @@ class CloudSync internal constructor(
   fun dismiss() {
     stopWaiting()
     // Another account may be wanted next time.
-    if (_state.value.run { access == null && (byHand != null || choices.isNotEmpty()) }) scope.launch { login.signOut() }
+    if (_state.value.access == null) {
+      startOver = true
+      if (login.isIn) scope.launch { login.signOut() }
+    }
     _state.update { it.copy(error = null, choices = emptyList(), byHand = null) }
   }
 
   private fun keep(access: CloudAccess) {
+    startOver = false
     store.write(KEY, access, CloudAccess.serializer())
     _state.update { it.copy(access = access) }
   }
@@ -217,7 +262,10 @@ class CloudSync internal constructor(
       } catch (e: Exception) {
         Log.w("CocoCloud", "Set-up stopped", e)
         // Without a server yet, the next try starts at Cloudflare's page again: it may be another account.
-        if (_state.value.access == null && e !is IOException) login.signOut()
+        if (_state.value.access == null && e !is IOException) {
+          startOver = true
+          login.signOut()
+        }
         _state.update { it.copy(error = describe(e), signInAgain = it.access != null && (e is SignInAgainException || e is CloudflareException && (e.status == 401 || e.code == 10000))) }
       }
     }.also { job -> job.invokeOnCompletion { _state.update { it.copy(step = null) } } } // also when given up before it began
@@ -245,10 +293,11 @@ class CloudSync internal constructor(
       instance?.let { return it }
       val engine: HttpClientEngine = CocoHttp.engine()
       val store = SealedStore(SharedPreferencesStore(context, "coco_cloud"), KeystoreTokenCipher())
-      val login = CloudLogin(store, engine, context.packageName)
+      val files = BundleFiles.of(context.applicationContext)
+      val login = CloudLogin(store, engine, context.packageName, PhoneLogins(context.applicationContext), alwaysFiles = { files.bundle(worker).buckets.any { !it.optional } })
       return CloudSync(
         account, worker, clientName,
-        BundleFiles.of(context.applicationContext),
+        files,
         store,
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
         login, CloudflareApi(login::token, engine),

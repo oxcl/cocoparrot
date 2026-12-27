@@ -1,9 +1,9 @@
 // The file of a job's CV, in R2. It is named by what is on it, so the same CV is one file and a file never changes: a
 // CV that was sent keeps the one it had. While it isn't sent, the file follows the profile (jobs/settle.ts).
 import { sha256Hex } from "@coco/worker-kit";
-import type { AppEnv } from "../lib";
+import { NO_FILES, type AppEnv } from "../lib";
 import { readPhoto } from "../profile/photo";
-import { cvContent } from "./content";
+import { cvContent, type CvContent } from "./content";
 import { emailOf, nameFor, website } from "./names";
 import { LAYOUT, renderCv } from "./pdf";
 import { publicSource } from "./resumes";
@@ -16,6 +16,9 @@ const NEWEST = `(SELECT COALESCE(MAX(id), 0) FROM activity WHERE target_type IN 
 /** SQL: nothing on this row of `cvs` changed since its file (or the reason why there is none) was made. */
 export const FILE_FRESH = `(COALESCE(cvs.pdf_as_of, -1) >= ${NEWEST})`;
 
+/** Stands there while a file is made. It stays when Cloudflare ends the worker in the middle, which nothing here can catch. */
+export const UNFINISHED = "Making a PDF takes more computing time than Cloudflare's Free plan gives a server. It needs Workers Paid, which you turn on in your Cloudflare dashboard; then it is made within 10 minutes";
+
 /** Makes the file of a CV that isn't sent, unless there is one that is up to date. Answers what keeps it from being made, or "". */
 export async function makeFile(env: AppEnv, jobId: string): Promise<string> {
 	const cv = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, pdf_key, pdf_problem, updated_at, ${NEWEST} AS newest, ${FILE_FRESH} AS fresh FROM cvs WHERE job_id = ?`)
@@ -23,6 +26,12 @@ export async function makeFile(env: AppEnv, jobId: string): Promise<string> {
 		.first<SelectionRow & { pdf_key: string | null; pdf_problem: string; updated_at: number; newest: number; fresh: number }>();
 	if (!cv) return "There is no CV";
 	if (cv.fresh) return cv.pdf_problem;
+	// Without `pdf_as_of`: it is tried again, and works once the reason is gone.
+	const say = (problem: string) => env.DB.prepare("UPDATE cvs SET pdf_problem = ? WHERE job_id = ? AND pdf_problem <> ?").bind(problem, jobId, problem).run();
+	if (!env.FILES) {
+		await say(NO_FILES);
+		return NO_FILES;
+	}
 
 	// Read after `newest`: what changes meanwhile makes the file old again, never wrong.
 	const [source, name, site] = await Promise.all([publicSource(env), nameFor(env, "job_id", jobId), website(env)]);
@@ -41,12 +50,22 @@ export async function makeFile(env: AppEnv, jobId: string): Promise<string> {
 		await save({ pdf_problem: "" });
 		return "";
 	}
+	await say(UNFINISHED);
+	try {
+		return await draw(env, env.FILES, key, content, save);
+	} catch (err) {
+		await say("");
+		throw err;
+	}
+}
+
+async function draw(env: AppEnv, files: R2Bucket, key: string, content: CvContent, save: (set: Record<string, unknown>) => Promise<void>): Promise<string> {
 	const drawn = await renderCv(content, content.photo ? await readPhoto(env, content.photo) : undefined);
 	if ("problem" in drawn) {
 		await save({ pdf_key: null, pdf_hash: null, pdf_size: null, pdf_problem: drawn.problem });
 		return drawn.problem;
 	}
-	await env.FILES.put(key, drawn.file, { httpMetadata: { contentType: "application/pdf" } });
+	await files.put(key, drawn.file, { httpMetadata: { contentType: "application/pdf" } });
 	await save({ pdf_key: key, pdf_hash: await sha256Hex(drawn.file), pdf_size: drawn.file.byteLength, pdf_problem: "" });
 	return "";
 }

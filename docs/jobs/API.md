@@ -107,7 +107,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 
 | | |
 |---|---|
-| `GET /me` | `{ user: {id, username}, agents: n }`, `n` = agents that aren't revoked |
+| `GET /me` | `{ user: {id, username}, agents: n, files }`, `n` = agents that aren't revoked; `files`: whether the server keeps any |
 | `GET /profile` | `{ basics, entries: [Entry without details + counts {material, bullets, documents}], general: [Material] }`. Every agent gets the same with `material` and `bullets` inline instead of `counts` |
 | `PUT /profile/basics` M | any subset of the fields (not languages; intros are the owner's only) → Basics. `intros`, `skillGroups` and `links` replace the whole list; what has no `id` gets one |
 | `POST /profile/languages`, `PUT`/`DELETE /profile/languages/:id` M | `{ id?, language, level }` |
@@ -452,7 +452,12 @@ own page with the error and what was typed. Only copying needs a script.
 
 ## Bindings and secrets
 
-`AUTH` (Coco Auth), `DB`, `FILES` (R2),
+The tracker needs only `AUTH` and `DB`, and works on Cloudflare's Free plan. The text of an ad is in the table `postings`, by its SHA-256; one
+from before migration 0014 comes over from R2 by itself. Making a PDF takes more CPU time than the Free plan gives: Cloudflare then ends the
+worker, and what it wrote down before it began (`UNFINISHED`, `src/cv/file.ts`) says so on the job. Only the cron tries that one again.
+
+`AUTH` (Coco Auth), `DB`, `FILES` (R2, optional: documents, the photo, PDFs of CVs. Without it adding one is a 409 that says how to turn files on,
+and a finished application stays in preparing with that as its next step; the owner can mark it submitted all the same),
 `PUSH_HUB` (Durable Object `PushHub`). Variable `AUTH_CONSOLE_URL`: Coco Auth's public address, for the links to the account. Optional secret `FCM_SERVICE_ACCOUNT`.
-`GET /health` is open to anyone. Service binding `AI` (Coco AI, to answer the owner; optional). Cron every minute: what the owner said and wasn't heard at once. Cron every 10 minutes: expired claims, follow-ups due, quiet agents,
+`GET /health` is open to anyone. Service binding `AI` (Coco AI, to answer the owner; optional). One cron, every minute (the Free plan has five per account): what the owner said and wasn't heard at once, and every tenth minute expired claims, follow-ups due, quiet agents,
 applications that became ready, sign-in codes that are too old, the owner's website.

@@ -45,7 +45,8 @@ Each step is released by itself and leaves the owner's app working.
 
 1. The tracker on the phone: local data, statuses, Today, reminders, first start without a server. **Done**, see below.
 2. Assistants as something one adds; what belongs to them is hidden until then, in the app and on the web. **Done**, see below.
-3. Sync of local data, and the server without R2 (core:cloud: an optional bucket; ask the Coco Master Chief session).
+3. Sync of local data, and the server without R2. **The server without R2 is done** (`docs/OPEN.md`, "Files"; `API.md`, "Bindings and secrets");
+   left: the day of applying, people, deleting, deadlines and reminders on a server, and changes without internet.
 4. Interviews, files, overview, CSV, and the profile on the phone.
 
 ## How it is built (step 1)

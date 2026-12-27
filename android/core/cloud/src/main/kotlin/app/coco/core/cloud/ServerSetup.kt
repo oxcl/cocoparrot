@@ -128,6 +128,33 @@ class ServerSetup(
     api.changeBindings(account, AI_NAME, kept.map(::inherit) + new)
   }
 
+  /** Whether [worker] keeps files. Null: that isn't up to the person. */
+  suspend fun keepsFiles(worker: String): Boolean? {
+    val bundle = files.bundle(worker)
+    val optional = bundle.buckets.filter { it.optional }.ifEmpty { return null }
+    val names = api.bindings(account, bundle.name).map { it.text("name") }
+    return optional.all { it.binding in names }
+  }
+
+  /** Gives [worker] the place for files it does without otherwise. It stays, whatever is updated later. */
+  suspend fun keepFiles(worker: String, progress: SetupProgress) {
+    setUp(worker, progress)
+    progress.now("Turning on files")
+    val bundle = files.bundle(worker)
+    val names = api.bindings(account, bundle.name).mapNotNull { it.text("name") }
+    val new = bundle.buckets.filter { it.binding !in names }
+    new.forEach { makeBucket(it) }
+    if (new.isNotEmpty()) api.changeBindings(account, bundle.name, names.map(::inherit) + new.map(::bucket))
+  }
+
+  private suspend fun makeBucket(bucket: ServerBundle.Bucket) {
+    try {
+      if (!api.hasBucket(account, bucket.name)) api.createBucket(account, bucket.name)
+    } catch (e: CloudflareException) {
+      throw if (e.status == 403) SetupException("R2, Cloudflare's file storage, isn't turned on for your account. Turn it on in your Cloudflare dashboard, where it asks for a card, then try again.") else e
+    }
+  }
+
   /**
    * A refresh token for a new session of the owner, whom it creates the first time. There is no password: who may write
    * to the database is the owner, and the server never sees more than a session like any other. (Checking a password also
@@ -189,17 +216,14 @@ class ServerSetup(
   private suspend fun deploy(bundle: ServerBundle, existing: Map<String, String?>, fresh: Boolean, auth: String, self: String, hasDomain: Boolean) {
     bundle.services.firstOrNull { it.required && it.service !in existing }?.let { throw SetupException("${it.service} is missing.") }
     val database = bundle.database?.let { api.database(account, it.name) ?: api.createDatabase(account, it.name) }
-    for (bucket in bundle.buckets) if (!api.hasBucket(account, bucket.name)) {
-      try {
-        api.createBucket(account, bucket.name)
-      } catch (e: CloudflareException) {
-        throw if (e.status == 403) SetupException("This app also needs Cloudflare's file storage. Turn on R2 in your Cloudflare dashboard, then try again.") else e
-      }
-    }
+    // Files a worker has are never taken from it, and R2 isn't asked about them: the app may have no right to it.
+    val has = if (fresh) emptySet() else api.bindings(account, bundle.name).map { it.text("name") }.toSet()
+    val (kept, others) = bundle.buckets.partition { it.binding in has }
+    val made = others.filterNot { it.optional }.onEach { makeBucket(it) }
     val before = if (database != null && !fresh) api.bookmark(account, database) else null
     try {
       if (database != null) migrate(bundle, database)
-      upload(bundle, existing, fresh, database, auth, self)
+      upload(bundle, existing, fresh, database, kept.map { inherit(it.binding) } + made.map(::bucket), auth, self)
     } catch (e: CloudflareException) {
       // Refused: the old server is still running and doesn't know the new tables, so the database goes back to it. (When
       // the connection broke nobody knows whether the new one runs: trying again finishes it.)
@@ -222,7 +246,7 @@ class ServerSetup(
     }
   }
 
-  private suspend fun upload(bundle: ServerBundle, existing: Map<String, String?>, fresh: Boolean, database: String?, auth: String, self: String) {
+  private suspend fun upload(bundle: ServerBundle, existing: Map<String, String?>, fresh: Boolean, database: String?, buckets: List<JsonObject>, auth: String, self: String) {
     val assets = bundle.assets?.takeIf { it.files.isNotEmpty() }
     val ticket = assets?.let { sendAssets(bundle, it) }
     val today = LocalDate.now().toString()
@@ -239,7 +263,7 @@ class ServerSetup(
         if (fresh) bundle.secrets.forEach { add(buildJsonObject { put("type", "secret_text"); put("name", it); put("text", ServerKeys.secret(it, today)) }) }
         bundle.services.filter { it.service in existing }.forEach { add(service(it)) }
         bundle.durableObjects.forEach { add(buildJsonObject { put("type", "durable_object_namespace"); put("name", it.binding); put("class_name", it.className) }) }
-        bundle.buckets.forEach { add(buildJsonObject { put("type", "r2_bucket"); put("name", it.binding); put("bucket_name", it.name) }) }
+        buckets.forEach(::add)
         database?.let { add(buildJsonObject { put("type", "d1"); put("name", bundle.database!!.binding); put("id", it) }) }
         bundle.ai?.let { add(buildJsonObject { put("type", "ai"); put("name", it) }) }
         assets?.binding?.let { add(buildJsonObject { put("type", "assets"); put("name", it) }) }
@@ -320,6 +344,8 @@ class ServerSetup(
   private fun inherit(name: String) = buildJsonObject { put("type", "inherit"); put("name", name) }
 
   private fun text(name: String, value: String) = buildJsonObject { put("type", "plain_text"); put("name", name); put("text", value) }
+
+  private fun bucket(it: ServerBundle.Bucket) = buildJsonObject { put("type", "r2_bucket"); put("name", it.binding); put("bucket_name", it.name) }
 
   private fun service(it: ServerBundle.Service) = buildJsonObject {
     put("type", "service")

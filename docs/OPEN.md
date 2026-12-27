@@ -1,5 +1,7 @@
 # Coco for everyone: local first, your own server, one build
 
+> Being changed: one app, **Coco**, takes over the Cloudflare sign-in, notifications and alarms ([`coco/PLAN.md`](coco/PLAN.md)).
+
 The owner's decision (December 2026): anyone can install a Coco app from F-Droid or GitHub and use it at once, without an
 account. Who wants sync signs in with Cloudflare, and the app sets up a server on *their* account. Nobody uses the
 owner's servers. The Master Chief session holds this plan; an app's own session does the work in its app.
@@ -51,8 +53,11 @@ that fails, after which the database is put back.
 - **Access to Cloudflare**: "Sign in with Cloudflare" (`CloudLogin`): OAuth with PKCE, no secret in the app and nothing to copy. The
   browser comes back to `https://login.cocoparrot.com/cloudflare` (`workers/login`, files only), which opens the app: Cloudflare takes no
   address of an app, an address on the phone itself hung in the owner's browser, and third-party apps may not use the way with a code
-  that Wrangler has. That page is the one address of ours in the `foss` builds. What renews the sign-in works once, so it is never shared: a
-  second app has its own (one more touch in the browser). `CloudLogin.CLIENT` is Coco's public id there, registered on the owner's account
+  that Wrangler has. That page is the one address of ours in the `foss` builds. One sign-in is
+  enough for all apps on a phone: what renews it works once, so it stays in the app that signed in, and that one gives the others what
+  Cloudflare accepts for the next hour or so (`PhoneLogins`, only to apps signed with the same key). An app that keeps files (R2) needs a
+  sign-in that covers them, and the others then use that one too if theirs ends. Signing out of the app that signed in ends it for all; the
+  next one that needs it asks. `CloudLogin.CLIENT` is Coco's public id there, registered on the owner's account
   (Manage Account → OAuth clients). Its scopes: Workers Edit, D1 Edit, R2 Edit, Account Settings Read. A client starts private, for members of that account only; for everybody else it has to be made
   public, which takes a logo and a website whose domain is verified, and can't be undone.
 - **In an app**: `alias(libs.plugins.coco.server)` packs the bundle (it needs `npm ci` in the root; the worker has the app's folder name);
@@ -60,8 +65,13 @@ that fails, after which the database is put back.
   page of its own; `CocoAccountScreen(…, what = "birthdays", ownServer = ownServer(CloudSync.shared))`, whose `onSignOut(remove)` ends with
   `CloudSync.shared.forget()`; `OtherAccountsData` when the data on the phone is another account's. CI then also releases the app when
   its worker changes.
-- What it can't set up yet: queues and mail sending (Coco Mail), so Mail keeps the guide in `DEPLOY.md`. Jobs needs R2 turned on,
-  and Workers Paid for CVs.
+- What it can't set up yet: queues and mail sending (Coco Mail), so Mail keeps the guide in `DEPLOY.md`.
+- **Files (R2) are apart, because Cloudflare wants a card for them.** A bucket that `OPTIONAL_BUCKETS` in `scripts/bundle-server.mjs` names
+  isn't made with the server: the person turns files on under Account and sync (`Onboarding.files` says what they are for and cost,
+  `CloudSync.keepFiles` does it), and only then is the app let in to R2 at Cloudflare. The worker sees it by its binding, which is
+  undefined without. A bucket that is bound stays so in every update, whether or not the app may use R2. Coco Jobs does this.
+- **The Free plan** also has five cron triggers for the whole account and 10 ms of CPU time per request: a worker takes one trigger, and
+  what computes for longer says that it needs Workers Paid.
 
 ## 3. Updates
 
@@ -139,7 +149,7 @@ Google Play. Only Coco Push has a second one, with Google's push.
 | Local first, set-up, reminders without an account: Birthday | done, the example to follow |
 | Coco Push, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)); Calendar still needs the `unified` transport |
 | Open without a wall: Mail, Jobs | done |
-| First start and account page (`core:onboarding`): Birthday, Pills, Messenger, Jobs | done; Messenger's and Jobs' set-up not yet tried on a real Cloudflare account |
+| First start and account page (`core:onboarding`): Birthday, Pills, Messenger, Jobs | done; sign-in and take-over work on the owner's account with Birthday; Messenger's and Jobs' not yet tried there |
 | First start: Mail | done; setting up its server waits for core:cloud |
 | First start: the others | their sessions |
 | AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |

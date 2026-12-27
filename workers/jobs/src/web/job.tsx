@@ -10,7 +10,7 @@ import { deleteNote, updateNote } from "../jobs/notes";
 import { setStatus } from "../jobs/status";
 import { say } from "../jobs/talk";
 import { getJob, type Job } from "../jobs/view";
-import { HttpError, newId } from "../lib";
+import { HttpError, newId, NO_FILES } from "../lib";
 import type { Fields } from "../target";
 import { ActivityList } from "./activity";
 import { bothDates } from "./dates";
@@ -60,7 +60,7 @@ export function factsIn(form: FormData): Fields {
 const answerBy = { ai: "Drafted by AI, not accepted by you yet", basics: "Filled in from your profile" };
 
 /** What was picked for this application, with the file, the address and the page that go with it. */
-function Resume({ job }: { job: Job }) {
+function Resume({ job, files }: { job: Job; files: boolean }) {
 	const { cv, submittedAt } = job;
 	const sent = submittedAt !== null;
 	if (!cv) return <Empty>{sent ? "No resume was made here for this job." : "There is no resume for this job yet. Once the company is researched, an agent picks what fits it from your profile."}</Empty>;
@@ -72,7 +72,7 @@ function Resume({ job }: { job: Job }) {
 						<CvLink jobId={job.id} about={sizeText(cv.pdf.size)} />
 					) : (
 						<Callout tone="yellow" icon="file">
-							{sent ? "No file was sent from here." : "There is no PDF yet. It is made when everything on the resume is in your words."}
+							{sent ? "No file was sent from here." : !files ? `${NO_FILES}.` : "There is no PDF yet. It is made when everything on the resume is in your words."}
 						</Callout>
 					)}
 					<Facts
@@ -253,7 +253,7 @@ const partsOf = (job: Job, assisted: boolean): typeof PARTS => (assisted ? PARTS
 /** Everything about a job. `level` of its heading: 2 beside a list that has its own. */
 
 /** `at`: where a part of it is. */
-export function JobView({ job, names, level, back, part, at }: { job: Job; names: Map<string, string>; level: 1 | 2; back: Way; part: JobPart; at: (part: JobPart) => string }) {
+export function JobView({ job, files, names, level, back, part, at }: { job: Job; files: boolean; names: Map<string, string>; level: 1 | 2; back: Way; part: JobPart; at: (part: JobPart) => string }) {
 	const assisted = useContext(Assisted);
 	const reason = statusReason(job);
 	return (
@@ -278,7 +278,7 @@ export function JobView({ job, names, level, back, part, at }: { job: Job; names
 			</PageHead>
 
 			<TabLinks label="About this job" tabs={partsOf(job, assisted).map(([id, label]) => ({ label, href: at(id), current: id === part }))} />
-			{part === "resume" ? <Resume job={job} /> : part === "talk" ? <Talk job={job} /> : <About job={job} names={names} />}
+			{part === "resume" ? <Resume job={job} files={files} /> : part === "talk" ? <Talk job={job} /> : <About job={job} names={names} />}
 		</>
 	);
 }

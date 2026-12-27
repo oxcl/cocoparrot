@@ -381,7 +381,7 @@ fun CvFile(jobId: String, company: String, pdf: PdfInfo?) = Column(verticalArran
     }
   }
 
-  if (pdf == null) Hint("There is no PDF yet. It is made when everything on the resume is in your words.")
+  if (pdf == null) Hint(if (!keepsFiles()) NO_FILES else "There is no PDF yet. It is made when everything on the resume is in your words.")
   else {
     Hint(if (busy) "Fetching the PDF…" else "PDF, ${sizeText(pdf.size)}")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

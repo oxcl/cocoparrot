@@ -38,7 +38,8 @@ class FakeLogin : CloudBrowser {
     }
   }
 
-  internal fun login(store: SealedStore) = CloudLogin(store, engine, "com.cocoparrot.test", "coco") { now }
+  internal fun login(store: SealedStore, files: Boolean = false, others: OtherLogins = OtherLogins { null }) =
+    CloudLogin(store, engine, "com.cocoparrot.test", others, { files }, "coco") { now }
 
   override fun open(url: String) {
     opened++

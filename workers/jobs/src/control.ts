@@ -16,7 +16,7 @@ import { getWebsiteHook, sendToWebsite, setWebsiteHook } from "./website";
 const owner = (c: Ctx) => c.var.caller as Owner;
 
 export const controlRoutes: Route[] = [
-	{ method: "GET", path: "/me", access: "owner", handle: async (c) => c.json({ user: { id: owner(c).userId, username: owner(c).username }, agents: await countAgents(c.env) }) },
+	{ method: "GET", path: "/me", access: "owner", handle: async (c) => c.json({ user: { id: owner(c).userId, username: owner(c).username }, agents: await countAgents(c.env), files: !!c.env.FILES }) },
 
 	{
 		method: "GET",

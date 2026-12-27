@@ -25,9 +25,9 @@ class ServerSetupTest {
     cloudflare.migrated = listOf("1.sql")
   }
 
-  private suspend fun refused(says: String, setup: ServerSetup) {
+  private suspend fun refused(says: String, setup: ServerSetup, worker: String = "birthday") {
     try {
-      setup.setUp("birthday")
+      setup.setUp(worker)
       fail()
     } catch (e: SetupException) {
       assertTrue(e.message, says in e.message!! && "Nothing was changed" in e.message!!)
@@ -131,6 +131,43 @@ class ServerSetupTest {
     assertTrue(off, off.contains(""""name":"AI_URL","text":"off"""") && !off.contains("AI_KEY"))
     setup().setAi("mail", AiChoice.Cloudflare, "") {}
     assertFalse(cloudflare.settings.getValue("coco-ai").contains("AI_"))
+  }
+
+  @Test fun filesAreOnlyThereForThoseWhoWantThem_andStay() = runTest {
+    cloudflare.buckets = null
+    setup().setUp("jobs")
+    assertFalse("FILES" in uploads.getValue("coco-jobs"))
+    assertEquals(emptyList<String>(), cloudflare.askedR2)
+    assertEquals(null, setup().keepsFiles("birthday"))
+
+    for (w in listOf("auth", "jobs")) workers["coco-$w"] = made(w, 2)
+    assertEquals(false, setup().keepsFiles("jobs"))
+    try {
+      setup().keepFiles("jobs") {}
+      fail()
+    } catch (e: SetupException) {
+      assertTrue(e.message, "asks for a card" in e.message!!)
+    }
+    assertFalse("coco-jobs" in cloudflare.settings)
+    cloudflare.buckets = mutableSetOf()
+    setup().keepFiles("jobs") {}
+    assertEquals(setOf("coco-jobs"), cloudflare.buckets)
+    val on = cloudflare.settings.getValue("coco-jobs")
+    assertTrue(on, """{"type":"inherit","name":"COCO_BUNDLE"}""" in on && """{"type":"r2_bucket","name":"FILES","bucket_name":"coco-jobs"}""" in on)
+  }
+
+  @Test fun filesOfAServerSetUpByHand_areKept_byAnAppWithoutARightToThem() = runTest {
+    for (w in listOf("auth", "jobs")) workers["coco-$w"] = """[{"type":"d1","name":"DB","id":"db"}]"""
+    workers["coco-jobs"] = """[{"type":"d1","name":"DB","id":"db"},{"type":"r2_bucket","name":"FILES","bucket_name":"coco-jobs"}]"""
+    cloudflare.migrated = listOf("1.sql")
+    cloudflare.buckets = null
+    setup(takeOver = true).setUp("jobs")
+    assertTrue(uploads.getValue("coco-jobs"), """{"type":"inherit","name":"FILES"}""" in uploads.getValue("coco-jobs"))
+    assertEquals(emptyList<String>(), cloudflare.askedR2)
+    assertEquals(true, setup().keepsFiles("jobs"))
+    workers["coco-jobs"] = """[{"type":"r2_bucket","name":"FILES","bucket_name":"another"}]"""
+    uploads.clear(); changes.clear()
+    refused("another bucket", setup(takeOver = true), "jobs")
   }
 
   @Test fun aRefusedUpdatePutsTheDatabaseBack() = runTest {

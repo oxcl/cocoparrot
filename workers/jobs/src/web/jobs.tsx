@@ -155,7 +155,7 @@ export async function jobsPage(c: Ctx, where: Where, job?: Job, part: JobPart = 
 		<Split list={list} open={!!job}>
 			{beside && (
 				<At path={jobAt(beside.id, where, part)}>
-					<JobView job={beside} names={names} level={job ? 1 : 2} back={{ href: listAt(where), label: "Jobs" }} part={part} at={(p) => jobAt(beside.id, where, p)} />
+					<JobView files={!!c.env.FILES} job={beside} names={names} level={job ? 1 : 2} back={{ href: listAt(where), label: "Jobs" }} part={part} at={(p) => jobAt(beside.id, where, p)} />
 				</At>
 			)}
 		</Split>,

@@ -56,17 +56,21 @@ class CloudReturnActivity : Activity() {
  * "Sign in with Cloudflare": OAuth for an app that can't keep a secret (authorization code with PKCE). [client] is the public
  * id Coco is registered under at Cloudflare. Cloudflare takes no address of an app to come back to, so it goes to a page of
  * ours (workers/login) that opens the app named in `state` ([CloudReturnActivity]). What passes there is of no use without the
- * verifier, which never leaves the app. What Cloudflare gives is kept sealed and stays in this app.
+ * verifier, which never leaves the app. What renews the sign-in is kept sealed and stays in this app; an app without one of
+ * its own uses that of [others].
  */
 internal class CloudLogin(
   private val store: SealedStore,
   engine: HttpClientEngine,
   /** The applicationId, which is also the scheme of the address the page opens. */
   private val app: String,
+  private val others: OtherLogins,
+  /** Whether this app can't do without files there. */
+  private val alwaysFiles: () -> Boolean,
   private val client: String = CLIENT,
   private val clock: () -> Long = System::currentTimeMillis,
 ) {
-  @Serializable internal data class Grant(val refresh: String, val access: String, val until: Long)
+  @Serializable internal data class Grant(val refresh: String, val access: String, val until: Long, val files: Boolean = false)
 
   @Serializable private data class Answer(val access_token: String? = null, val refresh_token: String? = null, val expires_in: Long = 0, val error: String? = null)
 
@@ -76,34 +80,53 @@ internal class CloudLogin(
     install(HttpTimeout) { requestTimeoutMillis = 30_000 }
   }
   private val turn = Mutex()
+
+  /** While files are turned on for a server: every sign-in then has to cover them. */
+  var turningOnFiles = false
+  private val files get() = turningOnFiles || alwaysFiles()
   private var grant = store.read(KEY, Grant.serializer())
 
+  /** Whether this app itself was let in. */
   val isIn: Boolean get() = grant != null
 
+  /** Whether another Coco app on this phone was let in, to all that this one needs. */
+  suspend fun othersAreIn(): Boolean = try {
+    others.token(files) != null
+  } catch (_: IOException) {
+    false
+  }
+
   /** Returns once the person has let the app in, on Cloudflare's page in [browser]. */
-  suspend fun signIn(scopes: List<String>, browser: CloudBrowser) {
+  suspend fun signIn(browser: CloudBrowser) {
+    val files = files
     val verifier = ServerKeys.token(32)
     val state = "$app.${ServerKeys.token(16)}"
     val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.encodeToByteArray()))
     val query = listOf(
-      "response_type" to "code", "client_id" to client, "redirect_uri" to REDIRECT, "scope" to scopes.joinToString(" "),
+      "response_type" to "code", "client_id" to client, "redirect_uri" to REDIRECT, "scope" to scopes(files).joinToString(" "),
       "state" to state, "code_challenge" to challenge, "code_challenge_method" to "S256",
     ).joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
     val code = answerTo(state) { browser.open("$AT/auth?$query") }
     turn.withLock {
       val answer = ask("grant_type" to "authorization_code", "code" to code, "redirect_uri" to REDIRECT, "code_verifier" to verifier)
-      if (!keep(answer, null)) throw SetupException("Cloudflare didn't let the app in (${answer.error ?: "no answer"}). Try again.")
+      if (!keep(answer, null, files)) throw SetupException("Cloudflare didn't let the app in (${answer.error ?: "no answer"}). Try again.")
     }
   }
 
-  /** For the next call: a fresh one when the last is over. Cloudflare may replace what renews it each time, so it is kept at once. */
-  suspend fun token(): String = turn.withLock {
-    val now = grant ?: throw SignInAgainException()
+  /** For the next call. The others are asked outside of [turn]: they may be asking this app. */
+  suspend fun token(): String = own(files) ?: others.token(files) ?: throw SignInAgainException()
+
+  /**
+   * From this app's own sign-in, if it has one (that also covers [files]): a fresh one when the last is over. Cloudflare may
+   * replace what renews it each time, so it is kept at once.
+   */
+  suspend fun own(files: Boolean = false): String? = turn.withLock {
+    val now = grant?.takeIf { it.files || !files } ?: return null
     if (clock() < now.until - 60_000) return now.access
     val answer = ask("grant_type" to "refresh_token", "refresh_token" to now.refresh)
-    if (!keep(answer, now.refresh)) {
+    if (!keep(answer, now.refresh, now.files)) {
       write(null)
-      throw SignInAgainException()
+      return null
     }
     grant!!.access
   }
@@ -122,8 +145,8 @@ internal class CloudLogin(
     return runCatching { CocoJson.decodeFromString(Answer.serializer(), response.bodyAsText()) }.getOrElse { Answer(error = "HTTP ${response.status.value}") }
   }
 
-  private fun keep(answer: Answer, refresh: String?): Boolean {
-    write(Grant(answer.refresh_token ?: refresh ?: return false, answer.access_token ?: return false, clock() + answer.expires_in * 1000))
+  private fun keep(answer: Answer, refresh: String?, files: Boolean): Boolean {
+    write(Grant(answer.refresh_token ?: refresh ?: return false, answer.access_token ?: return false, clock() + answer.expires_in * 1000, files))
     return true
   }
 
@@ -151,10 +174,10 @@ internal class CloudLogin(
     private const val KEY = "login"
     private const val PATIENCE_MS = 10 * 60_000L
 
-    /** What the app asks for. Only an app that keeps files needs R2, which not every account has. */
+    /** What the app asks for. R2 only for files, which not everybody wants: it takes a card. */
     fun scopes(files: Boolean) = listOfNotNull("account-settings.read", "workers-scripts.edit", "d1.write", "workers-r2.write".takeIf { files }, "offline_access")
   }
 }
 
 /** The person took the app's access back, or it ended. */
-class SignInAgainException : SetupException("Cloudflare wants you to sign in again.")
+class SignInAgainException(message: String = "Cloudflare wants you to sign in again.") : SetupException(message)

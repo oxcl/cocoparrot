@@ -83,6 +83,18 @@ fun assisted(): Boolean {
   val agents by server.control.agents.collectAsStateWithLifecycle()
   return agents?.agents?.any { it.revokedAt == null } ?: true
 }
+
+/** Whether the server keeps files: documents, the photo, PDFs of CVs. Until it has said so: yes. */
+@Composable
+fun keepsFiles(): Boolean {
+  val control = LocalServer.current.control
+  val me by control.me.collectAsStateWithLifecycle()
+  LaunchedEffect(control) { failure { control.refreshMe() } }
+  return me?.files ?: true
+}
+
+const val NO_FILES = "Your server keeps no files. You can turn them on in Settings, under Account and sync."
+
 val LocalDrafts = staticCompositionLocalOf<Drafts> { error("No Drafts provided") }
 val LocalNewJob = staticCompositionLocalOf<NewJobDraft> { error("No NewJobDraft provided") }
 

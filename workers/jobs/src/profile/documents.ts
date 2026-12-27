@@ -2,7 +2,7 @@
 import type { Caller } from "../caller";
 import { add, once, remove } from "../change";
 import { insert } from "../db";
-import { disposition, HttpError, newId, now, type AppEnv } from "../lib";
+import { disposition, filesOf, HttpError, newId, now, type AppEnv } from "../lib";
 import { deleted, plain, type Target } from "../target";
 import { requiredText } from "../validation";
 import { entryExists, partExists } from "../visible";
@@ -76,6 +76,7 @@ export async function addDocument(
 	entryId: string,
 	file: { id?: string; name?: string; mime?: string; bytes: () => Promise<ArrayBuffer> },
 ): Promise<{ value: Document; created: boolean }> {
+	const files = filesOf(env);
 	const id = requestedId(caller, file.id);
 	const name = readName(file.name);
 	const mime = readMime(file.mime);
@@ -91,12 +92,12 @@ export async function addDocument(
 			const at = now();
 			// A key of its own, not the document's id: a retry at the same moment must not touch the file of the other.
 			const key = `documents/${newId()}`;
-			await env.FILES.put(key, bytes, { httpMetadata: { contentType: mime } });
+			await files.put(key, bytes, { httpMetadata: { contentType: mime } });
 			const row = { id, entry_id: entry.id, name, mime, size: bytes.byteLength, r2_key: key, created_at: at };
 			try {
 				await add(env, caller, documentTarget, id, insert(env, "documents", row, entryExists(), entry.id), { name }, { summary: `Added the document ${name} to ${entryTitle(entry.type, entry.data)}` });
 			} catch (err) {
-				await env.FILES.delete(key);
+				await files.delete(key);
 				throw err;
 			}
 			return toDocument(row);
@@ -107,7 +108,7 @@ export async function addDocument(
 /** The file, always as a download: a browser must never run what somebody uploaded. */
 export async function documentFile(env: AppEnv, caller: Caller, id: string): Promise<Response> {
 	const row = await getRow(env, id);
-	const file = await env.FILES.get(row.r2_key);
+	const file = await env.FILES?.get(row.r2_key);
 	if (!file) throw new HttpError(404, "The file of this document is missing");
 	return new Response(file.body, {
 		headers: {
