@@ -23,7 +23,7 @@ android/
 │   ├── reminders/ app.coco.core.reminders  reminders in Coco Calendar for the other apps on the phone, offline
 │   ├── push/        app.coco.core.push         how notifications arrive (transports), dispatch, notification helpers
 │   ├── push-fcm/    app.coco.core.push.fcm     transport: Google push. The only module with Google code
-│   ├── push-unified/ app.coco.core.push.unified transport: another app receives (Coco Push, ntfy…)
+│   ├── push-unified/ app.coco.core.push.unified transport: another app receives (Coco, ntfy…)
 │   ├── onboarding/  app.coco.core.onboarding   the first start of every app (docs/OPEN.md §5)
 │   └── push-socket/ app.coco.core.push.socket  transport: the app's own, always open connection
 └── apps/

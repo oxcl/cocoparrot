@@ -1,7 +1,6 @@
 package app.coco.core.cloud
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -20,23 +19,28 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoSignInScreen
-import app.coco.core.ui.ChoiceCard
 import app.coco.core.ui.FormScaffold
 import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SwitchRow
+import java.io.IOException
+import kotlinx.coroutines.launch
 
 /**
  * "Sync" in an app's settings, in place of [CocoAccountRow] while nobody is signed in. [what] is what would be synced:
@@ -80,7 +84,7 @@ fun SyncScreen(
   val state by sync.state.collectAsStateWithLifecycle()
   val signedIn by account.state.collectAsStateWithLifecycle()
   var haveOne by rememberSaveable { mutableStateOf(false) }
-  val browser = cloudBrowser()
+  val coco = rememberCoco { sync.connect(it, afterSignIn) }
   BackHandler(haveOne) { haveOne = false }
   if (haveOne) return CocoSignInScreen(account, appName, onSignedIn = { onDone() }, onBack = { haveOne = false }, afterSignIn = afterSignIn)
   // Somebody signed in is here to let the app look after the server they have.
@@ -88,16 +92,16 @@ fun SyncScreen(
 
   FormScaffold(title, onBack) {
     when {
-      state.busy -> Working(state.step!!, sync::stopWaiting.takeIf { state.waiting })
+      state.busy -> Working(state.step!!)
       state.byHand != null -> TakeOver(state.byHand!!, state.error, sync::takeOver, sync::dismiss)
-      state.choices.isNotEmpty() -> ChooseAccount(state.choices, sync::choose)
-      else -> Start(what, why, state.error, onSignIn = { sync.signIn(browser, afterSignIn = afterSignIn) }, onHaveOne = { sync.dismiss(); haveOne = true }.takeIf { signedIn !is AccountState.SignedIn })
+      else -> Start(what, why, state.error, coco, onHaveOne = { sync.dismiss(); haveOne = true }.takeIf { signedIn !is AccountState.SignedIn })
     }
   }
 }
 
+/** What is being set up right now. */
 @Composable
-private fun Working(step: String, onStop: (() -> Unit)?) {
+fun Working(step: String, onStop: (() -> Unit)? = null) {
   PaddedCard {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
       CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -106,14 +110,6 @@ private fun Working(step: String, onStop: (() -> Unit)?) {
   }
   if (onStop != null) TextButton(onStop) { Text("Cancel") }
   else SettingsNote("This takes about half a minute. You can leave this page meanwhile.")
-}
-
-@Composable
-private fun ChooseAccount(accounts: List<CloudflareAccount>, onChoose: (CloudflareAccount) -> Unit) {
-  var chosen by remember { mutableStateOf(accounts.first()) }
-  Text("Which Cloudflare account?", style = MaterialTheme.typography.titleMedium)
-  accounts.forEach { ChoiceCard(it.name, "", selected = it == chosen, onClick = { chosen = it }) }
-  PrimaryButton({ onChoose(chosen) }, Modifier.fillMaxWidth()) { Text("Set up here") }
 }
 
 /** A Coco server that was set up by hand, found on [on]: nothing on it is replaced but the program. */
@@ -131,23 +127,64 @@ fun TakeOver(on: CloudflareAccount, error: String?, onTakeOver: () -> Unit, onCa
 }
 
 @Composable
-private fun Start(what: String, why: String?, error: String?, onSignIn: () -> Unit, onHaveOne: (() -> Unit)?) {
+private fun Start(what: String, why: String?, error: String?, coco: CocoLink, onHaveOne: (() -> Unit)?) {
   Text(why ?: "Have $what on your other phones and in the browser. They go to a server of your own.", style = MaterialTheme.typography.bodyLarge)
   Text(
-    "Sign in at Cloudflare and let the app in. It then sets the server up on your account, and a free one is enough. The makers of this app can't see it.",
+    "It is set up on your Cloudflare account${if (why == null) ", and a free one is enough" else ""}. The makers of this app can't see it.",
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
-  error?.let { SettingsNote(it, error = true) }
-  PrimaryButton(onSignIn, Modifier.fillMaxWidth()) { Text("Sign in with Cloudflare") }
-  SettingsNote("No account there yet? You can make one on the same page.")
+  (error ?: coco.error)?.let { SettingsNote(it, error = true) }
+  CocoButton(coco, "Turn on sync")
   onHaveOne?.let { TextButton(it) { Text("I have a server already") } }
 }
 
-/** For [CloudSync.signIn]. */
+/** Being let in to Cloudflare by Coco on this phone. */
+class CocoLink internal constructor(val isHere: Boolean, val error: String?, val ask: () -> Unit)
+
+/** [onAccess] is called once Coco lets this app in: at once, or when the person comes back from there. */
 @Composable
-fun cloudBrowser(): CloudBrowser {
-  val activity = checkNotNull(LocalActivity.current) { "Not in an activity" }
-  return remember(activity) { ActivityBrowser(activity) }
+fun rememberCoco(onAccess: (CloudAccess) -> Unit): CocoLink {
+  val context = LocalContext.current
+  val hub = remember { CocoHub(context.applicationContext) }
+  val scope = rememberCoroutineScope()
+  val now by rememberUpdatedState(onAccess)
+  var here by remember { mutableStateOf(hub.isHere()) }
+  var there by rememberSaveable { mutableStateOf(false) } // the person was sent to Coco
+  var error by remember { mutableStateOf<String?>(null) }
+  LifecycleResumeEffect(Unit) {
+    here = hub.isHere()
+    if (there) scope.launch {
+      try {
+        hub.access()?.let { there = false; now(it) }
+      } catch (_: IOException) {
+        error = NO_ANSWER
+      }
+    }
+    onPauseOrDispose {}
+  }
+  return CocoLink(here, error) {
+    error = null
+    scope.launch {
+      try {
+        val access = hub.ask()
+        if (access != null) return@launch now(access)
+        there = true
+        hub.open(context)
+      } catch (_: IOException) {
+        error = NO_ANSWER
+      }
+    }
+  }
+}
+
+private const val NO_ANSWER = "Coco didn't answer. Open it once, then try again."
+
+/** [text] when Coco is here, else the way to get it. */
+@Composable
+fun CocoButton(coco: CocoLink, text: String) {
+  val context = LocalContext.current
+  if (!coco.isHere) SettingsNote("It needs Coco, the app that looks after what all Coco apps share: your Cloudflare account and notifications.")
+  PrimaryButton(if (coco.isHere) coco.ask else ({ CocoHub.download(context) }), Modifier.fillMaxWidth()) { Text(if (coco.isHere) text else "Get Coco") }
 }
 
 /** For CocoAccountScreen's `ownServer`: null when the app didn't set up the server itself. */
@@ -158,12 +195,13 @@ fun ownServer(sync: CloudSync?): (@Composable ColumnScope.() -> Unit)? {
   val access = state.access ?: return null
   return {
     Text("On your Cloudflare account ${access.accountName}")
-    val browser = cloudBrowser()
+    val coco = rememberCoco { sync.connect(it) }
     when {
       state.busy -> SettingsNote("${state.step}…")
-      state.signInAgain -> {
-        SettingsNote("Cloudflare doesn't let the app in any more, so it can't bring your server up to date. Everything else goes on.")
-        PrimaryButton({ sync.signIn(browser) }) { Text("Sign in with Cloudflare") }
+      state.locked -> {
+        SettingsNote("Coco doesn't let the app in to Cloudflare, so it can't bring your server up to date. Everything else goes on.")
+        coco.error?.let { SettingsNote(it, error = true) }
+        CocoButton(coco, "Open Coco")
       }
       state.outdated -> {
         SettingsNote("Your server is older than this app.")

@@ -73,7 +73,7 @@ const socket: PushSender = {
 	keepContainers: (env, deviceId, containers) => hubFor(env, deviceId).keepContainers(containers),
 };
 
-/** UnifiedPush: another app on the phone (Coco Push, ntfy) receives for all of them. The token is a {@link WebPushAddress}. */
+/** UnifiedPush: another app on the phone (Coco, ntfy) receives for all of them. The token is a {@link WebPushAddress}. */
 const unified: PushSender = {
 	available: () => true,
 	validToken: (token) => parseWebPushAddress(token) !== null,

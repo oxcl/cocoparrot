@@ -65,12 +65,12 @@ class UnifiedTransportTest {
 
   @Test fun cocoPush_isAskedFirst_andItsAddressGoesToTheServer() {
     install("io.example.ntfy")
-    install("com.cocoparrot.push")
+    install("com.cocoparrot.coco")
     CocoPush.choose(context, "unified")
     assertEquals(1, changed)
     assertNull(registration())
     val ask = asked(UnifiedPush.REGISTER).single()
-    assertEquals("com.cocoparrot.push", ask.`package`)
+    assertEquals("com.cocoparrot.coco", ask.`package`)
     val token = ask.getStringExtra(UnifiedPush.TOKEN)!!
 
     say(UnifiedPush.NEW_ENDPOINT, "somebody else") { putExtra(UnifiedPush.ENDPOINT, "https://evil.example.org/p") }
@@ -93,12 +93,12 @@ class UnifiedTransportTest {
   }
 
   @Test fun anAnswerThatComesLate_counts_andARefusedTokenIsntUsedAgain() {
-    install("com.cocoparrot.push")
+    install("com.cocoparrot.coco")
     CocoPush.choose(context, "unified")
     transport.start(context)
     val first = transport.agreement(context)!!.token
     say(UnifiedPush.REGISTRATION_FAILED, first) { putExtra(UnifiedPush.REASON, UnifiedPush.ACTION_REQUIRED) }
-    assertEquals("Coco Push isn't set up yet. Open it.", transport.status.value.text)
+    assertEquals("Coco isn't set up yet. Open it.", transport.status.value.text)
     transport.start(context)
     val second = transport.agreement(context)!!.token
     assertNotEquals(first, second)
@@ -110,10 +110,10 @@ class UnifiedTransportTest {
   }
 
   @Test fun aDistributorThatIsGone_isNoWayToReachThePhone() {
-    install("com.cocoparrot.push")
+    install("com.cocoparrot.coco")
     transport.start(context)
     say(UnifiedPush.NEW_ENDPOINT, transport.agreement(context)!!.token) { putExtra(UnifiedPush.ENDPOINT, "https://push.example.org/p/3") }
-    shadowOf(context.packageManager).clearIntentFilterForReceiver(ComponentName("com.cocoparrot.push", "com.cocoparrot.push.Receiver"))
+    shadowOf(context.packageManager).clearIntentFilterForReceiver(ComponentName("com.cocoparrot.coco", "com.cocoparrot.coco.Receiver"))
     assertNull(registration())
     assertFalse(transport.status.value.ok)
   }

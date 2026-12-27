@@ -70,7 +70,7 @@ val JobsOnboarding = Onboarding(
 @Composable
 fun SignInAgainScreen(onBack: () -> Unit) {
   val sync = CloudSync.shared
-  // The server this app set up has no password: the app lets itself in again. For another one there is a password.
+  // The server this app set up has no password: Coco on this phone lets the app in again. For another one there is a password.
   val setUpHere = remember { sync.state.value.access != null }
   if (!setUpHere) return CocoSignInScreen(CocoAuth.account, JobsBrand.appName, onSignedIn = {}, onBack = onBack)
   val leave = { sync.dismiss(); onBack() }

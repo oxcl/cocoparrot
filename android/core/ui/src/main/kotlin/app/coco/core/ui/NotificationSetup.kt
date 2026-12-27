@@ -44,7 +44,7 @@ fun NotificationSetupScreen(text: String, onDone: () -> Unit) {
   val context = LocalContext.current
   // The server may say what it can do only after this has opened.
   val server by CocoPush.registrar.server.collectAsStateWithLifecycle()
-  var visits by remember { mutableIntStateOf(0) } // back from installing Coco Push: look again
+  var visits by remember { mutableIntStateOf(0) } // back from installing Coco: look again
   LifecycleResumeEffect(Unit) {
     visits++
     onPauseOrDispose {}

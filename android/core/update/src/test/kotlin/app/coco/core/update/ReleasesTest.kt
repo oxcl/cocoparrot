@@ -18,11 +18,12 @@ class ReleasesTest {
   private var clock = 100 * day
   private var asked = 0
   private var status = HttpStatusCode.OK
+  private var release = "birthday"
   private var title = "Coco Birthday 0.1.900"
   private val kv = MemoryKeyValueStore()
   private val github = MockEngine { req ->
     asked++
-    assertEquals("https://api.github.com/repos/oxcl/cocoparrot/releases/tags/birthday", req.url.toString())
+    assertEquals("https://api.github.com/repos/oxcl/cocoparrot/releases/tags/$release", req.url.toString())
     respond("""{"name":"$title","assets":[]}""", status, headersOf(HttpHeaders.ContentType, "application/json"))
   }
   private fun app(installed: Long?) = Releases("birthday", installed, kv, github) { clock }
@@ -48,6 +49,13 @@ class ReleasesTest {
     assertEquals(0, asked)
     app(800).looks = true
     assertEquals("0.1.900", app(800).look()?.name)
+  }
+
+  @Test fun everyApp_findsItsOwnRelease() = runTest {
+    assertEquals(listOf("birthday", "mail", "coco"), listOf("birthday", "cocomail", "coco").map { Releases.releaseOf("com.cocoparrot.$it") })
+    release = "coco"
+    title = "Coco 0.1.900"
+    assertEquals("https://github.com/oxcl/cocoparrot/releases/download/coco/coco.apk", Releases("coco", 800, kv, github) { clock }.look()?.download)
   }
 
   @Test fun aNameWithoutAVersion_isNoNews() = runTest {
