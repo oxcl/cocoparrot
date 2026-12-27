@@ -1,8 +1,9 @@
 // The models that write down what was said: two on Workers AI, and others on the user's own accounts.
+import { isDeepSeekKey } from "./answer";
 import { base64, type AppEnv } from "./lib";
 
 /** Those that need a key of the user. */
-export const SERVICES = ["elevenlabs", "openrouter"] as const;
+export const SERVICES = ["elevenlabs", "openrouter", "deepseek"] as const;
 export type Service = (typeof SERVICES)[number];
 export type Keys = Partial<Record<Service, string>>;
 
@@ -45,6 +46,7 @@ export async function allModels(): Promise<Model[]> {
 
 /** Whether the service takes this key. */
 export async function isKey(service: Service, key: string): Promise<boolean> {
+	if (service === "deepseek") return isDeepSeekKey(key);
 	const signal = AbortSignal.timeout(10_000);
 	const r = service === "openrouter" ? await fetch(`${OPENROUTER}/key`, { headers: { authorization: `Bearer ${key}` }, signal }) : await fetch(`${ELEVENLABS}/user`, { headers: { "xi-api-key": key }, signal });
 	const answer = await r.text();

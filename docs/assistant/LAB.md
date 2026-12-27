@@ -4,7 +4,7 @@ A page to find out how the next Coco Assistant should work, one part at a time: 
 `assistant` in Coco Auth. The old phone app is gone; its code is in the git history before 26 December 2026. Deciding, answering and speaking
 were tried here too and are in the history (`3bf6be7e`).
 
-## Now: hearing, and knowing when it is spoken to
+## Now: hearing, knowing when it is spoken to, and answering
 
 The owner wants it fast first of all, in English, Persian, Armenian, German and Russian, perhaps more. The whole sentence right after it
 ends is enough; it needn't appear while speaking. The owner picks the models and judges them on the page.
@@ -20,7 +20,10 @@ ends is enough; it needn't appear while speaking. The owner picks the models and
   sentence with the conversation before it (who, how long ago, whether it was for the assistant) and says how sure it is. The owner may
   move on to Jev. The name is Jarvis: Scribe wrote "Juno" as "جناب" in Persian.
   With a voice sample only the user can command it: what others say is context and never asked about. In the page, "Wrong"
-  corrects a decision, and the next ones build on that. Nothing answers yet.
+  corrects a decision, and the next ones build on that.
+- **Answering** (`src/answer.ts`, `POST /api/answer`): what was for the assistant goes to DeepSeek Flash on the user's key, or to GPT-6 Luna in
+  fast mode on their ChatGPT plan (`src/chatgpt.ts`, the Codex sign-in). It gets only what was said to the assistant and its own answers,
+  never what others said. Written only, not spoken yet, and it can do nothing on a phone.
 - **Compare models**: the page (`public/lab.js`) opens the microphone, cuts the sound into sentences at pauses (`public/sound.js`) and sends each one to
   `POST /api/hear` with the ticked models. Each writes it down, side by side, and the answer is a line of JSON as each gets there.
 - The models (`src/hear.ts`): Whisper Large v3 Turbo and Nova 3 on Workers AI, and every speech model of OpenRouter, from its own list. Scribe v3

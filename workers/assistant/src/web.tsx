@@ -133,6 +133,18 @@ export const LabPage = () => (
 								<output id="enoughs" />
 							</span>
 						</label>
+						<label class="knob">
+							<span>Who answers</span>
+							<select id="answerer" class="input" />
+						</label>
+						<div id="chatgpt" />
+						<label class="knob">
+							<span>Thinks before it answers</span>
+							<select id="thinking" class="input">
+								<option value="none">No, fastest</option>
+								<option value="low">A little</option>
+							</select>
+						</label>
 						<button id="forget" class="button small" type="button">
 							Start a new conversation
 						</button>
