@@ -32,15 +32,18 @@ import app.coco.core.ui.FormScaffold
 import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PickedDate
 import app.coco.core.ui.PrimaryButton
-import app.coco.jobs.data.Change
+import app.coco.jobs.data.Added
 import app.coco.jobs.data.DUE_HOUR
 import app.coco.jobs.data.FOUND
 import app.coco.jobs.data.INTERVIEW
 import app.coco.jobs.data.Job
 import app.coco.jobs.data.NewJob
 import app.coco.jobs.data.OFFER
+import app.coco.jobs.data.PREPARING
+import app.coco.jobs.data.READY
+import app.coco.jobs.data.SHORTLISTED
+import app.coco.jobs.data.SKIPPED
 import app.coco.jobs.data.SUBMITTED
-import app.coco.jobs.data.SavedJob
 import app.coco.jobs.data.failure
 import app.coco.jobs.data.newId
 import app.coco.jobs.data.sharedAddress
@@ -123,7 +126,6 @@ data class JobFacts(
   val deadline: String? = null,
   val url: String = "",
   val posting: String = "",
-  /** Only on a phone without a server, as the next. */
   val appliedOn: String? = null,
   val followUpOn: String? = null,
 )
@@ -171,6 +173,7 @@ fun JobFormScreen(jobId: String, onBack: () -> Unit) = FormScaffold("The facts",
   DayField("Apply until", f.deadline) { f = f.copy(deadline = it) }
   Line(f.url, { f = f.copy(url = it) }, "Web address", keyboard = KeyboardType.Uri)
   LongText(f.posting, { f = f.copy(posting = it) }, "The whole text of the ad")
+  if (job.status !in NOT_SENT) ApplicationDays(f, job.status, before) { f = it }
   }
   FormEnd("Saved", onDone = onBack) { problem ->
     val changed = changedFacts(before, f)
@@ -193,16 +196,22 @@ private fun TrackerFacts(f: JobFacts, status: String, before: JobFacts = JobFact
     if (before.language.isNotBlank()) Line(f.language, { onChange(f.copy(language = it)) }, "Language")
     if (before.visa.isNotBlank()) Line(f.visa, { onChange(f.copy(visa = it)) }, "Visa")
   }
-  // When it was sent and is followed up on is the server's to know.
-  val phone = phoneAlone() != null
   PaddedCard {
     if (before.postedOn != null) DayField("Posted", f.postedOn) { onChange(f.copy(postedOn = it)) }
     DayField("Apply until", f.deadline) { onChange(f.copy(deadline = it)) }
-    if (phone && status != FOUND) DayField("Applied on", f.appliedOn) { onChange(f.copy(appliedOn = it)) }
-    if (phone && status in setOf(SUBMITTED, INTERVIEW, OFFER)) DayField("Follow up on", f.followUpOn) { onChange(f.copy(followUpOn = it)) }
+    if (status !in NOT_SENT) ApplicationDays(f, status, before, onChange)
   }
   PaddedCard { LongText(f.posting, { onChange(f.copy(posting = it)) }, "The text of the ad", hint = "Ads disappear. Keep a copy for the interview.") }
 }
+
+/** When it was sent, which can be corrected but not taken back here, and when to follow up on it while there is something to hear. */
+@Composable
+private fun ApplicationDays(f: JobFacts, status: String, before: JobFacts, onChange: (JobFacts) -> Unit) {
+  DayField("Applied on", f.appliedOn, optional = before.appliedOn == null) { onChange(f.copy(appliedOn = it)) }
+  if (status in setOf(SUBMITTED, INTERVIEW, OFFER)) DayField("Follow up on", f.followUpOn) { onChange(f.copy(followUpOn = it)) }
+}
+
+private val NOT_SENT = setOf(FOUND, SHORTLISTED, PREPARING, READY, SKIPPED)
 
 /** A day that may be unknown (null), unless it isn't [optional]. */
 @Composable
@@ -221,9 +230,8 @@ fun DayField(label: String, iso: String?, optional: Boolean = true, onChange: (S
  * is filled in. Leaving throws it away.
  */
 @Composable
-fun TrackJobScreen(onBack: () -> Unit, onAdded: (SavedJob, Change?) -> Unit) {
+fun TrackJobScreen(onBack: () -> Unit, onAdded: (Added) -> Unit) {
   val drafts = LocalNewJob.current
-  val phone = phoneAlone()
   val repo = LocalData.current.jobs
   val scope = rememberCoroutineScope()
   val state by drafts.state.collectAsStateWithLifecycle()
@@ -248,14 +256,13 @@ fun TrackJobScreen(onBack: () -> Unit, onAdded: (SavedJob, Change?) -> Unit) {
       if (f.url.isNotBlank() && address == null) return@add undo.tell("That isn't a web address", problem = true)
       if (f.title.isBlank() && f.company.isBlank() && address == null) return@add undo.tell("Write a title or a company first", problem = true)
       busy = true
-      val job = Job(draft.id, f.title.trim(), f.company.trim(), f.location.trim(), f.salary.trim(), url = address, deadline = f.deadline, posting = f.posting.trim())
+      fun given(text: String) = text.trim().ifEmpty { null }
+      val job = NewJob(draft.id, address, given(f.posting), given(f.title), given(f.company), given(f.location), given(f.salary), f.deadline)
       scope.launch {
         failure {
-          var saved: SavedJob? = null
-          val change = phone?.change(listOf(job.id)) { add(job).also { saved = it.value } }
-          val added = saved ?: repo.add(NewJob(job.id, address, job.posting.ifEmpty { null }, job.title.ifEmpty { null }, job.company.ifEmpty { null }, job.location.ifEmpty { null }, job.salary.ifEmpty { null }, job.deadline))
+          val added = repo.add(job)
           drafts.clear()
-          onAdded(added, change)
+          onAdded(added)
         }?.let { undo.tell("Not added: $it", problem = true) }
         busy = false
       }
@@ -272,7 +279,7 @@ fun TrackJobScreen(onBack: () -> Unit, onAdded: (SavedJob, Change?) -> Unit) {
  * while nobody is signed in). Nothing is sent before the owner confirms. Leaving throws it away.
  */
 @Composable
-fun AddJobScreen(onBack: () -> Unit, onAdded: (SavedJob) -> Unit) {
+fun AddJobScreen(onBack: () -> Unit, onAdded: (Added) -> Unit) {
   val drafts = LocalNewJob.current
   val repo = LocalData.current.jobs
   val scope = rememberCoroutineScope()

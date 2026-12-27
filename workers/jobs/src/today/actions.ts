@@ -8,9 +8,11 @@ import { answerTarget, droppingAnswer, settling, type Answer } from "../jobs/ans
 import { HttpError, now, type AppEnv } from "../lib";
 import { dropping, getBullet, rewriting } from "../profile/bullets";
 import { answering } from "../profile/material";
+import { FOLLOW_UP_MS } from "../jobs/status";
 import { proofread } from "../profile/proofread";
 import type { Fields } from "../target";
 import { restartWork, startNextRound } from "../work/lifecycle";
+import { answerDue, dueOf } from "./due";
 import { ITEM_COLUMNS, readItem, type ItemRow } from "./read";
 
 interface Doing {
@@ -99,6 +101,18 @@ export const ACTIONS = {
 		// Having read an update changes nothing worth a line.
 		run: async (doing) => (doing.item.section === "update" ? [] : [await noting(doing, "done", "Done")]),
 	},
+	later: {
+		for: ["followup"],
+		takes: [],
+		async run(doing) {
+			const { env, item, at } = doing;
+			return [
+				env.DB.prepare("UPDATE jobs SET follow_up_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL").bind(at + FOLLOW_UP_MS, at, item.job_id),
+				mustChange(env),
+				await noting(doing, "later", "In a week again"),
+			];
+		},
+	},
 	retry: {
 		for: ["failed"],
 		takes: [],
@@ -109,9 +123,18 @@ export const ACTIONS = {
 	},
 } as const satisfies Record<string, Action>;
 
-export type ActionName = keyof typeof ACTIONS;
+/** What can be done with an item: the actions above, and the answers to what is due (due.ts). */
+export type ActionName = keyof typeof ACTIONS | "decline";
+export const ACTION_NAMES = [...Object.keys(ACTIONS), "decline"] as ActionName[];
+export const takesOf = (name: ActionName): readonly string[] => (name === "decline" ? [] : ACTIONS[name].takes);
 
 export async function act(env: AppEnv, owner: Owner, id: string, name: ActionName, body: Fields): Promise<Record<string, unknown>> {
+	const due = dueOf(id);
+	if (due) {
+		await answerDue(env, owner, due, name);
+		return {};
+	}
+	if (name === "decline") throw new HttpError(400, "Only an offer can be declined");
 	const action: Action = ACTIONS[name];
 	const doneWith = JSON.stringify({ action: name, ...body });
 	await again(async () => {

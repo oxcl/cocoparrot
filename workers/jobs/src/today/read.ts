@@ -6,12 +6,14 @@ import { OF_ASSISTANTS, type ItemType, type Section } from "../items";
 import { getAnswers } from "../jobs/answers";
 import { detailsOf, getCv, photoMissing } from "../jobs/application";
 import { jobRow, type JobRow } from "../jobs/facts";
+import { listPeople } from "../jobs/people";
 import { type AppEnv } from "../lib";
 import { getBullet } from "../profile/bullets";
 import { listEntries } from "../profile/entries";
 import { entryTitle } from "../profile/entry-data";
 import { materialOf } from "../profile/material";
 import { MAX_ATTEMPTS } from "../work/lifecycle";
+import { dueItems, type DueType } from "./due";
 
 export interface ItemJob {
 	id: string;
@@ -22,7 +24,7 @@ export interface ItemJob {
 
 export interface Item {
 	id: string;
-	type: ItemType;
+	type: ItemType | DueType;
 	section: Section;
 	job: ItemJob | null;
 	/** What is needed, in one line. */
@@ -83,8 +85,8 @@ const READ: Record<ItemType, Reader> = {
 		return { title: `Write to ${contact.name}, ${contact.role}`, why: "You applied, and this person works there", data: { contact } };
 	},
 	async followup(env, _owner, _item, job) {
-		const { contacts } = await getResearch(env, job.company_id);
-		return { title: "Follow up on your application", why: "There was no answer for a week", data: { submittedAt: job.submitted_at, contacts } };
+		const [own, { contacts }] = await Promise.all([listPeople(env, job.id), getResearch(env, job.company_id)]);
+		return { title: "Follow up on your application", why: "Ask how it stands, if you haven't heard from them", data: { submittedAt: job.submitted_at, contacts: [...own.map((p) => ({ ...p, matching: "" })), ...contacts] } };
 	},
 	prepare: async () => ({ title: "Prepare for the interview", why: "You are invited", data: {} }),
 	reply: update("Reply"),
@@ -112,5 +114,6 @@ export async function readItem(env: AppEnv, owner: Owner, item: ItemRow): Promis
 export async function jobItems(env: AppEnv, owner: Owner, jobId: string): Promise<Item[]> {
 	const { results } = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE job_id = ? AND state = 'open' ORDER BY created_at, rowid`).bind(jobId).all<ItemRow>();
 	const assisted = await isAssisted(env);
-	return Promise.all(results.filter((row) => assisted || !OF_ASSISTANTS.includes(row.type)).map((row) => readItem(env, owner, row)));
+	const kept = Promise.all(results.filter((row) => assisted || !OF_ASSISTANTS.includes(row.type)).map((row) => readItem(env, owner, row)));
+	return [...(await dueItems(env, jobId)), ...(await kept)];
 }

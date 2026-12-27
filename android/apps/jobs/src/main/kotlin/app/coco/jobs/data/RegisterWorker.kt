@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.coco.core.auth.CocoAuth
 import app.coco.core.network.ApiException
+import app.coco.core.handover.CalendarReminders
 import app.coco.core.push.CocoPush
 import java.util.concurrent.TimeUnit
 
@@ -22,6 +23,8 @@ class RegisterWorker(context: Context, params: WorkerParameters) : CoroutineWork
     CocoPush.start(applicationContext)
     return try {
       Registration.register(applicationContext)
+      // What changed somewhere else since the app was open.
+      CalendarReminders.publish()
       Result.success()
     } catch (e: ApiException) {
       if (e.isUnauthorized || e.isForbidden) Result.success() else Result.retry()

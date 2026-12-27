@@ -9,12 +9,21 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import app.coco.jobs.MainNavigation
 import app.coco.jobs.data.Agent
+import app.coco.jobs.data.DEADLINE
+import app.coco.jobs.data.FOUND
+import app.coco.jobs.data.ItemData
 import app.coco.jobs.data.Job
+import app.coco.jobs.data.JobRef
 import app.coco.jobs.data.Note
 import app.coco.jobs.data.PREPARING
 import app.coco.jobs.data.SKIPPED
 import app.coco.jobs.data.SUBMITTED
+import app.coco.jobs.data.Today
+import app.coco.jobs.data.TodayItem
+import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -47,9 +56,54 @@ class AloneOnAServerTest : ScreenTest() {
     waitFor("Ask about the roses")
     plain()
     act("I applied")
-    waitFor("Did you apply?")
-    act("Yes, I applied")
+    waitFor("When did you apply?")
+    act("Remind me to follow up")
+    act("Save")
     rule.waitUntil(PATIENCE) { server.jobs.getValue("j1").status == SUBMITTED }
+    assertNull(server.jobs.getValue("j1").followUpAt)
+  }
+
+  @Test fun peopleAreKeptAndAJobIsDeleted() {
+    start()
+    click("Jobs")
+    click("Gardener")
+    waitFor("I applied")
+    scrollTo("Add a person")
+    act("Add a person")
+    waitFor("What they do there")
+    rule.onNode(hasText("Name") and hasSetTextAction()).performTextInput("Sam")
+    act("Save")
+    rule.waitUntil(PATIENCE) { server.jobs.getValue("j1").contacts.map { it.name } == listOf("Sam") }
+    waitFor("I applied")
+    scrollTo("Sam")
+    scrollTo("Delete this job")
+    act("Delete this job")
+    waitFor("Deleted")
+    rule.waitUntil(PATIENCE) { "j1" !in server.jobs }
+    waitFor("Saved 0")
+  }
+
+  @Test fun aDeadlineInTodayCountsTheDaysOfThisPhone() {
+    server.today = Today(top = listOf(TodayItem("deadline:j1", DEADLINE, job = JobRef("j1", "Gardener", "Parks"), title = "Apply by tomorrow", data = ItemData(deadline = LocalDate.now().toString()))))
+    start()
+    act("Apply today")
+    plain()
+    rule.waitUntil(PATIENCE) { "GET reminders" in synchronized(server.calls) { server.calls.toList() } }
+    act("I applied")
+    waitFor("When did you apply?")
+    act("Save")
+    rule.waitUntil(PATIENCE) { server.jobs.getValue("j1").run { status == SUBMITTED && followUpAt!! > System.currentTimeMillis() } }
+  }
+
+  @Test fun offlineTheDaysToRemindOfStayAsTheyWere() = runBlocking<Unit> {
+    server.jobs["j1"] = server.jobs.getValue("j1").copy(status = FOUND, deadline = "2027-01-05")
+    data.refreshDue()
+    server.offline = true
+    data.refreshDue()
+    assertEquals(listOf("2027-01-05"), data.due.value.map { it.deadline })
+    data.clear()
+    data.refreshDue()
+    assertEquals(emptyList<Any>(), data.due.value)
   }
 
   @Test fun aTitleIsEnoughToAddOne() {

@@ -10,7 +10,7 @@ const STAGES = {
 	answer: ["preparing", "ready"],
 	submit: ["ready"],
 	message: ["submitted"],
-	followup: ["submitted"],
+	followup: ["submitted", "interview", "offer"],
 	prepare: ["interview"],
 	interview: ["interview"],
 	rejected: ["rejected"],
@@ -51,6 +51,10 @@ export function closeStale(env: AppEnv, jobIds: string, at: number): D1PreparedS
 		   AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id = items.job_id AND (${fits.join(" OR ")}))`,
 	).bind(at, jobIds);
 }
+
+/** Takes the reminders to follow up on these jobs (JSON list of ids) off Today: their day changed, or an answer came. */
+export const closeFollowUps = (env: AppEnv, jobIds: string, at: number): D1PreparedStatement =>
+	env.DB.prepare("UPDATE items SET state = 'cancelled', closed_at = ? WHERE state = 'open' AND type = 'followup' AND job_id IN (SELECT value FROM json_each(?))").bind(at, jobIds);
 
 /** Takes back the "failed" updates about work that isn't failed any more: it was started again, or nobody needs it now. */
 export const closeFailed = (env: AppEnv, at: number): D1PreparedStatement =>

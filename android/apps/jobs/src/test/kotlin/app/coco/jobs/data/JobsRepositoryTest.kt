@@ -109,9 +109,9 @@ class JobsRepositoryTest {
     val new = NewJob("n1", url = "https://example.net/job")
     server.loseNextAnswer = true
     assertThrows(IOException::class.java) { runBlocking { repo.add(new) } }
-    assertFalse(repo.add(new).duplicate)
+    assertFalse(repo.add(new).saved.duplicate)
     assertEquals(4, server.jobs.size)
-    assertTrue(repo.add(NewJob("n2", url = "https://example.net/job")).duplicate)
+    assertTrue(repo.add(NewJob("n2", url = "https://example.net/job")).saved.duplicate)
     assertEquals("n1", repo.details.value["n1"]?.id)
   }
 
@@ -149,5 +149,35 @@ class JobsRepositoryTest {
     val later = data().jobs
     assertThrows(IOException::class.java) { runBlocking { later.show(FILTER_ACTIVE) } }
     assertTrue(later.shown().isEmpty())
+  }
+
+  @Test fun peopleAreAddedChangedAndRemoved() = runBlocking<Unit> {
+    val repo = data().jobs
+    repo.refreshJob("j1")
+    repo.addPerson("j1", Contact("p1", "Sam"))
+    assertEquals("the person's own come first", listOf("Sam", "Robin Example"), repo.details.value.getValue("j1").contacts.map { it.name })
+    assertFalse("own" in server.sent)
+    repo.savePerson("j1", Contact("p1", "Sam", role = "Boss"))
+    assertEquals("Boss", server.jobs.getValue("j1").contacts.first { it.id == "p1" }.role)
+    repo.deletePerson("j1", "p1")
+    assertEquals(listOf("Robin Example"), repo.details.value.getValue("j1").contacts.map { it.name })
+  }
+
+  @Test fun deletedJobsAreGoneAtOnce() = runBlocking<Unit> {
+    val repo = data().jobs
+    repo.show(FILTER_ACTIVE)
+    repo.refreshJob("j1")
+    val change = repo.delete(listOf("j1"))
+    assertTrue(change.canUndo)
+    assertEquals(listOf("j3"), repo.list.value.jobs.map { it.id })
+    assertEquals(emptyMap<String, Job>(), repo.details.value)
+  }
+
+  @Test fun noReminderIsSaidAndNotLeftOut() = runBlocking<Unit> {
+    val repo = data().jobs
+    repo.submitted("j1")
+    assertEquals("{}", server.sent)
+    repo.submitted("j1", Sent(1_766_000_000_000, null))
+    assertEquals("""{"submittedAt":1766000000000,"followUpAt":null}""", server.sent)
   }
 }

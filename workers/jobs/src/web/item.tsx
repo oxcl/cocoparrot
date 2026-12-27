@@ -2,14 +2,13 @@
 import { Act, Actions, Area, Avatar, Away, Button, Copyable, Facts, FileLink, Form, hostOf, IconTile, isWebAddress, OpenCard, Pill, Prose, Row, Rows, useRefused, type IconName, type Tone } from "@coco/web-ui/pages";
 import type { Child } from "hono/jsx";
 import type { Contact } from "../companies";
-import type { ItemType } from "../items";
 import type { Material } from "../profile/material";
 import type { Item } from "../today/read";
 import { bothDates } from "./dates";
 import { MaterialText, When } from "./pieces";
 import { jobTitle } from "./words";
 
-const KINDS: Record<ItemType, { label: string; tone: Tone; icon: IconName }> = {
+const KINDS: Record<Item["type"], { label: string; tone: Tone; icon: IconName }> = {
 	rewrite: { label: "Rewrite", tone: "yellow", icon: "edit" },
 	answer: { label: "Answer", tone: "blue", icon: "speech" },
 	submit: { label: "Submit", tone: "green", icon: "send" },
@@ -21,21 +20,23 @@ const KINDS: Record<ItemType, { label: string; tone: Tone; icon: IconName }> = {
 	confirmed: { label: "Received", tone: "green", icon: "inbox" },
 	interview: { label: "Interview", tone: "green", icon: "calendar" },
 	quiet: { label: "Quiet agent", tone: "yellow", icon: "robot" },
+	deadline: { label: "Deadline", tone: "yellow", icon: "hourglass" },
+	offer: { label: "Offer", tone: "green", icon: "check" },
 	failed: { label: "Failed", tone: "red", icon: "alert" },
 };
 
 /** People at a company, each with what to know before writing to them. */
-export const Contacts = ({ contacts }: { contacts: readonly Omit<Contact, "id">[] }) => (
+export const Contacts = ({ contacts }: { contacts: readonly (Omit<Contact, "id"> & { href?: string })[] }) => (
 	<Rows>
 		{contacts.map((c) => (
-			<Row lead={<Avatar name={c.name} words={2} />} title={c.name}>
+			<Row lead={<Avatar name={c.name} words={2} />} title={c.href ? <a href={c.href}>{c.name}</a> : c.name}>
 				<div>{c.role}</div>
 				<Facts
 					long
 					facts={[
 						...(c.facts ? [{ label: "About them", value: c.facts }] : []),
 						...(c.matching ? [{ label: "What you have in common", value: c.matching }] : []),
-						...(c.link ? [{ label: "Where to find them", value: <Away href={c.link} /> }] : []),
+						...(c.link ? [{ label: "Where to find them", value: isWebAddress(c.link) ? <Away href={c.link} /> : c.link }] : []),
 					]}
 				/>
 			</Row>
@@ -166,7 +167,37 @@ function Body({ item }: { item: Item }): Child {
 					{contacts.length > 0 && <Contacts contacts={contacts} />}
 					<Actions>
 						{done("I followed up")}
+						<Act action={`/today/${item.id}/later`} label="Remind me in a week" />
 						{dismiss}
+					</Actions>
+				</>
+			);
+		case "deadline": {
+			const { url, deadline } = item.data as { url: string | null; deadline: string };
+			return (
+				<>
+					<Facts facts={[{ label: "Apply until", value: bothDates(deadline), icon: "hourglass" }]} />
+					<Actions>
+						<Act action={`/jobs/${item.job!.id}/submitted`} label="I applied" kind="primary" icon="check" />
+						{isWebAddress(url) && (
+							<Button href={url} away icon="away">
+								Open on {hostOf(url)}
+							</Button>
+						)}
+						<Act action={`/today/${item.id}/dismiss`} label="I won't apply" />
+					</Actions>
+				</>
+			);
+		}
+		case "offer":
+			return (
+				<>
+					<p>
+						All you know about the job is on <a href={`/jobs/${item.job!.id}`}>its page</a>. Either answer closes it.
+					</p>
+					<Actions>
+						<Act action={`/today/${item.id}/accept`} label="I accepted" kind="primary" icon="check" />
+						<Act action={`/today/${item.id}/decline`} label="I declined" />
 					</Actions>
 				</>
 			);

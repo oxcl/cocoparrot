@@ -40,8 +40,8 @@ import app.coco.jobs.data.DUE_HOUR
 import app.coco.jobs.data.FOLLOW_UP_DAYS
 import app.coco.jobs.data.Job
 import app.coco.jobs.data.JobSummary
-import app.coco.jobs.data.PhoneData
 import app.coco.jobs.data.SUBMITTED
+import app.coco.jobs.data.Sent
 import app.coco.jobs.data.newId
 import java.time.LocalDate
 
@@ -73,15 +73,11 @@ fun StatusSheet(jobs: List<JobSummary>, onDone: () -> Unit) {
   }
 }
 
-/** Asks when the application for [jobs] was sent (today), and offers to be reminded of it. A server takes it as sent now, and reminds in a week. */
+/** Asks when the application for [jobs] was sent (today), and offers to be reminded of it. */
 @Composable
 fun AppliedDialog(jobs: List<JobSummary>, onDone: () -> Unit) {
   val undo = LocalUndo.current
-  val repo = LocalData.current.jobs
-  val phone = phoneAlone() ?: return FormDialog("Did you apply?", "Yes, I applied", onConfirm = {
-    undo.setStatus(repo, jobs.map { it.id }, SUBMITTED, "", if (jobs.size == 1) "Applied" else "Applied: ${jobCount(jobs.size)}")
-    onDone()
-  }, onDismiss = onDone) { Text("${jobs.singleOrNull()?.let(::jobTitle) ?: jobCount(jobs.size)}\n\nIn a week Today reminds you to follow up.") }
+  val data = LocalData.current
   val today = LocalDate.now()
   var on by rememberSaveable { mutableStateOf(today.toString()) }
   var remind by rememberSaveable { mutableStateOf(true) }
@@ -90,7 +86,8 @@ fun AppliedDialog(jobs: List<JobSummary>, onDone: () -> Unit) {
   val followUp = chosen ?: maxOf(LocalDate.parse(on).plusDays(FOLLOW_UP_DAYS), today.plusDays(1)).toString()
   FormDialog("When did you apply?", "Save", onConfirm = {
     val at = if (on == today.toString()) System.currentTimeMillis() else dayMillis(on)
-    undo.each(jobs.map { it.id }, "Applied", "Not changed") { id -> phone.change(listOf(id)) { applied(id, at, if (remind) dayMillis(followUp, DUE_HOUR) else null) } }
+    val sent = Sent(at, if (remind) dayMillis(followUp, DUE_HOUR) else null)
+    undo.each(jobs.map { it.id }, "Applied", "Not changed") { data.applied(it, sent) }
     onDone()
   }, onDismiss = onDone) {
     DayField("Applied on", on, optional = false) { on = it ?: on }
@@ -108,12 +105,16 @@ fun LazyListScope.notes(job: Job, go: (NavKey) -> Unit) {
   item(key = "note") { SecondaryButton(onClick = { go(EditNote(job.id)) }, icon = Icons.Outlined.Add) { Text("Write a note") } }
 }
 
-/** What the person keeps on a job on this phone: notes, people and what happened when. */
-fun LazyListScope.kept(job: Job, go: (NavKey) -> Unit) {
-  notes(job, go)
+/** The people at a job: the person's own, who can be changed, and those an assistant found. */
+fun LazyListScope.people(job: Job, go: (NavKey) -> Unit) {
   item { SectionHeading("People") }
-  items(job.contacts, key = { "contact:${it.id}" }) { PaddedCard(onClick = { go(EditContact(job.id, it.id)) }) { ContactFacts(it) } }
+  job.research?.contactsNote?.ifBlank { null }?.let { item { Hint(it, Modifier.padding(horizontal = 4.dp)) } }
+  items(job.contacts, key = { "contact:${it.id}" }) { c -> PaddedCard(onClick = if (c.own) ({ go(EditContact(job.id, c.id)) }) else null) { ContactFacts(c) } }
   item(key = "contact") { SecondaryButton(onClick = { go(EditContact(job.id)) }, icon = Icons.Outlined.Add) { Text("Add a person") } }
+}
+
+/** What was done with a job that is only on this phone. */
+fun LazyListScope.happened(job: Job) {
   item { SectionHeading("What happened") }
   item {
     PaddedCard {
@@ -131,7 +132,7 @@ fun LazyListScope.kept(job: Job, go: (NavKey) -> Unit) {
 /** Somebody to write to or ask for: [contactId], or a new one. */
 @Composable
 fun ContactScreen(jobId: String, contactId: String?, onBack: () -> Unit) = FormScaffold(if (contactId == null) "Add a person" else "Person", onBack) {
-  val phone = phoneAlone() ?: return@FormScaffold
+  val repo = LocalData.current.jobs
   val job = rememberJob(jobId) ?: return@FormScaffold Hint("Loading…")
   val existing = contactId?.let { id -> rememberOpened(job.contacts.firstOrNull { it.id == id }) ?: return@FormScaffold Hint("This person isn't here any more.") }
   var c by rememberDraft(Contact.serializer()) { existing ?: Contact(newId()) }
@@ -141,10 +142,12 @@ fun ContactScreen(jobId: String, contactId: String?, onBack: () -> Unit) = FormS
     Line(c.link, { c = c.copy(link = it) }, "Email, phone or web address", keyboard = KeyboardType.Email)
     LongText(c.facts, { c = c.copy(facts = it) }, "About them", minLines = 3)
   }
-  FormEnd("Saved", existing?.let { "Remove this person" }, existing?.let { { phone.change(listOf(jobId)) { deleteContact(jobId, it.id) } } }, onDone = onBack) { problem ->
-    if (c.name.isBlank()) {
-      problem("Write the name")
-      null
-    } else phone.change(listOf(jobId)) { saveContact(jobId, c.copy(name = c.name.trim(), role = c.role.trim(), link = c.link.trim(), facts = c.facts.trim())) }
+  FormEnd("Saved", existing?.let { "Remove this person" }, existing?.let { { repo.deletePerson(jobId, it.id) } }, onDone = onBack) { problem ->
+    val person = c.copy(name = c.name.trim(), role = c.role.trim(), link = c.link.trim(), facts = c.facts.trim())
+    when {
+      person.name.isEmpty() -> { problem("Write the name"); null }
+      existing == null -> repo.addPerson(jobId, person)
+      else -> repo.savePerson(jobId, person)
+    }
   }
 }

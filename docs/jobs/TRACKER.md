@@ -46,7 +46,7 @@ Each step is released by itself and leaves the owner's app working.
 1. The tracker on the phone: local data, statuses, Today, reminders, first start without a server. **Done**, see below.
 2. Assistants as something one adds; what belongs to them is hidden until then, in the app and on the web. **Done**, see below.
 3. Sync of local data, and the server without R2. **The server without R2 is done** (`docs/OPEN.md`, "Files"; `API.md`, "Bindings and secrets");
-   left: the day of applying, people, deleting, deadlines and reminders on a server, and changes without internet.
+   **and so is everything of step 1 on a server**, see below; left: changes without internet.
 4. Interviews, files, overview, CSV, and the profile on the phone.
 
 ## How it is built (step 1)
@@ -69,7 +69,17 @@ Each step is released by itself and leaves the owner's app working.
   statuses, notes instead of the talk, and no verdict or priority; Skipped is a list only while something is in it. The web does the same.
 - Today leaves out what asks something for an assistant (`rewrite`, `answer`) or about one (`quiet`, `failed`): `OF_ASSISTANTS`.
 - A note is then a note: the AI doesn't read it, also not once there is an assistant.
-- The screens of the tracker are the same with and without a server. What only the phone can do until step 3: the day of applying, the
-  follow-up's day, deadlines in Today, people on a job, deleting a job, reminders through Coco Calendar.
+- The screens of the tracker are the same with and without a server.
 - Texts that are true either way ("An assistant never sees this person") aren't made twice.
 - Minimum pay and countries: a new server starts without any (migration 0003 dropped the ones 0001 began with).
+
+## How it is built (step 3, so far)
+
+- `JobsSource` has everything one can do with a job, so both sources do it and the screens don't ask which it is. `phoneAlone()` is left for
+  what only a server has: the tabs, the origin of a job, its history as activity.
+- People are the job's own (`people`); those research finds stay the company's. Both are in `contacts`, told apart by `own`. With an
+  assistant one can add people too.
+- A deleted job stays as a row, closed and unread, so that undo brings it back. Deleting is offered where there is no assistant; with one,
+  Skip says the same and teaches it something.
+- **Who reminds**: Coco Calendar of deadlines, always. Of follow-ups the server, by push; when this phone gets no push, Calendar too
+  (`followUpsArePushed()`), so that nothing rings twice. The list is fetched whenever the app opens, after changes and once a day.

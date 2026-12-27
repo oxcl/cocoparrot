@@ -4,6 +4,7 @@ import type { Owner } from "../caller";
 import { again, Conflict } from "../db";
 import { OF_ASSISTANTS } from "../items";
 import { now, type AppEnv } from "../lib";
+import { dueItems } from "./due";
 import { ITEM_COLUMNS, readItem, type Item, type ItemRow } from "./read";
 import { nextBatch, rank, topUp } from "./rank";
 
@@ -44,11 +45,12 @@ export function getToday(env: AppEnv, owner: Owner, more = false): Promise<Today
 		const shown = ranked.filter((id) => batch.includes(id));
 		const updates = open.filter((i) => i.section === "update").reverse();
 		const read = (rows: Row[]) => Promise.all(rows.map((row) => readItem(env, owner, row)));
-		const [top, todo, news] = await Promise.all([
+		const [due, top, todo, news] = await Promise.all([
+			dueItems(env),
 			read(open.filter((i) => TOP.includes(i.type))),
 			read(shown.map((id) => todos.find((t) => t.id === id)!)),
 			read([...updates.filter((i) => i.type !== "rejected"), ...updates.filter((i) => i.type === "rejected")]),
 		]);
-		return { top, todo, remaining: ranked.length - shown.length, updates: news };
+		return { top: [...top, ...due], todo, remaining: ranked.length - shown.length, updates: news };
 	});
 }

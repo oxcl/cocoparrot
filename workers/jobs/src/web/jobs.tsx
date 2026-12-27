@@ -3,6 +3,7 @@ import {
 	Area, backTo, Button, Choice, Empty, Fold, Form, FormEnd, Group, Line, ListHead, pathOf, PickItem, PickList, Pill, Pills, SelectionAction, SelectionBar, SelectionMenu, Split, TabLinks, textOf, textsOf, View, type HeadProps,
 } from "@coco/web-ui/pages";
 import { useContext, type Child } from "hono/jsx";
+import { deleteJobs } from "../jobs/deleting";
 import { jobRow } from "../jobs/facts";
 import { saveJob } from "../jobs/save";
 import { setStatus, type Status } from "../jobs/status";
@@ -72,6 +73,7 @@ function JobActions(at: { back: string; all: string; clear: string }) {
 						Change status
 					</Button>
 				</SelectionMenu>
+				<SelectionAction icon="trash" label="Delete" name="to" value="deleted" />
 			</SelectionBar>
 		);
 	return (
@@ -235,6 +237,13 @@ export function jobListPages(web: Web): void {
 
 	onPost(web, "/jobs/change", async (c, form) => {
 		const to = textOf(form, "to");
+		if (to === "deleted") {
+			const ids = textsOf(form, "ids");
+			if (!ids.length) throw new HttpError(400, "No job is selected");
+			await deleteJobs(c.env, c.var.owner, ids);
+			const back = backTo(form.get("back"), "/jobs");
+			return { to: ids.some((id) => back.includes(id)) ? "/jobs" : back, says: `${count(ids.length, "job")} deleted` };
+		}
 		const chosen = to === "chosen";
 		const status = JOB_STATUSES.find((s) => s.id === (chosen ? textOf(form, "status") : to))?.id;
 		if (!status) throw new HttpError(400, "Choose a status");

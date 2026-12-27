@@ -84,7 +84,8 @@ also when the owner has since edited, moved or deleted that material (the answer
 interviewed }`. `priority`: 1 (last) to 5 (first), or null, which counts as 3. `interviewed`: its application got as far as an interview, whatever came of it.
 `needsDetails`: its company, title or posting isn't known yet (then `""`), because the owner added a bare link or text.
 **Job (full)** adds `source, language, visa, deadline, posting, reasons, foundBy, run: {id, purpose}|null, notes, research:
-{product, stack, news, funding, blog, github, contactsNote, researchedAt}|null, contacts: [{id, name, role, link, facts, matching}], cv, answers,
+{product, stack, news, funding, blog, github, contactsNote, researchedAt}|null, contacts: [{id, name, role, link, facts, matching, own}] (`own`: kept by the owner on this job, first; else
+found by research for the company), cv, answers,
 followUpAt, nextStep` (one sentence), `items` (its open Today items; owner only), `activity` (newest 30; owner only).
 `cv`: `{ headline, intro, sections, entries: [{ id, heading, bullets: [Bullet], coursework? }], skillGroups: [{id, name, items}], photo: no|yes|missing, letter, pdf: {hash, size}|null }`.
 `photo`: whether it is made with the owner's photo; `missing` when it should be and there is none yet.
@@ -126,9 +127,12 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `POST /jobs` M, `jobs` | see "Saving a job" |
 | `GET /jobs/:id` M, `judge` (others see jobs through their work) | |
 | `PUT /jobs/:id/priority` M, `judge` | `{ priority }` → `{ id, priority }`; 409 for a job that isn't active |
-| `PUT /jobs/:id` M | any subset of title, company, location, salary, language, visa, deadline, postedOn, url, posting → Job. 409 for another job's address, and for another company while it is being researched (`shortlisted`) |
+| `PUT /jobs/:id` M | any subset of title, company, location, salary, language, visa, deadline, postedOn, url, posting → Job. 409 for another job's address, and for another company while it is being researched (`shortlisted`). The owner also `submittedAt` (not null, not in the future; 409 before it was sent) and `followUpAt` (null: never; 409 unless `submitted`, `interview` or `offer`) |
 | `POST /jobs/status` M | `{ ids: [..100], status, reason? }` → `{ changed }`: all of them or, when one can't have it, none. Jobs that have it already don't count |
-| `POST /jobs/:id/submitted` | the owner sent it → `{ ok: true }` |
+| `POST /jobs/:id/submitted` | `{ submittedAt?, followUpAt? }`: the owner sent it → `{ ok: true }`. Left out: now, and a week later; `followUpAt: null`: no reminder. The body may be `{}` but not missing |
+| `POST /jobs/delete` | `{ ids: [..100] }` → `{ ok: true }`: all of them, or none. A deleted job is closed, what waited for it ends, its address is free again, and nothing reads it any more |
+| `POST /jobs/:id/people` | `{ id, name, role?, link?, facts? }` → the person. `PUT /people/:id` takes any of the fields, `DELETE /people/:id` removes one |
+| `GET /reminders` | `{ jobs: [{ id, title, company, url, deadline, followUpAt }] }`: the days to come that Coco Calendar on the phone rings for. `deadline` only of jobs not sent, and only while no agent is connected |
 | `POST /jobs/move` | see "Jobs from the phone" → `{ ok: true }` |
 | `GET /jobs/:id/cv.pdf` | the exact file: the one that was sent, else the one that would be sent now. 409 saying what is missing while there can't be one, 404 when none was sent from here |
 | `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. The owner's is a message to Coco, and mostly answered when this returns ("Talking to Coco"); while no agent is connected it is only a note. `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |
@@ -170,7 +174,7 @@ it (`POST /activity/123/undo`). It is left out when nothing changed. Undoing ans
 Every change writes one `activity` row in the same batch as the change itself, with the changed fields `before` and
 `after`: flat, by API name, an entry's `data` fields next to `onCv`, plus `deleted` when a row was added, deleted or
 came back. A change that changes nothing writes none; phones and "last seen" aren't changes. Undoable (`canUndo`): edits, adds and deletes of basics, languages, resumes, entries, material, bullets, documents, notes,
-form answers (until the job is sent), searches and their lists, settings and job fields, and job status changes. Deleting only marks a row deleted, so undo brings it back
+form answers (until the job is sent), searches and their lists, settings and job fields, job status changes, people, and adding (by the owner) and deleting jobs. Deleting only marks a row deleted, so undo brings it back
 (an entry comes back with what was in it).
 
 Activity ids are numbers, newest highest; `next` is the `before` of the following page, or null. One row alone is the first
@@ -227,8 +231,8 @@ be `shortlisted`, `preparing` or `ready` (409). Setting one:
 | `shortlisted` (what the verdict `apply` does) | company researched in the last 30 days: straight on to `preparing`; else Research work for the company (failed Research work of it starts over) |
 | `preparing` | Write work |
 | `ready` | needs a CV with nothing open; the PDF is made and a Submit item created. Otherwise 409 saying what is missing |
-| `submitted` | owner only. Freezes the CV file and answers, creates a Message item per contact, starts the 7-day follow-up timer |
-| `interview` | a Prepare item; ends the follow-up timer. By an agent: also an `interview` update |
+| `submitted` | owner only. Freezes the CV file and answers, creates a Message item per contact, starts the follow-up timer: 7 days, or the day the owner chose |
+| `interview` | a Prepare item; ends the follow-up timer, until the owner sets another day. By an agent: also an `interview` update |
 | `rejected` | by an agent: a `rejected` update |
 | `skipped`, `offer`, `closed` | nothing more |
 
@@ -260,8 +264,8 @@ lets go of each once it was answered; what is refused stays on the phone, and th
 - the body is the job: `id, title, company, location, salary, language, visa, postedOn, deadline, url, posting, status,
   statusReason, createdAt, submittedAt, followUpAt, contacts: [{id, name, role, link, facts}], notes: [{id, text, createdAt}],
   history: [{at, summary}]`. No fact is needed. Sent again, it is there once;
-- its notes keep their dates and count as heard: Coco doesn't answer them. Contacts become notes, because the ones here are the
-  company's and give way to what research finds. Its history becomes `activity` rows that can't be undone;
+- its notes keep their dates and count as heard: Coco doesn't answer them. Its contacts become the job's own people,
+  which research never touches. Its history becomes `activity` rows that can't be undone;
 - a saved one starts work as an added one does;
 - a job with the same address that is here already stays as it is; what the phone had goes onto it as notes.
 
@@ -367,11 +371,15 @@ one line, `why` the reason, `data` is everything required to do it:
 | `answer` | `question, reason` | `answer { text }` → `{ ok, entryId }`, `dismiss` (not needed) |
 | `submit` | `url, details: [{name, text}] (name, this application's email, phone, location, links), pdf, letter, answers: [{question, text}], deadline` | (`POST /jobs/:id/submitted`) |
 | `message` | `contact: {name, role, link, facts, matching}` | `done`, `dismiss` |
-| `followup` | `submittedAt, contacts` | `done`, `dismiss` |
+| `followup` | `submittedAt, contacts` | `done`, `dismiss`, `later` (again in a week) |
+| `deadline` | `url, deadline` | `dismiss` (closes the job: not applied), or `POST /jobs/:id/submitted` |
+| `offer` | | `accept`, `decline`; both close the job |
 | `prepare` | the job page is the brief | `done` |
 | `rejected`, `confirmed`, `interview`, `quiet`, `failed` | `text` (what was said about it; `""` when `title` and `job` say it all) | `done` ("Got it"); `failed` also `retry` |
 
-- `top`: `reply` and `prepare`, always shown, not counted.
+- `top`: `reply`, `prepare`, `offer` and `deadline`, always shown, not counted.
+- `deadline` and `offer` aren't kept anywhere: they are worked out from the job when Today is read (`src/today/due.ts`; id `deadline:<job>`),
+  a deadline from 3 days before, and only while no agent is connected. Its `title` counts days by UTC; the app says it by the phone's day.
 - `todo`: the current batch, at most 5. The first open fills it, and a batch of fewer than 5 is topped up. Finished items
   leave and nothing takes their place; when it is empty `POST /today/more` loads the next 5. `remaining` = open to-dos not shown.
   `more` answers the same shape as `GET /today`.

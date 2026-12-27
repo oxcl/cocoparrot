@@ -20,14 +20,24 @@ interface JobsSource {
 
   suspend fun setJobStatus(change: StatusChange): Changed<StatusChanged>
 
-  /** The application was sent. */
-  suspend fun submitted(jobId: String): Changed<Unit>
+  /** The application was sent, as [sent] says; null: just now, and to be followed up as is usual where the jobs are kept. */
+  suspend fun submitted(jobId: String, sent: Sent? = null): Changed<Unit>
+
+  /** Removes these jobs with everything on them. */
+  suspend fun deleteJobs(ids: Collection<String>): Changed<Unit>
 
   suspend fun addNote(jobId: String, note: NewNote): Changed<Note>
 
   suspend fun saveNote(id: String, text: String): Changed<Note>
 
   suspend fun deleteNote(id: String): Changed<Unit>
+
+  /** Somebody the person knows at a job. */
+  suspend fun addPerson(jobId: String, person: Contact): Changed<Unit>
+
+  suspend fun savePerson(jobId: String, person: Contact): Changed<Unit>
+
+  suspend fun deletePerson(jobId: String, id: String): Changed<Unit>
 
   suspend fun today(): Today
 

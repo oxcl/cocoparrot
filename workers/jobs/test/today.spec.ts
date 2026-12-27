@@ -228,7 +228,7 @@ describe("time", () => {
 			expect(said().size).toBe(0);
 			await Promise.all([runTasks(e, at + 7 * DAY + 1000), runTasks(e, at + 7 * DAY + 1000)]);
 			await runTasks(e, at + 9 * DAY);
-			expect([...said()]).toEqual(["2 applications had no answer for a week. Follow up?"]);
+			expect([...said()]).toEqual(["Time to follow up on 2 applications"]);
 			const { todo } = await today();
 			expect(todo.map((i: { type: string }) => i.type)).toEqual(["followup", "followup"]);
 			expect(todo[0].data).toEqual({ submittedAt: expect.any(Number), contacts: [] });

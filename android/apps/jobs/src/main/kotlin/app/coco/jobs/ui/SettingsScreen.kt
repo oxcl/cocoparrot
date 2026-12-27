@@ -23,6 +23,7 @@ import androidx.navigation3.runtime.NavKey
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.SyncRow
 import app.coco.core.onboarding.rememberAccess
+import app.coco.core.push.CocoPush
 import app.coco.core.ui.IconTile
 import app.coco.core.ui.ItemCard
 import app.coco.core.ui.SecondaryButton
@@ -41,6 +42,7 @@ import app.coco.jobs.OpenWebsiteHook
 import app.coco.jobs.data.Device
 import app.coco.jobs.data.Registration
 import app.coco.jobs.data.failure
+import app.coco.jobs.data.followUpsArePushed
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -50,6 +52,7 @@ fun SettingsScreen(go: (NavKey) -> Unit, onBack: (() -> Unit)?) {
   val context = LocalContext.current
   val control = LocalServer.current.control
   val assisted = assisted()
+  val push by CocoPush.choice.collectAsStateWithLifecycle()
   val settings by control.settings.collectAsStateWithLifecycle()
   val phones by control.phones.collectAsStateWithLifecycle()
   val error = rememberLoading(Unit) {
@@ -63,6 +66,7 @@ fun SettingsScreen(go: (NavKey) -> Unit, onBack: (() -> Unit)?) {
     settings?.let { now -> SETTING_FIELDS.filter { assisted || it.id != GUIDE_TEXT }.forEach { field -> item { FieldCard(field, now.text(field.id)) { go(EditSetting(field.id)) } } } }
     item { ItemCard("Keep your website up to date", { go(OpenWebsiteHook) }, snippet = "Your website is sent your resumes whenever they change.") }
     if (!assisted) {
+      item { RemindersSection(followUpsArePushed(push)) }
       item { AssistantsEntry { go(OpenAgents) } }
       item { ItemCard("Activity", { go(OpenHistory) }, snippet = "Everything you did. Most of it can be undone.") }
     }
