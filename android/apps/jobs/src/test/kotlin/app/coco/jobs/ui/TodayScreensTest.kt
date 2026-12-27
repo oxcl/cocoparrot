@@ -6,7 +6,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
@@ -14,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -235,7 +233,7 @@ class TodayScreensTest : ScreenTest() {
   @Test fun oneThatIsLeftUndoneHoldsNothingBack() {
     today(TO_WRITE_TO, QUESTION, REWRITE_LINE, TO_SUBMIT, TO_FOLLOW_UP.copy(id = "t20", title = "Ask the first"), TO_FOLLOW_UP.copy(id = "t21", title = "Ask the second"), TO_FOLLOW_UP)
     rule.onNodeWithText("7 to do").assertExists()
-    rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(TO_FOLLOW_UP.title))
+    scrollTo(TO_FOLLOW_UP.title)
     open(TO_FOLLOW_UP)
     press("Not needed")
     waitFor("6 to do")
