@@ -270,7 +270,7 @@ function takeBack(said) {
 /** `said` changes later, as the speakers are found out: it gets a `redraw`. `ended`: when the last word was over. `early`: what was
  *  decided before ElevenLabs said that the sentence is over. */
 function showSaid(said, ended, early) {
-	const line = { said, at: Date.now(), times: { ended, written: performance.now() }, verdict: el("div", { class: "verdict" }, el("small", {}, "…")), shown: el("div", { class: "answer", hidden: true }) };
+	const line = { said, at: Date.now(), times: { ended, drafted: Math.max(ended, said.drafted ?? performance.now()), written: performance.now() }, verdict: el("div", { class: "verdict" }, el("small", {}, "…")), shown: el("div", { class: "answer", hidden: true }) };
 	conversation.push(line);
 	const parts = el("div", { class: "parts" });
 	line.card = el("article", {}, parts, line.verdict, line.shown);
@@ -411,7 +411,7 @@ async function reply(line) {
 function drawTimes(chart, { ended, drafted, written, known, asked, first, done }, called) {
 	const from = ended ?? asked;
 	const steps = [
-		...(ended === undefined ? [] : drafted ? [["Scribe writes it", ended, drafted], ["Clef and pause", drafted, asked]] : [["End of speech", ended, written], ["Voice check", written, known], [`For ${called}?`, known, asked]]),
+		...(ended === undefined ? [] : !written ? [["Scribe writes it", ended, drafted], ["Clef and pause", drafted, asked]] : [["Scribe writes it", ended, drafted], ["Scribe waits", drafted, written], ["Voice check", written, known], [`For ${called}?`, known, asked]]),
 		["First word", asked, first],
 	];
 	const slowest = steps.reduce((a, b) => (b[2] - b[1] > a[2] - a[1] ? b : a));

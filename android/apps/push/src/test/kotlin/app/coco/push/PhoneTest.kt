@@ -46,7 +46,7 @@ class PhoneTest {
   @Test fun itSaysWhatItNeeds_andOpensTheSetUp() {
     compose.onNodeWithText("It needs a server of yours").assertIsDisplayed()
     compose.onNodeWithText("Set up").performClick()
-    compose.onNodeWithText("1. Let the app in").performScrollTo().assertIsDisplayed()
+    compose.onNodeWithText("Sign in with Cloudflare").performScrollTo().assertIsDisplayed()
   }
 
   @Test fun anAppThatAsks_isToldToWait_andListed() {
