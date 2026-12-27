@@ -1,9 +1,9 @@
 import type { AiBinding } from "@coco/ai-sdk";
 import type { AuthBinding } from "@coco/auth-sdk";
 import type { CalendarServiceMethods } from "@coco/calendar-sdk";
-import type { PushEnv } from "@coco/push";
+import type { PushHubEnv } from "@coco/push";
 
-export interface Env extends MsEnv, PushEnv {
+export interface Env extends MsEnv, PushHubEnv {
   DB: D1Database;
   /** Coco Auth over RPC (users, sessions, API keys). */
   AUTH: AuthBinding;

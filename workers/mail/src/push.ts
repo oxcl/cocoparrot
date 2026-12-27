@@ -45,7 +45,7 @@ export async function setPush(env: Env, who: { sessionId: string; userId: number
   const [before] = await devices(env, "session_id=?", who.sessionId);
   const now = Date.now();
   await env.DB.batch([
-    // One Firebase token is one phone: an earlier sign-in on it lets go.
+    // One address is one phone: an earlier sign-in on it lets go.
     env.DB.prepare("DELETE FROM devices WHERE token=? AND session_id<>?").bind(push.token, who.sessionId),
     // Phones that let go before signing out leave a row behind.
     env.DB.prepare("DELETE FROM devices WHERE transport='none' AND last_seen<=?").bind(now - PUSH_MAX_IDLE_MS),

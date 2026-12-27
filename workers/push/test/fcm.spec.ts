@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { base64, fromBase64url, utf8Decode } from "../src/encoding";
+import { base64, fromBase64url, utf8Decode } from "@coco/worker-kit";
 import { clearGoogleTokenCache, createFcm, FCM_SCOPE, isUnregistered, parseServiceAccount, serviceAccountJwt, type ServiceAccount } from "../src/fcm";
 
 async function serviceAccount(email = "push@proj.iam.gserviceaccount.com") {

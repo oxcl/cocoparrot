@@ -1,7 +1,7 @@
 // The phone's own endpoints (docs/mail/API.md §6b). A device is one Coco Auth session of the app; the caller is already
 // authenticated and permitted by the app's middleware. The same contract as messenger's /api/device.
 import type { Identity } from "@coco/auth-sdk";
-import { connectSocket, parsePushRegistration, refuseUnsupported, supportedTransports } from "@coco/push";
+import { connectSocket, parsePushRegistration, TRANSPORTS } from "@coco/push";
 import { readJsonObject } from "@coco/worker-kit";
 import { Hono } from "hono";
 import type { AppVars } from "./keys";
@@ -27,10 +27,8 @@ deviceApi.put("/push", async (c) => {
   const body = await readJsonObject(c);
   const push = parsePushRegistration(body);
   if (body.preview !== undefined && typeof body.preview !== "boolean") return c.json({ error: "preview must be true or false" }, 400);
-  const refused = refuseUnsupported(c.env, push);
-  if (refused) return refused;
   await setPush(c.env, c.var.session, push, body.preview !== false);
-  return c.json({ ok: true, pushTransports: supportedTransports(c.env) });
+  return c.json({ ok: true, pushTransports: TRANSPORTS });
 });
 
 /** The phone's own push connection (transport "socket"), held by its PushHub object. */

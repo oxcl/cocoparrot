@@ -236,15 +236,13 @@ agents). Same contract as messenger's (`docs/messenger/API.md` §5); transports 
 
 ### Choosing how pushes arrive
 ```
-PUT /api/device/push   { "transport": "fcm" | "socket" | "none", "token"?: "<FCM token, only with fcm>", "preview"?: true }
-  → 200 { "ok": true, "pushTransports": ["socket", "fcm"] }
-  → 409 { "error": "push_unsupported", "message", "pushTransports" }   this server can't deliver that way; nothing changes
-  → 400 malformed
+PUT /api/device/push   { "transport": "socket" | "unified" | "none", "token"?: "<the address, only with unified>", "preview"?: true }
+  → 200 { "ok": true, "pushTransports": ["socket", "unified"] }
+  → 400 malformed; nothing changes
 ```
-Call it after signing in, at every start and whenever FCM gives a new token. `fcm` is listed only on a server with a
-Firebase key. `none` means the phone asks by itself (below); it is also how the phone lets go before signing out.
+Call it after signing in, at every start and when the address changes. `none` means the phone asks by itself (below); it is also how the phone lets go before signing out.
 `preview:false` leaves the content (`title`, `who`, `snippet`) out of the payload (the notification then only carries ids).
-One FCM token is one device: registering it from a new sign-in removes the old one. Choosing another transport ends the
+One address is one device: registering it from a new sign-in removes the old one. Choosing another transport ends the
 previous one (the socket closes with `4001` and what waited in it is forgotten).
 
 ### The phone's own connection (`socket`)
@@ -274,11 +272,10 @@ buzzes the phone), at most 5 per device for one batch of arrivals, and only if
 Before every push the server asks Coco Auth that the session is still live. A device whose session ended, or whose user
 is disabled or gone, is removed (and its socket closed); disabling a person or resetting their password does that at
 once. A user without the `mail` app gets nothing. A smaller grant or a removed account takes the waiting mail with it.
-Devices that made no request for 30 days (Coco Auth's sign-in idle lifetime) are skipped. Tokens that FCM reports as
-unregistered are removed. `GET /api/push/log` (owner) lists the last 100 registrations, sends, skips and drops.
+Devices that made no request for 30 days (Coco Auth's sign-in idle lifetime) are skipped. Addresses that
+are gone are removed. `GET /api/push/log` (owner) lists the last 100 registrations, sends, skips and drops.
 
-**Payload**: the shared `kind=item` data message (no notification block, the app builds it), over FCM with Android
-priority `high`. All values are strings:
+**Payload**: the shared `kind=item` data message (the app builds the notification). All values are strings:
 ```
 kind: "item", app: "mail"
 id: "<accountId>:<messageId>", container: "<accountId>", containerName: account email, thread: "<accountId>:<threadId>"
@@ -287,10 +284,6 @@ title (subject), who (sender as written), snippet      (only when preview=true)
 data: JSON { account_id, account_email, id, thread_id, internal_date, tier }   (ids only, never content)
 ```
 Open the message with `GET /api/messages/<account_id>/<id>`.
-
-**Server setup for Google push (owner, once):** Firebase console → Project settings → Service accounts → "Generate new
-private key", then `wrangler secret put FCM_SERVICE_ACCOUNT` and paste the whole JSON. The service account needs the
-"Firebase Cloud Messaging API (V1)" enabled on the project. Without it phones use `socket` or `none`.
 
 ## 6c. Own domains and aliases
 

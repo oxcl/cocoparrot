@@ -3,7 +3,7 @@ import { exports } from "cloudflare:workers";
 import { fakeApiKey } from "@coco/auth-sdk/testing";
 import type { McpServiceMethods } from "@coco/worker-kit";
 import { describe, expect, it } from "vitest";
-import { appEnv, alert, BASE, byId, calendar, capturePushes, event, MALLORY, phone, registerFcm, sync, userPool, v1 } from "./helpers";
+import { appEnv, alert, BASE, byId, calendar, capturePushes, event, MALLORY, phone, pushToken, registerUnified, sync, userPool, v1 } from "./helpers";
 
 const nextUser = userPool(385);
 const service = exports.McpService as unknown as McpServiceMethods;
@@ -13,7 +13,7 @@ const ask = async (userId: number, method: string, params: object = {}): Promise
 async function someone() {
 	const userId = nextUser();
 	const p = await phone(userId);
-	await registerFcm(p.token, `fcm-token-${userId}`, { installationId: `mcp-installation-${userId}`, name: "Phone", timeZone: "Europe/Berlin" });
+	await registerUnified(p.token, pushToken(`${userId}`), { installationId: `mcp-installation-${userId}`, name: "Phone", timeZone: "Europe/Berlin" });
 	const use = async (name: string, args: object = {}): Promise<any> => {
 		const { result } = await ask(userId, "tools/call", { name, arguments: args });
 		const { text } = result.content[0];
@@ -59,7 +59,7 @@ describe("reminders", () => {
 			expect(at).toContain(made.start);
 			expect(made).toMatchObject({ kind: "reminder", title: "Turn off the stove", done: false, rings: [`${made.start} (alarm)`] });
 			expect(made.warning).toBeUndefined();
-			expect(pushes).toEqual([{ token: `fcm-token-${userId}`, data: { kind: "sync", app: "calendar" } }]);
+			expect(pushes).toEqual([{ token: pushToken(`${userId}`), data: { kind: "sync", app: "calendar" } }]);
 			const row = byId((await sync(token, { cursor })).events, made.id);
 			expect(row).toMatchObject({ kind: "reminder", doneAt: null, start: made.start, end: made.start, timeZone: "Europe/Berlin", busy: false, alerts: [alert(0, "alarm")] });
 		});

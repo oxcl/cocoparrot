@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { AppEnv } from "../src/lib";
 import { pushToUser, syncPush } from "../src/push";
 import {
-	ALICE, BASE, MALLORY, NONE, OWNER, SOCKET, capturePushes, connect, fcmPhone, installationId, phone, pill, register, sessionIdOf, settle, signIn, socketRequest, sync, v1,
+	ALICE, BASE, MALLORY, NONE, OWNER, SOCKET, capturePushes, connect, unifiedPhone, installationId, phone, pill, pushToken, register, sessionIdOf, settle, signIn, socketRequest, sync, v1,
 } from "./helpers";
 
 const SYNC = { kind: "sync", app: "pills" };
@@ -24,29 +24,16 @@ describe("registration", () => {
 		expect((await put(token, SOCKET)).data).toEqual({ ok: true, pushTransports: ["socket", "unified"] });
 		await register(token, { installationId: installation });
 		expect(await pushOf(token, deviceId)).toBe("socket");
-		await capturePushes(async () => {
-			const r = await register(token, { installationId: installation, push: { transport: "fcm", token: "fcm-token-1234" } });
-			expect(r.data).toEqual({ deviceId, pushTransports: ["socket", "unified", "fcm"] });
-		});
+		const r = await register(token, { installationId: installation, push: { transport: "unified", token: pushToken() } });
+		expect(r.data).toEqual({ deviceId, pushTransports: ["socket", "unified"] });
 		expect((await put(token, NONE)).status).toBe(200);
 		expect(await pushOf(token, deviceId)).toBe("none");
 		await remove(token, deviceId);
 	});
 
-	it("answers 409 to a transport it can't deliver and keeps the previous one", async () => {
-		const a = await phone(OWNER, SOCKET);
-		const want = { transport: "fcm", token: "fcm-token-1234" };
-		for (const r of [await put(a.token, want), await register(a.token, { installationId: a.installation, push: want })]) {
-			expect(r.status).toBe(409);
-			expect(r.data).toMatchObject({ error: "push_unsupported", pushTransports: ["socket", "unified"] });
-		}
-		expect(await pushOf(a.token, a.deviceId)).toBe("socket");
-		await remove(a.token, a.deviceId);
-	});
-
 	it("refuses what isn't a registration, a phone that isn't registered, and anything but a session's Bearer token", async () => {
 		const a = await phone(OWNER);
-		for (const push of [{ transport: "pigeon" }, { transport: "fcm" }, {}, "socket", null]) {
+		for (const push of [{ transport: "pigeon" }, { transport: "unified" }, { transport: "fcm", token: "fcm-token-1234" }, {}, "socket", null]) {
 			expect((await register(a.token, { installationId: a.installation, push })).status).toBe(400);
 			expect((await put(a.token, push)).status).toBe(400);
 		}
@@ -57,24 +44,24 @@ describe("registration", () => {
 		await remove(a.token, a.deviceId);
 	});
 
-	it("moves an FCM token to the phone that registered it last", async () => {
+	it("moves an address to the phone that registered it last", async () => {
 		await capturePushes(async () => {
-			const a = await fcmPhone(OWNER);
-			const b = await phone(ALICE, { transport: "fcm", token: a.fcmToken });
+			const a = await unifiedPhone(OWNER);
+			const b = await phone(ALICE, { transport: "unified", token: a.address });
 			expect(await pushOf(a.token, a.deviceId)).toBe("none");
-			expect(await pushOf(b.token, b.deviceId)).toBe("fcm");
+			expect(await pushOf(b.token, b.deviceId)).toBe("unified");
 			await remove(b.token, b.deviceId);
 		});
 	});
 
-	it("tells an FCM phone whose session ended once, then forgets it", async () => {
+	it("tells a phone reached through another app whose session ended once, then forgets it", async () => {
 		await capturePushes(async (pushes) => {
-			const a = await fcmPhone(OWNER);
+			const a = await unifiedPhone(OWNER);
 			await env.AUTH.logout(sessionIdOf(a.token));
 			const other = signIn();
 			await change(other);
 			await change(other);
-			expect(pushes.filter((p) => p.token === a.fcmToken).map((p) => p.data.notice)).toEqual(["signed-out"]);
+			expect(pushes.filter((p) => p.token === a.address).map((p) => p.data.notice)).toEqual(["signed-out"]);
 			expect(await pushOf(other, a.deviceId)).toBe("none");
 		});
 	});
@@ -179,18 +166,18 @@ describe("test notification", () => {
 		await capturePushes(async (pushes, control) => {
 			const connected = await phone(ALICE, SOCKET);
 			const away = await phone(ALICE, SOCKET);
-			const google = await fcmPhone(ALICE);
+			const through = await unifiedPhone(ALICE);
 			const s = await connect(connected.token);
 			const other = await connect((await phone(OWNER, SOCKET)).token);
 			const test = async () => (await v1(signIn(ALICE), "/test-push", { method: "POST", body: {} })).data;
 			expect(await test()).toEqual({ devices: 3, delivered: 2, waiting: 1 });
 			await settle();
 			expect(s.got[0]).toMatchObject({ kind: "notice", notice: "test" });
-			expect(pushes.map((p) => p.token)).toEqual([google.fcmToken]);
+			expect(pushes.map((p) => p.token)).toEqual([through.address]);
 			expect(other.got).toEqual([]);
 			control.fail = true;
 			expect(await test()).toEqual({ devices: 3, delivered: 1, waiting: 1 });
-			for (const p of [connected, away, google]) await remove(p.token, p.deviceId);
+			for (const p of [connected, away, through]) await remove(p.token, p.deviceId);
 		});
 	});
 });

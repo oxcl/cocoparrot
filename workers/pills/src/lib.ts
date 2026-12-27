@@ -6,8 +6,6 @@ export type AppEnv = Omit<Env, "AUTH" | "CALENDAR"> & {
 	AUTH: AuthBinding;
 	/** Missing on a server without Coco Calendar. */
 	CALENDAR?: Pick<CalendarServiceMethods, "pillsChanged">;
-	/** Firebase service-account JSON; unset = this server has no "fcm" push. */
-	FCM_SERVICE_ACCOUNT?: string;
 };
 
 /** This product's app name in Coco Auth: sessions must be opened for it, users need it in their apps. */

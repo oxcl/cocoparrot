@@ -5,6 +5,8 @@ import { env, SELF } from "cloudflare:test";
 import { fakeSessionToken } from "@coco/auth-sdk/testing";
 import { expect, vi } from "vitest";
 
+export { capturePushes, pushToken } from "@coco/push/testing";
+
 export const BASE = "https://messenger.test";
 export const json = { "content-type": "application/json" };
 export const OWNER_AUTH_ID = 1;
@@ -132,42 +134,6 @@ export const conv = (list: { items: any[] }, key: string) => list.items.find((i)
 
 /** PUT /api/device/push: how this phone gets its pushes. */
 export const setPush = (token: string, push: unknown) => device(token, "/push", { method: "PUT", body: JSON.stringify(push) });
-
-/** Turns FCM on with a throwaway service account and records the data messages sent, by FCM token. */
-export async function capturePushes<T>(fn: (pushes: { token: string; data: Record<string, string> }[]) => Promise<T>): Promise<T> {
-	const kp = (await crypto.subtle.generateKey(
-		{ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
-		true,
-		["sign", "verify"],
-	)) as CryptoKeyPair;
-	const der = new Uint8Array((await crypto.subtle.exportKey("pkcs8", kp.privateKey)) as ArrayBuffer);
-	let bin = "";
-	for (const b of der) bin += String.fromCharCode(b);
-	const e = env as unknown as { FCM_SERVICE_ACCOUNT?: string };
-	e.FCM_SERVICE_ACCOUNT = JSON.stringify({
-		project_id: "test",
-		client_email: "test@test",
-		private_key: `-----BEGIN PRIVATE KEY-----\n${btoa(bin)}\n-----END PRIVATE KEY-----`,
-	});
-	const pushes: { token: string; data: Record<string, string> }[] = [];
-	const realFetch = globalThis.fetch;
-	const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-		const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-		if (url.startsWith("https://oauth2.googleapis.com/")) return new Response(JSON.stringify({ access_token: "t", expires_in: 3600 }));
-		if (url.startsWith("https://fcm.googleapis.com/")) {
-			const { message } = JSON.parse(String(init?.body));
-			pushes.push({ token: message.token, data: message.data });
-			return new Response("{}");
-		}
-		return realFetch(input, init);
-	});
-	try {
-		return await fn(pushes);
-	} finally {
-		spy.mockRestore();
-		delete e.FCM_SERVICE_ACCOUNT;
-	}
-}
 
 /** Pushes are sent from waitUntil, after the response: give them a moment. */
 export const settle = () => new Promise((r) => setTimeout(r, 150));

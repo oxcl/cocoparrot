@@ -121,7 +121,6 @@ Secrets of `cocomail` (`npx wrangler secret list` in `workers/mail` shows what i
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes | Google Cloud console → APIs & Services → Credentials → the web OAuth client of your project. |
 | `PUBSUB_TOPIC`, `PUBSUB_SA_EMAIL` | optional (Gmail push; without them Gmail is polled) | `projects/<project>/topics/gmail-push` and the push subscription's service account, `pubsub-push@<project>.iam.gserviceaccount.com` (`docs/mail/README.md`, Google Cloud setup). |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | optional (Outlook) | already set if Outlook accounts are connected. Azure portal → App registrations → the app (client id; Certificates & secrets). |
-| `FCM_SERVICE_ACCOUNT` | optional (Google push for the phones that choose it; the phones' own connection needs no secret) | already set if push works. Firebase console of the mail app → Project settings → Service accounts → Generate new private key; `npx wrangler secret put FCM_SERVICE_ACCOUNT < key.json`, then delete the file. |
 | `API_TOKEN`, `SETUP_TOKEN` | **delete** | the old shared bearer token and the old owner setup; nothing reads them. |
 
 Migrate and deploy right after each other (between the two the running code and the schema don't match):
@@ -151,7 +150,6 @@ Secrets of `coco-messenger-api`:
 
 | Secret | Needed | How to get it |
 |---|---|---|
-| `FCM_SERVICE_ACCOUNT` | optional (Google push for the phones that choose it; the phones' own connection needs no secret) | already set if push works. Firebase console of the messenger app (`com.cocoparrot.messenger`) → Project settings → Service accounts → Generate new private key; `npx wrangler secret put FCM_SERVICE_ACCOUNT < key.json`, then delete the file. |
 | `WEB_PASSWORD`, `SESSION_SECRET` (and `WEB_USERNAME` if it is listed) | **delete** | the old web login; nothing reads them. |
 
 ```sh
@@ -169,9 +167,7 @@ drops the password columns and `api_keys`, rebuilds `devices` (now: one phone in
 paired with the old device tokens go, with everything they synced (lines, messages, read state, drafts, outbox, crash
 reports): a phone uploads its whole SMS store again after signing in, so nothing is lost or doubled.
 
-`0009_push_transport` turns the Firebase token of a device into a push registration (`push_transport`, `push_token`);
-phones with a token keep getting Google's push. The code before it doesn't know the new columns, so deploy right after
-migrating. The deploy also creates the `PushHub` Durable Object class (the phones' own connections); it needs nothing set
+The deploy also creates the `PushHub` Durable Object class (the phones' own connections); it needs nothing set
 up by hand.
 
 ## 4. Birthday
@@ -192,14 +188,13 @@ first, then give each user the app in the console (the owner has it already).
 ## 5. Pills
 
 Coco Hub rings the reminders on the phone, so the worker only stores and syncs. A push tells a phone to sync, so that
-an alarm answered on another device stops: over the phone's own connection (the `PushHub` Durable Object, created by the
-deploy) or, with the Firebase key, over Google's push.
+an alarm answered on another device stops: through Coco Hub, or over the phone's own connection (the `PushHub` Durable
+Object, created by the deploy).
 
 ```sh
 cd workers/pills
 npx wrangler d1 create coco-pills            # done for this account (`93dd0baa-…` in wrangler.jsonc)
 npx wrangler d1 migrations apply coco-pills --remote
-npx wrangler secret put FCM_SERVICE_ACCOUNT < key.json    # same service account as the others
 npx wrangler deploy
 cd ../..
 ```
@@ -229,12 +224,11 @@ cd workers/jobs
 npx wrangler d1 create coco-jobs             # done for this account (`5e0bc6b0-…` in wrangler.jsonc)
 npx wrangler d1 migrations apply coco-jobs --remote
 npx wrangler r2 bucket create coco-jobs      # documents, the photo and CV files; keep it private, no public address
-npx wrangler secret put FCM_SERVICE_ACCOUNT < key.json    # same service account as the others
 npx wrangler deploy
 cd ../..
 ```
 
-`FCM_SERVICE_ACCOUNT` is the only secret, and optional: without it phones use their own connection. A cron every 10 minutes
+It has no secrets. A cron every 10 minutes
 does what time alone brings about (follow-ups due, agents that went quiet, claims that ran out).
 
 Agents get their own keys: in the app, Control → Agents → Add. The key is shown once; "Share it with instructions" also
@@ -256,7 +250,6 @@ other calendars).
 cd workers/calendar
 npx wrangler d1 create coco-calendar        # done for this account: 7e836cdc-… (already in wrangler.jsonc)
 npx wrangler d1 migrations apply coco-calendar --remote
-npx wrangler secret put FCM_SERVICE_ACCOUNT < key.json    # same service account as the others; after the first deploy is fine
 cd ../..
 ```
 
@@ -286,8 +279,8 @@ Later deploys are ordinary ones, in either order unless the RPC contract changed
 Then give users the app in the console. The calendar APIs must be on for the OAuth clients Mail uses: enable the
 **Google Calendar API** in the Google Cloud project, and add the Graph permissions `Calendars.ReadWrite` and
 `Calendars.ReadWrite.Shared` to the Azure app. An account connected before its sign-in covered calendars has to be
-connected again in Mail. Phones are told to sync over Coco Hub, over their own connection (the `PushHub` Durable Object,
-created by the deploy) or, with the Firebase key, over Google's push.
+connected again in Mail. Phones are told to sync through Coco Hub, or over their own connection (the `PushHub` Durable Object,
+created by the deploy).
 
 ## 9. Coco Dialer
 

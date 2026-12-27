@@ -48,6 +48,4 @@
 		{ "tag": "v1", "new_sqlite_classes": ["PushHub"] },
 		{ "tag": "v2", "new_sqlite_classes": ["LiveHub"] },
 	],
-	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
-	//   FCM_SERVICE_ACCOUNT  (optional) Firebase service-account JSON: phones may also use Google's push ("fcm")
 }

@@ -1,5 +1,5 @@
 // The phones of a user: one row per installation, pointing at the Coco Auth session that is current.
-import { connectSocket, parsePushRegistration, refuseUnsupported, supportedTransports, type PushRegistration, type PushTransport } from "@coco/push";
+import { connectSocket, parsePushRegistration, TRANSPORTS, type PushRegistration, type PushTransport } from "@coco/push";
 import { HttpError } from "@coco/worker-kit";
 import { now, type AppEnv } from "./lib";
 import { endPushOf, PUSH_COLUMNS, setPush, type PushRow } from "./push";
@@ -36,8 +36,6 @@ export function parseRegistration(clientName: string, body: { installationId?: u
  * and what was held for the old one ends. Answers 409 `push_unsupported` without changing anything.
  */
 export async function registerDevice(env: AppEnv, userId: number, sessionId: string, r: Registration): Promise<Response> {
-	const refused = r.push && refuseUnsupported(env, r.push);
-	if (refused) return refused;
 	const t = now();
 	const find = () => env.DB.prepare(`SELECT ${PUSH_COLUMNS} FROM devices WHERE user_id = ? AND installation_id = ?`).bind(userId, r.installationId).first<PushRow>();
 	const before = await find();
@@ -54,7 +52,7 @@ export async function registerDevice(env: AppEnv, userId: number, sessionId: str
 	const ended = before && before.session_id !== sessionId ? [before, ...others] : others;
 	await Promise.all(ended.map((d) => endPushOf(env, d)));
 	if (r.push) await setPush(env, id, r.push);
-	return Response.json({ deviceId: id, pushTransports: supportedTransports(env) });
+	return Response.json({ deviceId: id, pushTransports: TRANSPORTS });
 }
 
 /** The phone registered with this session. */
@@ -69,10 +67,8 @@ async function deviceOfSession(env: AppEnv, userId: number, sessionId: string): 
 /** The phone chose another way to get its pushes. */
 export async function changePush(env: AppEnv, userId: number, sessionId: string, body: unknown): Promise<Response> {
 	const push = parsePushRegistration(body);
-	const refused = refuseUnsupported(env, push);
-	if (refused) return refused;
 	await setPush(env, (await deviceOfSession(env, userId, sessionId)).id, push);
-	return Response.json({ ok: true, pushTransports: supportedTransports(env) });
+	return Response.json({ ok: true, pushTransports: TRANSPORTS });
 }
 
 /** The phone's own push connection (transport "socket"), held by its PushHub object. */

@@ -54,9 +54,9 @@ Read it before changing anything that crosses a folder boundary.
 │   ├── calendar/            @coco/calendar: Gregorian + Shamsi dates, conversion, yearly and repeating dates, .ics
 │   ├── calendar-sdk/        @coco/calendar-sdk: the RPC types between the calendar, Mail, Birthday and Pills workers
 │   ├── live/                @coco/live: a change shows on every open screen at once (SHARED.md §13), the LiveHub Durable Object
-│   ├── push/                @coco/push: push transports to a phone (its own WebSocket, FCM), the PushHub Durable Object
+│   ├── push/                @coco/push: push transports to a phone (its own WebSocket, UnifiedPush), the PushHub Durable Object
 │   ├── web-ui/              @coco/web-ui: the look of every web page (components, stylesheet, script)
-│   └── worker-kit/          @coco/worker-kit: base64/crypto helpers, FCM sender, Hono error/security middleware
+│   └── worker-kit/          @coco/worker-kit: base64/crypto helpers, Hono error/security middleware
 ├── design/                  pictures of how the apps should look (the rules are in DESIGN.md)
 └── docs/
 ```

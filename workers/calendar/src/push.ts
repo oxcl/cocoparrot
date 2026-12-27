@@ -1,6 +1,6 @@
 // Telling the user's phones that something changed. The phones keep their own alarms, also offline; push is only the
 // "sync now" nudge, plus the test notice. The transports are @coco/push; the payload is docs/SHARED.md §5.
-import { deliver, endPush, isSupported, type PushRegistration, type PushTransport } from "@coco/push";
+import { deliver, endPush, type PushRegistration, type PushTransport } from "@coco/push";
 import { APP, now, type AppEnv } from "./lib";
 
 /**
@@ -18,7 +18,7 @@ export const testPush = { kind: "notice", app: APP, notice: "test", message: "Th
 export interface PushResult {
 	/** Phones that could have received it. */
 	devices: number;
-	/** Phones it was handed to: accepted by FCM, or written to an open socket. */
+	/** Phones it was handed to: accepted by the push service, or written to an open socket. */
 	delivered: number;
 	/** Phones that aren't connected now and get it when they connect. */
 	waiting: number;
@@ -54,15 +54,14 @@ export async function setPush(env: AppEnv, deviceId: string, push: PushRegistrat
 /**
  * Sends `data` to every phone of a user except the one signed in with `except` (the one that made the change).
  * A phone whose session ended gets nothing more until it registers again: it is told "signed out" once (unless the
- * user was disabled or lost access) and its registration ends. A token FCM no longer knows is forgotten.
+ * user was disabled or lost access) and its registration ends. An address that is gone is forgotten.
  */
 export async function pushToUser(env: AppEnv, userId: number, data: Record<string, string>, to: { except?: string } = {}): Promise<PushResult> {
-	const { results } = await env.DB.prepare(
+	const { results: phones } = await env.DB.prepare(
 		`SELECT ${PUSH_COLUMNS} FROM devices WHERE user_id = ? AND push_transport <> 'none' AND session_id IS NOT NULL AND (push_transport = 'socket' OR last_seen_at > ?)`,
 	)
 		.bind(userId, now() - PUSH_MAX_IDLE_MS)
 		.all<PushRow & { session_id: string }>();
-	const phones = results.filter((d) => isSupported(env, d.push_transport));
 	if (!phones.length) return { devices: 0, delivered: 0, waiting: 0 };
 
 	const alive = new Set((await env.AUTH.liveCredentials({ sessionIds: [...new Set(phones.map((d) => d.session_id))] })).sessionIds);

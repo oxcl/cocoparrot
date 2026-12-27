@@ -195,7 +195,7 @@ const rightName = (id: string): string => RIGHTS.find((r) => r.id === id)?.label
 
 /** How a phone is notified (docs/SHARED.md §5), and what that means. */
 const TRANSPORTS: Record<string, { label: string; meaning: string; tone: Tone }> = {
-	fcm: { label: "Google push", meaning: "Google delivers its notifications.", tone: "green" },
+	unified: { label: "Through Coco Hub", meaning: "Another app on the phone, such as Coco Hub, receives for all apps.", tone: "green" },
 	socket: { label: "Always connected", meaning: "The app stays connected and shows notifications itself.", tone: "green" },
 	none: { label: "No notifications", meaning: "The app asks for news when it is opened.", tone: "neutral" },
 };

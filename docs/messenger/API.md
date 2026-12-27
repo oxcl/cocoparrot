@@ -221,7 +221,7 @@ has sent it, it also appears in the conversation as a normal message.
 | `POST /users` `{ authUserId, grants?, feed? }` | owner | adds an existing Coco account (e.g. someone who only had mail) to messenger |
 | `PATCH /users/:id` `{ password?, disabled?, grants? }` | owner | `grants` replaces all grants (local). `password` and `disabled` are forwarded to Coco Auth and apply to **every** Coco app. Your own password: the Coco Auth console (it needs the current one). |
 | `PATCH /lines/:id` `{ label?, removed? }` | owner | rename or hide a line |
-| `GET /devices`, `DELETE /devices/:id` | owner (all), others (their own) | `push` = `"fcm"`, `"socket"` or `"none"` (§5); `paired: false` = the phone has no session here (sign in on it again). Removing a phone also ends its Coco Auth session and hides its lines. Its messages stay. |
+| `GET /devices`, `DELETE /devices/:id` | owner (all), others (their own) | `push` = `"unified"`, `"socket"` or `"none"` (§5); `paired: false` = the phone has no session here (sign in on it again). Removing a phone also ends its Coco Auth session and hides its lines. Its messages stay. |
 
 `grants: [{ line: 0 | <lineId>, read: true, send: false, organize: false }]`. Disabling a user (in Coco Auth: here or in
 the console) revokes its keys and sessions in every app and stops pushes to its phones (so does a new
@@ -244,14 +244,12 @@ Paired phones are told at once about what happens elsewhere, with the shared dat
 | `transport` | How it arrives | On the server |
 |---|---|---|
 | `"socket"` | the phone keeps its own WebSocket open to this server | always there |
-| `"fcm"` (`token` = the Firebase registration token) | Google's push | only with the `FCM_SERVICE_ACCOUNT` secret |
+| `"unified"` (`token` = the app's Web Push address, [`SHARED.md`](../SHARED.md) §5) | through Coco Hub or another app that receives for all | always there |
 | `"none"` | not at all, the phone checks now and then by itself | – |
 
-`push: { transport, token? }`: `token` is required for `fcm` and refused (`400`) for the others. Asking for a transport
-this server can't deliver: `409 { error: "push_unsupported", message, pushTransports }`, and nothing changes (a phone
-that was registering isn't registered). `pushTransports` lists what the server can deliver (`["socket"]` or
-`["socket", "fcm"]`). An FCM token belongs to one device: registering it on another one (another user on the same phone)
-turns push off on the previous one. A new transport later (ntfy, Gotify, a helper app) is one more sender in
+`push: { transport, token? }`: `token` is required for `unified` and refused (`400`) for the others. `pushTransports` lists
+what the server can deliver (`["socket", "unified"]`). An address belongs to one device: registering it on another one
+(another user on the same phone) turns push off on the previous one. A new transport later is one more sender in
 `packages/push` and one more transport in the app.
 
 Pushes go only to devices whose user is enabled and may use messenger, whose Coco Auth session is live (asked before
@@ -273,7 +271,7 @@ The messages:
 outlives its access token). Refused with `401` / `403` like every device call, `409 push_not_registered` when the phone's
 transport isn't `socket` (register it first), `426` when it isn't an upgrade.
 
-- Server → phone, a text frame per message: `{"id":"<opaque>","data":{…}}`, `data` being the same map Firebase carries.
+- Server → phone, a text frame per message: `{"id":"<opaque>","data":{…}}`, `data` being the map of §5 of SHARED.md.
 - Phone → server: `{"ack":"<id>"}` once it has handled the message. What isn't acked is kept and sent again, in order and
   with the same ids, on the next connect: at most the newest 200 messages of the last 3 days, and only the newest
   unacked `kind: "sync"`. The phone may therefore see a message twice and drops ids it has handled.

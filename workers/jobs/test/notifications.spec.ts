@@ -3,7 +3,7 @@ import { fakeApiKey, fakeSessionToken } from "@coco/auth-sdk/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { notify } from "../src/push";
 import type { AppEnv } from "../src/lib";
-import { agent, ALICE, askSocket, BASE, call, capturePushes, connect, installationId, ok, OWNER, phone, sessionIdOf, signIn } from "./helpers";
+import { agent, ALICE, askSocket, BASE, call, capturePushes, connect, installationId, ok, OWNER, phone, pushToken, sessionIdOf, signIn } from "./helpers";
 
 const t = signIn();
 const say = (message: string) => notify(env as unknown as AppEnv, "test", message);
@@ -19,8 +19,8 @@ describe("phones", () => {
 	it("register once per installation, with one transport", async () => {
 		await capturePushes(async () => {
 			const installation = installationId();
-			const one = await ok(signIn(), "POST", "/devices", { installationId: installation, name: "A", push: { transport: "fcm", token: "fcm-token-1" } });
-			expect(await listed(one.deviceId)).toEqual({ id: one.deviceId, name: "A", lastSeenAt: expect.any(Number), transport: "fcm" });
+			const one = await ok(signIn(), "POST", "/devices", { installationId: installation, name: "A", push: { transport: "unified", token: pushToken() } });
+			expect(await listed(one.deviceId)).toEqual({ id: one.deviceId, name: "A", lastSeenAt: expect.any(Number), transport: "unified" });
 			const again = await ok(signIn(), "POST", "/devices", { installationId: installation, name: "B", push: { transport: "socket" } });
 			expect(again.deviceId).toBe(one.deviceId);
 			expect(await listed(one.deviceId)).toMatchObject({ name: "B", transport: "socket" });
@@ -30,10 +30,11 @@ describe("phones", () => {
 
 	it("a token and a session belong to one phone", async () => {
 		await capturePushes(async () => {
-			const first = await phone("fcm", "fcm-token-2");
-			const second = await phone("fcm", "fcm-token-2");
+			const address = pushToken();
+			const first = await phone("unified", address);
+			const second = await phone("unified", address);
 			expect((await listed(first.deviceId)).transport).toBe("none");
-			expect((await listed(second.deviceId)).transport).toBe("fcm");
+			expect((await listed(second.deviceId)).transport).toBe("unified");
 			// The same sign-in under another installation id: it moved.
 			const moved = await register(second.token, { push: { transport: "socket" } });
 			expect(await listed(second.deviceId)).toBeUndefined();
@@ -44,18 +45,14 @@ describe("phones", () => {
 	it("hear what the server can do, and can only choose that", async () => {
 		const can = { pushTransports: ["socket", "unified"] };
 		expect((await register(signIn(), { push: { transport: "none" } })).data).toMatchObject(can);
-		const unsupported = await register(signIn(), { push: { transport: "fcm", token: "fcm-token-3" } });
-		expect([unsupported.status, unsupported.data]).toEqual([409, { error: "push_unsupported", message: expect.any(String), ...can }]);
 		const refused = async (body: object) => expect((await register(signIn(), body)).status, JSON.stringify(body)).toBe(400);
 		await refused({});
-		for (const transport of [undefined, null, "", "SOCKET", "ntfy", 1]) await refused({ push: { transport } });
+		for (const transport of [undefined, null, "", "SOCKET", "ntfy", "fcm", 1]) await refused({ push: { transport } });
 		for (const transport of ["socket", "none"]) await refused({ push: { transport, token: "somewhere" } });
 		await refused({ push: { transport: "socket" }, installationId: "short" });
-		await refused({ push: { transport: "socket" }, fcmToken: "fcm-token-3" });
-		await capturePushes(async () => {
-			expect((await register(signIn(), { push: { transport: "fcm", token: "fcm-token-3" } })).data.pushTransports).toEqual(["socket", "unified", "fcm"]);
-			for (const token of [undefined, "short"]) await refused({ push: { transport: "fcm", token } });
-		});
+		await refused({ push: { transport: "socket" }, token: "somewhere" });
+		expect((await register(signIn(), { push: { transport: "unified", token: pushToken() } })).data).toMatchObject(can);
+		for (const token of [undefined, "short"]) await refused({ push: { transport: "unified", token } });
 	});
 
 	it("are signed out when removed", async () => {
@@ -70,13 +67,13 @@ describe("phones", () => {
 	});
 });
 
-describe("notices through fcm", () => {
+describe("notices through another app", () => {
 	it("reach every phone, except where the session ended: that phone is told once", async () => {
 		await capturePushes(async (pushes) => {
 			const [here, ended] = [await phone(), await phone()];
 			await revoke(ended.token);
 			expect(await ok(t, "POST", "/test-push")).toEqual({ devices: 1 });
-			const to = (p: { pushToken?: string }) => pushes.filter((x) => x.token === p.pushToken).map((x) => x.data);
+			const to = (p: { address?: string }) => pushes.filter((x) => x.token === p.address).map((x) => x.data);
 			expect(to(here)).toEqual([{ kind: "notice", app: "jobs", notice: "test", message: expect.any(String) }]);
 			expect(to(ended)).toEqual([expect.objectContaining({ notice: "signed-out" })]);
 			await ok(t, "POST", "/test-push");
@@ -152,7 +149,7 @@ describe("notices through the socket", () => {
 			const choose = (transport: string, token?: string) => ok(p.token, "POST", "/devices", { installationId: p.installation, name: "Test phone", push: { transport, token } });
 			const c = await connect(p.token);
 			await say("one");
-			await choose("fcm", "fcm-token-4");
+			await choose("unified", pushToken());
 			expect(await c.closed()).toBe(4001);
 			expect((await askSocket(p.token)).status).toBe(409);
 			expect(await say("two")).toBe(1);

@@ -4,6 +4,8 @@ import type { ServiceError } from "@coco/calendar-sdk";
 import { vi } from "vitest";
 import type { AppEnv } from "../src/lib";
 
+export { capturePushes, pushToken } from "@coco/push/testing";
+
 export const BASE = "https://calendar.test";
 export const appEnv = env as unknown as AppEnv;
 let seq = 0;
@@ -80,30 +82,6 @@ export interface Route {
 	once?: boolean;
 }
 
-/** Turns FCM on with a throwaway service account and records the data messages sent, by FCM token. */
-export async function capturePushes<T>(fn: (pushes: { token: string; data: Record<string, string> }[]) => Promise<T>): Promise<T> {
-	const kp = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
-	const der = new Uint8Array((await crypto.subtle.exportKey("pkcs8", kp.privateKey)) as ArrayBuffer);
-	const e = env as unknown as { FCM_SERVICE_ACCOUNT?: string };
-	const key = btoa(String.fromCharCode(...der));
-	e.FCM_SERVICE_ACCOUNT = JSON.stringify({ project_id: "test", client_email: "test@test", private_key: `-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----` });
-	const pushes: { token: string; data: Record<string, string> }[] = [];
-	const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-		const url = String(input instanceof Request ? input.url : input);
-		if (url.startsWith("https://oauth2.googleapis.com/")) return Response.json({ access_token: "t", expires_in: 3600 });
-		if (!url.startsWith("https://fcm.googleapis.com/")) throw new Error(`unexpected request to ${url}`);
-		const { message } = JSON.parse(String(init?.body));
-		pushes.push({ token: message.token, data: message.data });
-		return new Response("{}");
-	});
-	try {
-		return await fn(pushes);
-	} finally {
-		spy.mockRestore();
-		delete e.FCM_SERVICE_ACCOUNT;
-	}
-}
-
-/** Registers a phone for Google's push, which only a server with the Firebase key takes. */
-export const registerFcm = (token: string, fcmToken: string, body: { installationId: string; name?: string; timeZone?: string }) =>
-	capturePushes(() => v1(token, "/devices", { body: { ...body, push: { transport: "fcm", token: fcmToken } } }));
+/** Registers a phone reached through another app on it, such as Coco Hub. */
+export const registerUnified = (token: string, address: string, body: { installationId: string; name?: string; timeZone?: string }) =>
+	v1(token, "/devices", { body: { ...body, push: { transport: "unified", token: address } } });

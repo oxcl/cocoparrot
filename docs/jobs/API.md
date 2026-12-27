@@ -147,8 +147,8 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `GET /connect` | `{ address, ways: [{ title, steps, command? }] }`: how an assistant is connected to the MCP server |
 | `GET`/`PUT /website-hook`, `POST /website-hook/send` | `{ url, secret, sentAt, problem }`; PUT takes `{ url }`, `""` ends it and forgets the secret. See [`WEBSITE.md`](WEBSITE.md) |
 | `GET /guide` | what agents read; the owner may add `?agent=<id>` to see it as that agent; without it, as a key with every right |
-| `GET /devices` | `{ devices: [{ id, name, lastSeenAt, transport }] }`, `transport`: `fcm`, `socket`, or `none` (it gets no notifications) |
-| `POST /devices` | `{ installationId, name, push: { transport, token? } }` → `{ deviceId, pushTransports }`: what this server can do. 409 `push_unsupported` with `pushTransports` for a transport it can't do. Also how the phone tells another choice |
+| `GET /devices` | `{ devices: [{ id, name, lastSeenAt, transport }] }`, `transport`: `unified`, `socket`, or `none` (it gets no notifications) |
+| `POST /devices` | `{ installationId, name, push: { transport, token? } }` → `{ deviceId, pushTransports }`: what this server can do. Also how the phone tells another choice |
 | `DELETE /devices/:id` | removes the phone and ends its sign-in; also how the app signs itself out |
 | `GET /push/socket` | the WebSocket of a phone that chose `socket` (docs/SHARED.md §5); only for its own session |
 | `POST /test-push` | a test notice to every phone → `{ devices }`, how many it went to |
@@ -476,6 +476,6 @@ worker, and what it wrote down before it began (`UNFINISHED`, `src/cv/file.ts`) 
 
 `AUTH` (Coco Auth), `DB`, `FILES` (R2, optional: documents, the photo, PDFs of CVs. Without it adding one is a 409 that says how to turn files on,
 and a finished application stays in preparing with that as its next step; the owner can mark it submitted all the same),
-`PUSH_HUB` (Durable Object `PushHub`). Variable `AUTH_CONSOLE_URL`: Coco Auth's public address, for the links to the account. Optional secret `FCM_SERVICE_ACCOUNT`.
+`PUSH_HUB` (Durable Object `PushHub`). Variable `AUTH_CONSOLE_URL`: Coco Auth's public address, for the links to the account.
 `GET /health` is open to anyone. Service binding `AI` (Coco AI, to answer the owner; optional). One cron, every minute (the Free plan has five per account): what the owner said and wasn't heard at once, and every tenth minute expired claims, follow-ups due, quiet agents,
 applications that became ready, sign-in codes that are too old, the owner's website.

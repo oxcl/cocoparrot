@@ -1,7 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import { hubFor } from "@coco/push";
 import { fakeApiKey, fakeSessionToken } from "@coco/auth-sdk/testing";
-import { clearGoogleTokenCache } from "@coco/worker-kit";
+import { clearGoogleTokenCache } from "../src/fcm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const BASE = "https://push.test";

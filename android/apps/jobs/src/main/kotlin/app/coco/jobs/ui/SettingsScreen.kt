@@ -118,7 +118,7 @@ private fun ColumnScope.Phones(phones: List<Device>?, current: String?) {
         SettingsNote("Last seen ${momentText(phone.lastSeenAt, use24Hour())}")
         SettingsNote(
           when (phone.transport) {
-            "fcm" -> "Notified through Google"
+            "unified" -> "Notified through Coco Hub"
             "socket" -> "Notified over its own connection"
             else -> "Gets no notifications"
           },

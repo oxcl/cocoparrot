@@ -148,7 +148,7 @@ web; the phones use `/sync`).
 
 ### Phones
 
-Phones are told that something changed through [`@coco/push`](../../packages/push): the transports (`fcm`, `socket`,
+Phones are told that something changed through [`@coco/push`](../../packages/push): the transports (`unified`, `socket`,
 `none`), the socket's protocol and the payload are [`docs/SHARED.md`](../SHARED.md) §5. The phone endpoints take a
 signed-in phone's access token as `Authorization: Bearer` (no cookies, no API key).
 
@@ -157,13 +157,12 @@ signed-in phone's access token as `Authorization: Bearer` (no cookies, no API ke
   installation takes the phone over, and what was held for the old one ends.
 - `PUT /push { transport, token? }` → `{ ok, pushTransports }`: the registered phone of this session changes its
   transport (403 when it isn't registered).
-- A transport this server can't do is `409 { error: "push_unsupported", pushTransports }` on either, and nothing changes.
 - `GET /push/socket` (WebSocket): the socket of the phone registered with this session. 403 without one, 409
   `push_not_registered` when its transport isn't `socket`, 426 without an upgrade.
 - `GET /devices` → `{ devices: [{ id, name, lastSeenAt, push }] }` (`push` is the transport). `DELETE /devices/:id`
   also closes the phone's socket. These two also work for the web app and agents.
 - `POST /test-push` → `{ devices, delivered, waiting }`: a test notice to all of the person's phones. `devices` could
-  have received it, `delivered` were handed it (accepted by FCM, or written to an open socket), `waiting` aren't
+  have received it, `delivered` were handed it (accepted by the push service, or written to an open socket), `waiting` aren't
   connected and get it when they are.
 - A phone whose Coco Auth session has ended gets the `signed-out` notice once, then its transport is `none`.
 

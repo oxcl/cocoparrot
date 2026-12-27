@@ -8,8 +8,6 @@ export type AppEnv = Omit<Env, "AUTH" | "MAIL" | "BIRTHDAY" | "PILLS"> & {
 	MAIL?: MailAccountsMethods;
 	BIRTHDAY?: BirthdayServiceMethods;
 	PILLS?: PillsServiceMethods;
-	/** Firebase service-account JSON; unset = this server has no "fcm" push. */
-	FCM_SERVICE_ACCOUNT?: string;
 };
 
 /** This product's app name in Coco Auth: sessions must be opened for it, users need it in their apps. */

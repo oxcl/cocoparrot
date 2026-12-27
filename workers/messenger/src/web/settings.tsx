@@ -1,4 +1,4 @@
-import { isSupported, type PushTransport } from "@coco/push";
+import type { PushTransport } from "@coco/push";
 import { Card, CardPage, Field, Item, Pill, Time, Toast } from "@coco/web-ui";
 import { Hono, type Context } from "hono";
 import type { Child } from "hono/jsx";
@@ -24,11 +24,8 @@ const DONE: Record<string, string> = {
 	enabled: "User enabled",
 	disabled: "User disabled",
 };
-/** How a phone gets its pushes, and whether they can't arrive because this server lost that way. */
-function pushFact(env: AppEnv, push: PushTransport): string {
-	const name = { fcm: "Google push", unified: "Through Coco Hub", socket: "Always connected", none: "Checks now and then" }[push];
-	return isSupported(env, push) ? name : `${name} (this server can't send it)`;
-}
+/** How a phone gets its pushes. */
+const PUSH: Record<PushTransport, string> = { unified: "Through Coco Hub", socket: "Always connected", none: "Checks now and then" };
 
 const done = (c: Context<WebEnv>, what: string) => c.redirect(`/settings?done=${what}`);
 
@@ -82,7 +79,7 @@ settings.get("/settings", requireLogin, async (c) => {
 						title={d.name}
 						facts={[
 							`${d.username} · ${d.lines.map((l) => l.name).join(", ") || "no lines"}`,
-							`${d.paired ? (d.online ? "Online" : "Offline") : "Signed out (sign in on the phone again)"} · ${pushFact(c.env, d.push)}`,
+							`${d.paired ? (d.online ? "Online" : "Offline") : "Signed out (sign in on the phone again)"} · ${PUSH[d.push]}`,
 						]}
 						actions={
 							<form method="post" action={`/settings/devices/${d.id}/remove`}>

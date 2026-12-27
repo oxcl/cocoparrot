@@ -9,8 +9,6 @@ export type AppEnv = Omit<Env, "AUTH" | "AI" | "FILES"> & {
 	AI?: AiBinding;
 	/** Documents, the photo and the PDFs of CVs. A server on Cloudflare's Free plan without a card has no R2, and none of these. */
 	FILES?: R2Bucket;
-	/** Firebase service-account JSON; unset = phones can't use Google's push here (their own socket always works). */
-	FCM_SERVICE_ACCOUNT?: string;
 };
 
 /** This product's app name in Coco Auth: sessions must be opened for it, users need it in their apps. */
