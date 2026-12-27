@@ -45,7 +45,8 @@ data class ServerBundle(
 
   @Serializable data class DurableObjectMigration(val tag: String, val newClasses: List<String> = emptyList(), val deletedClasses: List<String> = emptyList())
 
-  @Serializable data class Bucket(val binding: String, val name: String)
+  /** Where it keeps files (R2). An [optional] one is made only when the person asks for it ([ServerSetup.keepFiles]). */
+  @Serializable data class Bucket(val binding: String, val name: String, val optional: Boolean = false)
 
   @Serializable data class Database(val binding: String, val name: String, val migrations: List<Migration>)
 

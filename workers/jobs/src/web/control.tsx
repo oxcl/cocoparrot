@@ -6,7 +6,7 @@ import type { Child } from "hono/jsx";
 import { listActivity } from "../activity";
 import { listAgents } from "../agents";
 import { apiBase, ROUTES } from "../api";
-import { HttpError } from "../lib";
+import { HttpError, NO_FILES } from "../lib";
 import { listDevices, removeDevice } from "../devices";
 import { getGuide } from "../guide";
 import { notify } from "../push";
@@ -139,6 +139,9 @@ async function settingsPage(c: Ctx): Promise<Response> {
 						</Fold>
 					</>
 				)}
+			</Group>
+			<Group title="Files" about="Documents on your profile, your photo, and the PDFs of the CVs an assistant makes for a job.">
+				<p class="muted">{c.env.FILES ? "Your server keeps files, in Cloudflare's R2 storage. Making PDFs also needs Workers Paid." : `${NO_FILES}. Making PDFs also needs Workers Paid. Everything else works without.`}</p>
 			</Group>
 			<Group title="Phones" about="Where you are signed in to the app, and how each is notified. That is chosen on the phone itself, in its settings.">
 				{devices.length ? (

@@ -539,7 +539,8 @@ data class Run(
   val problems: String? = null,
 )
 
-@Serializable data class Me(val user: AuthUser, val agents: Int = 0)
+/** [files]: whether the server keeps any: documents, the photo, PDFs of CVs. */
+@Serializable data class Me(val user: AuthUser, val agents: Int = 0, val files: Boolean = true)
 
 @Serializable data class DeviceRequest(val installationId: String, val name: String, val push: PushRegistration)
 

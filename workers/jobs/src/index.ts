@@ -3,7 +3,7 @@ import { cocoSecureHeaders, jsonErrorHandler, jsonNotFound, noStore } from "@coc
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { api } from "./api";
-import { everyMinute, runTasks } from "./cron";
+import { everyMinute } from "./cron";
 import type { AppEnv } from "./lib";
 import { mcp } from "./mcp";
 import { oauth } from "./oauth";
@@ -38,5 +38,5 @@ app.onError(jsonErrorHandler());
 
 export default {
 	fetch: app.fetch,
-	scheduled: ({ cron }, env) => (cron === "* * * * *" ? everyMinute(env) : runTasks(env)),
+	scheduled: ({ scheduledTime }, env) => everyMinute(env, scheduledTime),
 } satisfies ExportedHandler<AppEnv>;

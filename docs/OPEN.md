@@ -60,8 +60,13 @@ that fails, after which the database is put back.
   page of its own; `CocoAccountScreen(…, what = "birthdays", ownServer = ownServer(CloudSync.shared))`, whose `onSignOut(remove)` ends with
   `CloudSync.shared.forget()`; `OtherAccountsData` when the data on the phone is another account's. CI then also releases the app when
   its worker changes.
-- What it can't set up yet: queues and mail sending (Coco Mail), so Mail keeps the guide in `DEPLOY.md`. Jobs needs R2 turned on,
-  and Workers Paid for CVs.
+- What it can't set up yet: queues and mail sending (Coco Mail), so Mail keeps the guide in `DEPLOY.md`.
+- **Files (R2) are apart, because Cloudflare wants a card for them.** A bucket that `OPTIONAL_BUCKETS` in `scripts/bundle-server.mjs` names
+  isn't made with the server: the person turns files on under Account and sync (`Onboarding.files` says what they are for and cost,
+  `CloudSync.keepFiles` does it), and only then is the app let in to R2 at Cloudflare. The worker sees it by its binding, which is
+  undefined without. A bucket that is bound stays so in every update, whether or not the app may use R2. Coco Jobs does this.
+- **The Free plan** also has five cron triggers for the whole account and 10 ms of CPU time per request: a worker takes one trigger, and
+  what computes for longer says that it needs Workers Paid.
 
 ## 3. Updates
 

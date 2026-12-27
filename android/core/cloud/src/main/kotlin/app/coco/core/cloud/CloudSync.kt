@@ -53,6 +53,8 @@ data class CloudState(
   val outdated: Boolean = false,
   /** What answers the AI features, as far as it was looked at. Null: not chosen yet. */
   val ai: AiChoice? = null,
+  /** Whether the server keeps files, as far as it was looked at. Null: not known, or not up to the person. */
+  val files: Boolean? = null,
 ) {
   val busy get() = step != null
 
@@ -90,7 +92,7 @@ class CloudSync internal constructor(
   fun signIn(browser: CloudBrowser, like: CloudAccess? = null, afterSignIn: suspend (AuthUser) -> Unit = {}) = run(if (login.isIn && !_state.value.signInAgain) ASKING else WAITING) {
     this.afterSignIn = afterSignIn
     if (_state.value.signInAgain) login.signOut()
-    if (!login.isIn) login.signIn(CloudLogin.scopes(files.bundle(worker).buckets.isNotEmpty()), browser)
+    if (!login.isIn) login.signIn(CloudLogin.scopes(files.bundle(worker).buckets.any { !it.optional }), browser)
     say(ASKING)
     val accounts = api.accounts()
     val known = (_state.value.access ?: like)?.takeIf { k -> accounts.any { it.id == k.accountId } }
@@ -131,15 +133,19 @@ class CloudSync internal constructor(
       account.servers = ServerUrls(at.auth, at.server)
       val user = account.signInWithSession(setup.signIn(worker, clientName))
       keep(access)
-      val ai = setup.ai()
+      look(setup)
       afterSignIn(user)
-      _state.update { it.copy(ai = ai) }
     } else {
       keep(access)
-      val ai = setup.ai()
-      _state.update { it.copy(ai = ai) }
+      look(setup)
     }
     _state.update { it.copy(choices = emptyList(), byHand = null, outdated = false, signInAgain = false) }
+  }
+
+  private suspend fun look(setup: ServerSetup) {
+    val ai = setup.ai()
+    val files = setup.keepsFiles(worker)
+    _state.update { it.copy(ai = ai, files = files) }
   }
 
   /** At the app's start: looks whether the server is older than the app, and brings it up to date if the person lets it. */
@@ -149,8 +155,8 @@ class CloudSync internal constructor(
       try {
         val setup = setup(access.accountId)
         val outdated = setup.isOutdated(worker) ?: return@launch
-        val ai = setup.ai()
-        _state.update { it.copy(outdated = outdated, ai = ai) }
+        look(setup)
+        _state.update { it.copy(outdated = outdated) }
         if (outdated && access.updatesItself) update()
       } catch (e: CancellationException) {
         throw e
@@ -177,6 +183,23 @@ class CloudSync internal constructor(
       if (choice is AiChoice.Own) checkAi(choice, key)
       setup(access.accountId, access.tookOver).setAi(worker, choice, key, ::say)
       _state.update { it.copy(ai = choice, outdated = false) }
+    }
+  }
+
+  /** Gives the server a place for files. The person lets the app in to it at Cloudflare first, unless they have. */
+  fun keepFiles(browser: CloudBrowser) {
+    val access = _state.value.access ?: return
+    val scopes = CloudLogin.scopes(files = true)
+    val may = login.may(scopes)
+    run(if (may) ASKING else WAITING) {
+      if (!may) login.signIn(scopes, browser)
+      say(ASKING)
+      if (api.accounts().none { it.id == access.accountId }) {
+        login.signOut()
+        throw SignInAgainException("Your server is on the account ${access.accountName}, and that isn't the one you chose. Sign in again and choose it.")
+      }
+      setup(access.accountId, access.tookOver).keepFiles(worker, ::say)
+      _state.update { it.copy(files = true, outdated = false, signInAgain = false) }
     }
   }
 

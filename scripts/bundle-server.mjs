@@ -18,6 +18,9 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 /** Secrets the app makes up itself when it sets the worker up. */
 const GENERATED_SECRETS = { auth: ["AUTH_SIGNING_KEYS", "PASSWORD_PEPPER"], push: ["SEALING_KEY"] };
 
+// Buckets a worker does without: the app gives them only to those who want files, because R2 wants a card.
+const OPTIONAL_BUCKETS = { jobs: ["FILES"] };
+
 const CONTENT_TYPES = {
 	".html": "text/html; charset=utf-8",
 	".css": "text/css; charset=utf-8",
@@ -86,7 +89,7 @@ function bundle(worker) {
 			services: (config.services ?? []).map((s) => ({ binding: s.binding, service: s.service, entrypoint: s.entrypoint, required: s.binding === "AUTH" })),
 			durableObjects: (config.durable_objects?.bindings ?? []).map((d) => ({ binding: d.name, className: d.class_name })),
 			durableObjectMigrations: (config.migrations ?? []).map((m) => ({ tag: m.tag, newClasses: m.new_sqlite_classes ?? [], deletedClasses: m.deleted_classes ?? [] })),
-			buckets: (config.r2_buckets ?? []).map((b) => ({ binding: b.binding, name: b.bucket_name })),
+			buckets: (config.r2_buckets ?? []).map((b) => ({ binding: b.binding, name: b.bucket_name, optional: OPTIONAL_BUCKETS[worker]?.includes(b.binding) ?? false })),
 			crons: config.triggers?.crons ?? [],
 			database: db && {
 				binding: db.binding,

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoSignInScreen
 import app.coco.core.cloud.CloudSync
@@ -34,10 +35,14 @@ val ForNotices = notificationPermission("To tell you when something needs you, l
 
 internal const val SYNCS = "your jobs"
 
-/** What the server is for besides, and what it may cost. Said before anyone starts to set one up. */
+/** What the server is for besides, and what a free one doesn't do. Said before anyone starts to set one up. */
 internal const val SERVER_NOTE = "Your jobs move to the server, and the app then needs the internet to change them. An assistant you connect, like Claude, can work on them there.\n\n" +
-  "The server keeps files in Cloudflare's R2 storage. Turn R2 on in your Cloudflare dashboard first: Cloudflare asks for a card, and small amounts are free. " +
-  "Making CVs needs Cloudflare's paid Workers plan."
+  "Tracking jobs works on Cloudflare's free plan. Documents and your photo need its file storage, which asks for a card, and PDFs of CVs also its paid plan. You can turn those on later."
+
+/** What keeping files is for, and what it takes. The web says the same (web/control.tsx). */
+internal const val FILES_NOTE = "For documents on your profile, your photo, and the PDFs of CVs an assistant makes. Everything else works without.\n\n" +
+  "Files are kept in Cloudflare's R2 storage. Cloudflare asks for a card for it, and small amounts are free. Turn R2 on in your Cloudflare dashboard first. " +
+  "Making the PDFs also needs Workers Paid, Cloudflare's paid plan."
 
 /** What Coco Jobs says and asks at its first start. */
 val JobsOnboarding = Onboarding(
@@ -57,6 +62,7 @@ val JobsOnboarding = Onboarding(
   syncs = SYNCS,
   serverNote = SERVER_NOTE,
   ai = "answers what you write on a job, once an assistant is connected",
+  files = FILES_NOTE,
   notifications = NOTIFICATIONS_ABOUT,
 )
 
@@ -65,7 +71,8 @@ val JobsOnboarding = Onboarding(
 fun SignInAgainScreen(onBack: () -> Unit) {
   val sync = CloudSync.shared
   // The server this app set up has no password: the app lets itself in again. For another one there is a password.
-  if (sync.state.value.access == null) return CocoSignInScreen(CocoAuth.account, JobsBrand.appName, onSignedIn = {}, onBack = onBack)
+  val setUpHere = remember { sync.state.value.access != null }
+  if (!setUpHere) return CocoSignInScreen(CocoAuth.account, JobsBrand.appName, onSignedIn = {}, onBack = onBack)
   val leave = { sync.dismiss(); onBack() }
   BackHandler(onBack = leave)
   SyncScreen(CocoAuth.account, JobsBrand.appName, SYNCS, sync, onBack = leave, onDone = {})

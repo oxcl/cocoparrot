@@ -3,7 +3,7 @@
 // ready job in which something opened again goes back. So no way of changing something can forget it.
 import { commitChange } from "../activity";
 import { SYSTEM } from "../caller";
-import { FILE_FRESH, makeFile } from "../cv/file";
+import { FILE_FRESH, makeFile, UNFINISHED } from "../cv/file";
 import { again } from "../db";
 import { HttpError, now, type AppEnv } from "../lib";
 import { tell } from "../push";
@@ -42,13 +42,14 @@ async function settle(env: AppEnv, job: Unsettled): Promise<void> {
 	if (problem && problem !== job.problem) await tell(env, "cv", `The CV for ${name} can't be made. ${problem}.`);
 }
 
-export async function settleApplications(env: AppEnv): Promise<void> {
+/** `patient`: leaves out the CVs whose making was cut off, which would end this request too. */
+export async function settleApplications(env: AppEnv, patient = false): Promise<void> {
 	const { results } = await env.DB.prepare(
 		`SELECT id, status, open, problem FROM (
 		   SELECT jobs.id, jobs.status, ${unfinished("jobs.id")} AS open, ${FILE_FRESH} AS fresh, cvs.pdf_key IS NOT NULL AS made, cvs.pdf_problem AS problem
-		   FROM jobs JOIN cvs ON cvs.job_id = jobs.id WHERE jobs.status IN ('preparing', 'ready'))
+		   FROM jobs JOIN cvs ON cvs.job_id = jobs.id WHERE jobs.status IN ('preparing', 'ready') AND NOT (? AND cvs.pdf_problem = ?))
 		 WHERE CASE status WHEN 'ready' THEN open OR NOT fresh OR NOT made ELSE NOT open AND (made OR NOT fresh) END`,
-	).all<Unsettled>();
+	).bind(patient ? 1 : 0, UNFINISHED).all<Unsettled>();
 	for (const job of results) {
 		await settle(env, job).catch((err) => {
 			// Something opened up in this very moment, which settles it another time.
@@ -58,4 +59,4 @@ export async function settleApplications(env: AppEnv): Promise<void> {
 }
 
 /** The same after a change, whose answer doesn't depend on it: what fails here is caught up on by the cron. */
-export const settleAfterChange = (env: AppEnv): Promise<void> => settleApplications(env).catch((err) => console.error("applications not settled", String(err)));
+export const settleAfterChange = (env: AppEnv): Promise<void> => settleApplications(env, true).catch((err) => console.error("applications not settled", String(err)));

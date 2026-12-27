@@ -117,10 +117,10 @@ export const readyGuard = (env: AppEnv, jobIds: string, unsent: string): D1Prepa
 /**
  * Submitting these jobs (JSON list of ids) freezes the files of their CVs: from now on nothing makes them anew. A
  * finished CV must be up to date (else the batch rolls back); the old file of one that isn't finished is let go, because
- * it isn't what is on the CV.
+ * it isn't what is on the CV. A server that keeps no files has none to freeze.
  */
 export const freezeFiles = (env: AppEnv, jobIds: string): D1PreparedStatement[] => [
-	must(env, `NOT EXISTS (SELECT 1 FROM jobs JOIN cvs ON cvs.job_id = jobs.id WHERE ${LISTED} AND NOT ${FILE_FRESH} AND NOT ${unfinished("jobs.id")})`, jobIds),
+	...(env.FILES ? [must(env, `NOT EXISTS (SELECT 1 FROM jobs JOIN cvs ON cvs.job_id = jobs.id WHERE ${LISTED} AND NOT ${FILE_FRESH} AND NOT ${unfinished("jobs.id")})`, jobIds)] : []),
 	// `pdf_as_of` goes with it: should the job come back from being sent, the file is made again.
 	env.DB.prepare(
 		`UPDATE cvs SET pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_as_of = NULL
@@ -147,7 +147,7 @@ export async function cvFile(env: AppEnv, job: JobRow, save = false): Promise<Re
 	const problem = sent || open.length ? open.join("; ") : await makeFile(env, job.id);
 	if (problem) throw new HttpError(409, `There is no PDF for ${jobName(job)} yet: ${problem}`);
 	const row = await env.DB.prepare("SELECT pdf_key, (SELECT name FROM basics WHERE id = 1) AS name FROM cvs WHERE job_id = ?").bind(job.id).first<{ pdf_key: string | null; name: string }>();
-	const file = row?.pdf_key && (await env.FILES.get(row.pdf_key));
+	const file = row?.pdf_key && (await env.FILES?.get(row.pdf_key));
 	if (!row || !file) throw new HttpError(404, "No CV was sent from here for this job");
 	return new Response(file.body, { headers: { "Content-Type": "application/pdf", "Content-Length": String(file.size), "Content-Disposition": disposition(save ? "attachment" : "inline", `${[`CV ${row.name}`.trim(), job.company].filter(Boolean).join(", ")}.pdf`) } });
 }

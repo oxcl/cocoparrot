@@ -66,7 +66,8 @@ internal class CloudLogin(
   private val client: String = CLIENT,
   private val clock: () -> Long = System::currentTimeMillis,
 ) {
-  @Serializable internal data class Grant(val refresh: String, val access: String, val until: Long)
+  /** [scopes]: what the person let the app do. That is settled when signing in. */
+  @Serializable internal data class Grant(val refresh: String, val access: String, val until: Long, val scopes: List<String> = emptyList())
 
   @Serializable private data class Answer(val access_token: String? = null, val refresh_token: String? = null, val expires_in: Long = 0, val error: String? = null)
 
@@ -80,6 +81,9 @@ internal class CloudLogin(
 
   val isIn: Boolean get() = grant != null
 
+  /** Whether it was let in to all of these. */
+  fun may(scopes: List<String>): Boolean = grant?.scopes?.containsAll(scopes) == true
+
   /** Returns once the person has let the app in, on Cloudflare's page in [browser]. */
   suspend fun signIn(scopes: List<String>, browser: CloudBrowser) {
     val verifier = ServerKeys.token(32)
@@ -92,7 +96,7 @@ internal class CloudLogin(
     val code = answerTo(state) { browser.open("$AT/auth?$query") }
     turn.withLock {
       val answer = ask("grant_type" to "authorization_code", "code" to code, "redirect_uri" to REDIRECT, "code_verifier" to verifier)
-      if (!keep(answer, null)) throw SetupException("Cloudflare didn't let the app in (${answer.error ?: "no answer"}). Try again.")
+      if (!keep(answer, null, scopes)) throw SetupException("Cloudflare didn't let the app in (${answer.error ?: "no answer"}). Try again.")
     }
   }
 
@@ -101,7 +105,7 @@ internal class CloudLogin(
     val now = grant ?: throw SignInAgainException()
     if (clock() < now.until - 60_000) return now.access
     val answer = ask("grant_type" to "refresh_token", "refresh_token" to now.refresh)
-    if (!keep(answer, now.refresh)) {
+    if (!keep(answer, now.refresh, now.scopes)) {
       write(null)
       throw SignInAgainException()
     }
@@ -122,8 +126,8 @@ internal class CloudLogin(
     return runCatching { CocoJson.decodeFromString(Answer.serializer(), response.bodyAsText()) }.getOrElse { Answer(error = "HTTP ${response.status.value}") }
   }
 
-  private fun keep(answer: Answer, refresh: String?): Boolean {
-    write(Grant(answer.refresh_token ?: refresh ?: return false, answer.access_token ?: return false, clock() + answer.expires_in * 1000))
+  private fun keep(answer: Answer, refresh: String?, scopes: List<String>): Boolean {
+    write(Grant(answer.refresh_token ?: refresh ?: return false, answer.access_token ?: return false, clock() + answer.expires_in * 1000, scopes))
     return true
   }
 
@@ -151,10 +155,10 @@ internal class CloudLogin(
     private const val KEY = "login"
     private const val PATIENCE_MS = 10 * 60_000L
 
-    /** What the app asks for. Only an app that keeps files needs R2, which not every account has. */
+    /** What the app asks for. R2 only for files, which not everybody wants: it takes a card. */
     fun scopes(files: Boolean) = listOfNotNull("account-settings.read", "workers-scripts.edit", "d1.write", "workers-r2.write".takeIf { files }, "offline_access")
   }
 }
 
 /** The person took the app's access back, or it ended. */
-class SignInAgainException : SetupException("Cloudflare wants you to sign in again.")
+class SignInAgainException(message: String = "Cloudflare wants you to sign in again.") : SetupException(message)

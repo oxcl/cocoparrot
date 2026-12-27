@@ -81,6 +81,13 @@ class AloneOnAServerTest : ScreenTest() {
     waitFor("Connect an assistant")
   }
 
+  @Test fun aServerWithoutFiles_saysSo_insteadOfOfferingThem() {
+    server.files = false
+    show { PhotoCard("") }
+    waitFor("Your server keeps no files")
+    rule.onNodeWithText("Choose a photo").assertDoesNotExist()
+  }
+
   @Test fun theFirstAssistantBringsControlBack() {
     start()
     click("Jobs")

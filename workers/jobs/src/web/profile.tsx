@@ -3,7 +3,7 @@ import {
 	Act, Actions, Area, Avatar, Away, Beside, Button, Card, CardHead, Choice, Columns, Facts, FileField, Fold, Form, FormEnd, Group, IconTile, Line, LinkFields, linksOf, Marked, Pill, Pills, Row, Rows, Section, textOf, useRefused, type Fact, type HeadProps,
 } from "@coco/web-ui/pages";
 import { listResumes } from "../cv/resumes";
-import { HttpError, newId } from "../lib";
+import { HttpError, newId, NO_FILES } from "../lib";
 import { getBasics, updateBasics, type Basics, type Intro, type Skill, type SkillGroup } from "../profile/basics";
 import { entryTitle } from "../profile/entry-data";
 import { addLanguage, deleteLanguage, updateLanguage, type Language } from "../profile/languages";
@@ -216,12 +216,12 @@ async function basicsPage(c: Ctx): Promise<Response> {
 				<p class="muted">It goes on a CV only where you want one: tell Coco on a job, like “put my photo on CVs for jobs in Armenia”. It is never on your website.</p>
 				{b.photo && <Act action="/profile/photo/delete" label="Take it away" icon="trash" />}
 			</Card>
-			<Form action="/profile/photo" files card>
+			{!c.env.FILES ? <p class="muted">{NO_FILES}.</p> : <Form action="/profile/photo" files card>
 				<FileField name="file" label={b.photo ? "Another photo" : "Add a photo"} hint="A JPEG of at most 2 MB, upright, with your face in the upper half." />
 				<Button kind="primary" icon="check">
 					Use it
 				</Button>
-			</Form>
+			</Form>}
 		</Section>
 		</>,
 	);

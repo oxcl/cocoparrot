@@ -1,5 +1,6 @@
 import { now, type AppEnv } from "./lib";
 import { settleApplications } from "./jobs/settle";
+import { movePostings } from "./jobs/posting";
 import { hearLeftBehind } from "./jobs/talk";
 import { forgetOldCodes } from "./oauth";
 import { followUps, quietAgents } from "./today/timers";
@@ -11,10 +12,11 @@ const TASKS: Record<string, (env: AppEnv, at: number) => Promise<void>> = {
 	"expired claims": expireClaims,
 	"follow-ups": followUps,
 	"quiet agents": quietAgents,
-	// For what was missed right after a change, because something failed then.
-	applications: settleApplications,
 	"sign-in codes": forgetOldCodes,
 	website: (env) => tellWebsite(env),
+	postings: movePostings,
+	// For what was missed right after a change, because something failed then. The last: on Cloudflare's Free plan making a PDF ends the run.
+	applications: (env) => settleApplications(env),
 };
 
 /** Every 10 minutes. A task that fails is logged and doesn't keep the others from running. */
@@ -24,7 +26,8 @@ export async function runTasks(env: AppEnv, at = now()): Promise<void> {
 	}
 }
 
-/** Every minute: what the owner said and wasn't heard at once. */
-export async function everyMinute(env: AppEnv): Promise<void> {
+/** One trigger for both, because Cloudflare's Free plan has five for the whole account. Every minute: what the owner said and wasn't heard at once. */
+export async function everyMinute(env: AppEnv, at: number): Promise<void> {
 	await hearLeftBehind(env).catch((err) => console.error("notes not heard", String(err)));
+	if (new Date(at).getUTCMinutes() % 10 === 0) await runTasks(env, at);
 }

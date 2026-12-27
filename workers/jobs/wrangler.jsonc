@@ -17,8 +17,8 @@
 	],
 	// Public static files (favicon/icon only). Everything else goes through the Worker.
 	"assets": { "directory": "./public" },
-	// Every 10 minutes: what time alone brings about (src/cron.ts). Every minute: what the owner said and wasn't heard at once (src/jobs/talk.ts).
-	"triggers": { "crons": ["*/10 * * * *", "* * * * *"] },
+	// Every minute what the owner said and wasn't heard at once, every tenth what time alone brings about (src/cron.ts).
+	"triggers": { "crons": ["* * * * *"] },
 	"vars": {
 		"APP_ENV": "production",
 		// Coco Auth's public address: where the owner manages their account.
@@ -41,7 +41,7 @@
 	// One object per phone that keeps its own connection open for push (@coco/push).
 	"durable_objects": { "bindings": [{ "name": "PUSH_HUB", "class_name": "PushHub" }] },
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }],
-	// Documents, postings and CV files. Never public: everything is read through the Worker.
+	// Documents, the photo and CV files. Never public: everything is read through the Worker. Optional: without it the server keeps no files.
 	"r2_buckets": [{ "binding": "FILES", "bucket_name": "coco-jobs" }],
 	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
 	//   FCM_SERVICE_ACCOUNT  (optional) Firebase service-account JSON: phones may also use Google's push ("fcm")

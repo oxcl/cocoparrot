@@ -81,13 +81,15 @@ class ControlRepository(private val seen: SeenStore, private val io: CoroutineCo
   private val agentsHeld = Held(seen, "agents", AgentsResponse.serializer(), io) { AgentsResponse(api().agents()) }
   private val phonesHeld = Held(seen, "phones", DevicesResponse.serializer(), io) { DevicesResponse(api().devices()) }
   private val latestHeld = Held(seen, "activity", ActivityPage.serializer(), io) { api().activity() }
-  private val held = listOf(searchHeld, settingsHeld, agentsHeld, phonesHeld, latestHeld)
+  private val meHeld = Held(seen, "me", Me.serializer(), io) { api().me() }
+  private val held = listOf(meHeld, searchHeld, settingsHeld, agentsHeld, phonesHeld, latestHeld)
   private val changes = Changes()
   private val feeds = ConcurrentHashMap<Pair<String, String?>, Feed>()
   private val _rows = MutableStateFlow<Map<Long, Activity>>(emptyMap())
   private val _runs = MutableStateFlow<Map<String, Run>>(emptyMap())
   private val _newKey = MutableStateFlow<CreatedAgent?>(null)
 
+  val me: StateFlow<Me?> = meHeld.state
   val search: StateFlow<Search?> = searchHeld.state
   val settings: StateFlow<Settings?> = settingsHeld.state
   val agents: StateFlow<AgentsResponse?> = agentsHeld.state
@@ -103,6 +105,7 @@ class ControlRepository(private val seen: SeenStore, private val io: CoroutineCo
   /** An agent just made, with its key: shown until the owner is done with it, and only in memory, never written down. */
   val newKey: StateFlow<CreatedAgent?> = _newKey.asStateFlow()
 
+  suspend fun refreshMe() = meHeld.refresh()
   suspend fun refreshLatest() = latestHeld.refresh()
   suspend fun refreshSearch() = searchHeld.refresh()
   suspend fun refreshSettings() = settingsHeld.refresh()

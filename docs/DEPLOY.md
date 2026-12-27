@@ -229,7 +229,7 @@ npm run deploy -w @coco/auth-worker
 cd workers/jobs
 npx wrangler d1 create coco-jobs             # done for this account (`5e0bc6b0-…` in wrangler.jsonc)
 npx wrangler d1 migrations apply coco-jobs --remote
-npx wrangler r2 bucket create coco-jobs      # documents, postings and CV files; keep it private, no public address
+npx wrangler r2 bucket create coco-jobs      # documents, the photo and CV files; keep it private, no public address
 npx wrangler secret put FCM_SERVICE_ACCOUNT < key.json    # same service account as the others
 npx wrangler deploy
 cd ../..
@@ -397,7 +397,9 @@ then deploy, auth first.
 
 The same with `workers/jobs` in place of `workers/messenger`, or beside it (`APPS`: `"jobs"` or `"messenger,jobs"`):
 
-- Take **Workers Paid**: making a CV takes more CPU time than the Free plan allows. Turn **R2** on once in the dashboard.
+- Tracking jobs works on Cloudflare's Free plan. For documents, the photo and PDFs of CVs turn **R2** on in the dashboard (it asks for a
+  card), and for the PDFs also take **Workers Paid**: making one takes more CPU time than the Free plan allows. Without R2 remove
+  `r2_buckets` from `workers/jobs/wrangler.jsonc` and leave out the bucket below.
 - In `workers/jobs/wrangler.jsonc`: your `database_id` (`npx wrangler d1 create coco-jobs`), `AUTH_CONSOLE_URL` and `routes` /
   `workers_dev`. Remove the `AI` line of `services`, or deploy `workers/ai` first (step 1a, with an OpenCode key of your own):
   with it Coco answers what you write on a job. The applications are written by the assistant you connect.

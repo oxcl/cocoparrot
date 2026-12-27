@@ -58,7 +58,9 @@ class OwnStep(val id: String, val needed: (Context) -> Boolean, val content: @Co
  *
  * [syncs] is what would be synced ("your birthdays"), null for an app without a server; [afterSignIn] the app's own part of
  * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing.
- * [serverNote] is for an app whose server is more than sync, or may cost something: what to know before setting one up.
+ * [serverNote] is for an app whose server is more than sync: what to know before setting one up.
+ * [files] is what a server that keeps files is for besides ("your documents"), with what that costs: turned on afterwards, by
+ * those who want it. Null when the app has none, or its server always keeps them.
  * [notifications] says what they are about in this app, null when none come from a server.
  */
 class Onboarding(
@@ -70,6 +72,7 @@ class Onboarding(
   val serverNote: String? = null,
   val afterSignIn: suspend (AuthUser) -> Unit = {},
   val ai: String? = null,
+  val files: String? = null,
   val notifications: String? = null,
 )
 
