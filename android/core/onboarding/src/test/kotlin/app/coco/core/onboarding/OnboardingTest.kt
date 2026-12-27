@@ -140,7 +140,7 @@ class OnboardingTest {
   }
 
   @Test fun whatOtherAppsSettled_isPutTogether() {
-    val access = CloudAccess("t", "acc", "Mine")
+    val access = CloudAccess("acc", "Mine")
     val account = PhoneAccount::class.java.declaredConstructors.first { it.parameterCount == 3 }.apply { isAccessible = true }.newInstance("me", "Coco Mail", "a") as PhoneAccount
     assertNull(PhoneSettings.merge(emptyList(), null))
     assertNull(PhoneSettings.merge(listOf(PhoneSettings("Coco Dialer")), null))
