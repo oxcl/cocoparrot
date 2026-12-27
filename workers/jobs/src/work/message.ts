@@ -51,7 +51,7 @@ export const message: Kind = {
 		messages: [
 			{
 				id: "6f1d1f3e-0000-4000-a000-000000000001",
-				text: "Hi Ada, I just applied for the Android job at Example Maps. Your talk about offline maps was close to what I did last year: the offline cache of a maps app. How do you handle routes that change while someone has no network?",
+				text: "Hi Ada, I just applied for the Android job at Example Maps. Your talk about offline maps was close to what I did last year: the offline cache of a maps app. What do you do with a route that is closed while someone rides it without a network?",
 				sources: ["6f1d1f3e-0000-4000-a000-000000000003"],
 				reach: "https://www.linkedin.com/in/ada-example",
 			},
@@ -59,7 +59,8 @@ export const message: Kind = {
 	},
 	rules: [
 		"The owner says it in their own words before it goes out. Your draft gives them what to say.",
-		"In the first person, to this one person: their first name, that the owner applied and for which job, the one thing of the owner's work that has to do with theirs, and at the end one question or wish that is easy to answer. Nothing that would fit anybody else as well.",
+		"In the first person, to this one person: their first name, that the owner applied and for which job, the one thing of the owner's work that has to do with theirs, and at the end one question or wish that is easy to answer.",
+		"Never generic. Find a problem that this person has at work and that the owner had too: name both, and ask about exactly that. Facts is a start: look up what they build, said or wrote, and what others doubt about it. Then put another name and company into your draft. If it still works, write it anew. Questions such as what was hardest, what they are proud of or what a day looks like fit everybody.",
 		"Plain and concrete, as one writes to a colleague: no praise, no phrases, no repeat of the cover letter, nothing about visa or salary, no link and no name under it.",
 		"What it says about the owner is in the profile, and what it says about the other person is in facts, or you looked it up. An entry with onCv false stays out.",
 		"Two people at one company may show each other what they got: say something different to each.",
