@@ -72,7 +72,7 @@ class CloudSync internal constructor(
   private val scope: CoroutineScope,
   private val api: CloudflareApi,
   private val answers: suspend (String) -> Boolean,
-  private val checkAi: suspend (AiPart, AiChoice.Own, String) -> Unit,
+  private val checkAi: suspend (AiPart, AiChoice, String) -> Unit,
 ) {
   private val _state = MutableStateFlow(CloudState(access = store.read(KEY, CloudAccess.serializer())))
   val state: StateFlow<CloudState> = _state.asStateFlow()
@@ -191,8 +191,8 @@ class CloudSync internal constructor(
    */
   fun setAi(part: AiPart, choice: AiChoice, secret: String? = null) {
     val access = _state.value.access ?: return
-    run(if (choice is AiChoice.Own) "Asking the AI service" else "Setting up AI") {
-      if (choice is AiChoice.Own && secret != null) checkAi(part, choice, secret)
+    run(if (choice.hasKey) "Asking ${choice.title}" else "Setting up AI") {
+      if (choice.hasKey && secret != null) checkAi(part, choice, secret)
       val setup = setup(access.accountId, access.tookOver)
       setup.setAi(worker, part, choice, secret, ::say)
       _state.update { it.copy(ai = (it.ai ?: AiSetting()).with(part, choice), outdated = false) }
@@ -274,7 +274,7 @@ class CloudSync internal constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
         CloudflareApi(token, engine),
         answers = { url -> runCatching { CocoHttp.client(url, engine).get("health") }.isSuccess },
-        checkAi = { part, own, key -> checkAi(part, own, key, engine) },
+        checkAi = { part, choice, key -> checkAi(part, choice, key, engine) },
       ).also { instance = it }
     }
   }

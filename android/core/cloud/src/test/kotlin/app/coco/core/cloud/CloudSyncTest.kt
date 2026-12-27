@@ -47,6 +47,8 @@ class CloudSyncTest {
   private val ai = MockEngine { req ->
     asked += req.url.toString()
     when {
+      req.url.host == "api.exa.ai" || req.url.host == "api.search.tinyfish.ai" ->
+        if (req.headers["X-API-Key"] == "right") respond("""{"results":[]}""") else respond("{}", HttpStatusCode.Unauthorized)
       req.headers[HttpHeaders.Authorization] != "Bearer right" -> respond("{}", HttpStatusCode.Unauthorized)
       req.url.encodedPath.endsWith("/audio/transcriptions") -> {
         val form = req.body.toByteArray().decodeToString()
@@ -169,6 +171,21 @@ class CloudSyncTest {
     assertNull(sync.state.value.error)
     assertEquals("https://ai.example/v1/audio/transcriptions", asked.last())
     assertEquals("ai.example", sync.state.value.ai?.voice?.title)
+  }
+
+  @Test fun aSearchEngine_hasToTakeTheKey() = runTest {
+    val sync = sync(worker = "mail")
+    sync.connect(mine)
+    done()
+    for (engine in listOf(AiChoice.Exa, AiChoice.TinyFish)) {
+      sync.setAi(AiPart.Search, engine, "wrong")
+      done()
+      assertEquals("${engine.title} doesn't accept this key.", sync.state.value.error)
+      sync.setAi(AiPart.Search, engine, "right")
+      done()
+      assertNull(sync.state.value.error)
+      assertEquals(engine, sync.state.value.ai?.search)
+    }
   }
 
   @Test fun whatWasChosenInCocoHub_isSeenWithoutARestart() = runTest {

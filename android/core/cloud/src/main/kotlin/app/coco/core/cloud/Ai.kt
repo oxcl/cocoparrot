@@ -8,8 +8,12 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.client.request.forms.formData
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
@@ -33,6 +37,9 @@ enum class AiPart(internal val prefix: String) {
 
   /** Speech to text. */
   Voice("VOICE"),
+
+  /** Searching the web, and reading pages that need a browser. */
+  Search("SEARCH"),
 }
 
 /** Who does it. */
@@ -50,6 +57,11 @@ sealed interface AiChoice {
     val host: String get() = runCatching { URI(url).host }.getOrNull() ?: url
   }
 
+  /** Search engines for AI, with the person's key. Only for search. */
+  data object Exa : AiChoice
+
+  data object TinyFish : AiChoice
+
   /** The service whose key was put on the server by hand, not by an app. Only for text. */
   data object ByHand : AiChoice
 
@@ -59,15 +71,20 @@ sealed interface AiChoice {
       Cloudflare -> "Cloudflare's AI"
       ChatGpt -> "ChatGPT"
       is Own -> host
+      Exa -> "Exa"
+      TinyFish -> "TinyFish"
       ByHand -> "The key on your server"
     }
+
+  /** Whether it is asked with a key the person puts in. */
+  val hasKey: Boolean get() = this is Own || this == Exa || this == TinyFish
 }
 
 /**
- * What is set on the server. [text] null: nothing has been chosen yet. [ownVoice] null: voice goes with [text]. [byHand]:
+ * What is set on the server. [text] null: nothing has been chosen yet. [ownVoice] and [ownSearch] null: they go with [text]. [byHand]:
  * [AiChoice.ByHand] is there to choose. [chatGpt]: the person's ChatGPT is signed in there.
  */
-data class AiSetting(val text: AiChoice? = null, val ownVoice: AiChoice? = null, val byHand: Boolean = false, val chatGpt: Boolean = false) {
+data class AiSetting(val text: AiChoice? = null, val ownVoice: AiChoice? = null, val byHand: Boolean = false, val chatGpt: Boolean = false, val ownSearch: AiChoice? = null) {
   /** As the server sees it (workers/ai, transcribe.ts): a language model of the person's own doesn't hear. */
   val voice: AiChoice?
     get() = ownVoice ?: when (text) {
@@ -76,37 +93,79 @@ data class AiSetting(val text: AiChoice? = null, val ownVoice: AiChoice? = null,
       else -> text
     }
 
-  operator fun get(part: AiPart) = if (part == AiPart.Text) text else voice
+  /** As the server sees it (web.ts): of those who answer in text only ChatGPT searches. */
+  val search: AiChoice?
+    get() = ownSearch ?: text?.let { if (it == AiChoice.ChatGpt) it else AiChoice.Off }
+
+  operator fun get(part: AiPart) = when (part) {
+    AiPart.Text -> text
+    AiPart.Voice -> voice
+    AiPart.Search -> search
+  }
 
   fun with(part: AiPart, choice: AiChoice): AiSetting {
-    val new = if (part == AiPart.Text) copy(text = choice) else copy(ownVoice = choice)
-    return new.copy(chatGpt = new.text == AiChoice.ChatGpt || new.voice == AiChoice.ChatGpt)
+    val new = when (part) {
+      AiPart.Text -> copy(text = choice)
+      AiPart.Voice -> copy(ownVoice = choice)
+      AiPart.Search -> copy(ownSearch = choice)
+    }
+    return new.copy(chatGpt = AiPart.entries.any { new[it] == AiChoice.ChatGpt })
   }
 }
 
-/** Asks the service one word, or to hear one second of silence, so that a wrong key or model is told now and not at the first use. */
-internal suspend fun checkAi(part: AiPart, own: AiChoice.Own, key: String, engine: HttpClientEngine) {
+/** Asks the service one word, to hear one second of silence or to search once, so that a wrong key or model is told now and not at the first use. */
+internal suspend fun checkAi(part: AiPart, choice: AiChoice, key: String, engine: HttpClientEngine) {
+  val name = choice.title
+  val res = when (choice) {
+    is AiChoice.Own -> askOwn(part, choice, key, engine)
+    AiChoice.Exa -> ask(name, engine) {
+      it.post("https://api.exa.ai/search") {
+        header("x-api-key", key)
+        contentType(ContentType.Application.Json)
+        setBody("""{"query":"hello","numResults":1}""")
+      }
+    }
+    AiChoice.TinyFish -> ask(name, engine) { it.get("https://api.search.tinyfish.ai/") { header("X-API-Key", key); parameter("query", "hello") } }
+    else -> return
+  }
+  when (res.status.value) {
+    401, 403 -> throw SetupException(if (key.isEmpty()) "$name wants a key." else "$name doesn't accept this key.")
+    402, 429 -> throw SetupException("$name knows the key, but its limit is reached or there is no credit.")
+    400, 404 -> if (choice is AiChoice.Own) throw SetupException("$name doesn't know this address or model. Check how it writes the model's name.")
+  }
+  val answer = runCatching { CocoJson.parseToJsonElement(res.bodyAsText()) as JsonObject }.getOrNull()
+  val good = when (part) {
+    AiPart.Text -> !(answer?.get("choices") as? JsonArray).isNullOrEmpty()
+    AiPart.Voice -> answer?.containsKey("text") == true
+    AiPart.Search -> answer?.get("results") is JsonArray
+  }
+  val kind = when (part) {
+    AiPart.Text -> "an AI service"
+    AiPart.Voice -> "a service for voice to text"
+    AiPart.Search -> "a search service"
+  }
+  if (!res.status.isSuccess() || !good) throw SetupException("$name didn't answer as $kind does (${res.status.value}).")
+}
+
+// The engine is shared with everything else: only the client is closed.
+private suspend fun ask(name: String, engine: HttpClientEngine, call: suspend (HttpClient) -> HttpResponse): HttpResponse =
+  HttpClient(engine) { install(HttpTimeout) { requestTimeoutMillis = 40_000 } }.use { client ->
+    try {
+      call(client)
+    } catch (e: IOException) {
+      throw SetupException("$name doesn't answer. Check your connection, and the address if you put one in.")
+    }
+  }
+
+private suspend fun askOwn(part: AiPart, own: AiChoice.Own, key: String, engine: HttpClientEngine): HttpResponse {
   val uri = runCatching { URI(own.url) }.getOrNull()
   if (uri?.scheme != "https" || uri.host == null || uri.userInfo != null) throw SetupException("The address has to start with https://, like https://openrouter.ai/api/v1.")
   val path = if (part == AiPart.Text) "/chat/completions" else "/audio/transcriptions"
-  // The engine is shared with everything else: only the client is closed.
-  HttpClient(engine) { install(HttpTimeout) { requestTimeoutMillis = 40_000 } }.use { client ->
-    val res = try {
-      client.post(own.url.trimEnd('/').removeSuffix(path) + path) {
-        if (key.isNotEmpty()) bearerAuth(key)
-        if (part == AiPart.Text) word(own.model) else silence(own.model)
-      }
-    } catch (e: IOException) {
-      throw SetupException("${own.host} doesn't answer. Check the address and your connection.")
+  return ask(own.host, engine) { client ->
+    client.post(own.url.trimEnd('/').removeSuffix(path) + path) {
+      if (key.isNotEmpty()) bearerAuth(key)
+      if (part == AiPart.Text) word(own.model) else silence(own.model)
     }
-    when (res.status.value) {
-      401, 403 -> throw SetupException(if (key.isEmpty()) "${own.host} wants a key." else "${own.host} doesn't accept this key.")
-      402, 429 -> throw SetupException("${own.host} knows the key, but its limit is reached or there is no credit.")
-      400, 404 -> throw SetupException("${own.host} doesn't know this address or model. Check how it writes the model's name.")
-    }
-    val answer = runCatching { CocoJson.parseToJsonElement(res.bodyAsText()) as JsonObject }.getOrNull()
-    val good = if (part == AiPart.Text) !(answer?.get("choices") as? JsonArray).isNullOrEmpty() else answer?.containsKey("text") == true
-    if (!res.status.isSuccess() || !good) throw SetupException("${own.host} didn't answer as ${if (part == AiPart.Text) "an AI service" else "a service for voice to text"} does (${res.status.value}).")
   }
 }
 

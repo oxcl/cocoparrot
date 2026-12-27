@@ -61,10 +61,21 @@ describe("step", () => {
 		expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("secret words");
 	});
 
-	it("lets writing answer at more length than the others", async () => {
+	it("lets work answer at more length than the others", async () => {
 		fetchMock.mockImplementation(async () => reply({ content: "ok" }));
-		await step(env, req({ feature: "writing" }));
-		expect(JSON.parse(fetchMock.mock.calls[0][1].body).max_tokens).toBe(12_000);
+		await step(env, req({ feature: "work" }));
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body).max_tokens).toBe(16_000);
+	});
+
+	it("says apart that a key or the day's share is used up, and until when", async () => {
+		fetchMock.mockImplementation(async () => new Response("x", { status: 429, headers: { "retry-after": "60" } }));
+		const out = await step(env, req());
+		expect(out).toMatchObject({ error: "ai_used_up", status: 429 });
+		expect((out as { retryAt: number }).retryAt - Date.now()).toBeGreaterThan(50_000);
+		const run = async () => { throw new Error("4006: you have used up your daily free allocation of 10,000 neurons"); };
+		const free = (await step({ AI: { run } as never }, req())) as { error: string; retryAt: number };
+		expect(free.error).toBe("ai_used_up");
+		expect([free.retryAt % 86_400_000, free.retryAt > Date.now()]).toEqual([0, true]);
 	});
 
 	it("tells the tokens the provider counted", async () => {

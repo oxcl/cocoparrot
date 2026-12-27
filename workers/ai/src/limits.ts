@@ -29,9 +29,19 @@ export const TRANSCRIBE_TIMEOUT_MS = 120_000;
 
 export const MAX_STEP_CHARS = AI_LIMITS.maxStepChars;
 export const MAX_STEP_TOOLS = AI_LIMITS.maxStepTools;
-/** By feature: the most tokens one model turn may write, and how long the provider may take for it. Nobody waits for `writing` in front of a screen. */
+/** By feature: the most tokens one model turn may write, and how long the provider may take for it. Nobody waits for `work` in front of a screen. */
 export const STEP: Record<StepRequest["feature"], { maxTokens: number; timeoutMs: number }> = {
 	search: { maxTokens: AI_LIMITS.maxStepTokens, timeoutMs: 25_000 },
 	assistant: { maxTokens: AI_LIMITS.maxStepTokens, timeoutMs: 25_000 },
-	writing: { maxTokens: AI_LIMITS.maxWritingTokens, timeoutMs: 180_000 },
+	work: { maxTokens: AI_LIMITS.maxWorkTokens, timeoutMs: 180_000 },
 };
+
+export const MAX_QUERY_CHARS = AI_LIMITS.maxQueryChars;
+export const MAX_SEARCH_RESULTS = AI_LIMITS.maxSearchResults;
+export const SEARCH_TIMEOUT_MS = 60_000;
+export const MAX_PAGE_CHARS = AI_LIMITS.maxPageChars;
+/** Of a page fetched by ourselves; a longer one is read up to here. */
+export const MAX_PAGE_BYTES = 3 * 1024 * 1024;
+export const PAGE_TIMEOUT_MS = 15_000;
+/** By the service, which may open it in a browser. */
+export const READ_TIMEOUT_MS = 100_000;

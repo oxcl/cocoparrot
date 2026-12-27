@@ -1,16 +1,17 @@
-// Coco AI: LLM features for the Coco suite (translation, one model turn of an agent, voice to text). Not reachable from the internet: product workers use the
+// Coco AI: LLM features for the Coco suite (translation, one model turn of an agent, voice to text, web search). Not reachable from the internet: product workers use the
 // AiService RPC entrypoint over a service binding (packages/ai-sdk, docs/ai/API.md). Only /health answers HTTP.
 import { WorkerEntrypoint } from "cloudflare:workers";
-import type { AiError, AiServiceMethods, StepRequest, StepResult, TranscribeRequest, TranscribeResult, TranslateDocumentRequest, TranslateDocumentResult, TranslateRequest, TranslateResult } from "@coco/ai-sdk";
+import type { AiError, AiServiceMethods, ReadRequest, ReadResult, SearchRequest, SearchResult, StepRequest, StepResult, TranscribeRequest, TranscribeResult, TranslateDocumentRequest, TranslateDocumentResult, TranslateRequest, TranslateResult } from "@coco/ai-sdk";
 import { providerOf } from "./llm";
 import { step } from "./step";
 import { transcribe, voiceOf, type VoiceEnv } from "./transcribe";
 import { translate, translateDocument } from "./translate";
 import type { TranslateEnv } from "./translator";
+import { read, search, searchOf, type SearchEnv } from "./web";
 
 export { ChatGptLogin } from "./chatgpt";
 
-export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv> implements AiServiceMethods {
+export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv & SearchEnv> implements AiServiceMethods {
 	translate(req: TranslateRequest): Promise<TranslateResult | AiError> {
 		return this.finish(() => translate(this.env, req));
 	}
@@ -29,6 +30,18 @@ export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv> impleme
 
 	transcribe(req: TranscribeRequest): Promise<TranscribeResult | AiError> {
 		return this.finish(() => transcribe(this.env, req), voiceOf(this.env) !== "off");
+	}
+
+	async searches(): Promise<boolean> {
+		return searchOf(this.env) !== "off";
+	}
+
+	search(req: SearchRequest): Promise<SearchResult | AiError> {
+		return this.finish(() => search(this.env, req), searchOf(this.env) !== "off");
+	}
+
+	read(req: ReadRequest): Promise<ReadResult | AiError> {
+		return read(this.env, req);
 	}
 
 	/** An answer that is already paid for is stored even when the user has left the screen that asked. */

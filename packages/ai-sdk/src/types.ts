@@ -13,13 +13,18 @@ export const AI_LIMITS = {
 	maxDocumentChars: 60_000,
 	/** … and up to this many pieces of text (paragraphs, table cells, buttons). */
 	maxDocumentSegments: 1_500,
-	/** One model turn (`step`): characters of messages and tool schemas, number of tools, completion tokens (and of the feature `writing`). */
+	/** One model turn (`step`): characters of messages and tool schemas, number of tools, completion tokens (and of the feature `work`). */
 	maxStepChars: 800_000,
 	/** One recording for transcribe: over an hour of speech as phones and browsers record it. */
 	maxAudioBytes: 20 * 1024 * 1024,
 	maxStepTools: 16,
 	maxStepTokens: 4_000,
-	maxWritingTokens: 12_000,
+	maxWorkTokens: 16_000,
+	/** One web search: characters of the query, and results. */
+	maxQueryChars: 1_000,
+	maxSearchResults: 10,
+	/** The text of a page that was read; the rest is cut off (`truncated`). */
+	maxPageChars: 60_000,
 } as const;
 
 export interface TranslateRequest {
@@ -73,14 +78,19 @@ export interface TranslateDocumentResult {
 export type AiErrorCode =
 	| "invalid_request" // 400: bad target / texts / document
 	| "too_large" // 413: over a per-request cap
-	| "ai_off" // 501: the person turned AI (or voice to text) off
+	| "page_gone" // 410: the site says that there is no such page (404 or 410)
+	| "page_unreadable" // 422: a page that couldn't be read (blocked, behind a sign-in, empty, not public): it may well be there
+	| "ai_used_up" // 429: what the person's plan or key allows is used up, for now (`retryAt`)
+	| "ai_off" // 501: the person turned AI (or voice to text, or web search) off
 	| "ai_unavailable"; // 502: the provider failed
 
 export interface AiError {
 	error: AiErrorCode;
-	status: 400 | 413 | 501 | 502;
+	status: 400 | 410 | 413 | 422 | 429 | 501 | 502;
 	/** Safe to show to the caller (never provider output or keys). */
 	message?: string;
+	/** With `ai_used_up`, when the service said it: from when on it answers again (ms since 1970). */
+	retryAt?: number;
 }
 
 export function isAiError(v: unknown): v is AiError {
@@ -113,8 +123,8 @@ export type ToolChoice = "auto" | "required" | { name: string };
 export interface StepRequest {
 	/** Who asks; as above. */
 	userId: number;
-	/** What it is for; part of the session id the provider sees. */
-	feature: "search" | "assistant" | "writing";
+	/** What it is for; part of the session id the provider sees. `work` is judging and writing: the best model there is, and time for it. */
+	feature: "search" | "assistant" | "work";
 	messages: ChatMessage[];
 	tools: ToolSpec[];
 	toolChoice?: ToolChoice;
@@ -145,6 +155,44 @@ export interface TranscribeResult {
 	text: string;
 }
 
+export interface SearchRequest {
+	/** Who asks; as above. */
+	userId: number;
+	/** At most AI_LIMITS.maxQueryChars. */
+	query: string;
+	/** At most AI_LIMITS.maxSearchResults; 8 when left out. */
+	max?: number;
+}
+
+export interface WebResult {
+	title: string;
+	url: string;
+	/** What the page says about the query, in a few sentences; may be empty. */
+	text: string;
+	/** As the service wrote it, mostly ISO 8601. */
+	publishedAt?: string;
+}
+
+export interface SearchResult {
+	results: WebResult[];
+}
+
+export interface ReadRequest {
+	/** Who asks; as above. */
+	userId: number;
+	/** An http(s) address on the public internet. */
+	url: string;
+}
+
+export interface ReadResult {
+	/** Where the page was, after its redirects. */
+	url: string;
+	title: string;
+	/** Its words, without markup (some services answer in Markdown). */
+	text: string;
+	truncated: boolean;
+}
+
 export interface AiServiceMethods {
 	translate(req: TranslateRequest): Promise<TranslateResult | AiError>;
 	translateDocument(req: TranslateDocumentRequest): Promise<TranslateDocumentResult | AiError>;
@@ -152,6 +200,11 @@ export interface AiServiceMethods {
 	/** Whether anyone writes down speech here: asked before somebody speaks. */
 	hears(): Promise<boolean>;
 	transcribe(req: TranscribeRequest): Promise<TranscribeResult | AiError>;
+	/** Whether anyone searches the web here. */
+	searches(): Promise<boolean>;
+	search(req: SearchRequest): Promise<SearchResult | AiError>;
+	/** The text of a page. Works also where nobody searches. */
+	read(req: ReadRequest): Promise<ReadResult | AiError>;
 }
 
 export interface AiServiceRpc extends AiServiceMethods, Rpc.WorkerEntrypointBranded {}

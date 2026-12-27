@@ -100,7 +100,7 @@ private fun AiSection(onOpen: () -> Unit) {
   if (state.access == null) return
   SettingsLink("AI", onOpen) {
     state.ai?.let { Text((it.text ?: AiChoice.Off).title, style = MaterialTheme.typography.bodyLarge) }
-    SettingsNote(listOfNotNull("Translates, searches and answers in your Coco apps.", state.ai?.voice?.let { "Voice to text: ${it.title}." }).joinToString(" "))
+    SettingsNote(listOfNotNull("Translates, searches and answers in your Coco apps.", state.ai?.voice?.let { "Voice to text: ${it.title}." }, state.ai?.search?.let { "Web search: ${it.title}." }).joinToString(" "))
   }
 }
 

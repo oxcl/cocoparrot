@@ -50,9 +50,10 @@ export async function step(env: LlmEnv, req: StepRequest): Promise<StepResult | 
 	};
 	try {
 		const session = await sessionId(req.feature, req.userId);
-		return (await complete(env, { session, timeoutMs }, request, answer)).value;
+		return (await complete(env, { session, timeoutMs, work: req.feature === "work" }, request, answer)).value;
 	} catch (e) {
-		if (!(e instanceof LlmUnavailableError)) console.error("step failed", e instanceof Error ? e.name : "unknown");
-		return fail("ai_unavailable", 502, e instanceof LlmUnavailableError ? e.message : new LlmUnavailableError().message);
+		if (e instanceof LlmUnavailableError) return e.answer;
+		console.error("step failed", e instanceof Error ? e.name : "unknown");
+		return new LlmUnavailableError().answer;
 	}
 }

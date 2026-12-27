@@ -27,8 +27,8 @@ export interface FinishTool<T> extends ToolBase {
 	parse(args: Record<string, unknown>, attempt: { final: boolean }): Parsed<T>;
 }
 
-export type AgentError = "ai_off" | "ai_unavailable" | "ai_failed" | "ai_timeout" | "aborted";
-export type AgentResult<T> = { ok: true; value: T } | { ok: false; error: AgentError };
+export type AgentError = "ai_off" | "ai_unavailable" | "ai_used_up" | "ai_failed" | "ai_timeout" | "aborted";
+export type AgentResult<T> = { ok: true; value: T } | { ok: false; error: AgentError; /** With `ai_used_up`, as in AiError. */ retryAt?: number };
 
 /** The tools that start together in one round, without `aside` ones. */
 export interface AgentRound {
@@ -129,7 +129,10 @@ export async function runAgent<T>(options: AgentOptions<T>): Promise<AgentResult
 				forcing = false;
 				reply = await ask("auto");
 			}
-			if (isAiError(reply)) return { ok: false, error: reply.error === "ai_off" || reply.error === "ai_unavailable" ? reply.error : "ai_failed" };
+			if (isAiError(reply)) {
+				const { error, retryAt } = reply;
+				return { ok: false, error: error === "ai_off" || error === "ai_unavailable" || error === "ai_used_up" ? error : "ai_failed", ...(retryAt ? { retryAt } : {}) };
+			}
 
 			const cost = reply.tokens ?? (size() + reply.text.length + sizeOf(reply.toolCalls)) / charsPerToken;
 			spent += cost;

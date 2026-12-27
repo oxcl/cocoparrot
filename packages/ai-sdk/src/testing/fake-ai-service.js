@@ -4,6 +4,8 @@
 // translate() answers "[<target>] <text>" with from "xx", unless a text contains one of the trigger words:
 //   UNAVAILABLE  → { error: "ai_unavailable", status: 502 }
 //   "ENGLISH:"   → the text unchanged with from = target (already in the target language)
+// search() finds two pages about the query, none for "NOTHING"; read() gives a page of the address, "page_gone" for one with "gone" in it and
+// "page_unreadable" for one with "blocked".
 // transcribe() answers what it was given. step() is the scripted model of scripted-model.js (POST /script queues its turns).
 // Calls are recorded: GET /calls lists translate requests, GET /steps the step requests (through the AI binding's
 // fetch()), POST /reset clears them and the script.
@@ -39,6 +41,21 @@ export class AiService extends WorkerEntrypoint {
 	async transcribe(req) {
 		if (!req.type.startsWith("audio/")) return { error: "invalid_request", status: 400, message: "Bad recording" };
 		return { text: `${req.audio.length} bytes of ${req.type} in ${req.language ?? "any language"} for ${req.userId}` };
+	}
+
+	async searches() {
+		return true;
+	}
+
+	async search(req) {
+		if (req.query.includes("NOTHING")) return { results: [] };
+		return { results: [1, 2].map((n) => ({ title: `${req.query} ${n}`, url: `https://found.example/${n}`, text: `About ${req.query}` })) };
+	}
+
+	async read(req) {
+		if (req.url.includes("gone")) return { error: "page_gone", status: 410, message: "The page is gone" };
+		if (req.url.includes("blocked")) return { error: "page_unreadable", status: 422, message: "The page couldn't be read" };
+		return { url: req.url, title: "A page", text: `The text of ${req.url}`, truncated: false };
 	}
 
 	async translate(req) {

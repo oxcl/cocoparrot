@@ -13,6 +13,8 @@ const API = "https://chatgpt.com/backend-api";
 /** What asks, for OpenAI. */
 const ORIGINATOR = "coco_ai";
 export const MODEL = "gpt-6-luna";
+/** For `work`. Not every plan has it. */
+const BEST_MODEL = "gpt-6.2-sol";
 
 /** What the secret holds, as the phone got it; the renewed ones have the same shape. */
 interface Login {
@@ -101,26 +103,59 @@ export async function askChatGpt(env: ChatGptEnv, path: string, timeoutMs: numbe
 		if (r.ok) return r;
 		const said = await r.text().catch(() => "");
 		if (r.status === 401 && refused === undefined) refused = login.access;
-		else throw new ProviderError(said.includes("usage_limit_reached") ? "limit" : r.status === 401 ? "signed_out" : `http_${r.status}`);
+		else throw said.includes("usage_limit_reached") ? new ProviderError("limit", resetsAt(said)) : new ProviderError(r.status === 401 ? "signed_out" : `http_${r.status}`);
+	}
+}
+
+function resetsAt(said: string): number | undefined {
+	try {
+		return Number(JSON.parse(said).error.resets_at) * 1000 || undefined;
+	} catch {
+		return undefined;
 	}
 }
 
 /** One model turn. Takes and answers what chat completions do. The plan takes no limit for the answer and no temperature. */
-export async function respond(env: ChatGptEnv, { session, timeoutMs }: CallOptions, request: Omit<LlmRequest, "maxTokens">): Promise<any> {
+export async function respond(env: ChatGptEnv, options: CallOptions, request: Omit<LlmRequest, "maxTokens">): Promise<any> {
 	const messages = request.messages as any[];
 	const body = {
-		model: MODEL,
-		stream: true,
-		store: false,
 		instructions: messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n"),
 		input: messages.flatMap(item),
-		reasoning: { effort: "none" },
-		prompt_cache_key: session,
 		...(request.tools ? { tools: request.tools.map(({ function: f }) => ({ type: "function", ...f, strict: false })) } : {}),
 		...(request.tool_choice ? { tool_choice: typeof request.tool_choice === "string" ? request.tool_choice : { type: "function", name: request.tool_choice.function.name } } : {}),
 	};
+	const plain = { model: MODEL, reasoning: { effort: "none" }, ...body };
+	const { output, usage } = await (options.work
+		? turn(env, options, { model: BEST_MODEL, reasoning: { effort: "medium" }, ...body }).catch((e) => {
+				if (e instanceof ProviderError && (e.kind === "http_400" || e.kind === "http_404")) return turn(env, options, plain); // not in this plan
+				throw e;
+			})
+		: turn(env, options, plain));
+	return completion(output, usage);
+}
+
+/** Has the model search the web or open a page, and answer as `schema` (JSON) says. `output` holds what it did, too. */
+export async function browse(env: ChatGptEnv, options: CallOptions, instructions: string, user: string, schema: object): Promise<{ answer: any; output: any[] }> {
+	const { output } = await turn(env, options, {
+		model: MODEL,
+		reasoning: { effort: "low" },
+		instructions,
+		input: [item({ role: "user", content: user })].flat(),
+		tools: [{ type: "web_search", external_web_access: true }],
+		tool_choice: "auto",
+		text: { format: { type: "json_schema", name: "answer", strict: true, schema } },
+	});
+	try {
+		return { answer: JSON.parse(completion(output, undefined).choices[0].message.content ?? ""), output };
+	} catch {
+		throw new ProviderError("bad_output");
+	}
+}
+
+/** One call of the Responses API, always streamed: what the model put out. */
+async function turn(env: ChatGptEnv, { session, timeoutMs }: CallOptions, body: object): Promise<{ output: any[]; usage: any }> {
 	const headers = { "content-type": "application/json", accept: "text/event-stream", "session-id": session, "thread-id": session };
-	const r = await askChatGpt(env, "/codex/responses", timeoutMs, { headers, body: JSON.stringify(body) });
+	const r = await askChatGpt(env, "/codex/responses", timeoutMs, { headers, body: JSON.stringify({ stream: true, store: false, prompt_cache_key: session, ...body }) });
 
 	const output: any[] = [];
 	for (const event of (await r.text().catch(() => { throw new ProviderError("network"); })).split(/\r?\n\r?\n/)) {
@@ -133,7 +168,7 @@ export async function respond(env: ChatGptEnv, { session, timeoutMs }: CallOptio
 			throw new ProviderError("bad_json");
 		}
 		if (e.type === "response.output_item.done") output.push(e.item);
-		else if (e.type === "response.completed") return completion(output, e.response?.usage);
+		else if (e.type === "response.completed") return { output, usage: e.response?.usage };
 		else if (e.type === "response.failed" || e.type === "response.incomplete" || e.type === "error") throw new ProviderError("error_body");
 	}
 	throw new ProviderError("cut_off");

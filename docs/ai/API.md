@@ -1,6 +1,6 @@
 # Coco AI
 
-LLM features for the suite: translation of messages and mails, agentic search, and voice to text. Worker `coco-ai` (`workers/ai`), SDK
+LLM features for the suite: translation of messages and mails, agentic search, voice to text, and the web for a model. Worker `coco-ai` (`workers/ai`), SDK
 `@coco/ai-sdk` (`packages/ai-sdk`). The worker has no public URL: products call it over a service binding, the apps call
 the product.
 
@@ -76,7 +76,7 @@ Response `200`:
 | 401 | | not signed in (product auth) |
 | 413 | `{ "error": "..." }` | more than 50 texts, a text or subject over 8000 characters, over 40 000 in total; a document request over 8 MB |
 | 501 | `{ "error": "ai_off", "message": "..." }` | this server has no `AI` binding (self-hosted without Coco AI), or AI is turned off |
-| 502 | `{ "error": "ai_unavailable" }` | the provider failed or refused, e.g. because its usage limit is reached (or no key is set) |
+| 502 | `{ "error": "ai_unavailable" }` | the provider failed or refused, e.g. because its usage limit is reached or no key is set |
 
 There is no daily limit: OpenCode's dashboard has one.
 Answers that did come before a failure are cached: a retry pays only for the rest.
@@ -180,7 +180,8 @@ part of the message (checked by the server). `progress` texts are written by the
 
 | `error` | When |
 |---|---|
-| `ai_unavailable` | the provider failed or refused, e.g. because its usage limit is reached (or no key is set) |
+| `ai_unavailable` | the provider failed or refused, e.g. because no key is set |
+| `ai_used_up` | what the person's plan or key allows is used up for now |
 | `ai_failed` | the model didn't get to a result within its limits |
 | `ai_timeout` | the run took more than 90 s |
 
@@ -232,13 +233,30 @@ contents are untrusted: the system prompt says so, and the tools only read.
 ### One model turn: `AiService.step`
 
 ```ts
-step({ userId, feature: "search" | "assistant" | "writing", messages, tools, toolChoice?, maxTokens }) → { text, toolCalls: [{ id, name, arguments }], tokens? } | AiError
+step({ userId, feature: "search" | "assistant" | "work", messages, tools, toolChoice?, maxTokens }) → { text, toolCalls: [{ id, name, arguments }], tokens? } | AiError
 ```
 
-`assistant` is Coco Jobs answering its owner (docs/jobs/API.md), `writing` has no user at the moment. `workers/ai/src/step.ts`: one LLM call with OpenAI tool calling (`x-opencode-session: coco-ai-<feature>-…`), at most
-800 000 characters of messages and tool schemas, 16 tools and 4000 completion tokens within 25 s (`writing`: 12 000 within 180 s). `tokens` is what the
+`assistant` is a quick answer while its owner waits (Coco Jobs), `work` is judging and writing: with ChatGPT the best model (Sol) with reasoning, elsewhere the one model there is. `workers/ai/src/step.ts`: one LLM call with OpenAI tool calling (`x-opencode-session: coco-ai-<feature>-…`), at most
+800 000 characters of messages and tool schemas, 16 tools and 4000 completion tokens within 25 s (`work`: 16 000 within 180 s). `tokens` is what the
 provider counted. Nothing of the
 conversation is stored or logged.
+
+When the person's plan or key is used up, the error is `ai_used_up` (`429`), with `retryAt` (ms since 1970) when the service says until
+when. `runAgent` passes both on.
+
+### The web: `AiService.search` and `read`
+
+- `search({ userId, query, max? })` → `{ results: [{ title, url, text, publishedAt? }] }`, at most 10 (8 when `max` is left out);
+  `ai_off` when nobody searches, which `searches()` says beforehand.
+- `read({ userId, url })` → `{ url, title, text, truncated }`: the words of a page, up to 60 000 characters, and where it was after its
+  redirects. Works also where nobody searches. `page_gone` (`410`): the site answered 404 or 410. `page_unreadable` (`422`): it couldn't
+  be read (blocked, behind a sign-in, made by scripts, not on the public internet) and may well be there. A posting that is closed but
+  still answers 200 is an ordinary page whose text says so.
+- `webTools({ ai, userId })` of `@coco/ai-sdk` makes both into tools for `runAgent`: `search_web`, `read_page`.
+
+`page.ts` fetches a page itself first, every redirect checked: only names of the public internet, no addresses in numbers, no ports.
+It also reads the job posting a page describes to search engines (JSON-LD), which pages made by scripts often have. With little or no text
+that way, the one who searches is asked (`web.ts`). What pages say was written by strangers: a product's system prompt has to say so.
 
 ### Voice to text: `AiService.transcribe`
 
@@ -274,13 +292,13 @@ cached hard, a search has a token limit) and the client identifies itself honest
 
 ### Whom it asks
 
-The person chooses in Coco Hub, for text and for voice apart (`CloudSync.setAi`, docs/OPEN.md). For text, `providerOf` in
+The person chooses in Coco Hub, for text, for voice and for web search apart (`CloudSync.setAi`, docs/OPEN.md). For text, `providerOf` in
 `workers/ai/src/llm.ts` goes by `AI_URL`:
 
 | `AI_URL` | Who answers |
 |---|---|
 | `off` | nobody. Every call answers `501 ai_off` |
-| `cloudflare` | Workers AI (binding `AI`) with `@cf/google/gemma-4-26b-a4b-it`, on the account the worker runs on. Cloudflare's Free plan includes 10,000 neurons a day, some hundred short translations; after that calls fail with `ai_unavailable` until 00:00 UTC |
+| `cloudflare` | Workers AI (binding `AI`) with `@cf/google/gemma-4-26b-a4b-it`, on the account the worker runs on. Cloudflare's Free plan includes 10,000 neurons a day, some hundred short translations; after that calls fail with `ai_used_up` until 00:00 UTC |
 | `chatgpt` | the person's ChatGPT plan, below |
 | `https://…` | any service that speaks OpenAI's chat completions, with `AI_MODEL` and, if it wants one, the secret `AI_KEY`. The Hub asks it one word before it sets them |
 | not set | OpenCode Go when there is the secret `OPENCODE_API_KEY`, else Workers AI |
@@ -290,12 +308,16 @@ For voice, `voiceOf` in `transcribe.ts` goes by `VOICE_URL`, which has the same 
 `/audio/transcriptions` (`VOICE_MODEL`, `VOICE_KEY`). Not set, voice goes with text: ChatGPT with ChatGPT, nobody with a language
 model of the person's own, which doesn't hear, else Workers AI.
 
+For web search, `searchOf` in `web.ts` goes by `SEARCH_URL`: `exa` or `tinyfish` with the secret `SEARCH_KEY`, `chatgpt`, or `off`. Not set, it is
+ChatGPT where that answers in text, else nobody. ChatGPT searches with the tool `web_search` of the Responses API, as Codex does; an
+answer without a search, or a page that the model didn't open, is refused.
+
 **ChatGPT** (`chatgpt.ts`): `chatgpt.com/backend-api`, the way OpenAI's Codex uses a plan: `/codex/responses` (always streamed, model
-`gpt-6-luna`, no token limit and no temperature, both are refused) and `/transcribe`. Neither is a public API: OpenAI may change
+`gpt-6-luna`, for `work` `gpt-6.2-sol` where the plan has it, no token limit and no temperature, both are refused) and `/transcribe`. Neither is a public API: OpenAI may change
 them, and then this choice stops working until we follow. Coco Hub signs in with a code (`ChatGptSignIn`) and gives the login to the
 worker as the secret `CHATGPT_LOGIN`. What renews a login works once, so the Durable Object `ChatGptLogin` alone does it, and keeps
-the renewed one sealed with a key made from that secret. A login that ended, and a plan that is used up, are said in the `message` of
-`ai_unavailable`.
+the renewed one sealed with a key made from that secret. A login that ended is said in the `message` of `ai_unavailable`; a plan
+that is used up is `ai_used_up`.
 
 Secret: `OPENCODE_API_KEY` (`npx wrangler secret put OPENCODE_API_KEY` in `workers/ai`).
 
