@@ -1,5 +1,6 @@
 // Scribe v3 Live: the microphone goes straight to ElevenLabs, and the words come back while someone speaks. Whether it is the user
 // who speaks is found out here, from the same sound.
+import { alikeSounds, isSame, LATEST_SECONDS } from "./echo.js";
 import { alike } from "./embed.js";
 import { note } from "./record.js";
 import { join, loud, pack, RATE } from "./sound.js";
@@ -31,6 +32,11 @@ const FIRST_SECONDS = 0.6;
  *  loudness tells that somebody speaks: this many pieces of 10 ms among the last ones, this loud beside the user's usual loudness. */
 const LOUD_PIECES = 10;
 const AMONG_PIECES = 20;
+/** Its own voice, where the phone leaves something of it, is told by its sound: from so many pieces, again after so many. */
+const COMPARED_PIECES = 30;
+const COMPARED_EVERY = 5;
+/** Scribe gets silence while only the assistant speaks. When somebody speaks into it, it gets so many pieces of what was before. */
+const HELD_PIECES = 50;
 const LOUD_SHARE = 0.4;
 const LOUD_LEAST = 350;
 const LOUD_MOST = 900;
@@ -69,11 +75,15 @@ export class Live {
 	#heard; // { voice, seconds, alikeness, whole, to }: the voice in it so far
 	#following; // finding that out: a promise, while it lasts
 	#usual = USUAL; // how loud the user is
-	#last = []; // how loud the last pieces were
+	#last = []; // how loud the last pieces were, while the assistant speaks
+	#held = []; // the last pieces, while it does
+	#compared = 0; // so many pieces ago
 	#interrupted; // the answer somebody spoke into
 	#settled = false; // whether it is known who that was
 	#hurried = true; // whether Scribe got its silence in this pause
 	#early; // what was given out before ElevenLabs said that the sentence is over
+	#earlyAt = 0;
+	#done; // the same, when it is over without that
 	#finishing = false;
 	#over = false;
 	// The sound that was sent, as { at, samples }, and where the sentence began that is spoken now. Counted in samples.
@@ -118,11 +128,17 @@ export class Live {
 	/** A piece of 10 ms. What comes before the connection waits. */
 	hear(piece) {
 		if (this.#finishing) return;
-		this.#waiting.push(piece);
+		const only = this.ready && this.#onlyIt(piece);
+		if (only) this.#waiting.push(new Int16Array(piece.length));
+		else this.#waiting.push(...this.#held.splice(0), piece);
 		if (this.ready && this.#waiting.length >= 10) this.#flush();
 		if (!this.ready) return;
-		if (this.#onlyIt(piece)) return;
 		const quiet = this.#options.quiet();
+		if (this.#early && performance.now() - this.#earlyAt > 2000 && (only || quiet > 1500)) this.#endEarly();
+		if (only) {
+			if (!this.#draft && !this.#early) this.#speaks = this.#heard = undefined;
+			return;
+		}
 		if (quiet < 50) {
 			this.#speaks ??= Math.max(this.#from, this.#sent - 0.4 * RATE);
 			this.#hurried = false;
@@ -161,6 +177,7 @@ export class Live {
 		if (heard && !said.voices.get(undefined).is) return;
 		said.settle();
 		this.#early = said;
+		this.#earlyAt = now;
 		note("early", { text: said.text, silent, still });
 		onDraft("");
 		onSaid(said, { ...verdict, drafted: this.#drafted });
@@ -188,6 +205,8 @@ export class Live {
 		if (!answer) {
 			if (loudness > 150) this.#usual += (loudness - this.#usual) * 0.005;
 			this.#last = [];
+			// The user may have begun just before it was over.
+			this.#held.splice(0, this.#held.length - AMONG_PIECES);
 			return false;
 		}
 		// It went on after somebody else had spoken.
@@ -196,10 +215,21 @@ export class Live {
 			this.#last.push(loudness);
 			if (this.#last.length > AMONG_PIECES) this.#last.shift();
 			const least = Math.min(LOUD_MOST, Math.max(LOUD_LEAST, this.#usual * LOUD_SHARE));
-			if (this.#last.filter((l) => l >= least).length < LOUD_PIECES) return !this.#draft;
+			this.#held.push(piece);
+			if (this.#held.length > HELD_PIECES) this.#held.shift();
+			this.#compared++;
+			if (this.#last.filter((l) => l >= least).length < LOUD_PIECES || this.#compared < COMPARED_EVERY) return true;
+			this.#compared = 0;
+			const heard = join(this.#held.slice(-COMPARED_PIECES));
+			const alikeness = alikeSounds(heard, answer.last(heard.length / RATE + LATEST_SECONDS));
+			note("compared", { alikeness });
+			if (isSame(alikeness)) return true;
 			this.#interrupted = answer;
 			this.#settled = false;
-			this.#speaks = Math.max(this.#from, this.#sent - (AMONG_PIECES / 100) * RATE);
+			this.#flush();
+			// This piece comes after the held ones.
+			this.#held.pop();
+			this.#speaks = this.#sent + Math.max(0, this.#held.length - AMONG_PIECES) * piece.length;
 			this.#heard = undefined;
 			this.#last = [];
 			note("spoken into", { least });
@@ -216,11 +246,6 @@ export class Live {
 			}
 		}
 		return false;
-	}
-	/** Whether what Scribe writes now can only be the assistant's own voice: nothing was being said when it began. */
-	get #hearsIt() {
-		const answer = this.#options.saying();
-		return !!answer && !this.#draft && this.#interrupted !== answer;
 	}
 	async #listen(from, to, whole) {
 		const { me, embed, onUnknown } = this.#options;
@@ -286,8 +311,7 @@ export class Live {
 			this.ready = true;
 			if (this.#finishing) this.#sendLast();
 		} else if (m.message_type === "partial_transcript") {
-			if (this.#hearsIt) return;
-			const text = tidy(m.text);
+			const text = this.#withoutDone(tidy(m.text));
 			if (bare(text) !== bare(this.#draft)) this.#drafted = performance.now();
 			// Someone too quiet to be noticed here.
 			if (text) this.#speaks ??= Math.max(this.#from, this.#sent - 2 * RATE);
@@ -297,7 +321,13 @@ export class Live {
 			this.#takeBack(text);
 			if (!this.#early) this.#options.onDraft(text);
 		} else if (m.message_type === "committed_transcript") {
-			const text = this.#hearsIt ? "" : tidy(m.text);
+			const done = this.#done && same(this.#done.text, m.text) ? this.#done : undefined;
+			if (done) this.#said.set(m.segment_index, done);
+			let text = this.#withoutDone(tidy(m.text));
+			const skipped = m.text.split(/\s+/).length - text.split(/\s+/).length;
+			// Now and then Scribe takes back all of a sentence that the user did say.
+			if (!m.text && this.#heard?.alikeness >= ALIKE && this.#heard.seconds >= ENOUGH_SECONDS) text = this.#drafting;
+			this.#done = undefined;
 			this.#draft = "";
 			this.#options.onDraft("");
 			this.#takeBack(text);
@@ -308,6 +338,7 @@ export class Live {
 				// When the words were there, before it was sure that they are all.
 				said.drafted = same(this.#drafting, text) ? this.#drafted : performance.now();
 				said.text = text;
+				said.skipped = skipped;
 				said.to = this.#sent;
 				if (this.#early) said.redraw();
 				else {
@@ -324,7 +355,8 @@ export class Live {
 		} else if (m.message_type === "diarized_transcript") {
 			const said = this.#said.get(m.segment_index);
 			if (!said) return;
-			said.words = m.words.map((w) => ({ ...w, text: /\p{Script=Arabic}/u.test(said.text) ? w.text : w.text.replaceAll("؟", "?") }));
+			let left = said.skipped ?? 0;
+			said.words = m.words.filter((w) => left <= 0 || (w.type === "word" && left-- <= 0)).map((w) => ({ ...w, text: /\p{Script=Arabic}/u.test(said.text) ? w.text : w.text.replaceAll("؟", "?") }));
 			said.redraw();
 			void this.#recognise(said);
 			if (this.#finishing) this.#end();
@@ -337,6 +369,20 @@ export class Live {
 		} else if (m.error) this.#lost(`ElevenLabs: ${m.error}`);
 	}
 
+	/** Scribe hasn't ended the sentence, but what comes now is another one. */
+	#endEarly() {
+		note("ended", { text: this.#early.text });
+		this.#done = this.#early;
+		this.#early = this.#asked = this.#heard = this.#speaks = undefined;
+		this.#draft = this.#drafting = "";
+	}
+	#withoutDone(text) {
+		if (!this.#done) return text;
+		if (same(this.#done.text, text)) return "";
+		const words = text.split(/\s+/);
+		const count = this.#done.text.split(/\s+/).length;
+		return same(this.#done.text, words.slice(0, count).join(" ")) ? words.slice(count).join(" ") : text;
+	}
 	/** What was given out early wasn't all of it. */
 	#takeBack(text) {
 		if (!this.#early || same(this.#early.text, text)) return;

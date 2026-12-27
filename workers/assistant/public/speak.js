@@ -4,8 +4,10 @@ import { note, recordPlayed } from "./record.js";
 
 const RATE = 24_000;
 const KEEP_MS = 15_000; // it closes after 20 s without a word
-/** So long after the last sound Scribe may still write it down. */
-const ECHO_MS = 1000;
+/** So long after the last sound the microphone may still bring it. */
+const ECHO_MS = 300;
+/** The first sound is short and the next comes 0.1 s later: without waiting this long the first word has a hole. */
+const LEAD_SECONDS = 0.15;
 /** How fast it speaks, roughly: for an answer that was stopped before all of its sound was there. */
 const CHARACTERS_A_SECOND = 19;
 /** How much faster it speaks; the model itself has no such setting. */
@@ -25,6 +27,7 @@ class Utterance {
 	#socket;
 	#waiting = [];
 	#sources = [];
+	#sounds = []; // { at, samples }
 	#seconds = 0; // of sound so far
 	#whole = false; // whether that is all of it
 	#half = []; // the first byte of a sample whose second one hasn't come
@@ -113,13 +116,28 @@ class Utterance {
 		buffer.getChannelData(0).set(samples);
 		const source = new AudioBufferSourceNode(this.context, { buffer });
 		source.connect(this.context.destination);
-		const at = Math.max(this.until, this.context.currentTime + 0.04);
+		const now = this.context.currentTime;
+		const at = this.until > now ? this.until : now + LEAD_SECONDS;
 		source.start(at);
-		recordPlayed(samples, performance.now() + (at - this.context.currentTime) * 1000);
-		if (!this.#sources.length) this.onSound?.(performance.now() + 40);
+		this.#sounds.push({ at, samples });
+		recordPlayed(samples, performance.now() + (at - now) * 1000);
+		if (!this.#sources.length) this.onSound?.(performance.now() + LEAD_SECONDS * 1000);
 		this.#sources.push(source);
 		this.until = at + buffer.duration;
 		this.#seconds += buffer.duration;
+	}
+	/** What sounded in the last seconds, and 0.1 s more: the clock isn't exact. */
+	last(seconds) {
+		const all = new Float32Array(Math.round((seconds + 0.1) * RATE));
+		const from = this.context.currentTime - seconds;
+		while (this.#sounds.length && this.#sounds[0].at + this.#sounds[0].samples.length / RATE < from) this.#sounds.shift();
+		for (const { at, samples } of this.#sounds) {
+			const to = Math.round((at - from) * RATE);
+			if (to >= all.length) break;
+			const skipped = Math.max(0, -to);
+			all.set(samples.subarray(skipped, all.length - to), to + skipped);
+		}
+		return all;
 	}
 	#end(failed) {
 		if (this.over) return;

@@ -39,7 +39,8 @@ in `live.js` and `lab.js` that Claude sets from what the owner sends back.
   (`POST /api/pass/speak` gives a single-use pass), and plays the sound as it comes. Whoever speaks into an answer pauses it
   (`Live.#onlyIt`); the user's voice, clean again then, stops it, and after a noise or somebody else it goes on. That goes by loudness: the first recording
   showed that the phone takes its voice out of the sound (it leaves 2 where the user has 1500, more only in the first 2 s) and the likeness of the user's voice
-  with it. What Scribe writes while nobody speaks into it is its own voice and left out. An interrupted answer is remembered as far as it was heard. ElevenLabs' free voices end on
+  with it. Where the phone leaves something of its voice, comparing it with
+  what was played tells it from the user's (`public/echo.js`), and Scribe gets silence until somebody speaks into it. An interrupted answer is remembered as far as it was heard. ElevenLabs' free voices end on
   31 December 2026; those it names in their place can't be used through the API on its free plan.
 - **Recordings** (`public/record.js`, `src/recordings.ts`): at the owner's wish every test is recorded while the microphone is on (a switch in the
   settings): the microphone's sound, what the assistant plays and when, and each decision. For a week, in the D1 database `coco-assistant`.
