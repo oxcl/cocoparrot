@@ -15,6 +15,7 @@ with a `path` (`API.md`, "Resumes") is a page; the general one is `/`. So is eve
     "email", "headline", "intro",                      // texts; "" when there is none
     "sections": ["intro", "experience", …],            // only those with something in them, in order
     "entries": [{ "id", "type", "data", "bullets": [{id, text, skills}], "pageOnly"? }],
+    "application"?: { "company", "title", "submittedAt" },  // only with listed: false; submittedAt: ms, null until it is sent
     "skills": [{ "id", "group", "items": [{id, name, icon?}] }]
   }]
 } }
@@ -25,6 +26,8 @@ with a `path` (`API.md`, "Resumes") is a page; the general one is `/`. So is eve
   `alias`. One that the website doesn't know (yet) shows the main page, not an error: it may stand on a CV already.
 - `pageOnly: true`: a project the application didn't pick. A CV is one page, a web page has room: an application's page shows every
   project, the picked ones first, then the rest in the order of the general resume. A PDF of the page leaves these out.
+- `application` says whom the page is for. It is for the owner alone, signed in to the website's dashboard: the website never puts it
+  into a page, a public file or a repository.
 - `email` is the address that page shows, wherever the website shows one.
 - Each page is complete: the website joins nothing. Every list is in the order to show. An entry belongs to the section of
   its type: `job` experience, `project` projects, `volunteer` volunteering, `education` education, `writing` writing.
@@ -33,8 +36,8 @@ with a `path` (`API.md`, "Resumes") is a page; the general one is `/`. So is eve
 - Texts come with the owner's marks, as typed: `**words**{hl}` highlighted, `{ul}` underlined, `{circle}` circled, `{b}` bold; without
   one the website chooses. They are in `intro`, bullets, and `summary` and `notes` of entries; a mark is never in another one and ends
   with its line.
-- Only what is on a page is sent: entries with `onCv`, bullets by `owner`. Never phone, visa, earliest start, the
-  company or title of an application, material, documents or what agents drafted.
+- Only what is on a page is sent: entries with `onCv`, bullets by `owner`. Beside that only `application`. Never phone, visa,
+  earliest start, material, notes, contacts, verdicts, pay, documents or what agents drafted.
 - `X-Coco-Timestamp` (Unix seconds) and `X-Coco-Signature: sha256=<hex>`: HMAC-SHA256 with the secret over
   `<timestamp>.<raw body>`. The website refuses a wrong signature, and a timestamp more than 5 minutes off.
 - Any `2xx` within 10 seconds is accepted; redirects aren't followed. The cron compares every 10 minutes what there is to show
