@@ -80,25 +80,40 @@ class HubTest {
     for (name in listOf("ours", "stranger")) shadowOf(context.packageManager).installPackage(PackageInfo().apply { packageName = name })
   }
 
-  @Test fun anApp_getsIn_onlyOnceThePersonSaysSo_andUntilTheyTakeItBack() = runTest {
+  @Test fun signedIn_anAppGetsInByItself_untilItIsTakenBack_andByATapAgain() = runTest {
     val hub = cloudflare(backgroundScope)
+    assertNull(hub.asks(CocoHub.TOKEN))
     hub.signsIn()
     assertEquals("Mine", hub.state.value.account?.name)
     assertEquals(listOf("acc"), own.connected.map { it.accountId })
-    assertNull(hub.asks(CocoHub.TOKEN))
-    assertNull(hub.asks(CocoHub.ACCESS))
-    assertNull(hub.state.value.asking)
-    assertNull(hub.asks(CocoHub.ASK))
-    assertEquals("ours", hub.state.value.asking)
-    hub.letIn("ours")
-    runCurrent()
+    assertTrue("Mine" in hub.asks(CocoHub.ASK)!!.getString(CocoHub.ACCESS)!!)
     assertNull(hub.state.value.asking)
     assertEquals("good", hub.asks(CocoHub.TOKEN)?.getString(CocoHub.TOKEN))
-    assertTrue("Mine" in hub.asks(CocoHub.ACCESS)!!.getString(CocoHub.ACCESS)!!)
-    // The same after a restart.
-    assertEquals("good", cloudflare(backgroundScope).asks(CocoHub.TOKEN)?.getString(CocoHub.TOKEN))
+    assertEquals(setOf("ours"), hub.state.value.apps)
     hub.takeBack("ours")
-    assertNull(hub.asks(CocoHub.TOKEN))
+    // Also after a restart.
+    for (one in listOf(hub, cloudflare(backgroundScope))) {
+      assertNull(one.asks(CocoHub.TOKEN))
+      assertNull(one.asks(CocoHub.ACCESS))
+    }
+    assertTrue(hub.asks(CocoHub.ASK) != null)
+    assertEquals("good", hub.asks(CocoHub.TOKEN)?.getString(CocoHub.TOKEN))
+  }
+
+  @Test fun askedWhileCocoSetsUpItsOwn_theAppGoesOnAfterwards() = runTest {
+    val hub = cloudflare(backgroundScope)
+    val fronts = mutableListOf<String>()
+    backgroundScope.launch { hub.goesOn.collect { fronts += it } }
+    hub.signsIn()
+    own.state.value = CloudState(step = "Creating")
+    assertNull(hub.asks(CocoHub.ASK))
+    runCurrent()
+    assertEquals("ours", hub.state.value.asking)
+    assertEquals(emptyList<String>(), fronts)
+    own.state.value = CloudState()
+    runCurrent()
+    assertNull(hub.state.value.asking)
+    assertEquals(listOf("ours"), fronts)
   }
 
   @Test fun strangers_getNothing_andAskNothing() = runTest {
@@ -111,7 +126,7 @@ class HubTest {
   @Test fun askedByAnApp_signingInLetsItIn_afterCocosOwnServer() = runTest {
     val hub = cloudflare(backgroundScope)
     val fronts = mutableListOf<String>()
-    backgroundScope.launch { hub.letIn.collect { fronts += it } }
+    backgroundScope.launch { hub.goesOn.collect { fronts += it } }
     hub.ask("ours")
     accounts += CloudflareAccount("work", "Work")
     hub.signsIn("ours")

@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 /** Registers once a day, so that the session doesn't end from lack of use; and once more as soon as there is a connection ([soon]). */
 class KeepUpWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result = try {
-    HubApp.of(applicationContext).registration.register()
+    HubApp.of(applicationContext).registration.run { if (WAKE in tags) sendWake() else register() }
     Result.success()
   } catch (e: ApiException) {
     if (e.status in 400..499) Result.failure() else Result.retry()
@@ -26,6 +26,8 @@ class KeepUpWorker(context: Context, params: WorkerParameters) : CoroutineWorker
   }
 
   companion object {
+    private const val WAKE = "wake"
+
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
     fun schedule(context: Context) = WorkManager.getInstance(context).enqueueUniquePeriodicWork(
@@ -34,6 +36,11 @@ class KeepUpWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     fun soon(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork(
       "register", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<KeepUpWorker>().setConstraints(online).build(),
+    )
+
+    /** The next alarm is at another time: the server hears it as soon as there is a connection. */
+    fun wake(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork(
+      WAKE, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<KeepUpWorker>().addTag(WAKE).setConstraints(online).build(),
     )
   }
 }

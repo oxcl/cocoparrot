@@ -13,6 +13,8 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.request.get
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +22,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import java.io.IOException
 
@@ -73,6 +77,8 @@ class CloudSync internal constructor(
   private val _state = MutableStateFlow(CloudState(access = store.read(KEY, CloudAccess.serializer())))
   val state: StateFlow<CloudState> = _state.asStateFlow()
 
+  /** One at a time at the servers. */
+  private val turn = Mutex()
   private var afterSignIn: suspend (AuthUser) -> Unit = {}
 
   /**
@@ -94,8 +100,10 @@ class CloudSync internal constructor(
   private suspend fun setUp(chosen: CloudflareAccount, takeOver: Boolean = false) {
     val signedInTo = account.servers.takeIf { account.isSignedIn }
     val setup = setup(chosen.id, takeOver, signedInTo)
+    var found = false
     val at = try {
-      setup.setUp(worker, ::say)
+      // One that is there is signed in to at once; bringing it up to date can wait.
+      (if (signedInTo == null) setup.find(worker) else null)?.also { found = true } ?: setup.setUp(worker, ::say)
     } catch (_: SetUpByHandException) {
       _state.update { it.copy(byHand = chosen) }
       return
@@ -113,11 +121,25 @@ class CloudSync internal constructor(
       look(setup)
     }
     _state.update { it.copy(byHand = null, outdated = false, locked = false) }
+    if (found) scope.launch { catchUp(setup) }
   }
 
-  private suspend fun look(setup: ServerSetup) {
-    val ai = setup.ai()
+  /** Unseen: the person is in the app by now. When it doesn't work, the next start does it ([check]). */
+  private suspend fun catchUp(setup: ServerSetup) = turn.withLock {
+    try {
+      setup.setUp(worker)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w("CocoCloud", "The server isn't up to date yet", e)
+      _state.update { it.copy(outdated = true) }
+    }
+  }
+
+  private suspend fun look(setup: ServerSetup) = coroutineScope {
+    val ais = async { setup.ai() }
     val files = setup.keepsFiles(worker)
+    val ai = ais.await()
     _state.update { it.copy(ai = ai, files = files) }
   }
 
@@ -129,7 +151,7 @@ class CloudSync internal constructor(
         val setup = setup(access.accountId)
         val outdated = setup.isOutdated(worker) ?: return@launch
         look(setup)
-        _state.update { it.copy(outdated = outdated) }
+        _state.update { it.copy(outdated = outdated, locked = false) }
         if (outdated && access.updatesItself) update()
       } catch (e: CancellationException) {
         throw e
@@ -194,7 +216,7 @@ class CloudSync internal constructor(
     _state.update { it.copy(step = first, error = null) }
     scope.launch {
       try {
-        block()
+        turn.withLock { block() }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -206,7 +228,7 @@ class CloudSync internal constructor(
 
   private fun describe(e: Exception): String = when {
     e is SetupException -> e.message!!
-    e is CloudflareException && (e.status == 401 || e.code == 10000) -> "Cloudflare says the app may not do this. Sign in to Cloudflare again in Coco and allow everything it asks for."
+    e is CloudflareException && (e.status == 401 || e.code == 10000) -> "Cloudflare says the app may not do this. Sign in to Cloudflare again in Coco Hub and allow everything it asks for."
     e is CloudflareException -> "Cloudflare refused: ${e.message}"
     e is IOException -> "No connection. Nothing is lost: try again and it goes on where it stopped."
     else -> e.message ?: e.toString()

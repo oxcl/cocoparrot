@@ -1,7 +1,7 @@
 import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { HttpError, jsonErrorHandler, readJsonObject } from "@coco/worker-kit";
 import { Hono, type Context } from "hono";
-import { changePush, listDevices, openSocket, parseRegistration, registerDevice, removeDevice, setWake } from "./devices";
+import { changePush, listDevices, openSocket, parseRegistration, registerDevice, removeDevice } from "./devices";
 import { exportEvent, importEvents, readIcs } from "./ics";
 import { APP, type AppEnv } from "./lib";
 import { parseSyncRequest } from "./model";
@@ -198,9 +198,6 @@ api.get("/push/socket", async (c) => {
 	if (c.req.header("upgrade")?.toLowerCase() !== "websocket") throw new HttpError(426, "Expected a WebSocket upgrade");
 	return openSocket(c.env, userId(c), sessionId);
 });
-
-/** When this phone's next alarm is due: { at } (null: none is coming). The server pushes then, in case the phone dropped it. */
-api.put("/wake", async (c) => c.json(await setWake(c.env, userId(c), c.var.identity.sessionId, await readJsonObject(c))));
 
 api.delete("/devices/:id", async (c) => {
 	await removeDevice(c.env, userId(c), c.req.param("id"));

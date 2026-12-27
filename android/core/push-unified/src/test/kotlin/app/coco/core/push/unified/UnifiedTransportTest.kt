@@ -98,7 +98,7 @@ class UnifiedTransportTest {
     transport.start(context)
     val first = transport.agreement(context)!!.token
     say(UnifiedPush.REGISTRATION_FAILED, first) { putExtra(UnifiedPush.REASON, UnifiedPush.ACTION_REQUIRED) }
-    assertEquals("Coco isn't set up yet. Open it.", transport.status.value.text)
+    assertEquals("Coco Hub isn't set up yet. Open it.", transport.status.value.text)
     transport.start(context)
     val second = transport.agreement(context)!!.token
     assertNotEquals(first, second)

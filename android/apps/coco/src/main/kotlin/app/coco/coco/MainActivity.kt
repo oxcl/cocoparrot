@@ -17,6 +17,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.CocoAccountScreen
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoSignInScreen
@@ -56,14 +57,17 @@ class MainActivity : ComponentActivity() {
   override fun onResume() {
     super.onResume()
     // Android may have refused to start the connection in the background.
-    lifecycleScope.launch { if (CocoAuth.account.isSignedIn) CocoPush.start(this@MainActivity) }
+    lifecycleScope.launch {
+      CocoAlarms.refresh()
+      if (CocoAuth.account.isSignedIn) CocoPush.start(this@MainActivity)
+    }
   }
 }
 
 @Composable
 private fun Pages(app: HubApp) {
   val context = LocalContext.current
-  LaunchedEffect(Unit) { app.cloudflare.letIn.collect { openApp(context, it) } }
+  LaunchedEffect(Unit) { app.cloudflare.goesOn.collect { openApp(context, it) } }
   val asking = app.cloudflare.state.collectAsStateWithLifecycle().value.asking
   if (asking != null) return CloudSteps(app.cloudflare, CloudSync.shared) { AskPage(app, asking) }
   val backStack = rememberNavBackStack(Home)

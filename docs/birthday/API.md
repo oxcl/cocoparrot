@@ -1,7 +1,7 @@
 # Coco Birthday
 
 Remembers the dates of the people you care about (birthdays, anniversaries, the day someone passed away, a few other dates).
-**Coco Calendar** on the phone reminds of them: Birthday knows whom, when and what is planned for them, and sends nothing itself.
+**Coco Hub** on the phone reminds of them: Birthday knows whom, when and what is planned for them, and sends nothing itself.
 
 - Android: `android/apps/birthday` (`com.cocoparrot.birthday`). Web: `https://birthday.cocoparrot.com`. Worker:
   `workers/birthday` (`coco-birthday-api`, D1 `coco-birthday`). Sign-in is Coco Auth, app id `birthday`. Anyone can run
@@ -19,8 +19,8 @@ Remembers the dates of the people you care about (birthdays, anniversaries, the 
 - 29 February is celebrated on 28 February in years without one; 30 Esfand on 29 Esfand.
 - Every date is an event of Calendar's **Birthdays** calendar with these times as its alerts, and a notification of its own:
   "Ali · turns 30", "In 3 days · 14 July · 23 Tir · Planned present: a scarf" (presents with birthdays and anniversaries only).
-  Snoozing, and other alerts for one date, are Calendar's. It rings without internet, also while that calendar is hidden.
-- So the phone needs Coco Calendar. Signed in with the same account in both apps, the dates reach it through the servers. In every
+  Other alerts for one date are Calendar's, snoozing is the Hub's. It rings without internet, also while that calendar is hidden.
+- So the phone needs Coco Hub. Signed in with the same account in both apps, the dates reach Coco Calendar through the servers, which hands them over. In every
   other case (no account in one of them, or in both) Birthday hands its reminders over on the phone (`DateReminders`,
   docs/SHARED.md §12), at the same times and in the same words.
 - `timeZone` only says what "today" is for the web and assistants; the phone sends its own with every sync.
@@ -99,12 +99,12 @@ reads and which can lose something. There are no sessions and no streams (`worke
 
 Reuses `core:*` (theme, sign-in, account section, settings scaffold, crash dialog). Specific to the app:
 
-- **Two builds**: `full` (the owner's: `birthday.cocoparrot.com` by default, and it knows where to get Coco Calendar)
+- **Two builds**: `full` (the owner's: `birthday.cocoparrot.com` by default)
   and `foss` (F-Droid and GitHub: no servers or addresses of the owner's, checked by `android/release.sh`). Neither has Google code.
 - **No account needed**: everything is in `birthday.db` on the phone (`Birthdays`). **Sync** in Settings sets up a server on the person's
   own Cloudflare account, which the app carries (`coco.server`, `core:cloud`, docs/OPEN.md), or signs in to one there is.
 - **First run**: the contacts (read and write) permission question, then the offer to import contacts.
-- **Coco Calendar missing**, silent or without a permission: `CalendarBanner` on top of the lists and the settings.
+- **Coco Hub missing**, silent or without a permission: `HubBanner` on top of the lists and the settings.
 - **Tabs** (`TabbedHome`, `core:ui`): Upcoming (everyone; a dot on a day that is somebody's), Starred, Settings. Settings are saved as they are changed.
 - **List**: grouped by how soon (Today, Next 7 days, Next 30 days, Later), with a search over names, notes and dates.
   Every date is a row of its own, in both calendars, with the icon of what it is (cake, heart, flower for the day someone

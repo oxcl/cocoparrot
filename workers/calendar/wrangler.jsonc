@@ -15,9 +15,9 @@
 	"assets": { "directory": "./public" },
 	// public/lib/calendar.js is the browser's copy of @coco/calendar, compiled from the package source (src/browser.ts).
 	"build": { "command": "npm run build:client", "watch_dir": ["src", "../../packages/calendar/src"] },
-	// Every minute: wakes the phones whose next alarm is due (src/push.ts, wakePhones). Every 5 minutes: refreshes the Google
+	// Every 5 minutes: refreshes the Google
 	// and Outlook calendars that were refreshed longest ago, a bounded number per run (src/refresh.ts).
-	"triggers": { "crons": ["* * * * *", "*/5 * * * *"] },
+	"triggers": { "crons": ["*/5 * * * *"] },
 	"vars": {
 		"APP_ENV": "production",
 		// Where people change their password, turn on two-step verification and manage sessions (the Coco Auth console).

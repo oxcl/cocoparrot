@@ -52,18 +52,17 @@ export async function setPush(env: AppEnv, deviceId: string, push: PushRegistrat
 }
 
 /**
- * Sends `data` to every phone of a user, or to those in `only` (ids), except the one signed in with `except` (the one that made
- * the change).
+ * Sends `data` to every phone of a user except the one signed in with `except` (the one that made the change).
  * A phone whose session ended gets nothing more until it registers again: it is told "signed out" once (unless the
  * user was disabled or lost access) and its registration ends. A token FCM no longer knows is forgotten.
  */
-export async function pushToUser(env: AppEnv, userId: number, data: Record<string, string>, to: { only?: string[]; except?: string } = {}): Promise<PushResult> {
+export async function pushToUser(env: AppEnv, userId: number, data: Record<string, string>, to: { except?: string } = {}): Promise<PushResult> {
 	const { results } = await env.DB.prepare(
 		`SELECT ${PUSH_COLUMNS} FROM devices WHERE user_id = ? AND push_transport <> 'none' AND session_id IS NOT NULL AND (push_transport = 'socket' OR last_seen_at > ?)`,
 	)
 		.bind(userId, now() - PUSH_MAX_IDLE_MS)
 		.all<PushRow & { session_id: string }>();
-	const phones = results.filter((d) => isSupported(env, d.push_transport) && (!to.only || to.only.includes(d.id)));
+	const phones = results.filter((d) => isSupported(env, d.push_transport));
 	if (!phones.length) return { devices: 0, delivered: 0, waiting: 0 };
 
 	const alive = new Set((await env.AUTH.liveCredentials({ sessionIds: [...new Set(phones.map((d) => d.session_id))] })).sessionIds);
@@ -96,11 +95,4 @@ export async function pushToUser(env: AppEnv, userId: number, data: Record<strin
 	};
 	await Promise.all([send(), ...phones.filter((d) => !usable(d)).map(drop)]);
 	return result;
-}
-
-/** Every minute: the phones whose next alarm is due look at their alarms now, also those that dropped the alarm itself. */
-export async function wakePhones(env: AppEnv, at = now()): Promise<void> {
-	const { results } = await env.DB.prepare("UPDATE devices SET wake_at = NULL WHERE wake_at <= ? RETURNING id, user_id").bind(at).all<{ id: string; user_id: number }>();
-	const byUser = Map.groupBy(results, (d) => d.user_id);
-	await Promise.all([...byUser].map(([userId, phones]) => pushToUser(env, userId, syncPush, { only: phones.map((d) => d.id) })));
 }

@@ -14,7 +14,7 @@ import androidx.work.WorkerParameters
 import app.coco.core.auth.CocoAuth
 import app.coco.core.network.ApiException
 import app.coco.core.push.CocoPush
-import app.coco.core.handover.CalendarReminders
+import app.coco.core.handover.HubReminders
 import app.coco.pills.PillsApp
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -31,7 +31,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
       // Registering keeps the Coco Auth session alive and the server's way to this phone current.
       val registered = runCatching { app.registration.register() }
       app.sync.sync()
-      CalendarReminders.publish()
+      HubReminders.publish()
       if (registered.exceptionOrNull() is IOException) Result.retry() else Result.success()
     } catch (e: ApiException) {
       if (e.isUnauthorized || e.isForbidden) Result.success() else Result.retry()
@@ -57,7 +57,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 /** Every few hours, also with no account and no network: Calendar gets a fresh list, and what is missed is written down. Then a sync. */
 class KeepUpWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
-    CalendarReminders.publish()
+    HubReminders.publish()
     if (CocoAuth.account.isSignedIn) SyncWorker.request(applicationContext)
     return Result.success()
   }

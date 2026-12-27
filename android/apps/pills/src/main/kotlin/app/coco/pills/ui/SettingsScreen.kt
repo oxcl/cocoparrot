@@ -15,10 +15,8 @@ import app.coco.core.cloud.SyncRow
 import app.coco.core.onboarding.notificationPermission
 import app.coco.core.onboarding.rememberAccess
 import app.coco.core.push.CocoPush
-import app.coco.core.handover.openCalendar
-import app.coco.core.handover.CalendarBanner
-import app.coco.core.handover.CalendarReminders
-import app.coco.core.handover.CalendarState
+import app.coco.core.handover.HubReminders
+import app.coco.core.handover.HubSettings
 import app.coco.core.update.AboutSection
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
@@ -45,21 +43,15 @@ fun testText(r: TestPushResult): String {
 /** The Settings tab. [onAccount] opens the page about the account and sync. */
 @Composable
 fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
-  val context = LocalContext.current
   SettingsScaffold(onBack = null) {
-    val calendar by CalendarReminders.state.collectAsStateWithLifecycle()
-    SettingsSection("Reminders") {
-      CalendarBanner(download = BuildConfig.CALENDAR_DOWNLOAD)
-      SettingsNote("Coco Calendar rings your reminders. Its settings have the test alarm and what your phone must allow.")
-      if (calendar != CalendarState.MISSING) SecondaryButton(onClick = { openCalendar(context) }) { Text("Open Coco Calendar") }
-    }
+    SettingsSection("Reminders") { HubSettings("Coco Hub rings your reminders. It has the test alarm and what your phone must allow.") }
     if (account is AccountState.SignedIn) SyncSettings()
     SyncRow(CocoAuth.account, "your pills", onSetUp = onAccount, onAccount = onAccount)
     AboutSection(PillsBrand.appName, BuildConfig.VERSION_NAME)
   }
 }
 
-private val ForTest = notificationPermission("To show the test notification on this phone. Your reminders don't need it: Coco Calendar rings them.")
+private val ForTest = notificationPermission("To show the test notification on this phone. Your reminders don't need it: Coco Hub rings them.")
 
 /** What there is to set only with an account: what reaches this phone from the others. */
 @Composable
@@ -87,7 +79,7 @@ private fun SyncSettings() {
     SecondaryButton(onClick = {
       syncNote = "Syncing…"
       scope.launch {
-        syncNote = runCatching { app.sync.sync(); CalendarReminders.publish(); "Synced" }.getOrElse { it.message ?: "Couldn't reach the server" }
+        syncNote = runCatching { app.sync.sync(); HubReminders.publish(); "Synced" }.getOrElse { it.message ?: "Couldn't reach the server" }
       }
     }) { Text("Sync now") }
     syncNote?.let { SettingsNote(it) }

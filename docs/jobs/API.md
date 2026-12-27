@@ -132,7 +132,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `POST /jobs/:id/submitted` | `{ submittedAt?, followUpAt? }`: the owner sent it → `{ ok: true }`. Left out: now, and a week later; `followUpAt: null`: no reminder. The body may be `{}` but not missing |
 | `POST /jobs/delete` | `{ ids: [..100] }` → `{ ok: true }`: all of them, or none. A deleted job is closed, what waited for it ends, its address is free again, and nothing reads it any more |
 | `POST /jobs/:id/people` | `{ id, name, role?, link?, facts? }` → the person. `PUT /people/:id` takes any of the fields, `DELETE /people/:id` removes one |
-| `GET /reminders` | `{ jobs: [{ id, title, company, url, deadline, followUpAt }] }`: the days to come that Coco Calendar on the phone rings for. `deadline` only of jobs not sent, and only while no agent is connected |
+| `GET /reminders` | `{ jobs: [{ id, title, company, url, deadline, followUpAt }] }`: the days to come that Coco Hub on the phone rings for. `deadline` only of jobs not sent, and only while no agent is connected |
 | `POST /jobs/move` | see "Jobs from the phone" → `{ ok: true }` |
 | `GET /jobs/:id/cv.pdf` | the exact file: the one that was sent, else the one that would be sent now. 409 saying what is missing while there can't be one, 404 when none was sent from here |
 | `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. The owner's is a message to Coco, and mostly answered when this returns ("Talking to Coco"); while no agent is connected it is only a note. `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |

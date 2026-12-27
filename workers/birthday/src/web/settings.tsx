@@ -30,7 +30,7 @@ async function settingsPage(c: Ctx): Promise<Response> {
 		{ title: "Settings", path: "/settings", section: "settings" },
 		<>
 			<Form action="/settings" saves>
-				<Group title="Reminders" about="Coco Calendar reminds you on your phone: of everyone on the day, of starred people also a few days ahead. Install it there and sign in.">
+				<Group title="Reminders" about="Your phone reminds you: of everyone on the day, of starred people also a few days ahead. Install Coco Birthday there and sign in, and Coco Hub, which rings.">
 					<ChipChoice name="notifyHours" label="Remind me at" many value={settings.notifyHours.map(String)} options={HOURS} hint={`Up to ${MAX_HOURS} hours. At each one you are reminded again.`} />
 					<Choice name="daysBefore" label="Starred people" value={String(settings.daysBefore)} options={daysAhead(settings.daysBefore)} hint="And on the day, like everyone." />
 					<Choice name="timeZone" label="Time zone" value={settings.timeZone} options={timeZones(settings.timeZone)} hint="Says what day it is for you. The app on your phone keeps it right." />

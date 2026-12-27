@@ -94,7 +94,7 @@ export class PushHub extends DurableObject {
 				// Closing right now: the message waits for the next connect.
 			}
 		}
-		if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(t + MAX_QUEUED_MS);
+		await this.lookBy(t + MAX_QUEUED_MS);
 		return sent;
 	}
 
@@ -158,7 +158,13 @@ export class PushHub extends DurableObject {
 	override async alarm(): Promise<void> {
 		this.#prune(Date.now());
 		const { oldest } = this.#sql.exec<{ oldest: number | null }>("SELECT MIN(created_at) AS oldest FROM queue").one();
-		if (oldest !== null) await this.ctx.storage.setAlarm(oldest + MAX_QUEUED_MS);
+		if (oldest !== null) await this.lookBy(oldest + MAX_QUEUED_MS);
+	}
+
+	/** Has {@link alarm} run at that time, or before. */
+	protected async lookBy(at: number): Promise<void> {
+		const set = await this.ctx.storage.getAlarm();
+		if (set === null || set > at) await this.ctx.storage.setAlarm(at);
 	}
 
 	/** Too old for any message, or past the time it names itself (`data.expiresAt`). */

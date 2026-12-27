@@ -214,37 +214,8 @@ class Agenda(val snapshot: Snapshot, val zone: String) {
 
   // ---------- Alerts ----------
 
-  /**
-   * When the next alert after [now] goes off, however far away; null when there is none. An alert of a copy that is not
-   * shown counts too: looking once too often does no harm.
-   */
-  fun nextAlertAt(now: Long): Long? {
-    var next = Long.MAX_VALUE
-    fun offer(alerts: List<Alert>, allDay: Boolean, startAt: Long) {
-      for (a in alerts) a.timeFor(allDay, startAt, zone).let { if (it in (now + 1)..<next) next = it }
-    }
-    longSingles.forEach { offer(snapshot.ringing(it.event), it.event.allDay, it.startAt) }
-    var i = firstSingle(now - 2 * DAY)
-    while (i < singles.size && (next == Long.MAX_VALUE || singles[i].startAt - EARLIEST < next)) singles[i++].let { offer(snapshot.ringing(it.event), it.event.allDay, it.startAt) }
-    for (s in series) {
-      if (s.lastEnd < now - 2 * DAY) continue
-      for (alert in snapshot.ringing(s.event)) {
-        // The first occurrence whose alert is still to come; the clock change of an all-day one fits in the two hours.
-        val from = now + alert.before * MINUTE - 2 * 3_600_000L
-        fun first(limit: Int) = Occurrences.of<Event>(s.event.time, s.event.rrule, s.without, emptyList(), from, Long.MAX_VALUE, zone, limit)
-          .map { alert.timeFor(s.event.allDay, it.startAt, zone) }.firstOrNull { it > now }
-        // Usually the first or second; occurrences that overlap for long need a longer look.
-        (first(2) ?: first(200))?.let { next = minOf(next, it) }
-      }
-    }
-    return next.takeIf { it != Long.MAX_VALUE }
-  }
-
   private companion object {
     const val LONG = 14 * DAY
-
-    /** How long before its start an event's alert can be, and a day for the clock changing. */
-    const val EARLIEST = 29 * DAY
 
     val PREFERRED = compareBy<Occurrence>({ !it.calendar.isOwn }, { it.calendar.position }, { it.calendar.id }, { it.event.id })
   }

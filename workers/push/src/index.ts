@@ -2,10 +2,10 @@ import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { cocoSecureHeaders, HttpError, jsonErrorHandler, jsonNotFound, noStore, readJsonObject } from "@coco/worker-kit";
 import { Hono, type Context } from "hono";
 import { APP, type AppEnv } from "./lib";
-import { addAddress, openSocket, registerPhone, removeAddress, removeFirebase, removePhone, sendTest, setFirebase, type Session } from "./phones";
+import { addAddress, openSocket, registerPhone, removeAddress, removeFirebase, removePhone, sendTest, setFirebase, setWake, type Session } from "./phones";
 import { receive } from "./receive";
 
-export { PushHub } from "@coco/push";
+export { PushHub } from "./hub";
 
 type Vars = { Bindings: AppEnv; Variables: { session: Session } };
 
@@ -14,7 +14,7 @@ const app = new Hono<Vars>();
 app.use("*", cocoSecureHeaders());
 app.use("*", noStore());
 
-app.get("/", (c) => c.text("Coco. Phones and servers talk here; there is nothing to see."));
+app.get("/", (c) => c.text("Coco Hub. Phones and servers talk here; there is nothing to see."));
 app.get("/health", (c) => c.json({ status: "ok", env: c.env.APP_ENV, time: new Date().toISOString() }));
 
 /** From other servers. docs/push/API.md */
@@ -34,6 +34,10 @@ api.use("*", async (c: Context, next) => {
 api.post("/phone", async (c) => registerPhone(c.env, c.var.session, await readJsonObject(c)));
 api.delete("/phone", async (c) => {
 	await removePhone(c.env, c.var.session);
+	return c.json({ ok: true });
+});
+api.put("/wake", async (c) => {
+	await setWake(c.env, c.var.session, await readJsonObject(c));
 	return c.json({ ok: true });
 });
 api.post("/test", async (c) => {

@@ -4,7 +4,7 @@ import type { CalendarServiceMethods } from "@coco/calendar-sdk";
 /** Bindings: wrangler.jsonc (worker-configuration.d.ts) with the RPC bindings typed. */
 export type AppEnv = Omit<Env, "AUTH" | "CALENDAR"> & {
 	AUTH: AuthBinding;
-	/** Someone's own server may be without Coco Calendar: then nobody is reminded of anything. */
+	/** Someone's own server may be without Coco Calendar: then the phone app hands its reminders over itself. */
 	CALENDAR?: Pick<CalendarServiceMethods, "birthdaysChanged">;
 };
 

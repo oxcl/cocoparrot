@@ -2,8 +2,10 @@ package app.coco.coco
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import android.util.Base64
 import androidx.core.app.NotificationManagerCompat
+import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
@@ -25,6 +27,8 @@ import app.coco.core.push.NoItemActions
 import app.coco.core.push.PushHandler
 import app.coco.core.push.PushMessage
 import app.coco.core.push.socket.SocketTransport
+import app.coco.coco.alarm.AppReminders
+import app.coco.coco.alarm.hubAlarms
 import app.coco.coco.cloud.CloudLogin
 import app.coco.coco.cloud.Cloudflare
 import app.coco.coco.cloud.OwnServer
@@ -38,13 +42,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The app id of Coco Auth sessions and of push payloads. */
 const val APP_ID = "push"
 
 /**
- * What all Coco apps on a phone need and none of them should own (docs/coco/PLAN.md): the sign-in at Cloudflare ([cloudflare]), and
- * their notifications, received over its own connection to the person's server, or through
+ * Coco Hub: what all Coco apps on a phone need and none of them should own (docs/coco/PLAN.md). The sign-in at Cloudflare
+ * ([cloudflare]); their reminders ([reminders]), rung without an account or a connection; and their notifications, received over its own connection to the person's server, or through
  * Google with the person's own Firebase project (the `full` build).
  */
 open class HubApp : Application() {
@@ -55,7 +60,10 @@ open class HubApp : Application() {
   val apps: ReceivedApps by lazy {
     ReceivedApps(SharedPreferencesStore(this, "apps"), { api }, { CocoAuth.account.servers.serverUrl }, { CocoAuth.account.isSignedIn }, AndroidAppMessenger(this), repair = { KeepUpWorker.soon(this) })
   }
-  val registration: Registration by lazy { Registration(this, { api }, apps, { InstallationId.of(this) }, { CocoAuth.account.isSignedIn }) }
+  val registration: Registration by lazy { Registration(this, { api }, apps, SharedPreferencesStore(this, "wake"), { InstallationId.of(this) }, { CocoAuth.account.isSignedIn }) }
+
+  /** What the apps want rung. */
+  val reminders: AppReminders by lazy { AppReminders(this) }
 
   /** Set up in [onCreate]. */
   lateinit var cloudflare: Cloudflare
@@ -79,6 +87,9 @@ open class HubApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
+    // First of all, and whatever becomes of the rest: nothing it needs is on a server.
+    CocoAlarms.install(this, hubAlarms(this, reminders, scope, onNext = { if (registration.wakeChanged(it)) KeepUpWorker.wake(this) }))
+    CocoAlarms.requestRefresh()
     cloudflare = cloudflare()
     CloudSync.init(this, account, APP_ID, token = cloudflare::token).check()
     CocoNotifier.install(
@@ -140,6 +151,11 @@ open class HubApp : Application() {
   private object Handler : PushHandler {
     override fun onItem(context: Context, item: CocoItem) = Unit
 
+    /** An alarm is due, in case the phone slept through it: held until it rings, before Android lets the app sleep again. */
+    override fun onSync(context: Context, app: String) {
+      if (Looper.getMainLooper().isCurrentThread) CocoAlarms.requestRefresh() else runBlocking { withTimeoutOrNull(HOLD_MS) { CocoAlarms.refresh() } }
+    }
+
     override fun onRegistrationChanged(context: Context) = of(context).run { scope.launch { register() } }.let {}
 
     /** `kind=web`: a message for one of the apps, sealed for it. Called off the main thread, and done when this returns. */
@@ -152,6 +168,9 @@ open class HubApp : Application() {
   }
 
   companion object {
+    /** Google gives an app about 10 seconds for a message. */
+    private const val HOLD_MS = 8_000L
+
     fun of(context: Context): HubApp = context.applicationContext as HubApp
   }
 }

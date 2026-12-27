@@ -17,7 +17,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.birthday.data.PersonDto
 import app.coco.birthday.data.soonest
-import app.coco.core.handover.CalendarReminders
+import app.coco.core.handover.HubReminders
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.ConfirmDelete
 import app.coco.core.ui.SelectionAction
@@ -57,7 +57,7 @@ fun HomeScreen(onOpen: (PersonDto) -> Unit, onAdd: (starred: Boolean) -> Unit, o
   LifecycleResumeEffect(Unit) {
     val loading = scope.launch { refresh() }
     // Back from installing Calendar or from its settings, too.
-    CalendarReminders.requestPublish()
+    HubReminders.requestPublish()
     onPauseOrDispose { loading.cancel() }
   }
 

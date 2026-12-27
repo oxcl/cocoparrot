@@ -34,7 +34,7 @@ data class CloudflareState(
   val error: String? = null,
   /** Cloudflare ended it, not the person. */
   val ended: Boolean = false,
-  /** The package names of the apps the person let in. */
+  /** The package names of the apps that use it. Ours get in by themselves, as long as the person doesn't take it back. */
   val apps: Set<String> = emptySet(),
   /** The app that asks right now. */
   val asking: String? = null,
@@ -65,14 +65,15 @@ class Cloudflare internal constructor(
   )
   val state: StateFlow<CloudflareState> = _state.asStateFlow()
 
-  /** An app that was let in, to be brought to the front again. */
-  val letIn: SharedFlow<String> get() = _letIn
-  private val _letIn = MutableSharedFlow<String>(extraBufferCapacity = 1)
+  /** An app that can go on, to be brought to the front again. */
+  val goesOn: SharedFlow<String> get() = _goesOn
+  private val _goesOn = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
   private var work: Job? = null
   private var wants: String? = null
+  private var removed = store.read(REMOVED, NAMES).orEmpty()
 
-  /** [forApp] asked for it, and is let in with it. */
+  /** [forApp] asked for it, and goes on with it. */
   fun signIn(browser: CloudBrowser, forApp: String? = null) {
     if (_state.value.signingIn) return
     wants = forApp
@@ -83,7 +84,7 @@ class Cloudflare internal constructor(
         val all = accounts()
         val before = own.state.value.access?.accountId
         when {
-          all.isEmpty() -> throw SetupException("Cloudflare didn't give Coco an account to work with. Sign in again and choose one.")
+          all.isEmpty() -> throw SetupException("Cloudflare didn't give Coco Hub an account to work with. Sign in again and choose one.")
           all.size == 1 -> use(all.single())
           else -> all.firstOrNull { it.id == before }?.let(::use) ?: _state.update { it.copy(choices = all) }
         }
@@ -132,28 +133,54 @@ class Cloudflare internal constructor(
 
   /** What the app [caller] may work on. Its server isn't set up while Coco is setting up its own: both bring Coco Auth. */
   fun accessFor(caller: String): CloudAccess? {
-    val now = _state.value
-    val account = now.account?.takeIf { caller in now.apps && !own.state.value.busy } ?: return null
+    val account = _state.value.account?.takeIf { caller !in removed && !own.state.value.busy } ?: return null
+    note(caller)
     return CloudAccess(account.id, account.name, tookOver = own.state.value.access?.tookOver == true)
   }
 
-  suspend fun tokenFor(caller: String): String? = if (caller in _state.value.apps) runCatching { token() }.getOrElse { if (it is NotLetInException) null else throw it } else null
+  suspend fun tokenFor(caller: String): String? {
+    if (caller in removed) return null
+    return runCatching { token() }.onSuccess { note(caller) }.getOrElse { if (it is NotLetInException) null else throw it }
+  }
 
-  fun ask(caller: String): CloudAccess? = accessFor(caller).also { if (it == null) _state.update { s -> s.copy(asking = caller) } }
+  /** The person turns on sync in [caller]. Signed in here, that is all there is to it; else they are asked to, once Coco is opened. */
+  fun ask(caller: String): CloudAccess? {
+    if (_state.value.account != null) putBack(caller)
+    accessFor(caller)?.let { return it }
+    _state.update { it.copy(asking = caller) }
+    if (_state.value.account != null) letIn(caller)
+    return null
+  }
 
-  /** The app can go on once Coco's own server is done, or isn't wanted. */
-  fun letIn(app: String) {
-    keep(_state.value.apps + app)
+  /** [app] can go on once Coco's own server is done, or isn't wanted. */
+  private fun letIn(app: String) {
+    putBack(app)
+    note(app)
     scope.launch {
       own.state.first { !it.busy && it.byHand == null }
       _state.update { it.copy(asking = null) }
-      _letIn.emit(app)
+      _goesOn.emit(app)
     }
   }
 
   fun notNow() = _state.update { it.copy(asking = null) }
 
-  fun takeBack(app: String) = keep(_state.value.apps - app)
+  /** Until the person turns on sync there again. */
+  fun takeBack(app: String) {
+    removed = removed + app
+    store.write(REMOVED, removed, NAMES)
+    keep(_state.value.apps - app)
+  }
+
+  private fun putBack(app: String) {
+    if (app !in removed) return
+    removed = removed - app
+    store.write(REMOVED, removed, NAMES)
+  }
+
+  private fun note(app: String) {
+    if (app !in _state.value.apps) keep(_state.value.apps + app)
+  }
 
   private fun keep(apps: Set<String>) {
     store.write(APPS, apps, NAMES)
@@ -163,6 +190,7 @@ class Cloudflare internal constructor(
   private companion object {
     const val ACCOUNT = "account"
     const val APPS = "apps"
+    const val REMOVED = "removed"
     val NAMES = SetSerializer(String.serializer())
   }
 }

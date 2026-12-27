@@ -75,7 +75,7 @@ publish() {
   for dir in "$1"/*/; do
     app=$(basename "$dir")
     title="Coco ${app^} 0.1.$VERSION_CODE"
-    [ "$app" != coco ] || title="Coco 0.1.$VERSION_CODE"
+    [ "$app" != coco ] || title="Coco Hub 0.1.$VERSION_CODE"
     if gh release view "$app" > /dev/null 2>&1; then
       gh release upload "$app" "$dir"*.apk --clobber
       gh release edit "$app" --title "$title" --notes "Built from $sha."

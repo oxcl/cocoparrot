@@ -59,11 +59,6 @@ class CalendarApi(
     http.delete("devices/${pathSegment(id)}")
   }
 
-  /** When this phone's next alarm is due: the server pushes then, in case the phone dropped it. */
-  suspend fun setWake(at: Long?) {
-    http.put("wake") { setBody(buildJsonObject { put("at", at) }) }
-  }
-
   suspend fun testPush(): TestPushResult = http.post("test-push") { setBody(emptyMap<String, String>()) }.body()
 
   override fun close() = http.close()

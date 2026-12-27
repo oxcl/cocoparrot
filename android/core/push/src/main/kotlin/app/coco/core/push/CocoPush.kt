@@ -166,7 +166,7 @@ object CocoPush {
    */
   @Synchronized
   fun start(context: Context) {
-    val wanted = transports.singleOrNull()?.id ?: registrar.server.value.has?.transport
+    val wanted = transports.singleOrNull()?.takeIf { it.withoutServer }?.id ?: registrar.server.value.has?.transport
     for (t in transports) {
       if (t.id != wanted) {
         if (running.remove(t.id)) t.stop(context)
@@ -181,7 +181,7 @@ object CocoPush {
   @Synchronized
   fun signedOut(context: Context) {
     registrar.forget()
-    if (transports.size > 1) start(context)
+    start(context)
   }
 
   private fun paused(t: PushTransport) = safeMode && t.skippedAfterCrash

@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.coco.BuildConfig
 import app.coco.coco.HubApp
 import app.coco.coco.HubBrand
+import app.coco.core.alarm.AlarmSettingsSection
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAccountRow
 import app.coco.core.auth.CocoAuth
@@ -36,11 +37,12 @@ import app.coco.core.ui.SettingsSection
 import app.coco.core.update.AboutSection
 import kotlinx.coroutines.launch
 
-/** The app's one page: the Cloudflare account, which apps use it, and how notifications arrive. */
+/** The app's one page: whether alarms can ring, the Cloudflare account, which apps use it, and how notifications arrive. */
 @Composable
 fun HomeScreen(app: HubApp, onSignIn: () -> Unit, onAccount: () -> Unit) {
   val account by CocoAuth.account.state.collectAsStateWithLifecycle()
   SettingsScaffold(onBack = null, title = HubBrand.appName) {
+    AlarmSettingsSection()
     CloudflareSection(app)
     AppsSection(app)
     if (account is AccountState.SignedIn) {
@@ -93,21 +95,22 @@ private fun NoNotifications(app: HubApp, ended: Boolean, onSignIn: () -> Unit) {
   val cloud by app.cloudflare.state.collectAsStateWithLifecycle()
   val own by CloudSync.shared.state.collectAsStateWithLifecycle()
   SettingsSection("Notifications") {
-    SettingsNote(if (ended) "Coco was signed out, so your apps get none. Turn them on again and they come back by themselves." else "Coco can receive the notifications of all your apps, so that they don't each stay connected.")
+    SettingsNote(if (ended) "Coco Hub was signed out, so your apps get none. Turn them on again and they come back by themselves." else "Coco Hub can receive the notifications of all your apps, so that they don't each stay connected.")
     own.error?.let { SettingsNote(it, error = true) }
     if (cloud.account != null) SecondaryButton({ app.cloudflare.setUpOwn() }) { Text("Turn on notifications") }
     else TextButton(onSignIn) { Text("I have a server already") }
   }
 }
 
-/** Every app that asked for something: to sync, to be received for, or both. */
+/** Every app that asked for something: to sync, to be received for, to be rung for. */
 @Composable
 private fun AppsSection(app: HubApp) {
   val received by app.apps.apps.collectAsStateWithLifecycle()
   val cloud by app.cloudflare.state.collectAsStateWithLifecycle()
+  val rung by app.reminders.apps.collectAsStateWithLifecycle()
   SettingsSection("Apps") {
-    val names = (cloud.apps + received.map { it.packageName }).toSortedSet()
-    if (names.isEmpty()) SettingsNote("None yet. Turn on sync in a Coco app, and it shows up here.")
+    val names = (cloud.apps + rung + received.map { it.packageName }).toSortedSet()
+    if (names.isEmpty()) SettingsNote("None yet. A Coco app shows up here once it has a reminder or turns on sync.")
     names.forEach { name ->
       // An app can have several, one for each account in it.
       val addresses = received.filter { it.packageName == name }
@@ -116,10 +119,11 @@ private fun AppsSection(app: HubApp) {
           Text(AnnotatedString(appLabel(name)), style = MaterialTheme.typography.bodyLarge)
           SettingsNote(
             listOfNotNull(
+              "Its reminders ring here".takeIf { name in rung },
               "Uses your Cloudflare account".takeIf { name in cloud.apps },
               when {
                 addresses.isEmpty() -> null
-                addresses.any { it.address == null } -> "Notifications wait until Coco is set up and online"
+                addresses.any { it.address == null } -> "Notifications wait until Coco Hub is set up and online"
                 else -> "Gets notifications"
               },
             ).joinToString(". ") + ".",

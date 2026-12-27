@@ -1,10 +1,10 @@
 # Coco for everyone: local first, your own server, one build
 
-> One app, **Coco**, holds the Cloudflare sign-in and receives notifications for the others; alarms and the AI choice follow
+> One app, **Coco Hub**, holds the Cloudflare sign-in, receives notifications and rings for the others; the AI choice follows
 > ([`coco/PLAN.md`](coco/PLAN.md)).
 
 The owner's decision (December 2026): anyone can install a Coco app from F-Droid or GitHub and use it at once, without an
-account. Who wants sync gets Coco, signs in with Cloudflare there, and the app sets up a server on *their* account. Nobody uses the
+account. Who wants sync gets Coco Hub, signs in with Cloudflare there, and the app sets up a server on *their* account. Nobody uses the
 owner's servers. The Master Chief session holds this plan; an app's own session does the work in its app.
 
 ## 1. Without an account
@@ -51,13 +51,13 @@ that fails, after which the database is put back.
   version of an app then brings its own again, so push to `main` what you deploy. Never rename a migration.
 - **No password.** Whoever may write to the database is the owner: the app adds a session there and uses it like any other.
   Coco Auth itself is unchanged. (Checking a password also takes more CPU time than the Free plan gives.)
-- **Access to Cloudflare** is Coco's alone. An app asks it (`CocoHub` in `core:cloud`, answered by `HubProvider`, only between apps with our
-  signature); Coco asks the person once per app, then gives what Cloudflare accepts for the next hour or so. What renews it never leaves Coco.
+- **Access to Cloudflare** is Coco Hub's alone. An app asks it (`CocoHub` in `core:cloud`, answered by `HubProvider`, only between apps with our
+  signature); signed in, it gives them what Cloudflare accepts for the next hour or so without asking. What renews it never leaves it.
   An app that isn't let in goes on syncing and says that its server isn't kept up to date.
 - **"Sign in with Cloudflare"** (`CloudLogin` in `apps/coco`): OAuth with PKCE, no secret in the app and nothing to copy. The browser
-  comes back to `https://login.cocoparrot.com/cloudflare` (`workers/login`, files only), which opens Coco: Cloudflare takes no address
+  comes back to `https://login.cocoparrot.com/cloudflare` (`workers/login`, files only), which opens the Hub: Cloudflare takes no address
   of an app, an address on the phone itself hung in the owner's browser, and third-party apps may not use the way with a code that
-  Wrangler has. That page is the one address of ours in Coco's `foss` build. `CloudLogin.CLIENT` is Coco's public id there,
+  Wrangler has. That page is the one address of ours in the Hub's `foss` build. `CloudLogin.CLIENT` is its public id there,
   registered on the owner's account (Manage Account → OAuth clients). Its scopes: Workers Edit, D1 Edit, R2 Edit, Account Settings Read. A client starts private, for members of that account only; for everybody else it has to be made
   public, which takes a logo and a website whose domain is verified, and can't be undone.
 - **In an app**: `alias(libs.plugins.coco.server)` packs the bundle (it needs `npm ci` in the root; the worker has the app's folder name);
@@ -82,14 +82,14 @@ that fails, after which the database is put back.
   older one and the app offers "Update your server", or does it by itself when the person allowed that. A server is never
   replaced by an older one; an app older than its server says that it needs an update.
 
-## 4. Notifications: one app, Coco
+## 4. Notifications: one app, Coco Hub
 
 The apps hold no push code of Google's and no connection of their own. They speak **UnifiedPush**, an open standard: a
-*distributor* app on the phone receives for all of them. Coco is ours; ntfy and others work too.
+*distributor* app on the phone receives for all of them. Coco Hub is ours; ntfy and others work too.
 
-- Coco has two ways: its own connection to the person's server (nothing to set up), or Google's push with the person's
+- It has two ways: its own connection to the person's server (nothing to set up), or Google's push with the person's
   **own** Firebase project, whose settings it reads from the file they pick, while running. No one has to build an app.
-- Alarms and reminders need none of this: they ring from the phone.
+- Alarms and reminders need none of this: the Hub rings them from the phone, without a server.
 
 ## 5. The first start
 
@@ -101,13 +101,13 @@ Every app starts the same way: `core:onboarding`. An app says what is its own (`
 2. **The app's own steps** (`OwnStep`), such as becoming the phone's app for SMS.
 3. **Permissions** on one page, each a card with its reason. Touching a card brings Android's question for it, and then it says
    "Allowed". Only what the app can't do without is `required`; Continue waits for that alone.
-4. **Sync**, with "Not now". **Turn on sync** opens Coco, or offers to get it; an app that Coco let in before goes on at once. "I have a
-   server already" signs in to one that somebody set up, without Coco.
+4. **Sync**, with "Not now". **Turn on sync** opens Coco Hub, or offers to get it; signed in there, the app goes on at once. "I have a
+   server already" signs in to one that somebody set up, without the Hub.
 5. **AI**, in apps that use it (`Onboarding.ai` says for what): Cloudflare's own models, any service that speaks OpenAI's protocol
    with one's own key, or none. The app sets up Coco AI on the person's account and tells it whom to ask, so all apps on that
    server have the same and only the first one asks (`CloudSync.setAi`; [`docs/ai/API.md`](ai/API.md), "Provider"). `coco.server`
    packs Coco AI by itself when the app's worker calls it.
-6. **Notifications**, once there is a server they come from. An app that Coco let in uses Coco without asking. Else: Coco (its `full`
+6. **Notifications**, once there is a server they come from. An app that the Hub let in uses it without asking. Else: the Hub (its `full`
    build also does one's own Firebase), another UnifiedPush app, a connection of the app's own, or none.
 
 All of it can
@@ -126,13 +126,13 @@ server and its updates, AI, notifications. An app that was only updated doesn't 
 ## 6. One build
 
 The flavors `full` and `foss` go away: one APK, without Google code and without the owner's addresses, for GitHub, F-Droid and
-Google Play. Only Coco has a second one, with Google's push.
+Google Play. Only Coco Hub has a second one, with Google's push.
 
 - **Order matters.** The owner's installed apps kept the addresses of the servers only in the build until 25 December 2026;
   since then they are stored with the session (`SecureTokenStore.keepServers`). The defaults may go only once the owner's phones
   have run such a version.
-- **Our signature everywhere.** The apps recognise each other by their key (`CocoApps.isOurs`: reminders of Pills, Birthday and Jobs
-  in Calendar, one tap sign-in). F-Droid signs with keys of its own unless it can build the same APK byte for byte, and
+- **Our signature everywhere.** The apps recognise each other by their key (`CocoApps.isOurs`: reminders of all apps
+  in Coco Hub, one tap sign-in). F-Droid signs with keys of its own unless it can build the same APK byte for byte, and
   then ships ours. So builds have to be reproducible.
 
 ## Where it stands
@@ -145,7 +145,7 @@ Google Play. Only Coco has a second one, with Google's push.
 | The app says when there is a newer one (core:update) | done |
 | Local first: Pills, Dialer, Calendar, Messenger | done |
 | Local first, set-up, reminders without an account: Birthday | done, the example to follow |
-| Coco as the receiver, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)); Calendar still needs the `unified` transport |
+| Coco Hub as the receiver, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)) |
 | Open without a wall: Mail, Jobs | done |
 | First start and account page (`core:onboarding`): Birthday, Pills, Messenger, Jobs | done; sign-in and take-over work on the owner's account with Birthday; Messenger's and Jobs' not yet tried there |
 | First start: Mail | done; setting up its server waits for core:cloud |

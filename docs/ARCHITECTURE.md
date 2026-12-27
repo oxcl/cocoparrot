@@ -22,7 +22,6 @@ Read it before changing anything that crosses a folder boundary.
 │   │   ├── auth/            Coco Auth client: sign-in (+2-step), secure token storage, token refresh, account state
 │   │   ├── ai/              translation: client, language detection, preferences, the translate bar
 │   │   ├── ui/              CocoTheme (per-app brand colours), shared Compose components and screens
-│   │   ├── reminders/       reminders in Coco Calendar for the other apps on the phone, offline
 │   │   ├── push/            how notifications arrive (transports, the choice, registration), dispatch, notification helpers
 │   │   ├── push-fcm/        transport: Google push, the only module with Google code
 │   │   ├── onboarding/      the first start of every app: slides, permissions, sync, notifications

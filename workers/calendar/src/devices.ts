@@ -85,15 +85,6 @@ export async function openSocket(env: AppEnv, userId: number, sessionId: string)
 	return connectSocket(env, { id: row.id, sessionId });
 }
 
-/** When the phone's next alarm is due (null: none is coming); push.ts wakes it then. */
-export async function setWake(env: AppEnv, userId: number, sessionId: string | null | undefined, body: { at?: unknown }): Promise<{ ok: true }> {
-	const { at } = body;
-	if (at !== null && !(Number.isSafeInteger(at) && (at as number) > 0)) throw new HttpError(400, "at must be a time in epoch milliseconds, or null");
-	const r = await env.DB.prepare("UPDATE devices SET wake_at = ? WHERE user_id = ? AND session_id = ?").bind(at, userId, sessionId ?? null).run();
-	if (!r.meta.changes) throw new HttpError(403, "Only a registered phone can say when to wake it");
-	return { ok: true };
-}
-
 export async function listDevices(env: AppEnv, userId: number): Promise<Device[]> {
 	const { results } = await env.DB.prepare("SELECT id, name, last_seen_at, push_transport FROM devices WHERE user_id = ? ORDER BY last_seen_at DESC")
 		.bind(userId)

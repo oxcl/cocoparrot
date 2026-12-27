@@ -207,7 +207,7 @@ class WithoutAccountTest {
   }
 
   @Test fun anOlderVersionsDataComesAlong() {
-    val v1 = LocalDb.SCHEMA.filter { "event_marks" !in it }
+    val v1 = LocalDb.SCHEMA.filter { "event_marks" !in it } + "CREATE TABLE alarm_states (key TEXT PRIMARY KEY)"
     AndroidSqlDb(ApplicationProvider.getApplicationContext(), "old.db", 1, v1).apply {
       exec("INSERT INTO calendars (id, json, updated_at) VALUES (?, ?, 1)", "own", Rows.Calendars.encode(own))
       exec("INSERT INTO events (id, calendar_id, json, updated_at) VALUES (?, ?, ?, 1)", "a", "own", Rows.Events.encode(event("a", "2026-12-24")))

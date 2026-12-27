@@ -1,6 +1,6 @@
 # Coco Pills
 
-Reminds you when to take your pills, keeps count of the stock and tells you when to buy more. **Coco Calendar** on the
+Reminds you when to take your pills, keeps count of the stock and tells you when to buy more. **Coco Hub** on the
 same phone rings the reminders ([`docs/SHARED.md`](../SHARED.md) §12), also with no internet; Pills knows the pills, what is due and what became of it. The app
 works without an account; with one, everything is synced through the server so the web app and every phone see the same
 pills, doses and stock.
@@ -75,18 +75,18 @@ notification, repeated once a day until the stock goes above the threshold.
 
 ## Reminders on the phone
 
-Pills has no alarms of its own: it needs Coco Calendar on the phone, and says so on every tab when it is missing, doesn't
+Pills has no alarms of its own: it needs Coco Hub on the phone, and says so on every tab when it is missing, doesn't
 answer, or the phone doesn't allow it what alarms need.
 
 - Pills works out when each dose is due (the same logic as the server's, they share `workers/pills/fixtures/schedule.json` as
-  their test cases) and hands Calendar the doses of the next 30 days, at most 500 a pill, whenever something changed, at
+  their test cases) and hands the Hub the doses of the next 30 days, at most 500 a pill, whenever something changed, at
   every start and every few hours. For a schedule that counts from the last dose these are the doses there are when nobody
-  answers; Calendar moves them itself when one is taken late, until Pills sends the new list.
+  answers; the Hub moves them itself when one is taken late, until Pills sends the new list.
 - `alarm`: a full-screen alarm with sound and vibration (through silent mode, like a clock alarm) with **Taken**, **Snooze**
   and **Skip**; it rings until you answer. `nag`: a notification with the same buttons, posted again every `nagEveryMin` minutes, at
   most `nagMax` more times. `single`: one notification (the engine's style `notification`).
-- A tap in Calendar is written down there with its time and told to Pills, now or when Pills next runs, so nothing is lost when
-  the phone keeps Pills asleep. Answering in Pills, on another phone or on the web takes the dose off Calendar's list.
+- A tap in the Hub is written down there with its time and told to Pills, now or when Pills next runs, so nothing is lost when
+  the phone keeps Pills asleep. Answering in Pills, on another phone or on the web takes the dose off the Hub's list.
 - A dose goes missed after its window. The notification disappears and the dose is in the history as missed.
 - Low stock is a reminder like the others, once a day until there is more.
 
@@ -171,4 +171,4 @@ signed-in phone's access token as `Authorization: Bearer` (no cookies, no API ke
 
 Plain server-rendered pages. **Today**: the doses due now and later today with Taken / Skip, and low-stock notices.
 **Pills**: add, edit, archive, delete, add stock. **History**: what was taken, skipped and missed. **Settings**: time
-zone, phones, test notification. Built on [`@coco/web-ui`](../../packages/web-ui). The web has no alarms (Coco Calendar rings on the phone) and works in the zone of the settings.
+zone, phones, test notification. Built on [`@coco/web-ui`](../../packages/web-ui). The web has no alarms (Coco Hub rings on the phone) and works in the zone of the settings.

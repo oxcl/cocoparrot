@@ -85,6 +85,19 @@ class CocoPushTest {
     assertTrue(socket.on)
   }
 
+  /** An app with one way needs no choice, but without a server there is still nothing to listen to. */
+  @Test fun theOnlyTransport_listensOnlyWhileTheServerHasThePhone() = runTest {
+    start(socket)
+    assertFalse(socket.on)
+    register()
+    assertTrue(socket.on)
+    socket.on = false
+    start(socket)
+    assertTrue(socket.on)
+    CocoPush.signedOut(context)
+    assertFalse(socket.on)
+  }
+
   @Test fun aServerWithoutGooglePush_makesItUnavailable_andTheOldOneGoesOn() = runTest {
     start()
     CocoPush.choose(context, "socket")
@@ -121,9 +134,10 @@ class CocoPushTest {
     assertEquals(PushRegistration("socket"), CocoPush.registrar.server.value.has)
   }
 
-  @Test fun anAppWithOneTransport_justUsesIt() {
+  @Test fun anAppWithOneTransport_needsNoChoice() = runTest {
     start(google)
     assertEquals("fcm", CocoPush.choice.value)
+    register()
     assertTrue(google.on)
     assertEquals("Push: on", CocoPush.statusText("Push"))
     CocoPush.registrationChanged(context, "fcm")

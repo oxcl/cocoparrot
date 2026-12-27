@@ -3,18 +3,15 @@ package app.coco.calendar
 import android.app.Application
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
-import app.coco.calendar.alarm.AppReminders
-import app.coco.calendar.alarm.calendarAlarms
 import app.coco.calendar.data.CalendarApi
 import app.coco.calendar.data.CalendarRepository
+import app.coco.calendar.data.EventReminders
 import app.coco.calendar.data.LocalDb
 import app.coco.calendar.data.Owner
 import app.coco.calendar.data.Registration
 import app.coco.calendar.data.SyncEngine
 import app.coco.calendar.data.SyncWorker
-import app.coco.calendar.data.WakeWorker
 import app.coco.calendar.data.refreshAll
-import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
@@ -24,6 +21,7 @@ import app.coco.core.common.CrashReporter
 import app.coco.core.common.InstallationId
 import app.coco.core.common.KeyValueStore
 import app.coco.core.common.SharedPreferencesStore
+import app.coco.core.handover.HubReminders
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.ItemApp
@@ -58,7 +56,7 @@ class CalendarApp : Application() {
 
   private val db by lazy { LocalDb.open(this) }
 
-  /** Everything the screens and the alarms read, on this phone. */
+  /** Everything the screens and the reminders read, on this phone. */
   val repo: CalendarRepository by lazy { CalendarRepository(db) }
   val sync: SyncEngine by lazy { SyncEngine(repo, ::owner, onBadRow = { CrashReporter.record(this, it) }) { api } }
 
@@ -97,9 +95,6 @@ class CalendarApp : Application() {
     CloudSync.shared.forget()
   }.join()
 
-  /** What other Coco apps want rung. */
-  val appReminders: AppReminders by lazy { AppReminders(this) }
-
   val registration: Registration by lazy { Registration(this, { api }, kv, { InstallationId.of(this) }, { CocoAuth.account.isSignedIn }) }
 
   /** A link, notification or file waiting to be shown. Whoever shows it sets it to null. Outlives a sign-in and a rotation. */
@@ -125,15 +120,15 @@ class CalendarApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
-    CocoAlarms.install(this, calendarAlarms(this, { repo }, { db }, appReminders, scope, onDone = { SyncWorker.request(this) }, onNext = { if (registration.wakeChanged(it)) WakeWorker.request(this) }))
+    HubReminders.install(this, EventReminders(this, { repo }, onDone = { SyncWorker.request(this) }))
     // Notices from the server (the test notification) use core:push's notifier.
     CocoNotifier.install(
       this,
       ItemApp(
         app = APP_ID,
         name = CalendarBrand.appName,
-        channel = CocoAlarms.CHANNEL_REMINDER,
-        channelName = "Event reminders",
+        channel = "notices",
+        channelName = "Notices",
         fallbackTitle = "Calendar",
         smallIcon = R.drawable.ic_stat_calendar,
         actions = NoItemActions,
@@ -155,15 +150,14 @@ class CalendarApp : Application() {
           is AccountState.SignedIn -> {
             runCatching { registration.register() }
             runCatching { sync.sync() }
-            runCatching { registration.sendWake() }
           }
         }
       }
     }
-    // Whatever changes the data (an edit, a sync) can change what rings and when: look again, and sync what is new.
+    // Whatever changes the data (an edit, a sync) can change what rings and when: Coco Hub hears it. And sync what is new.
     scope.launch {
       repo.state.debounce(300).collect {
-        CocoAlarms.refresh()
+        HubReminders.publish()
         if (account.isSignedIn && repo.hasUnsent()) SyncWorker.request(this@CalendarApp)
       }
     }

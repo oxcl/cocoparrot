@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Push from the pills server (docs/pills/API.md): `kind=sync` says something changed on another device (sync now, so an
- * answered dose stops ringing here); `kind=notice` (the test notification) is shown as it is. Coco Calendar rings
+ * answered dose stops ringing here); `kind=notice` (the test notification) is shown as it is. Coco Hub rings
  * the reminders: the server sends no items.
  */
 object PillsPush : PushHandler {

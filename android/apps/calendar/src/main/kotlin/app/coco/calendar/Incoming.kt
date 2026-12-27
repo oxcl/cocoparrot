@@ -33,10 +33,6 @@ object CalendarLinks {
   fun event(o: Occurrence): Uri =
     Uri.Builder().scheme(SCHEME).authority("event").appendPath(o.eventId).apply { if (o.series != null) appendQueryParameter("at", o.start) }.build()
 
-  /** Opens the event in this app. */
-  fun openEvent(context: Context, o: Occurrence): Intent =
-    Intent(Intent.ACTION_VIEW, event(o), context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-
   internal fun parse(link: Uri): Incoming? {
     val value = link.pathSegments.singleOrNull()?.takeIf { it.isNotBlank() } ?: return null
     return when (link.host) {

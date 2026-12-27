@@ -30,11 +30,11 @@ import app.coco.calendar.core.EventCalendar
 import app.coco.calendar.core.WeekStart
 import app.coco.calendar.core.calendarNameProblem
 import app.coco.calendar.data.TestPushResult
-import app.coco.core.alarm.AlarmSettingsSection
-import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.SyncRow
+import app.coco.core.handover.HubReminders
+import app.coco.core.handover.HubSettings
 import app.coco.core.ui.ChipChoice
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.CocoTextField
@@ -98,7 +98,7 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onCalendar: (Strin
         scope.launch { repo.setWeekStart(WeekStart.valueOf(chosen)) }
       }
     }
-    AlarmSettingsSection()
+    SettingsSection("Reminders") { HubSettings("Coco Hub rings your alerts and reminders. It has the test alarm and what your phone must allow.") }
     SyncRow(CocoAuth.account, "your events", onSetUp = onAccount, onAccount = onAccount)
     if (signedIn) SettingsSection("Sync") { SyncState() }
     AboutSection(CalendarBrand.appName, BuildConfig.VERSION_NAME)
@@ -150,7 +150,7 @@ private fun SyncState() {
   SecondaryButton(onClick = {
     note = "Syncing…"
     scope.launch {
-      note = runCatching { app.sync.sync(); CocoAlarms.refresh(); "Synced" }.getOrElse { it.message ?: "Couldn't reach the server" }
+      note = runCatching { app.sync.sync(); HubReminders.publish(); "Synced" }.getOrElse { it.message ?: "Couldn't reach the server" }
     }
   }) { Text("Sync now") }
   note?.let { SettingsNote(it) }

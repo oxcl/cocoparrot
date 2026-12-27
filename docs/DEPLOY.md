@@ -176,7 +176,7 @@ up by hand.
 
 ## 4. Birthday
 
-It sends nothing itself: Coco Calendar (step 8) reminds of the dates. The two bind each other, so the very first deploy is there.
+It sends nothing itself: Coco Hub on the phone reminds of the dates; Coco Calendar (step 8) shows them. The two bind each other, so the very first deploy is there.
 
 ```sh
 cd workers/birthday
@@ -191,7 +191,7 @@ first, then give each user the app in the console (the owner has it already).
 
 ## 5. Pills
 
-Coco Calendar rings the reminders on the phone, so the worker only stores and syncs. A push tells a phone to sync, so that
+Coco Hub rings the reminders on the phone, so the worker only stores and syncs. A push tells a phone to sync, so that
 an alarm answered on another device stops: over the phone's own connection (the `PushHub` Durable Object, created by the
 deploy) or, with the Firebase key, over Google's push.
 
@@ -253,7 +253,7 @@ others in too, turn the check off for the API alone, in the dashboard (wrangler 
 
 Events, copies of the Google and Outlook calendars of the accounts connected in Mail, Coco Birthday's dates and Coco Pills' doses.
 It binds `AUTH`, `MAIL` (`cocomail`, entrypoint `MailAccounts`), `BIRTHDAY` (`coco-birthday-api`, entrypoint
-`BirthdayService`) and `PILLS` (`coco-pills-api`, entrypoint `PillsService`); all three products bind it back as `CALENDAR`. One cron runs every minute (it wakes phones whose alarm is due), one every five minutes (the
+`BirthdayService`) and `PILLS` (`coco-pills-api`, entrypoint `PillsService`); all three products bind it back as `CALENDAR`. One cron runs every five minutes (the
 other calendars).
 
 ```sh
@@ -290,7 +290,7 @@ Later deploys are ordinary ones, in either order unless the RPC contract changed
 Then give users the app in the console. The calendar APIs must be on for the OAuth clients Mail uses: enable the
 **Google Calendar API** in the Google Cloud project, and add the Graph permissions `Calendars.ReadWrite` and
 `Calendars.ReadWrite.Shared` to the Azure app. An account connected before its sign-in covered calendars has to be
-connected again in Mail. Phones are told to sync over Coco, over their own connection (the `PushHub` Durable Object,
+connected again in Mail. Phones are told to sync over Coco Hub, over their own connection (the `PushHub` Durable Object,
 created by the deploy) or, with the Firebase key, over Google's push. Firebase: add an Android app with the id `com.cocoparrot.calendar`, put its
 `google-services.json` into the repo secret `GOOGLE_SERVICES_CALENDAR`.
 
@@ -309,7 +309,7 @@ cd ../..
 
 Then give users the app in the console (the owner has it already).
 
-## 10. Notifications (the server of the app Coco)
+## 10. Notifications (the server of Coco Hub)
 
 After `coco-auth` (its `APPS` has `push`), before the products that send to it.
 
@@ -423,11 +423,11 @@ as `"messenger,birthday"`). The Free plan is enough, but for the sign-in catch a
   `routes` / `workers_dev`. Remove the `CALENDAR` line of `services`, unless you run `workers/calendar` too.
 - In `workers/birthday`: `npx wrangler d1 migrations apply coco-birthday --remote`, `npx wrangler deploy`. No secret is needed.
 - In the app enter the two addresses under **Server**. The birthday address in a browser is the web app.
-- **Reminders come from Coco Calendar**: without its worker and its app Coco Birthday is a list of who is next.
+- **Reminders come from Coco Hub**: without that app Coco Birthday is a list of who is next.
 
 ### Coco Pills on your own server
 
-Its reminders are rung by the Coco Calendar app, and the worker binds `coco-calendar-api`, so it needs that too (above, "Calendar"). Then the same with
+Its reminders are rung by Coco Hub. The worker binds `coco-calendar-api`, so it needs that too (above, "Calendar"). Then the same with
 `workers/pills` (`APPS` gets `pills`): in its `wrangler.jsonc` your `database_id`
 (`npx wrangler d1 create coco-pills`), `AUTH_CONSOLE_URL` and `routes` / `workers_dev`; then
 `npx wrangler d1 migrations apply coco-pills --remote` and `npx wrangler deploy`. No secret is needed. Backup:

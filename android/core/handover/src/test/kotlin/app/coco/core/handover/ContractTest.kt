@@ -43,4 +43,20 @@ class ContractTest {
     val e = Exchange("Asia/Yerevan", listOf(reminder(Restart("take", hour))), listOf(AppAnswer("p", 1, "take", 2)))
     assertEquals(e, LinkJson.decodeFromString(Exchange.serializer(), LinkJson.encodeToString(Exchange.serializer(), e)))
   }
+
+  @Test fun saysHowLongUntilItBegins() {
+    val zone = ZoneId.of("Europe/Berlin")
+    fun at(day: Int, h: Int, m: Int = 0) = LocalDateTime.of(2026, 12, day, h, m).atZone(zone).toInstant().toEpochMilli()
+    val b = Begins(at(24, 15))
+    assertEquals("In 10 minutes", b.away(at(24, 14, 50) + 1500, zone))
+    assertEquals("In 1 minute", b.away(at(24, 14, 59), zone))
+    assertEquals("Now", b.away(at(24, 15), zone))
+    assertEquals("Started 20 minutes ago", b.away(at(24, 15, 20), zone))
+    assertEquals("20 minutes ago", b.copy(waits = true).away(at(24, 15, 20), zone))
+    assertEquals("2 hours ago", b.copy(waits = true).away(at(24, 17), zone))
+    assertEquals("In 1 hour 30 min", b.away(at(24, 13, 30), zone))
+    assertEquals("Tomorrow", b.away(at(23, 9), zone))
+    assertEquals("In 3 days", b.away(at(21, 15), zone))
+    assertEquals(listOf("Today", "Tomorrow"), listOf(at(24, 9), at(23, 18)).map { Begins(at(24, 0), allDay = true).away(it, zone) })
+  }
 }

@@ -1,6 +1,7 @@
 // The phones, the addresses their apps have here, and the person's Firebase project.
 import { connectSocket, deliver, endPush, parsePushRegistration, refuseUnsupported, supportedTransports, type PushRegistration, type PushTransport } from "@coco/push";
 import { encryptString, FCM_SCOPE, googleAccessToken, HttpError, parseServiceAccount, randomToken } from "@coco/worker-kit";
+import { wakeAt } from "./hub";
 import { APP, sender, type AppEnv } from "./lib";
 
 const INSTALLATION_ID = /^[A-Za-z0-9_-]{16,128}$/;
@@ -71,6 +72,12 @@ export async function openSocket(env: AppEnv, s: Session): Promise<Response> {
 		return Response.json({ error: "push_not_registered", message: 'Choose this connection first: POST /api/v1/phone with push {"transport":"socket"}.' }, { status: 409 });
 	}
 	return connectSocket(env, { id: phone.id, sessionId: s.sessionId });
+}
+
+/** When this phone's next alarm is due: { at } in epoch ms, null for none. It is pushed to then. */
+export async function setWake(env: AppEnv, s: Session, { at }: Record<string, unknown>): Promise<void> {
+	if (at !== null && !(Number.isSafeInteger(at) && (at as number) > 0)) throw new HttpError(400, "at must be a time in epoch milliseconds, or null");
+	await wakeAt(env, (await phoneOf(env, s)).id, at as number | null);
 }
 
 /** A notice to this phone, to see that it arrives. */

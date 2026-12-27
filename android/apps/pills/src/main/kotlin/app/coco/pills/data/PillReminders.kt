@@ -20,7 +20,7 @@ import app.coco.pills.core.amountText
 import java.time.ZoneId
 
 /**
- * What Coco Calendar rings for Pills (docs/pills/API.md "Reminders on the phone"): the doses of the next weeks, and the
+ * What Coco Hub rings for Pills (docs/pills/API.md "Reminders on the phone"): the doses of the next weeks, and the
  * low-stock notices.
  */
 class PillReminders(repo: () -> PillsRepository) : ReminderSource {

@@ -131,22 +131,4 @@ class AgendaTest {
     assertTrue(month.count { it.series != null } in 800..1000)
     assertTrue("took $took ms", took < 500)
   }
-
-  @Test fun theNextAlertHoweverFar() {
-    val quiet = listOf(own)
-    fun next(e: Event, now: String) = agenda(e, calendars = quiet).nextAlertAt(at(now))
-    val yearly = event("y", "2020-02-29", "2020-03-01", "FREQ=YEARLY").copy(alerts = listOf(Alert(40320), Alert(-540)))
-    assertEquals(at("2028-02-01"), next(yearly, "2026-12-24"))
-    assertEquals(at("2028-02-29T09:00"), next(yearly, "2028-02-10"))
-    val single = event("e", "2026-12-24T10:00").copy(alerts = listOf(Alert(10), Alert(60), Alert(-20)))
-    assertEquals(at("2026-12-24T09:00"), next(single, "2026-12-23"))
-    assertEquals(at("2026-12-24T09:50"), next(single, "2026-12-24T09:00"))
-    assertEquals(at("2026-12-24T10:20"), next(single, "2026-12-24T09:50"))
-    assertNull(next(single, "2026-12-24T10:20"))
-    assertNull(next(event("over", "2026-01-01T10:00", rrule = "FREQ=DAILY;COUNT=5").copy(alerts = listOf(Alert(0))), "2026-12-24"))
-    // The one that comes next was moved away: the row's own time counts.
-    val s = event("s", "2026-12-07T10:00", "2026-12-07T11:00", "FREQ=WEEKLY").copy(alerts = listOf(Alert(0)))
-    val r = event("r", "2026-12-16T12:00", uid = "s").copy(seriesId = "s", originalStart = "2026-12-14T10:00", alerts = listOf(Alert(0)))
-    assertEquals(at("2026-12-16T12:00"), agenda(s, r).nextAlertAt(at("2026-12-08")))
-  }
 }

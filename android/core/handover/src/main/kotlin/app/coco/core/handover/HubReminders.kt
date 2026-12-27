@@ -29,15 +29,15 @@ import java.util.concurrent.TimeUnit
 
 /** What an app has to be reminded of. Called on a worker thread, one at a time. */
 interface ReminderSource {
-  /** Everything to ring from [now] on, some weeks ahead: Calendar rings it even when this app doesn't run any more. */
+  /** Everything to ring from [now] on, some weeks ahead: the Hub rings it even when this app doesn't run any more. */
   suspend fun reminders(now: Long): List<AppReminder>
 
-  /** Buttons tapped in Calendar's reminders, oldest first. The same one can come twice. */
+  /** Buttons tapped in the Hub's reminders, oldest first. The same one can come twice. */
   suspend fun onAnswers(answers: List<AppAnswer>)
 }
 
-/** How it stands with Coco Calendar on this phone. */
-enum class CalendarState {
+/** How it stands with Coco Hub on this phone. */
+enum class HubState {
   /** Not asked yet. */
   UNKNOWN,
 
@@ -53,28 +53,28 @@ enum class CalendarState {
 }
 
 /**
- * An app's reminders, rung by Coco Calendar on the same phone (docs/SHARED.md §12). [publish] whenever something may have
+ * An app's reminders, rung by Coco Hub on the same phone (docs/SHARED.md §12). [publish] whenever something may have
  * changed: at start, after any change to the data or a sync.
  */
 @SuppressLint("StaticFieldLeak") // the application's context
-object CalendarReminders {
+object HubReminders {
   private class Installed(val context: Context, val source: ReminderSource, val clock: () -> Long)
 
   @Volatile private var installed: Installed? = null
   private val mutex = Mutex()
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> installed?.let { CrashReporter.record(it.context, e) } })
 
-  private val _state = MutableStateFlow(CalendarState.UNKNOWN)
-  val state: StateFlow<CalendarState> = _state.asStateFlow()
+  private val _state = MutableStateFlow(HubState.UNKNOWN)
+  val state: StateFlow<HubState> = _state.asStateFlow()
 
   /** Once, in `Application.onCreate`. */
   fun install(context: Context, source: ReminderSource, clock: () -> Long = System::currentTimeMillis) {
     installed = Installed(context.applicationContext, source, clock)
-    _state.value = CalendarState.UNKNOWN
+    _state.value = HubState.UNKNOWN
   }
 
   /**
-   * Hands Calendar everything there is to ring, and takes the answers it has. Not cancelled half-way. When Calendar doesn't
+   * Hands the Hub everything there is to ring, and takes the answers it has. Not cancelled half-way. When the Hub doesn't
    * answer it is tried again later.
    */
   suspend fun publish() {
@@ -84,69 +84,71 @@ object CalendarReminders {
   /** [publish] in the background, not tied to the caller's life. */
   fun requestPublish(): Job = scope.launch { publish() }
 
-  /** False when Calendar is there and didn't answer. */
+  /** False when the Hub is there and didn't answer. */
   internal suspend fun tryPublish(): Boolean = withContext(Dispatchers.IO + NonCancellable) {
     mutex.withLock {
       val i = installed ?: return@withLock true
-      val calendar = AppLink.find(i.context, AppLink.CALENDAR).firstOrNull()
-      if (calendar == null) {
-        _state.value = CalendarState.MISSING
+      val hub = AppLink.find(i.context, AppLink.HUB).firstOrNull()
+      if (hub == null) {
+        _state.value = HubState.MISSING
+        if (i.source.reminders(i.clock()).isNotEmpty()) HubMissing.tell(i.context, i.clock())
         return@withLock true
       }
+      HubMissing.over(i.context)
       try {
         var received = emptyList<AppAnswer>()
         // Each answer can change what comes next, so it is told again after them.
         repeat(MAX_ROUNDS) {
           val request = Exchange(ZoneId.systemDefault().id, i.source.reminders(i.clock()), received)
-          val answer = exchange(i.context, calendar, request)
-          _state.value = if (answer.ready) CalendarState.READY else CalendarState.SETUP
+          val answer = exchange(i.context, hub, request)
+          _state.value = if (answer.ready) HubState.READY else HubState.SETUP
           if (answer.answers.isEmpty()) return@withLock true
           i.source.onAnswers(answer.answers)
           received = answer.answers
         }
         true
       } catch (_: IOException) {
-        _state.value = CalendarState.SILENT
+        _state.value = HubState.SILENT
         false
       }
     }
   }
 
-  private fun exchange(context: Context, calendar: AppLink.Peer, request: Exchange): Exchanged {
-    val answer = AppLink.call(context, calendar, AppLink.EXCHANGE, LinkJson.encodeToString(Exchange.serializer(), request))
+  private fun exchange(context: Context, hub: AppLink.Peer, request: Exchange): Exchanged {
+    val answer = AppLink.call(context, hub, AppLink.EXCHANGE, LinkJson.encodeToString(Exchange.serializer(), request))
     return try {
       LinkJson.decodeFromString(Exchanged.serializer(), answer)
     } catch (e: SerializationException) {
-      throw IOException("Calendar's answer can't be read: another version", e)
+      throw IOException("The Hub's answer can't be read: another version", e)
     }
   }
 
   /** The app's own Snooze button, for one that rings now. */
   fun requestSnooze(id: String, dueAt: Long): Job = scope.launch {
     val i = installed ?: return@launch
-    val calendar = AppLink.find(i.context, AppLink.CALENDAR).firstOrNull() ?: return@launch
+    val hub = AppLink.find(i.context, AppLink.HUB).firstOrNull() ?: return@launch
     try {
-      AppLink.call(i.context, calendar, AppLink.SNOOZE, LinkJson.encodeToString(Snooze.serializer(), Snooze(id, dueAt)))
+      AppLink.call(i.context, hub, AppLink.SNOOZE, LinkJson.encodeToString(Snooze.serializer(), Snooze(id, dueAt)))
     } catch (_: IOException) {
-      _state.value = CalendarState.SILENT
+      _state.value = HubState.SILENT
     }
   }
 
   private const val MAX_ROUNDS = 5
 }
 
-/** Put it in the manifest of an app with reminders, for [AppLink.APP]: Calendar calls when there is an answer, or when it wants a fresh list. */
+/** Put it in the manifest of an app with reminders, for [AppLink.APP]: the Hub calls when there is an answer, or when it wants a fresh list. */
 class ReminderAppProvider : AppLinkProvider() {
   override suspend fun answer(context: Context, caller: String, method: String, body: String): String? {
     if (method != AppLink.NEWS) return null
-    CalendarReminders.publish()
+    HubReminders.publish()
     return ""
   }
 }
 
-/** Tries [CalendarReminders.publish] again when Calendar didn't answer. Needs no network. */
+/** Tries [HubReminders.publish] again when the Hub didn't answer. Needs no network. */
 class PublishWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-  override suspend fun doWork(): Result = if (CalendarReminders.tryPublish()) Result.success() else Result.retry()
+  override suspend fun doWork(): Result = if (HubReminders.tryPublish()) Result.success() else Result.retry()
 
   internal companion object {
     fun request(context: Context) {

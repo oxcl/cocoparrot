@@ -178,6 +178,19 @@ class CloudSyncTest {
     assertEquals(true, sync.state.value.files)
   }
 
+  @Test fun aServerThatIsThere_isSignedInToAtOnce_andUpdatedAfterwards() = runTest {
+    for (w in listOf("auth", "birthday")) cloudflare.workers["coco-$w"] = """[{"type":"plain_text","name":"COCO_BUNDLE","text":"1 ${w}1"},{"type":"plain_text","name":"COCO_WANTS","text":"[]"}]"""
+    val sync = sync()
+    var uploadsBefore = -1
+    sync.connect(mine) { uploadsBefore = cloudflare.uploads.size }
+    done()
+    assertNull(sync.state.value.error)
+    assertEquals(0, uploadsBefore)
+    assertTrue(account.isSignedIn)
+    assertEquals(setOf("coco-auth", "coco-birthday"), cloudflare.uploads.keys)
+    assertFalse(sync.state.value.outdated)
+  }
+
   @Test fun notLetInAnyMore_theAppGoesOn_andSaysSo() = runTest {
     val sync = sync()
     sync.connect(mine)

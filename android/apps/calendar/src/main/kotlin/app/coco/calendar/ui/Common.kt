@@ -60,13 +60,13 @@ import app.coco.calendar.core.Occurrence
 import app.coco.calendar.core.Scope
 import app.coco.calendar.data.CalendarRepository
 import app.coco.calendar.data.Saved
-import app.coco.core.alarm.AlarmBanner
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.CalDate
 import app.coco.core.calendar.Calendar
 import app.coco.core.calendar.Zones
+import app.coco.core.handover.HubBanner
 import app.coco.core.ui.CalendarPickerDialog
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoTheme
@@ -240,17 +240,11 @@ fun EventRow(o: Occurrence, zone: String, onClick: () -> Unit, date: String? = n
   wrap = true,
 )
 
-/** What the phone doesn't allow yet: for loud alarms more is needed, so also when another app has one rung here. */
+/** What keeps reminders from ringing, or the data from being synced. */
 @Composable
 fun RingBanner() {
-  val app = LocalContext.current.applicationContext as? CalendarApp
-  var loud by remember { mutableStateOf(false) }
-  LifecycleResumeEffect(app) {
-    loud = app?.appReminders?.anyLoud() == true
-    onPauseOrDispose {}
-  }
-  AlarmBanner(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), loud)
-  if (app != null) SyncStopped()
+  HubBanner(Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+  if (LocalContext.current.applicationContext is CalendarApp) SyncStopped()
 }
 
 /** Opens the sign-in screen. */

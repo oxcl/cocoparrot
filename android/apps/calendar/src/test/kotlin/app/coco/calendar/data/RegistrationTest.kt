@@ -135,33 +135,4 @@ class RegistrationTest {
     assertEquals(listOf("DELETE /api/v1/devices/d1"), sent)
     assertNull(CocoPush.registrar.server.value.has)
   }
-
-  /** The server knows when the next alarm is due, so that it can wake a phone that dropped it. */
-  @Test fun theNextAlarmIsToldOnceThePhoneIsKnown() = runTest {
-    CocoPush.choose(context, "socket")
-    assertTrue(registration.wakeChanged(5_000))
-    registration.sendWake()
-    assertEquals("not registered yet", emptyList<String>(), sent)
-    registration.register()
-    registration.sendWake()
-    registration.sendWake()
-    assertEquals(listOf("""PUT /api/v1/wake {"at":5000}"""), sent.drop(1))
-    assertFalse(registration.wakeChanged(5_000))
-    assertTrue(registration.wakeChanged(null))
-    registration.sendWake()
-    assertEquals("""PUT /api/v1/wake {"at":null}""", sent.last())
-  }
-
-  @Test fun afterSigningOutTheNextAlarmIsToldAgain() = runBlocking {
-    CocoPush.choose(context, "socket")
-    registration.wakeChanged(5_000)
-    registration.register()
-    registration.sendWake()
-    registration.signOut { signedIn = false }
-    assertFalse("nobody to tell it for", registration.wakeChanged(6_000))
-    signedIn = true
-    registration.register()
-    registration.sendWake()
-    assertEquals("""PUT /api/v1/wake {"at":6000}""", sent.last())
-  }
 }

@@ -17,7 +17,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
-import app.coco.core.handover.CalendarReminders
+import app.coco.core.handover.HubReminders
 import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
@@ -51,8 +51,8 @@ class MainActivity : ComponentActivity() {
           UnseenCrashDialog(JobsBrand.appName)
           NewVersionDialog(JobsBrand.appName)
           OnboardingGate(JobsOnboarding) {
-            // Coming back to the app: Calendar hears what to ring (the day or the time zone may have changed).
-            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { CalendarReminders.requestPublish() }
+            // Coming back to the app: the Hub hears what to ring (the day or the time zone may have changed).
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { HubReminders.requestPublish() }
             val account by CocoAuth.account.state.collectAsStateWithLifecycle()
             CompositionLocalProvider(
               LocalData provides if (account is AccountState.SignedIn) app.data else app.phone,

@@ -10,7 +10,7 @@ Birthday.
 - **Our own calendars are the main ones**: they live here and are fully editable. **External** calendars are copies of
   Google and Outlook calendars, refreshed by polling: read only, apart from answering an invitation and setting your own
   alerts. The **Birthdays** calendar is read only and comes from Coco Birthday.
-- The phone keeps everything itself and rings every alert, so it works without a connection and **without an account**
+- The phone keeps everything itself, and Coco Hub there rings every alert (`EventReminders`, docs/SHARED.md §12), so it works without a connection and **without an account**
   (`docs/OPEN.md`). Only Google and Outlook calendars, birthdays, pills in the views and other devices need the server.
 
 ## Data
@@ -183,7 +183,6 @@ All errors are `{ error }`.
 | `POST /ics/import` | `{ ics, calendarId? }` → `{ created, updated, removed, eventIds, notes }` |
 | `GET /events/:id/ics` | the event (its series) as an `.ics` file |
 | `POST /refresh` | polls the external calendars and birthdays now, as far as one request can (the cron does the rest) → `{ calendars }` with their errors |
-| `PUT /wake` | `{ at }`: when this phone's next alarm is due (epoch ms, `null` for none). Within a minute of that time the server sends it a `kind=sync` push, for a phone that dropped the alarm |
 | `POST /devices`, `GET /devices`, `DELETE /devices/:id`, `PUT /push`, `GET /push/socket`, `POST /test-push` | as in Coco Pills |
 
 ### Sync
@@ -248,21 +247,6 @@ What it writes reaches the phones with a push; the phone sets the alarm itself.
   `docs/OPEN.md` §2) or signs in to one they have. Such a server has no Coco Mail, Birthday or Pills until those are set up
   too: the worker does without them, and then there are just no such calendars.
 - **.ics files** are read, imported and written on the phone, with or without an account (`app.coco.calendar.ics`).
-
-## Reminders from other apps on the phone
-
-An app for quickly taking down reminders or tasks keeps none itself: it hands them to the Coco Calendar app on the same phone,
-without internet. Calendar stores and rings them, and syncs when it can. The app depends on `core:reminders`:
-
-```kotlin
-when (val r = CalendarReminders(context).add(NewReminder("Turn off the stove", at = "2026-12-24T17:00", alerts = listOf(ReminderAlert(0, ReminderStyle.ALARM))))) {
-  is ReminderResult.Saved -> r.id       // for setDone(id, done) and delete(id)
-  is ReminderResult.Refused -> r.reason // to show: Calendar isn't installed, the rule can't be read…
-}
-```
-
-`RemindersProvider` in Calendar answers, and only apps signed with the same key (`CocoApps.isOurs`). The alarm is set before
-it answers. It can't read the calendar, and touches reminders only.
 
 ## Between the workers
 

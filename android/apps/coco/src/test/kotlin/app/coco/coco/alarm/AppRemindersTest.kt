@@ -1,6 +1,9 @@
-package app.coco.calendar.alarm
+package app.coco.coco.alarm
 
+import android.Manifest
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.ComponentName
@@ -13,16 +16,15 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import app.coco.core.alarm.AlarmAction
-import app.coco.core.alarm.AlarmFeed
 import app.coco.core.alarm.AlarmRule
-import app.coco.core.alarm.AlarmSource
 import app.coco.core.alarm.AlarmStyle
-import app.coco.core.alarm.DueAlarm
+import app.coco.core.alarm.CocoAlarms
 import app.coco.core.alarm.RungFor
 import app.coco.core.handover.AppAnswer
 import app.coco.core.handover.AppButton
 import app.coco.core.handover.AppReminder
 import app.coco.core.handover.AppTime
+import app.coco.core.handover.Begins
 import app.coco.core.handover.Exchange
 import app.coco.core.handover.Restart
 import kotlinx.coroutines.CoroutineScope
@@ -49,16 +51,8 @@ class AppRemindersTest {
   private val start = now
   private val pills = "com.cocoparrot.pills"
 
-  private val event = DueAlarm("uid|1|10|nag", now, now + hour, AlarmRule(AlarmStyle.NAG))
-  private val events = object : AlarmSource {
-    override suspend fun feed(now: Long) = AlarmFeed(listOf(event), start + 50 * hour)
-    override suspend fun find(key: String, now: Long) = event.takeIf { it.key == key }
-    override suspend fun content(key: String) = null
-    override suspend fun onAction(key: String, actionId: String) = Unit
-  }
-
   private fun store() = AppReminders(context) { now }
-  private fun alarms(store: AppReminders) = AllAlarms(context, events, store, CoroutineScope(Dispatchers.Unconfined))
+  private fun alarms(store: AppReminders) = RemindersSource(context, store, CoroutineScope(Dispatchers.Unconfined)) { now }
 
   private fun dose(restart: Restart? = null) = AppReminder(
     "pill:1", "Ibuprofen", "Take 1 tablet", "#336699", "💊", "Time for your pills", AlarmRule(AlarmStyle.ALARM),
@@ -77,12 +71,12 @@ class AppRemindersTest {
     pm.addIntentFilterForActivity(main, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
   }
 
-  @Test fun itRingsWithTheEvents_andSurvivesARestart() = runBlocking {
+  @Test fun itRings_andSurvivesARestart() = runBlocking {
     store().exchange(pills, list(dose()))
     val a = alarms(store())
     val feed = a.feed(now)
-    val key = "app|$pills|pill:1|$start"
-    assertEquals(listOf(event.key, key), feed.due.map { it.key })
+    val key = "$pills|pill:1|$start"
+    assertEquals(listOf(key), feed.due.map { it.key })
     assertEquals(start + 6 * hour, feed.nextDueAt)
     val c = a.content(key)!!
     assertEquals(listOf("Ibuprofen", "Take 1 tablet", "Time for your pills"), listOf(c.title, c.text, c.heading))
@@ -90,9 +84,8 @@ class AppRemindersTest {
     assertEquals(pills, c.open.component!!.packageName)
     // Over, but still there for a snooze that ends later.
     now += 3 * hour
-    assertEquals(listOf(event.key), a.feed(now).due.map { it.key })
+    assertTrue(a.feed(now).due.isEmpty())
     assertEquals(start, a.find(key, now)!!.dueAt)
-    assertEquals(event, a.find(event.key, now))
   }
 
   @Test fun anAnswerWaitsUntilTheAppHasIt() = runBlocking {
@@ -143,7 +136,7 @@ class AppRemindersTest {
     assertEquals("Coco Pills", look.name)
     assertNotNull(look.smallIcon)
     assertNotNull(look.icon)
-    // An app that names no icon: Calendar's in the status bar, but still its own name and picture.
+    // An app that names no icon: the Hub's in the status bar, but still its own name and picture.
     names(0)
     val without = a.content(key)!!.rungFor!!
     assertEquals("Coco Pills", without.name)
@@ -162,10 +155,67 @@ class AppRemindersTest {
     assertNull(c.rungFor!!.icon)
   }
 
-  @Test fun loudOnesAreKnown() {
+  private val meeting = AppReminder(
+    "m|10", "Meeting", "15:00–16:00", "#336699", heading = "Coming up", rule = AlarmRule(AlarmStyle.NAG), begins = Begins(start + hour / 6), link = "cococalendar://event/m",
+    buttons = listOf(AppButton("join", "Join", "https://meet.example.com/abc")), times = listOf(AppTime(start, start + hour)),
+  )
+
+  /** Snoozed for ten minutes, "In 10 minutes" would be wrong. */
+  @Test fun itSaysHowLongUntilThen_asOfNow() = runBlocking {
     val s = store()
-    assertTrue(!s.anyLoud())
-    s.exchange(pills, list(dose()))
-    assertTrue(s.anyLoud())
+    s.exchange(pills, list(meeting))
+    val a = alarms(s)
+    val key = a.feed(now).due.single().key
+    assertEquals("In 10 minutes · 15:00–16:00", a.content(key)!!.text)
+    assertEquals(start + hour / 6, a.content(key)!!.at)
+    now += hour / 6
+    assertEquals("Now · 15:00–16:00", a.content(key)!!.text)
+    assertEquals("cococalendar://event/m" to pills, a.content(key)!!.open.let { it.dataString to it.`package` })
+    s.exchange(pills, list(meeting.copy(begins = Begins(start, allDay = true))))
+    assertEquals("Today · 15:00–16:00" to null, a.content(key)!!.let { it.text to it.at })
+  }
+
+  @Test fun aButtonWithALink_opensIt_andTheReminderIsOver() = runBlocking {
+    shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    val s = store()
+    CocoAlarms.install(context, hubAlarms(context, s, CoroutineScope(Dispatchers.Unconfined)) { now })
+    s.exchange(pills, list(meeting))
+    CocoAlarms.refresh()
+    val shown = shadowOf(context.getSystemService(NotificationManager::class.java))
+    assertEquals(listOf("Dismiss", "Snooze 10 min", "Join"), shown.allNotifications.single().actions.map { it.title.toString() })
+    CocoAlarms.answer(s.all().single().key, "join")
+    assertEquals("https://meet.example.com/abc", shadowOf(context).nextStartedActivity.dataString)
+    assertEquals(listOf("Tap to join"), shown.allNotifications.map { it.extras.getString(Notification.EXTRA_TITLE) })
+    now += hour / 3
+    CocoAlarms.refresh()
+    assertEquals("no nagging any more", 1, shown.allNotifications.size)
+    assertTrue("the app hears nothing of it", s.exchange(pills, list(meeting)).answers.isEmpty())
+  }
+
+  /** Done ten minutes ahead: the alert at the time itself stays silent too, also when the app sleeps. */
+  @Test fun anAnswerIsForAllThatIsAboutTheSame() = runBlocking {
+    val s = store()
+    fun r(id: String, at: Long, thing: String?) = dose().copy(id = id, thing = thing, times = listOf(AppTime(at, at + hour)))
+    val all = list(r("a", start, "t"), r("b", start + 2 * hour, "t"), r("c", start + 3 * hour, "other"), r("d", start + 4 * hour, null))
+    s.exchange(pills, all)
+    alarms(s).onAction(s.all().first().key, "take")
+    assertEquals(listOf("c", "d"), s.all().map { it.reminder.id })
+    s.exchange(pills, all)
+    assertEquals("a list from before the app knew", listOf("c", "d"), s.all().map { it.reminder.id })
+    assertEquals(setOf(pills), s.apps.value)
+    s.exchange(pills, list())
+    assertTrue(s.apps.value.isEmpty())
+  }
+
+  @Test fun itLooksLikeTheAppItIsAbout_whenThatIsHere() = runBlocking {
+    val pm = shadowOf(context.packageManager)
+    val s = store()
+    s.exchange(pills, list(meeting.copy(looksLike = "com.cocoparrot.birthday")))
+    val a = alarms(s)
+    val key = s.all().single().key
+    pm.getInternalMutablePackageInfo(pills).applicationInfo!!.nonLocalizedLabel = "Coco Pills"
+    assertEquals("Coco Pills", a.content(key)!!.rungFor!!.name)
+    pm.installPackage(PackageInfo().apply { packageName = "com.cocoparrot.birthday"; applicationInfo = ApplicationInfo().apply { packageName = "com.cocoparrot.birthday"; nonLocalizedLabel = "Coco Birthday" } })
+    assertEquals("Coco Birthday", a.content(key)!!.rungFor!!.name)
   }
 }
