@@ -192,7 +192,7 @@ async function gpt() {
 		voice.drop();
 		const line = now.assistant;
 		// All of it was written, and there was only a bit left to hear.
-		if (!line) return voice.next();
+		if (!line) return;
 		if (line.cut !== undefined) return;
 		line.cut = heard ?? line.pieces.filter(({ at }) => at + WRITTEN_AHEAD_MS <= pausedAt).map(({ text }) => text).join("");
 		note("cut", { heard: line.cut });
@@ -220,7 +220,8 @@ async function gpt() {
 		});
 		// A sound long before belongs to another answer.
 		if (role === "assistant" && sound && performance.now() - sound.at > 3000) sound = undefined;
-		return (now[role] = { text, card, said: "", pieces: [] });
+		// It can go on with what was interrupted as if it were another answer.
+		return (now[role] = { text, card, said: "", pieces: [], cut: role === "assistant" && voice?.dropped ? "" : undefined });
 	};
 	const close = await callGpt({
 		begin: async (sdp, signal) => lines(await ask("/gpt-live", { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: set.called, sdp, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) })),
@@ -257,7 +258,7 @@ async function gpt() {
 			line.pieces.push({ text, at: performance.now() });
 			draw(line);
 			if (role === "assistant") showWait();
-			else guard.wrote();
+			else if (text.trim()) guard.wrote();
 		},
 		onWhole: (role, text) => {
 			note("gpt turn", { role, text });
@@ -272,10 +273,7 @@ async function gpt() {
 				stranger = false;
 			}
 			draw(line);
-			if (role === "assistant") {
-				showWait();
-				voice.next();
-			}
+			if (role === "assistant") showWait();
 			now[role] = undefined;
 		},
 		onSound: () => {

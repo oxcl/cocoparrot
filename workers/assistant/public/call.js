@@ -13,17 +13,17 @@ const AUDIBLE = 60;
 const QUIET_PIECES = 30;
 const ECHO_MS = 300;
 const KEPT_PIECES = 200;
-/** After it was interrupted it isn't heard until that answer is over, but no longer than this. */
-const DROPPED_MS = 6000;
 /** What the user said while it was being found out who they are comes late. It is made this much faster, and pauses are left out, until it has caught
  *  up. */
 const HURRY = 1.4;
-const LATE_MS = 80;
+const LATE_MS = 120;
 const PAUSE_LOUDNESS = 100;
 
 /** What GPT Live says. */
 class Voice {
 	paused = false;
+	/** Whether it was interrupted, and that answer isn't over. */
+	dropped = false;
 	#player;
 	#saying; // what it says now, one piece of speech after another
 	#spoke = -Infinity;
@@ -31,14 +31,13 @@ class Voice {
 	#pieces = [];
 	#unrecorded = [];
 	#onSound;
-	#timer;
 	constructor(onSound) {
 		this.#onSound = onSound;
 	}
 	async open(context, sound) {
 		await context.audioWorklet.addModule("/player.js");
 		this.#player = new AudioWorkletNode(context, "player", { channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1] });
-		this.#player.port.onmessage = ({ data }) => this.#hears(data);
+		this.#player.port.onmessage = ({ data }) => (data === "over" ? (this.dropped = false) : this.#hears(data));
 		context.createMediaStreamSource(sound).connect(this.#player).connect(context.destination);
 	}
 	#hears(piece) {
@@ -77,32 +76,26 @@ class Voice {
 	}
 	goOn() {
 		if (!this.paused) return;
-		this.#open();
-	}
-	/** What it was saying isn't heard any more, until `next`. */
-	drop() {
-		this.paused = false;
-		this.#player?.port.postMessage("dropped");
-		clearTimeout(this.#timer);
-		this.#timer = setTimeout(() => this.#open(), DROPPED_MS);
-	}
-	/** That answer is over. */
-	next() {
-		if (!this.paused) this.#open();
-	}
-	#open() {
-		clearTimeout(this.#timer);
 		this.paused = false;
 		this.#player?.port.postMessage("on");
+	}
+	/** What it was saying isn't heard any more. */
+	drop() {
+		this.paused = false;
+		this.dropped = true;
+		this.#player?.port.postMessage("dropped");
 	}
 }
 
 /** What GPT Live hears. */
 class Microphone {
-	#context = new AudioContext();
+	#context;
 	#sender;
 	#until = 0; // when all that was sent will have been heard
 	#faster;
+	constructor(context) {
+		this.#context = context;
+	}
 	async open() {
 		await this.#context.audioWorklet.addModule("/sender.js");
 		this.#sender = new AudioWorkletNode(this.#context, "sender", { numberOfInputs: 0, outputChannelCount: [1] });
@@ -127,9 +120,6 @@ class Microphone {
 		this.#sender.port.postMessage(samples);
 		this.#until = Math.max(this.#until, performance.now()) + (samples.length / RATE) * 1000;
 	}
-	close() {
-		void this.#context.close();
-	}
 }
 
 /** `begin(sdp, signal)`: starts the call and gives back its messages. `onOpen`: gets the microphone. `guard(voice, send)`: makes what decides which pieces
@@ -141,9 +131,10 @@ export async function callGpt({ begin, guard, onOpen, onConnected, onText, onWho
 	// Chrome gives the sound of a call only while something plays it.
 	const silent = new Audio();
 	silent.muted = true;
-	const context = new AudioContext({ sampleRate: VOICE_RATE });
+	// At the phone's own rate: at 24 kHz Firefox on Android didn't take its voice out of the microphone.
+	const context = new AudioContext();
 	const voice = new Voice(onSound);
-	const microphone = new Microphone();
+	const microphone = new Microphone(context);
 	const hear = guard(voice, (pieces) => microphone.send(pieces));
 	let closeMicrophone;
 	const close = () => {
@@ -152,7 +143,6 @@ export async function callGpt({ begin, guard, onOpen, onConnected, onText, onWho
 		link.close();
 		silent.srcObject = null;
 		void context.close();
-		microphone.close();
 		closeMicrophone?.();
 	};
 	const lost = (why) => {
