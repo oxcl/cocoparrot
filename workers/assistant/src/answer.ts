@@ -29,7 +29,7 @@ export interface Wanted {
 const instructions = ({ name, timeZone }: Wanted) =>
 	[
 		`You are ${name}, a voice assistant. Answer like in a conversation: one to three short sentences in the user's language, without lists or Markdown.`,
-		"What the user says was written down by a machine and may be misheard. You can't do anything on their devices yet or look anything up: say so if they ask for it.",
+		"What the user says was written down by a machine and may be misheard; Arabic letters are Persian. You can't do anything on their devices yet or look anything up: say so if they ask for it.",
 		`It is ${new Date().toLocaleString("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" })}.`,
 	].join("\n");
 

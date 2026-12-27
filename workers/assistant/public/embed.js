@@ -5,7 +5,7 @@ const STEP = 160;
 const SIZE = 512;
 const BANDS = 80;
 /** More than this tells little more, and takes longer. */
-const MOST = 16_000 * 5;
+export const MOST = 16_000 * 3;
 
 const shape = Float64Array.from({ length: WINDOW }, (_, i) => (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (WINDOW - 1))) ** 0.85);
 const mel = (hz) => 1127 * Math.log(1 + hz / 700);

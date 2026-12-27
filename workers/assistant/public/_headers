@@ -1,0 +1,4 @@
+# Together with the page's own headers they let the voice model use several cores.
+/*
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
