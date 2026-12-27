@@ -1,4 +1,5 @@
 import { MOST } from "./embed.js";
+import { callGpt } from "./gpt.js";
 import { Live } from "./live.js";
 import { note, recordHeard, startRecording, stopRecording } from "./record.js";
 import { Mouth } from "./speak.js";
@@ -75,6 +76,8 @@ const SERVICES = {
 	deepseek: { name: "DeepSeek", about: "for DeepSeek Flash with your own key", page: "https://platform.deepseek.com/api_keys" },
 };
 const answerer = () => lab.answerers.find((a) => a.id === set.answerer);
+/** Whether GPT Live does everything, instead of the parts below. */
+const byGpt = () => set.answerer === lab.gptLive.id;
 
 /** ElevenLabs' own voices: the old ones, free but only until 31 December 2026, and the ones it names in their place. */
 const SPEAKERS = [
@@ -102,17 +105,17 @@ function openSettings(part) {
 }
 /** What to do before the first word, or what to say. */
 function drawStart() {
-	const { from, name } = answerer();
+	const { from, name } = byGpt() ? { from: "chatgpt", name: "GPT Live" } : answerer();
 	const steps = [
 		[lab.keys.includes("elevenlabs"), "Give your ElevenLabs key", "It writes down what you say.", "accounts"],
 		[from === "cloudflare" || (from === "chatgpt" ? lab.connected : lab.keys.includes(from)), from === "chatgpt" ? "Connect ChatGPT" : "Give your DeepSeek key", `${name} answers with it. You can pick another one at the top.`, "accounts"],
 		[!!localStorage.getItem("voice"), "Record your voice", "So that it listens only to you.", "voice"],
-	].filter(([done]) => !done);
-	$("start").hidden = !steps.length && conversation.length > 0;
+	].filter(([done, , , part], i) => !done && (!byGpt() || i === 1));
+	$("start").hidden = !steps.length && $("feed").childElementCount > 0;
 	$("start").replaceChildren(
 		...(steps.length
 			? [el("h1", {}, "Before you start"), ...steps.map(([, what, why, part]) => el("button", { type: "button", class: "step", onclick: () => openSettings(part) }, el("b", {}, what), el("small", {}, why)))]
-			: [el("h1", {}, `Talk to ${set.called}`), el("p", {}, `Tap the microphone and say “${set.called}, …”. Under each answer you see where the time went.`)]),
+			: [el("h1", {}, `Talk to ${set.called}`), el("p", {}, `Tap the microphone and say “${set.called}, …”. ${byGpt() ? "Under each answer you see how long it took." : "Under each answer you see where the time went."}`)]),
 	);
 }
 
@@ -155,26 +158,98 @@ function drawMic() {
 	$("state").textContent = stopListening ? listening() : "Tap to talk";
 }
 
+/** Follows the microphone, whoever listens. `state()`: what is written over it while nobody speaks. */
+function following(speech, state) {
+	const opened = performance.now();
+	return (piece) => {
+		speech.hear(piece);
+		recordHeard(piece);
+		showSound(piece, speech.going ? "Hearing you" : state());
+		if (performance.now() - Math.max(opened, speech.spoke) > FORGOTTEN_MS) {
+			stopListening?.();
+			problem("Nobody spoke for three minutes, so the microphone was turned off.");
+		}
+	};
+}
+const noteMicrophone = (stream) => note("microphone", { settings: stream.getAudioTracks()[0].getSettings(), browser: navigator.userAgent, answerer: set.answerer });
+
+/** Everything to GPT Live, which does the rest. */
+async function gpt() {
+	const speech = new Speech();
+	let connected = false;
+	const now = {}; // what is being said, by whom
+	let sound; // when it last began to be heard, and how long after the user's last word
+	const showWait = () => {
+		const line = now.assistant;
+		if (!sound || !line || line.waited) return;
+		line.waited = true;
+		const { waited } = sound;
+		sound = undefined;
+		note("answered after", { waited });
+		atEnd(() => line.card.append(el("div", { class: "times" }, el("p", {}, el("b", {}, seconds(waited)), " from your last word to its first sound"))));
+	};
+	const lineOf = (role) => {
+		if (now[role]) return now[role];
+		const text = el("p", { dir: "auto" });
+		const card = role === "user" ? el("article", { class: "for" }, el("div", { class: "said mine" }, text)) : el("article", {}, el("div", { class: "answer" }, text));
+		if (role === "user") text.className = "bubble";
+		atEnd(() => {
+			$("feed").append(card);
+			drawStart();
+		});
+		// A sound long before belongs to another answer.
+		if (role === "assistant" && sound && performance.now() - sound.at > 3000) sound = undefined;
+		return (now[role] = { text, card });
+	};
+	const close = await callGpt({
+		begin: async (sdp, signal) => lines(await ask("/gpt-live", { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: set.called, sdp, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) })),
+		onPiece: following(speech, () => (connected ? listening() : "Connecting…")),
+		onOpen: noteMicrophone,
+		onConnected: () => {
+			connected = true;
+			note("connected");
+		},
+		onText: (role, text) => {
+			note("gpt", { role, text });
+			const line = lineOf(role);
+			atEnd(() => line.text.append(text));
+			if (role === "assistant") showWait();
+		},
+		onWhole: (role, text) => {
+			note("gpt turn", { role, text });
+			if (!text && !now[role]) return;
+			const line = lineOf(role);
+			if (text) atEnd(() => (line.text.textContent = text));
+			if (role === "assistant") showWait();
+			now[role] = undefined;
+		},
+		onSound: () => {
+			if (!speech.spoke) return;
+			sound = { at: performance.now(), waited: performance.now() - speech.spoke };
+			showWait();
+		},
+		onLost: (why) => {
+			stopListening?.();
+			problem(why);
+		},
+	});
+	return close;
+}
+
 /** Everything to Scribe v3 Live, while it is said. */
 async function live() {
 	const speech = new Speech();
-	const opened = performance.now();
+	const follow = following(speech, listening);
 	quietFor = () => performance.now() - speech.spoke;
 	const early = []; // said before there is a connection
 	let session;
 	const pass = ask("/pass/live", { method: "POST" }).then((r) => r.json());
 	pass.catch(() => {});
 	const close = await openMicrophone((piece) => {
-		speech.hear(piece);
-		recordHeard(piece);
+		follow(piece);
 		if (session) session.hear(piece);
 		else early.push(piece);
-		showSound(piece, speech.going ? "Hearing you" : listening());
-		if (performance.now() - Math.max(opened, speech.spoke) > FORGOTTEN_MS) {
-			stopListening?.();
-			problem("Nobody spoke for three minutes, so the microphone was turned off.");
-		}
-	}, (settings) => note("microphone", { settings, browser: navigator.userAgent }));
+	}, noteMicrophone);
 	const { token } = await pass.catch((e) => {
 		close();
 		throw e;
@@ -217,19 +292,15 @@ async function live() {
 	};
 }
 
-$("mic").addEventListener("click", tried(async () => {
-	mouth.wake();
-	if (stopListening) {
-		mouth.stop();
-		return stopListening();
-	}
-	if (!lab.keys.includes("elevenlabs")) return openSettings("accounts");
-	$("mic").disabled = true;
+const listen = tried(async () => {
+	const alone = byGpt();
+	if (alone ? !lab.connected : !lab.keys.includes("elevenlabs")) return openSettings("accounts");
+	$("mic").disabled = $("answerer").disabled = true;
 	$("state").textContent = "Starting…";
 	try {
 		if (set.recorded) startRecording((path, body) => ask(path, { method: "PUT", body }));
-		mouth.ready(true);
-		const stop = await live().catch((e) => {
+		mouth.ready(!alone);
+		const stop = await (alone ? gpt : live)().catch((e) => {
 			stopRecording();
 			mouth.ready(false);
 			throw e;
@@ -242,10 +313,23 @@ $("mic").addEventListener("click", tried(async () => {
 			drawMic();
 		};
 	} finally {
-		$("mic").disabled = false;
+		$("mic").disabled = $("answerer").disabled = false;
 		drawMic();
 	}
-}));
+});
+$("mic").addEventListener("click", () => {
+	mouth.wake();
+	if (!stopListening) return listen();
+	mouth.stop();
+	stopListening();
+});
+/** The other one listens from now on, or GPT Live from the beginning. */
+function listenAnew() {
+	if (!stopListening) return;
+	mouth.stop();
+	stopListening();
+	void listen();
+}
 
 // ---------- Whose voice it is ----------
 
@@ -608,6 +692,7 @@ $("forget").addEventListener("click", () => {
 	$("feed").replaceChildren();
 	draft = undefined;
 	drawStart();
+	if (byGpt()) listenAnew();
 });
 
 // ---------- Settings ----------
@@ -624,7 +709,12 @@ const choice = (id, options, key, then) => {
 	});
 };
 const named = (all) => all.map(({ id, name }) => [id, name]);
-choice("answerer", named(lab.answerers), "answerer", drawStart);
+let wasGpt = byGpt();
+choice("answerer", named([...lab.answerers, lab.gptLive]), "answerer", () => {
+	drawStart();
+	if (wasGpt || byGpt()) listenAnew();
+	wasGpt = byGpt();
+});
 choice("gate", named(lab.gates), "gate");
 choice("language", LANGUAGES, "language");
 choice("thinking", [], "thinking");
@@ -680,7 +770,7 @@ function drawChatGpt(code) {
 			? [el("div", { class: "head" }, el("p", {}, "ChatGPT: connected"), button("Disconnect", disconnect))]
 			: code
 				? [el("p", {}, "Open ", el("a", { href: code.url, target: "_blank", rel: "noreferrer" }, "ChatGPT's sign-in page"), " and enter this code:"), el("p", { class: "code" }, code.userCode)]
-				: [el("div", { class: "head" }, el("p", {}, "ChatGPT: for GPT-6 Luna"), button("Connect", connect))]),
+				: [el("div", { class: "head" }, el("p", {}, "ChatGPT: for GPT Live and GPT-6 Luna"), button("Connect", connect))]),
 		failed,
 	);
 	drawStart();

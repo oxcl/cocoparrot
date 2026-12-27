@@ -11,7 +11,8 @@ export const ANSWERERS = [
 export type Answerer = (typeof ANSWERERS)[number];
 export const THINKING = ["none", "low"] as const;
 
-const CHATGPT = "https://chatgpt.com/backend-api/codex/responses";
+/** What Codex uses: models on a ChatGPT plan. */
+export const CHATGPT = "https://chatgpt.com/backend-api/codex";
 const MAX_MS = 60_000;
 
 export interface Turn {
@@ -60,7 +61,7 @@ export async function* answer(env: AppEnv, model: Answerer, wanted: Wanted, logi
 	const id = crypto.randomUUID();
 	const input = wanted.turns.map(({ role, text }) => ({ type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] }));
 	const asked = { instructions: instructions(wanted), input, reasoning: { effort: wanted.thinking }, service_tier: "priority", prompt_cache_key: id, store: false };
-	for await (const e of await ask(CHATGPT, { originator: "coco_assistant", "session-id": id, "thread-id": id }, asked)) {
+	for await (const e of await ask(`${CHATGPT}/responses`, { originator: "coco_assistant", "session-id": id, "thread-id": id }, asked)) {
 		if (e.type === "response.output_text.delta") yield e.delta;
 		else if (e.type === "response.completed") return;
 		else if (e.type === "response.failed" || e.type === "error") throw new Error(e.response?.error?.message ?? e.message ?? "The model failed");
@@ -68,7 +69,7 @@ export async function* answer(env: AppEnv, model: Answerer, wanted: Wanted, logi
 	throw new Error("The answer ended early");
 }
 
-function why(status: number, body: string): string {
+export function why(status: number, body: string): string {
 	if (body.includes("usage_limit_reached")) return "Your ChatGPT plan's limit is used up for now";
 	if (status === 402) return "There is no credit left on this account";
 	let said: string | undefined;
