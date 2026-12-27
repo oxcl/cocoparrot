@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { answer, ANSWERERS, THINKING, type Answerer, type Turn } from "./answer";
 import { GATES, isForIt, type Line } from "./gate";
 import type { AppEnv, HonoEnv } from "./lib";
-import { isKey, livePass, SERVICES, type Service } from "./services";
+import { isKey, passFor, SERVICES, type Service } from "./services";
 
 export const api = new Hono<HonoEnv>();
 const mine = (c: { env: AppEnv; var: HonoEnv["Variables"] }) => c.env.LAB.getByName(String(c.var.identity.userId));
@@ -46,11 +46,14 @@ api.get("/voice-model", async (c) => {
 	return new Response(r.body, { headers: { "content-type": "application/octet-stream" } });
 });
 
-api.post("/live", async (c) => {
+/** `live`: to have the microphone written down; `speak`: to have an answer said. */
+const PASSES = { live: "realtime_scribe", speak: "tts_websocket" } as const;
+api.post("/pass/:for{live|speak}", async (c) => {
 	const { elevenlabs } = await mine(c).keys();
-	if (!elevenlabs) throw new HttpError(409, "Live needs your ElevenLabs key");
-	const token = await livePass(elevenlabs).catch((e: unknown): never => {
-		console.error("live", e);
+	if (!elevenlabs) throw new HttpError(409, "It needs your ElevenLabs key");
+	const use = c.req.param("for") as keyof typeof PASSES;
+	const token = await passFor(elevenlabs, PASSES[use]).catch((e: unknown): never => {
+		console.error("pass", use, e);
 		throw new HttpError(502, `ElevenLabs: ${e instanceof Error ? e.message : e}`);
 	});
 	return c.json({ token });

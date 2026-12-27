@@ -26,6 +26,10 @@ const HURRY_MS = 500;
 const HURRY_AFTER_MS = 250;
 /** So much of a voice is enough to begin with. */
 const FIRST_SECONDS = 0.6;
+/** While the assistant speaks: how often it is checked whether the user does, and in how much of the last sound. */
+const INTERRUPT_EVERY_SECONDS = 0.4;
+const INTERRUPT_SECONDS = 1.5;
+const INTERRUPT_LEAST_SECONDS = 0.8;
 /** After so much silence it is over, whatever the models think. */
 const SILENT_MS = 450;
 /** Between languages it may end an English question with the Persian mark. */
@@ -55,6 +59,11 @@ export class Live {
 	#speaks; // where the sound of the sentence begins
 	#heard; // { voice, seconds, alikeness, whole, to }: the voice in it so far
 	#following; // finding that out: a promise, while it lasts
+	#checked; // whether the user interrupts: a promise, while it is found out
+	#checkedTo = 0;
+	#answer; // what the assistant says aloud, and since when
+	#answerFrom = 0;
+	#interrupted; // the answer the user interrupted
 	#hurried = true; // whether Scribe got its silence in this pause
 	#early; // what was given out before ElevenLabs said that the sentence is over
 	#finishing = false;
@@ -66,7 +75,8 @@ export class Live {
 
 	/** `me`: the user's voice, a promise, if it is known; `embed`: finds the voice in some sound; `words`: to listen for;
 	 *  `quiet()`: for how long nobody spoke; `ask(text)`: what the gate says about a draft; `forIt(verdict)` and
-	 *  `finished(verdict)`: what that means. */
+	 *  `finished(verdict)`: what that means; `saying()`: { text } that the assistant says aloud now, which the microphone may bring back;
+	 *  `onInterrupted()`: the user speaks meanwhile. */
 	constructor(options) {
 		this.#options = options;
 		const { token, language, words } = options;
@@ -114,7 +124,8 @@ export class Live {
 		}
 		// It was only a noise, or someone far away.
 		if (quiet > 1500 && !this.#draft) this.#speaks = this.#heard = undefined;
-		void this.#follow();
+		this.#follow();
+		this.#listenIn();
 		this.#consider();
 	}
 	/** At a pause: whether what was said so far is for the assistant and over. If so it is given out at once; should the user go on, it is
@@ -159,6 +170,34 @@ export class Live {
 			if (from === this.#speaks) this.#heard = heard;
 			return heard;
 		});
+	}
+	/** While the assistant speaks its own voice is there too, so only the latest sound tells whether the user does. */
+	#listenIn() {
+		const { me, quiet, saying, onInterrupted } = this.#options;
+		const answer = saying();
+		// What the user said before is no interruption.
+		if (answer !== this.#answer) [this.#answer, this.#answerFrom] = [answer, this.#sent];
+		if (!me || this.#checked || !answer || this.#interrupted === answer || quiet() > PAUSE_MS || this.#sent - this.#checkedTo < INTERRUPT_EVERY_SECONDS * RATE) return;
+		const to = (this.#checkedTo = this.#sent);
+		const from = Math.max(this.#answerFrom, to - INTERRUPT_SECONDS * RATE);
+		if (to - from < INTERRUPT_LEAST_SECONDS * RATE) return;
+		this.#checked = this.#listen(from, to, false).then((heard) => {
+			this.#checked = undefined;
+			if (!heard || heard.alikeness < ALIKE || saying() !== answer) return;
+			this.#speaks = Math.max(this.#from, from);
+			this.#heard = heard;
+			this.#interrupted = answer;
+			onInterrupted();
+		});
+	}
+	/** Whether it is only what the assistant says itself. */
+	#isEcho(text) {
+		const own = new Set(bare(this.#options.saying()?.text ?? "").split(" "));
+		if (!own.has("") && text && !this.#early && !(this.#heard?.alikeness >= ALIKE)) {
+			const words = bare(text).split(" ");
+			return words.filter((w) => own.has(w)).length >= words.length * 0.7;
+		}
+		return false;
 	}
 	async #listen(from, to, whole) {
 		const { me, embed, onUnknown } = this.#options;
@@ -220,7 +259,7 @@ export class Live {
 			this.ready = true;
 			if (this.#finishing) this.#sendLast();
 		} else if (m.message_type === "partial_transcript") {
-			const text = tidy(m.text);
+			const text = this.#isEcho(tidy(m.text)) ? "" : tidy(m.text);
 			if (bare(text) !== bare(this.#draft)) this.#drafted = performance.now();
 			// Someone too quiet to be noticed here.
 			if (text) this.#speaks ??= Math.max(this.#from, this.#sent - 2 * RATE);
@@ -232,7 +271,7 @@ export class Live {
 		} else if (m.message_type === "committed_transcript") {
 			this.#draft = "";
 			this.#options.onDraft("");
-			const text = tidy(m.text);
+			const text = this.#isEcho(tidy(m.text)) ? "" : tidy(m.text);
 			this.#takeBack(text);
 			const [asked, heard] = [this.#asked, this.#heard ?? this.#following];
 			this.#asked = this.#heard = this.#speaks = undefined;
