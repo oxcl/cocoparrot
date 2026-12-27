@@ -122,6 +122,12 @@ async function settingsPage(c: Ctx): Promise<Response> {
 					<FormEnd save="Save the settings" />
 				</Group>
 			</Form>
+			{c.env.AI && (
+				<Group title="Coco does the work" about="Coco reads every job that is saved, finds out about the company, and writes your resume, letter and messages, as soon as there is something to do. It uses the AI you chose in Coco Hub. You go through it, put it in your words, and send it.">
+					<p class="muted">{settings.cocoWorks ? "On." : c.var.assisted ? "Off: only your assistants do it." : "Off."}</p>
+					<Act action={`/control/coco/${settings.cocoWorks ? "off" : "on"}`} label={settings.cocoWorks ? "Turn it off" : "Turn it on"} icon="robot" />
+				</Group>
+			)}
 			<Group title="Keep your website up to date" about="Your website is sent your resumes whenever they change: the general one is its main page, and any other can be a page of its own. Each application that is ready or sent has a page too, which only who has its address finds. With it goes the company, the job's title and when you applied, for you alone: no page shows them. Each page shows its own email address; your phone, material and notes on jobs are never sent.">
 				<Form action="/control/website-hook">
 					<Line name="url" label="Where to send it" value={hook.url} inputmode="url" placeholder="https://" hint="The developer of the website gives you this address. Leave it empty to stop." />
@@ -191,6 +197,12 @@ export function controlPages(web: Web): void {
 		},
 		settingsPage,
 	);
+	for (const on of [true, false]) {
+		onPost(web, `/control/coco/${on ? "on" : "off"}`, async (c) => {
+			await updateSettings(c.env, c.var.owner, { cocoWorks: on });
+			return { to: "/control/settings", says: on ? "Coco starts within a minute" : "Coco stops after what it is at now" };
+		});
+	}
 	onPost(
 		web,
 		"/control/website-hook",

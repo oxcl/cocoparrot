@@ -64,7 +64,7 @@ describe("the order", () => {
 describe("the list", () => {
 	it("is all there is to do, and doing one leaves the rest where it was", async () => {
 		await clear();
-		expect(await today()).toEqual({ top: [], todo: [], updates: [] });
+		expect(await today()).toEqual({ top: [], todo: [], updates: [], coco: null });
 		await questions(12);
 		const first = await today();
 		expect(first.todo.map((i: { title: string }) => i.title)).toEqual(Array.from({ length: 12 }, (_, n) => `Question ${n}`));

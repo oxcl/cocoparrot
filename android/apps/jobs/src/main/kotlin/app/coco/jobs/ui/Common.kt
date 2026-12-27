@@ -74,14 +74,15 @@ val LocalServer = staticCompositionLocalOf<ServerData> { error("No ServerData pr
 fun phoneAlone(): PhoneData? = LocalData.current as? PhoneData
 
 /**
- * Whether an assistant works on the jobs. Without one the app is a job tracker and says nothing of what only assistants
- * do; nothing is lost, and it is all there again with the next one. Until the server has said which there are: yes.
+ * Whether Coco or an assistant works on the jobs. Without either the app is a job tracker and says nothing of what only assistants
+ * do; nothing is lost, and it is all there again once one does. Until the server has said which there are: yes.
  */
 @Composable
 fun assisted(): Boolean {
   val server = LocalData.current as? ServerData ?: return false
   val agents by server.control.agents.collectAsStateWithLifecycle()
-  return agents?.agents?.any { it.revokedAt == null } ?: true
+  val today by server.today.state.collectAsStateWithLifecycle()
+  return today.shown?.coco != null || agents?.agents?.any { it.revokedAt == null } ?: true
 }
 
 /** Whether the server keeps files: documents, the photo, PDFs of CVs. Until it has said so: yes. */

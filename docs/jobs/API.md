@@ -1,8 +1,9 @@
 # Coco Jobs
 
-Finds jobs, researches companies and prepares applications. The assistants the owner connects do the work through this API: one
-can look for jobs, one does everything else and asks for what is next. The owner writes, submits and sends everything. Coco itself only
-answers what the owner writes on a job ("Talking to Coco") and sorts and proofreads what they type, through Coco AI.
+Finds jobs, researches companies and prepares applications. Assistants the owner connects look for jobs and save them through this API.
+Coco itself does everything else as soon as there is something to do ("Coco works"), through Coco AI, when the owner has that on; an
+assistant can do it too, or instead. The owner writes, submits and sends everything. Coco also answers what the owner writes on a job
+("Talking to Coco") and sorts and proofreads what they type.
 
 - Android: `android/apps/jobs` (`com.cocoparrot.jobs`). Web: `https://jobs.cocoparrot.com`. Worker: `workers/jobs`
   (`coco-jobs-api`, D1 `coco-jobs`, R2 `coco-jobs`). Sign-in is Coco Auth, app id `jobs`.
@@ -108,7 +109,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 
 | | |
 |---|---|
-| `GET /me` | `{ user: {id, username}, agents: n, files }`, `n` = agents that aren't revoked; `files`: whether the server keeps any |
+| `GET /me` | `{ user: {id, username}, agents: n, assisted, ai, files }`, `n` = agents that aren't revoked; `assisted`: whether Coco or an agent works here; `ai`: whether the server has Coco AI; `files`: whether it keeps any |
 | `GET /profile` | `{ basics, entries: [Entry without details + counts {material, bullets, documents}], general: [Material] }`. Every agent gets the same with `material` and `bullets` inline instead of `counts` |
 | `PUT /profile/basics` M | any subset of the fields (not languages; intros are the owner's only) → Basics. `intros`, `skillGroups` and `links` replace the whole list; what has no `id` gets one |
 | `POST /profile/languages`, `PUT`/`DELETE /profile/languages/:id` M | `{ id?, language, level }` |
@@ -143,7 +144,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `PUT /search` M | any subset of the lists that hold for every search: `{ sources, companies, avoid }` |
 | `POST /searches` M, `PUT`/`DELETE /searches/:id` M | a search; PUT takes any subset. `enabled: false` keeps it, and leaves it out of the guide and of what the judge gets |
 | `GET`/`POST /agents`, `PUT`/`DELETE /agents/:id` | `{ name, rights }`; POST answers the key once: `{ agent, key, briefing, mcp }`, `mcp` being how to connect an MCP client with this key, `briefing` one text to give to the assistant: what Coco Jobs is, the address, the key, how to begin and the guide for its rights. GET answers `{ agents: [{ id, name, rights, createdAt, lastSeenAt, revokedAt }] }`, PUT the changed one, DELETE revokes |
-| `GET`/`PUT /settings` | `{ websiteUrl, mailDomain, guideText }`; PUT takes any subset. `mailDomain`: see "Names" |
+| `GET`/`PUT /settings` | `{ websiteUrl, mailDomain, guideText, cocoWorks }`; PUT takes any subset. `cocoWorks`: see "Coco works"; 409 to turn it on without Coco AI. `mailDomain`: see "Names" |
 | `GET /connect` | `{ address, ways: [{ title, steps, command? }] }`: how an assistant is connected to the MCP server |
 | `GET`/`PUT /website-hook`, `POST /website-hook/send` | `{ url, secret, sentAt, problem }`; PUT takes `{ url }`, `""` ends it and forgets the secret. See [`WEBSITE.md`](WEBSITE.md) |
 | `GET /guide` | what agents read; the owner may add `?agent=<id>` to see it as that agent; without it, as a key with every right |
@@ -283,9 +284,10 @@ Only agents call these.
 - What the agent has and hasn't handed in comes first, with the same claims: asking twice is safe, and one that lost its
   thread gets it back.
 - The order: messages for what was sent; applications that the owner answered or said something about; new applications; research for jobs of priority 4 or 5
-  (`WRITES_FROM`); judging; other research. In each the highest priority first, then the freshest job (by `postedOn`, else when it was found);
+  (`WRITES_FROM`); judging; new applications for other jobs; other research. In each the highest priority first, then the freshest job (by `postedOn`, else when it was found);
   what failed before comes last.
-- A new application is only written for a job of priority 4 or 5, however many are with the owner already.
+- For a job of priority 4 or 5 a new application is written however many are with the owner already. For the others only while fewer than 10
+  (`AHEAD`) are there to go through: so there is always a next one, and none grows old unread.
 - A claim lasts 2 hours. Another agent never gets what is claimed.
 - An expired claim or a release is a failed attempt. After 3 the work is `failed` and a `failed` update is made, with
   "Try again" (`POST /today/:id/retry`), which starts over.
@@ -307,13 +309,28 @@ came of it. Its rules ask it to look at the company's other jobs and at similar 
 
 Research belongs to the company and is used for 30 days; the next job that needs it later creates new Research work.
 
+### Coco works
+
+With `cocoWorks` on, the cron has Coco do the work every minute (`src/work/engine.ts`): it takes pieces one by one as an agent does, with the
+same claims (its own last 11 minutes), order, rules and checks, and goes on for 4 minutes. The run of the next minute works beside it, up to
+3 pieces at a time (`AT_ONCE`). So what the owner says or saves is worked on within a minute, and its answer is on Today some minutes later.
+
+- One piece is one run of `runAgent` with the model of the feature `work` (`docs/ai/API.md`). It has `search_web` and `read_page`, Judge also
+  `list_jobs` and `read_job`. `hand_in` completes the work; a refused result goes back to the model, up to 6 times.
+- Before a job is judged or its first application written, its page is read. When the site says that it is gone, or its words say that the job
+  is closed (quoted, and checked against the page), the job becomes `closed`. The owner can undo that.
+- When the AI can't be asked (used up, off, away), the piece waits again without a lost attempt and Coco rests: until the service says, at most an
+  hour. Anything else that goes wrong is an attempt.
+- `GET /today` has `coco`: `{ doing: [text], left: n, rests: { until, why }|null }`, or null when Coco doesn't work here.
+- Off for a new server; the switch is in Settings. An agent that asks for work gets some as before: nothing is done twice.
+
 ### Talking to Coco
 
 What the owner writes on a job (a note of theirs) is said to Coco. `src/jobs/talk.ts` has the model read it, with the job, its CV,
 what was said before, the applications that are written and not sent, the rules and the titles of the profile's entries; then, in one
 batch with the answer (a note by "Coco") and only once per note, it does any of these:
 
-- `redo`: applications are written anew (Write work is put back; one being written is begun again), by the agent that does the work, when it works next. Never one that was sent.
+- `redo`: applications are written anew (Write work is put back; one being written is begun again), by Coco within minutes, or by the agent that does the work, when it works next. Never one that was sent.
 - `rules`: a sentence is added to `guideText`, which comes with every piece of work. The owner changes it in the settings.
 - `facts`: material by Coco, at an entry or general.
 
@@ -368,9 +385,9 @@ or send one before. The work is there exactly while an open item has neither a d
 
 Today is the owner's inbox: **everything that waits for the owner is an item here**, and nowhere else is anything asked of
 them. A new step that needs the owner gets an item type of its own, with everything needed to do it; a step the owner needn't
-take isn't asked for at all. While no agent is connected, `rewrite`, `answer`, `quiet` and `failed` are left out; they stay open.
+take isn't asked for at all. While neither Coco nor an agent works here, `rewrite`, `answer`, `quiet` and `failed` are left out; they stay open.
 
-`GET /today` → `{ top: [Item], todo: [Item], updates: [Item] }`.
+`GET /today` → `{ top: [Item], todo: [Item], updates: [Item], coco }`.
 Item: `{ id, type, section, job: {id, title, company, url}|null, title, why, createdAt, data }`; `title` says what is needed in
 one line, `why` the reason, `data` is everything required to do it:
 
@@ -388,7 +405,7 @@ one line, `why` the reason, `data` is everything required to do it:
 
 - `top`: `reply`, `prepare`, `offer` and `deadline`, shown before the rest.
 - `deadline` and `offer` aren't kept anywhere: they are worked out from the job when Today is read (`src/today/due.ts`; id `deadline:<job>`),
-  a deadline from 3 days before, and only while no agent is connected. Its `title` counts days by UTC; the app says it by the phone's day.
+  a deadline from 3 days before, and only while neither Coco nor an agent works here. Its `title` counts days by UTC; the app says it by the phone's day.
 - `todo`: all of them, so that one the owner doesn't feel like doing holds back nothing. What they need is read once for the
   whole list: the number of queries doesn't grow with it (`readFor` in `src/today/read.ts`).
 - Rank: the highest priority first; within one the freshest posting (posted date, else when it was found); within a job `answer`, `rewrite`, `submit`.
@@ -398,7 +415,7 @@ one line, `why` the reason, `data` is everything required to do it:
 - Doing an item twice in the same way answers the same; anything else about an item that is done or gone answers 409, an
   action that isn't for its type 400, an unknown id 404. `drop` deletes the draft. Only `rewrite`, `write` and `answer` take a body.
 
-Notices (`kind=notice`; how they reach the phone: [`docs/SHARED.md`](../SHARED.md) §5): one per event, not per item: text to write for a job, a job ready to submit, a follow-up due, work
+Notices (`kind=notice`; how they reach the phone: [`docs/SHARED.md`](../SHARED.md) §5): one per event, not per item: text to write for a job, a job ready to submit (of these at most one in 2 hours, unless it was written anew), a follow-up due, work
 that failed, an agent gone quiet, a CV whose PDF can't be made (once per problem). `kind=sync` otherwise never.
 
 **Quiet agents.** An agent that opened runs on 3 different days of the 14 before it was last seen, and hasn't been seen for
@@ -475,5 +492,5 @@ worker, and what it wrote down before it began (`UNFINISHED`, `src/cv/file.ts`) 
 `AUTH` (Coco Auth), `DB`, `FILES` (R2, optional: documents, the photo, PDFs of CVs. Without it adding one is a 409 that says how to turn files on,
 and a finished application stays in preparing with that as its next step; the owner can mark it submitted all the same),
 `PUSH_HUB` (Durable Object `PushHub`). Variable `AUTH_CONSOLE_URL`: Coco Auth's public address, for the links to the account.
-`GET /health` is open to anyone. Service binding `AI` (Coco AI, to answer the owner; optional). One cron, every minute (the Free plan has five per account): what the owner said and wasn't heard at once, and every tenth minute expired claims, follow-ups due, quiet agents,
+`GET /health` is open to anyone. Service binding `AI` (Coco AI, to do the work and answer the owner; optional). One cron, every minute (the Free plan has five per account): what Coco does next, what the owner said and wasn't heard at once, and every tenth minute expired claims, follow-ups due, quiet agents,
 applications that became ready, sign-in codes that are too old, the owner's website.

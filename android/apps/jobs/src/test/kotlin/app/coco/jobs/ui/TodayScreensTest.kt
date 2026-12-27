@@ -16,6 +16,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import app.coco.jobs.MainActivity
 import app.coco.jobs.MainNavigation
+import app.coco.jobs.data.CocoAtWork
+import app.coco.jobs.data.CocoRests
 import app.coco.jobs.data.GOT_REJECTED
 import app.coco.jobs.data.MAPS
 import app.coco.jobs.data.QUESTION
@@ -61,6 +63,18 @@ class TodayScreensTest : ScreenTest() {
   @Test fun withNothingToDoItSaysWhatWillBeHere() {
     today()
     rule.onNode(hasText("When there is something to write", substring = true)).assertExists()
+  }
+
+  @Test fun itSaysWhatCocoIsDoingAndWhatItWaitsFor() {
+    server.today = Today(coco = CocoAtWork(listOf("Judging Engineer, Example Maps"), left = 2))
+    show { MainNavigation(toToday = toToday) }
+    waitFor("Judging Engineer, Example Maps")
+    rule.onNodeWithText("2 more things to do after that").assertExists()
+    // It comes in by itself while the owner looks.
+    server.today = Today(listOf(), listOf(TO_SUBMIT), coco = CocoAtWork(left = 1, rests = CocoRests(1_798_400_000_000, "ai_used_up")))
+    rule.mainClock.advanceTimeBy(16_000)
+    waitFor("Your AI has reached its limit for now")
+    rule.onNodeWithText(TO_SUBMIT.title, substring = true).assertExists()
   }
 
   @Test fun aCardOpensAPageThatTellsWhoTheyAreAndWhatIsNeeded() {
@@ -159,6 +173,7 @@ class TodayScreensTest : ScreenTest() {
   @Test fun submittingCopiesTheAnswersAndAsksBeforeItIsMarked() {
     today(TO_SUBMIT)
     open(TO_SUBMIT)
+    waitFor("Maps for hikers")
     listOf("31 January 2027", "Open on jobs.example.org", "Download the PDF", "Open the PDF", "Share the PDF").forEach { rule.onNode(hasText(it, substring = true)).performScrollTo() }
     fun copied() = context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text
     press("Copy")
@@ -215,7 +230,7 @@ class TodayScreensTest : ScreenTest() {
   @Test fun aMessageCanBeWrittenBeforeThereIsADraft() {
     today(TO_WRITE_TO.copy(data = TO_WRITE_TO.data.copy(drafting = true, reach = "")))
     open(TO_WRITE_TO)
-    rule.onNode(hasText("Your assistant drafts a message", substring = true)).performScrollTo()
+    rule.onNode(hasText("A message is drafted for you next", substring = true)).performScrollTo()
     press("I wrote to them already")
     gone(TO_WRITE_TO.title)
   }

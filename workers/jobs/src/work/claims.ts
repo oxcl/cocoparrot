@@ -1,15 +1,15 @@
 // Work from an agent's side: what is next, handing in the result, giving it back. docs/jobs/API.md "Work".
 import { commitChange } from "../activity";
-import type { Agent } from "../caller";
+import { COCO, type Agent } from "../caller";
 import { again, Conflict, mustChange, NEW_ID } from "../db";
 import { HttpError, now, type AppEnv } from "../lib";
-import { priorityOf } from "../jobs/known";
+import { jobName, priorityOf } from "../jobs/known";
 import { getSettings } from "../settings";
 import type { Fields } from "../target";
 import { text, uuid } from "../validation";
 import { judge } from "./judge";
 import type { Kind } from "./kind";
-import { CLAIM_MS, endAttempt, expireClaims, MAX_ATTEMPTS, SELECT_WORK, workName, WRITES_FROM, type WorkKind, type WorkRow } from "./lifecycle";
+import { AHEAD, AT_ONCE, CLAIM_MS, COCO_CLAIM_MS, endAttempt, expireClaims, MAX_ATTEMPTS, SELECT_WORK, workName, WRITES_FROM, type WorkKind, type WorkRow } from "./lifecycle";
 import { message } from "./message";
 import { research } from "./research";
 import { RULES } from "./rules";
@@ -28,14 +28,16 @@ const freshnessOf = (jobs: string): string => `COALESCE(unixepoch(${jobs}.posted
  * What can be done now, first things first: messages for what was sent, while it is fresh, applications (those the owner
  * said something about before new ones), research that leads to one, judging, other research. In each the best
  * job first, then the freshest; what failed before comes last. Research counts as the best of the jobs waiting for it.
+ * New applications for jobs below {@link WRITES_FROM} come after judging, and only while the owner has few to go through.
  */
-async function waiting(env: AppEnv): Promise<{ id: string; kind: WorkKind; stage: number }[]> {
+export async function waiting(env: AppEnv): Promise<{ id: string; kind: WorkKind; stage: number }[]> {
 	const best = (what: string) => `(SELECT MAX(${what}) FROM jobs j WHERE j.id = work.job_id OR (j.company_id = work.company_id AND j.status = 'shortlisted'))`;
 	const { results } = await env.DB.prepare(
-		`SELECT id, kind, CASE WHEN kind = 'message' THEN 0 WHEN kind = 'write' THEN IIF(begun, 1, 2) WHEN kind = 'judge' THEN 4 WHEN priority >= ${WRITES_FROM} THEN 3 ELSE 5 END AS stage
+		`SELECT id, kind, CASE WHEN kind = 'message' THEN 0 WHEN kind = 'write' THEN CASE WHEN begun THEN 1 WHEN priority >= ${WRITES_FROM} THEN 2 ELSE 5 END WHEN kind = 'judge' THEN 4 WHEN priority >= ${WRITES_FROM} THEN 3 ELSE 6 END AS stage
 		 FROM (SELECT work.id, work.kind, work.attempts, work.created_at, cvs.job_id IS NOT NULL AS begun, ${best(priorityOf("j"))} AS priority, ${best(freshnessOf("j"))} AS fresh
 		       FROM work LEFT JOIN cvs ON cvs.job_id = work.job_id WHERE work.status = 'waiting')
 		 WHERE kind <> 'write' OR begun OR priority >= ${WRITES_FROM}
+		   OR (SELECT COUNT(DISTINCT job_id) FROM items WHERE state = 'open' AND type IN ('rewrite', 'answer', 'submit')) + (SELECT COUNT(*) FROM work WHERE status = 'claimed' AND kind = 'write') < ${AHEAD}
 		 ORDER BY stage, attempts, priority DESC, fresh DESC, created_at, id`,
 	).all<{ id: string; kind: WorkKind; stage: number }>();
 	return results;
@@ -51,6 +53,51 @@ export async function hold(env: AppEnv, agent: Agent, ids: readonly string[]): P
 		.bind(agent.id, at, at + CLAIM_MS, JSON.stringify(ids))
 		.run();
 }
+
+/**
+ * The next piece for Coco itself, or null: when it doesn't work here, rests, has enough in hand or nothing is left. Runs
+ * that ask at the same moment never get more than {@link AT_ONCE} together.
+ */
+export async function takeOne(env: AppEnv): Promise<WorkRow | null> {
+	const works = "EXISTS (SELECT 1 FROM settings WHERE coco_works = 1 AND COALESCE(rests_until, 0) <= ?)";
+	if (!(await env.DB.prepare(`SELECT ${works} AS works`).bind(now()).first<number>("works"))) return null;
+	await expireClaims(env);
+	for (const { id } of (await waiting(env)).slice(0, 2 * AT_ONCE)) {
+		const at = now();
+		const { meta } = await env.DB.prepare(
+			`UPDATE work SET status = 'claimed', agent_id = ?1, claim = ${NEW_ID}, claimed_at = ?2, expires_at = ?3
+			 WHERE id = ?4 AND status = 'waiting' AND (SELECT COUNT(*) FROM work WHERE status = 'claimed' AND agent_id = ?1) < ${AT_ONCE}`,
+		)
+			.bind(COCO.id, at, at + COCO_CLAIM_MS, id)
+			.run();
+		if (meta.changes) return env.DB.prepare(`${SELECT_WORK} WHERE work.id = ?`).bind(id).first<WorkRow>();
+	}
+	return null;
+}
+
+/** The piece waits again as if it had never been given out. */
+export const giveBack = (env: AppEnv, w: WorkRow): D1PreparedStatement =>
+	env.DB.prepare("UPDATE work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ?").bind(w.id, w.claim);
+
+export interface CocoAtWork {
+	/** What it is at now, longest first. */
+	doing: string[];
+	/** How many pieces are next. */
+	left: number;
+	/** The AI can't be asked before then, and why; null while it can. */
+	rests: { until: number; why: string } | null;
+}
+
+/** What Coco is doing, for Today; null when it doesn't work here. */
+export async function cocoAtWork(env: AppEnv): Promise<CocoAtWork | null> {
+	const at = now();
+	const row = await env.DB.prepare("SELECT coco_works, rests_until, rests_why FROM settings WHERE id = 1").first<{ coco_works: number; rests_until: number | null; rests_why: string }>();
+	if (!env.AI || !row!.coco_works) return null;
+	const [held, next] = await Promise.all([heldBy(env, COCO), waiting(env)]);
+	const names = held.filter((w) => w.expires_at! > at).map((w) => `${DOING[w.kind]} ${w.job_id ? jobName({ title: w.job_title, company: w.company, url: w.job_url }) : w.company}`);
+	return { doing: names, left: next.length, rests: (row!.rests_until ?? 0) > at ? { until: row!.rests_until!, why: row!.rests_why } : null };
+}
+const DOING: Record<WorkKind, string> = { judge: "Judging", research: "Researching", write: "Writing the application for", message: "Drafting messages for" };
 
 /** Work of one kind as it is given out: with how it is done and everything needed to do it. */
 export async function handOut(env: AppEnv, agent: Agent, rows: readonly WorkRow[]): Promise<Record<string, unknown>> {

@@ -1,7 +1,7 @@
 // Work from the outside: what makes a piece of it, takes it back and ends an attempt. docs/jobs/API.md "Work".
 // Which work a job has follows from its status alone, so starting and cancelling are one statement each for any number of jobs.
 import { commitChange, record } from "../activity";
-import { SYSTEM, type Actor } from "../caller";
+import { COCO, SYSTEM, type Actor } from "../caller";
 import { Conflict, mustChange, NEW_ID } from "../db";
 import { closeFailed, openItems } from "../items";
 import { jobName, NEEDS_DETAILS } from "../jobs/known";
@@ -18,8 +18,14 @@ export const WORK_NAMES: Record<WorkKind, string> = { judge: "Judge", research: 
 
 export const CLAIM_MS = 2 * 60 * 60_000;
 export const MAX_ATTEMPTS = 3;
-/** The lowest priority an application is written for: High. */
+/** Coco's own claims are short: when a run of it is cut off, the piece waits again soon. */
+export const COCO_CLAIM_MS = 11 * 60_000;
+/** Pieces Coco works on at the same time. */
+export const AT_ONCE = 3;
+/** The lowest priority an application is written for in any case: High. */
 export const WRITES_FROM = 4;
+/** The others are written, best first, as long as the owner has fewer applications than this to go through. */
+export const AHEAD = 10;
 /** How long research about a company is used. */
 export const RESEARCH_DAYS = 30;
 
@@ -118,7 +124,7 @@ export interface WorkRow {
 /** Every reader of work starts from this: the row with the names around it. */
 export const SELECT_WORK = `
 	SELECT work.id, work.kind, work.job_id, work.company_id, work.status, work.attempts, work.last_problem, work.agent_id, work.claim, work.expires_at, work.result, work.created_at,
-	       jobs.title AS job_title, jobs.url AS job_url, companies.name AS company, agents.name AS agent
+	       jobs.title AS job_title, jobs.url AS job_url, companies.name AS company, CASE work.agent_id WHEN '${COCO.id}' THEN '${COCO.name}' ELSE agents.name END AS agent
 	FROM work LEFT JOIN jobs ON jobs.id = work.job_id LEFT JOIN companies ON companies.id = COALESCE(work.company_id, jobs.company_id) LEFT JOIN agents ON agents.id = work.agent_id`;
 
 /** "Judge for Engineer, Acme". */

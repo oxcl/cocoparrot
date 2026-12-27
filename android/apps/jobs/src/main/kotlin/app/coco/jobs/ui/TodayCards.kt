@@ -185,7 +185,7 @@ private fun ColumnScope.Messaging(item: TodayItem) {
     return
   }
   if (!d.draft.isNullOrBlank()) Inset("The draft", tone = Tones.Blue) { SelectionContainer { Text(d.draft) } }
-  else if (d.drafting) Hint("Your assistant drafts a message when it works next. You can also write your own now.")
+  else if (d.drafting) Hint("A message is drafted for you next. You can also write your own now.")
   if (d.sources.isNotEmpty()) Inset("What it rests on") { d.sources.forEach { SourceText(it) } }
   OwnWords(
     item, "In your words", "Save my words", "Saved. Now send it to them", send = { server.writeMessage(item, it).also { changing = false } },

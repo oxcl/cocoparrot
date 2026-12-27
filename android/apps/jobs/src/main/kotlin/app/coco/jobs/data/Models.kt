@@ -449,7 +449,18 @@ data class Today(
   val top: List<TodayItem> = emptyList(),
   val todo: List<TodayItem> = emptyList(),
   val updates: List<TodayItem> = emptyList(),
+  /** What Coco is doing meanwhile; null when it doesn't work here. */
+  val coco: CocoAtWork? = null,
 )
+
+/** [doing]: what it is at now. [left]: how many things are next. */
+@Serializable
+data class CocoAtWork(val doing: List<String> = emptyList(), val left: Int = 0, val rests: CocoRests? = null) {
+  val busy: Boolean get() = doing.isNotEmpty() || left > 0 && rests == null
+}
+
+/** Its AI can't be asked before [until]. [why]: `ai_used_up`, `ai_off` or `ai_unavailable`. */
+@Serializable data class CocoRests(val until: Long, val why: String = "")
 
 // ---------------------------------------------------------------- Control
 
@@ -532,7 +543,7 @@ data class Agent(
 /** [command]: to be copied into a terminal. */
 @Serializable data class ConnectWay(val title: String, val steps: List<String>, val command: String? = null)
 
-@Serializable data class Settings(val websiteUrl: String = "", val mailDomain: String = "", val guideText: String = "")
+@Serializable data class Settings(val websiteUrl: String = "", val mailDomain: String = "", val guideText: String = "", val cocoWorks: Boolean = false)
 
 /** Where the public part of the profile is sent when it changes. [url] is empty when there is none; [problem]: why the last try failed. */
 @Serializable data class WebsiteHook(val url: String = "", val secret: String = "", val sentAt: Long? = null, val problem: String = "")
@@ -555,7 +566,7 @@ data class Run(
 )
 
 /** [files]: whether the server keeps any: documents, the photo, PDFs of CVs. */
-@Serializable data class Me(val user: AuthUser, val agents: Int = 0, val files: Boolean = true)
+@Serializable data class Me(val user: AuthUser, val agents: Int = 0, val files: Boolean = true, val ai: Boolean = false)
 
 @Serializable data class DeviceRequest(val installationId: String, val name: String, val push: PushRegistration)
 

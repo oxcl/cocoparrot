@@ -128,7 +128,7 @@ function Message({ item }: { item: Item }) {
 					))}
 				</>
 			) : (
-				drafting && <p class="muted">Your assistant drafts a message when it works next. You can also write your own now.</p>
+				drafting && <p class="muted">A message is drafted for you next. You can also write your own now.</p>
 			)}
 			{own}
 		</>

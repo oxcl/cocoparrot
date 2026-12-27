@@ -33,11 +33,12 @@ const RUN: Schema = { type: "string", description: "The id of your open run" };
 
 const isFor = (agent: Agent) => (r: Route): r is AgentRoute => r.access !== "owner" && mayCall(agent, r.access);
 
+/** Fields as a schema, by name with what they mean ("" when nothing is said). */
+export const schemasOf = (fields: Record<string, string>): Record<string, Schema> =>
+	Object.fromEntries(Object.entries(fields).map(([name, means]) => [name, { ...(TYPES[name] ?? { type: "string" }), ...(means && { description: means }) }]));
+
 /** The fields of its body, with what they mean where the route says so. */
-function bodyOf(route: AgentRoute): Record<string, Schema> {
-	const fields = { ...Object.fromEntries((route.takes ?? []).map((name) => [name, ""])), ...route.alsoTakes };
-	return Object.fromEntries(Object.entries(fields).map(([name, means]) => [name, { ...(TYPES[name] ?? { type: "string" }), ...(means && { description: means }) }]));
-}
+const bodyOf = (route: AgentRoute): Record<string, Schema> => schemasOf({ ...Object.fromEntries((route.takes ?? []).map((name) => [name, ""])), ...route.alsoTakes });
 
 const takesRun = (r: AgentRoute) => !r.aboutRuns && (r.method === "DELETE" || !!r.takes?.length);
 

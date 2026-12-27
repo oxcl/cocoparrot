@@ -292,7 +292,7 @@ class FakeServer {
       CocoJson.encodeToString(WebsiteHook.serializer(), hook)
     }
     path == "guide" -> "# Coco Jobs: guide for ${agents.firstOrNull { it.id == query["agent"] }?.name ?: "an agent with every right"}"
-    path == "me" -> """{"user":{"id":1,"username":"owner","kind":"owner"},"agents":${agents.count { it.revokedAt == null }},"files":$files}"""
+    path == "me" -> """{"user":{"id":1,"username":"owner","kind":"owner"},"agents":${agents.count { it.revokedAt == null }},"files":$files,"ai":true}"""
     path == "agents" && method == HttpMethod.Post -> {
       val new = CocoJson.decodeFromString(AgentChange.serializer(), body)
       val made = Agent("a${agents.size + 1}", new.name, new.rights, createdAt = 1_766_300_000_000)

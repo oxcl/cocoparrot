@@ -30,6 +30,8 @@ Sync with the web page and other phones, asked like in every app. The tracker's 
   ChatGPT or another MCP client, and that it needs the server. From there: the server if there is none, then the key and how to connect.
 - What is only about assistants appears once one is connected, and goes when the last is removed: the Control tab, verdicts, the search
   criteria, research, drafts to rewrite, the statuses between Saved and Applied, and their items in Today.
+- Coco can do the work itself, without any assistant (`API.md`, "Coco works"): a switch in Settings, off until somebody wants it, there only with an
+  AI on the server. What is said here of an assistant holds for it too.
 - Coco's own answers and proofreading (Coco AI) are a separate choice (`Onboarding.ai`), off without it.
 - The owner's Coco, with its assistants, works as it does now, and none of its data is lost.
 

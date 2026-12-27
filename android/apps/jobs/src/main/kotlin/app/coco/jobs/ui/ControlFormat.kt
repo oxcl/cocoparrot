@@ -32,7 +32,7 @@ private val FIELD_NAMES = mapOf(
   "headline" to "Title", "introId" to "Introduction", "skillGroups" to "Skills", "path" to "Page on your website", "sections" to "Order", "entries" to "What is on it",
   "earliestStart" to "Earliest start", "intros" to "Introductions", "users" to "Who uses it", "reference" to "Who can be asked",
   "kinds" to "Kind of work", "pay" to "Pay at least", "sponsor" to "The employer sponsors a visa", "enabled" to "Switched on",
-  "websiteUrl" to "Website", "mailDomain" to "Domain of the addresses", "guideText" to "Your words for agents", "location" to "Place",
+  "websiteUrl" to "Website", "mailDomain" to "Domain of the addresses", "guideText" to "Your words for agents", "cocoWorks" to "Coco does the work", "location" to "Place",
 )
 
 private val MONTH = Regex("\\d{4}-\\d{2}")

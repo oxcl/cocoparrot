@@ -23,8 +23,8 @@ export interface AgentTool<A = unknown> extends ToolBase {
 }
 
 export interface FinishTool<T> extends ToolBase {
-	/** `final`: there is no further attempt, so accept whatever can be used instead of explaining what is wrong. */
-	parse(args: Record<string, unknown>, attempt: { final: boolean }): Parsed<T>;
+	/** `final`: there is no further attempt, so accept whatever can be used instead of explaining what is wrong. It may do what finishing means, and say what kept it from that. */
+	parse(args: Record<string, unknown>, attempt: { final: boolean }): Parsed<T> | Promise<Parsed<T>>;
 }
 
 export type AgentError = "ai_off" | "ai_unavailable" | "ai_used_up" | "ai_failed" | "ai_timeout" | "aborted";
@@ -46,6 +46,8 @@ export interface AgentOptions<T> {
 	user: string;
 	tools: AgentTool<any>[];
 	finish: FinishTool<T>;
+	/** How often a finish that isn't accepted may be put right. */
+	finishTries?: number;
 	/** A plain text answer ends the run when this says so (as if the finish tool was called without arguments). */
 	enough?: () => boolean;
 	/** Model turns. */
@@ -62,7 +64,6 @@ export interface AgentOptions<T> {
 }
 
 const MAX_NUDGES = 2;
-const MAX_BAD_FINISHES = 2;
 /** Turns kept back at the end for finishing, including a retry. */
 const FINISH_TURNS = 2;
 /** Characters a token is taken for until the provider has said how many there were. */
@@ -71,7 +72,7 @@ const CHARS_PER_TOKEN = 3;
 const MIN_OUTPUT = 2000;
 
 export async function runAgent<T>(options: AgentOptions<T>): Promise<AgentResult<T>> {
-	const { tools, finish, maxSteps = 16, timeoutMs = 90_000, finishReserveMs = 20_000, maxTokens = 1500, totalTokens = 200_000 } = options;
+	const { tools, finish, finishTries = 2, maxSteps = 16, timeoutMs = 90_000, finishReserveMs = 20_000, maxTokens = 1500, totalTokens = 200_000 } = options;
 	const deadline = Date.now() + timeoutMs;
 	const stop = new AbortController();
 	const aborted = () => options.signal?.aborted === true;
@@ -140,7 +141,7 @@ export async function runAgent<T>(options: AgentOptions<T>): Promise<AgentResult
 
 			const calls = reply.toolCalls.length ? reply.toolCalls : callsInText(reply.text, names, [...tools, finish]);
 			if (!calls.length && options.enough?.()) {
-				const parsed = finish.parse({}, { final: true });
+				const parsed = await finish.parse({}, { final: true });
 				if (parsed.ok) return { ok: true, value: parsed.value };
 			}
 			if (!calls.length) {
@@ -211,8 +212,8 @@ export async function runAgent<T>(options: AgentOptions<T>): Promise<AgentResult
 					outputs[at] = `${finish.name} was not accepted: first look at the answers of the other calls you made with it.`;
 					continue;
 				}
-				const final = badFinishes >= MAX_BAD_FINISHES || turn === maxSteps;
-				const parsed = call.args.ok ? finish.parse(call.args.value, { final }) : call.args;
+				const final = badFinishes >= finishTries || turn === maxSteps;
+				const parsed = call.args.ok ? await finish.parse(call.args.value, { final }) : call.args;
 				if (parsed.ok) return { ok: true, value: parsed.value };
 				if (final) return { ok: false, error: "ai_failed" };
 				finishFailed = true;

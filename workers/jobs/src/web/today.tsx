@@ -1,5 +1,5 @@
 // Today: all there is to do, and what happened.
-import { backTo, Button, Actions, Columns, Empty, Section, textOf, View } from "@coco/web-ui/pages";
+import { backTo, Button, Actions, Columns, Card, Empty, Section, textOf, View } from "@coco/web-ui/pages";
 import { useContext } from "hono/jsx";
 import { now } from "../lib";
 import { act, ACTION_NAMES, type ActionName } from "../today/actions";
@@ -7,9 +7,11 @@ import { jobRow } from "../jobs/facts";
 import { getJob } from "../jobs/view";
 import type { Item } from "../today/read";
 import { getToday } from "../today/today";
+import type { CocoAtWork } from "../work/claims";
 import { dayText } from "./dates";
 import { Brief, ItemCard, TaskBody, TaskRows } from "./item";
 import { jobPage } from "./job";
+import { When } from "./pieces";
 import { onPost, show, type Ctx, type Web } from "./view";
 import { count } from "./words";
 
@@ -41,8 +43,32 @@ const Items = ({ items }: { items: Item[] }) => (
 	</>
 );
 
+const RESTS: Record<string, string> = {
+	ai_used_up: "Your AI has reached its limit for now",
+	ai_off: "Your AI is turned off in Coco Hub",
+};
+
+/** What Coco is doing meanwhile. */
+const AtWork = ({ coco: { doing, left, rests } }: { coco: CocoAtWork }) => (
+	<Section title="Coco">
+		<Card class="pad">
+			{doing.map((what) => (
+				<div>{what}</div>
+			))}
+			{rests ? (
+				<div>
+					{RESTS[rests.why] ?? "Your AI doesn't answer right now"}. Coco tries again <When at={rests.until} />.
+				</div>
+			) : (
+				!doing.length && !left && <div>Everything is done. New jobs are looked at as soon as they are saved.</div>
+			)}
+			{left > 0 && <div class="muted">{count(left, "more thing")} to do after that</div>}
+		</Card>
+	</Section>
+);
+
 async function todayPage(c: Ctx): Promise<Response> {
-	const { top, todo, updates } = await getToday(c.env, c.var.owner);
+	const { top, todo, updates, coco } = await getToday(c.env, c.var.owner);
 	const main = (
 		<>
 			{top.length > 0 && (
@@ -52,8 +78,9 @@ async function todayPage(c: Ctx): Promise<Response> {
 			)}
 			<Section title="To do" count={todo.length}>
 				{todo.length > 0 && <TaskRows items={todo} />}
-				{!todo.length && <Empty>{c.var.assisted ? "Nothing to do. When an agent needs your words, or an application is ready to send, it will be here." : "Nothing is due. What there is to follow up on or to prepare for will be here."}</Empty>}
+				{!todo.length && <Empty>{c.var.assisted ? "Nothing to do. When something needs your words, or an application is ready to send, it will be here." : "Nothing is due. What there is to follow up on or to prepare for will be here."}</Empty>}
 			</Section>
+			{coco && <AtWork coco={coco} />}
 		</>
 	);
 	return show(

@@ -41,7 +41,7 @@ describe("who may call", () => {
 	it("answers who is signed in", async () => {
 		const before = (await ok(signIn(), "GET", "/me")).agents;
 		await agent();
-		expect(await ok(signIn(), "GET", "/me")).toEqual({ user: { id: OWNER, username: "owner" }, agents: before + 1, files: true });
+		expect(await ok(signIn(), "GET", "/me")).toEqual({ user: { id: OWNER, username: "owner" }, agents: before + 1, assisted: true, ai: true, files: true });
 	});
 });
 

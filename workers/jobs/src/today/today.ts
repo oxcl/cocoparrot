@@ -6,12 +6,15 @@ import { now, type AppEnv } from "../lib";
 import { dueItems } from "./due";
 import { ITEM_COLUMNS, readItems, type Item, type ItemRow } from "./read";
 import { rank } from "./rank";
+import { cocoAtWork, type CocoAtWork } from "../work/claims";
 
 export interface Today {
 	/** What comes before everything else. */
 	top: Item[];
 	todo: Item[];
 	updates: Item[];
+	/** What Coco is doing meanwhile; null when it doesn't work here. */
+	coco: CocoAtWork | null;
 }
 
 const TOP: readonly string[] = ["reply", "prepare"];
@@ -19,10 +22,11 @@ const TOP: readonly string[] = ["reply", "prepare"];
 type Row = ItemRow & { posted_on: string | null; found_at: number; submitted_at: number | null; priority: number | null };
 
 export async function getToday(env: AppEnv, owner: Owner): Promise<Today> {
-	const [{ results: all }, assisted, due] = await Promise.all([
+	const [{ results: all }, assisted, due, coco] = await Promise.all([
 		env.DB.prepare(`SELECT ${ITEM_COLUMNS}, jobs.posted_on, jobs.created_at AS found_at, jobs.submitted_at, jobs.priority FROM items LEFT JOIN jobs ON jobs.id = items.job_id WHERE items.state = 'open' ORDER BY items.created_at, items.rowid`).all<Row>(),
 		isAssisted(env),
 		dueItems(env),
+		cocoAtWork(env),
 	]);
 	const open = await readItems(env, owner, assisted ? all : all.filter((i) => !OF_ASSISTANTS.includes(i.type)));
 	const rows = new Map(all.map((i) => [i.id, i]));
@@ -39,5 +43,6 @@ export async function getToday(env: AppEnv, owner: Owner): Promise<Today> {
 		top: [...open.filter((i) => TOP.includes(i.type)), ...due],
 		todo: ranked.map(({ id }) => todos.find((t) => t.id === id)!),
 		updates: [...updates.filter((i) => i.type !== "rejected"), ...updates.filter((i) => i.type === "rejected")],
+		coco,
 	};
 }

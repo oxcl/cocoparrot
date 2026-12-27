@@ -12,7 +12,7 @@ describe("search and settings", () => {
 		const { payHints, ...s } = await ok(t, "GET", "/search");
 		expect(s).toEqual({ searches: [], sources: [], companies: [], avoid: [] });
 		expect(payHints.map((h: { country: string }) => h.country)).toEqual(["Germany", "Netherlands"]);
-		expect(await ok(t, "GET", "/settings")).toEqual({ websiteUrl: "", mailDomain: "", guideText: "" });
+		expect(await ok(t, "GET", "/settings")).toEqual({ websiteUrl: "", mailDomain: "", guideText: "", cocoWorks: false });
 	});
 
 	it("a search is added, changed, switched off and deleted on its own", async () => {
@@ -80,7 +80,7 @@ describe("search and settings", () => {
 	});
 
 	it("the website is a web address or nothing", async () => {
-		expect(await ok(t, "PUT", "/settings", { websiteUrl: "https://example.com" })).toEqual({ websiteUrl: "https://example.com", mailDomain: "", guideText: "" });
+		expect(await ok(t, "PUT", "/settings", { websiteUrl: "https://example.com" })).toEqual({ websiteUrl: "https://example.com", mailDomain: "", guideText: "", cocoWorks: false });
 		expect((await call(t, "PUT", "/settings", { websiteUrl: "example.com" })).status).toBe(400);
 		expect((await ok(t, "PUT", "/settings", { websiteUrl: "" })).websiteUrl).toBe("");
 	});

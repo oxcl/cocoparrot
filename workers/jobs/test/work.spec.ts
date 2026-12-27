@@ -5,7 +5,7 @@ import { commit, Conflict } from "../src/db";
 import type { AppEnv } from "../src/lib";
 import { BATCH, KINDS } from "../src/work/claims";
 import { SELECT_WORK, type WorkKind, type WorkRow } from "../src/work/lifecycle";
-import { agent, application, call, capturePushes, entry, given, job, JOB, lastActivity, material, ok, phone, posting, send, signIn, undo, unique, uuid, workFor } from "./helpers";
+import { agent, application, call, capturePushes, entry, given, job, JOB, lastActivity, material, ok, phone, posting, researched, send, signIn, undo, unique, uuid, workFor } from "./helpers";
 
 const t = signIn();
 const get = (id: string) => ok(t, "GET", `/jobs/${id}`);
@@ -29,7 +29,7 @@ async function taken(kind: WorkKind, jobId: string, key?: string) {
 describe("next work", () => {
 	/** Nothing else waits, and no application is with the owner. */
 	beforeEach(async () => {
-		await env.DB.batch([env.DB.prepare("UPDATE work SET status = 'cancelled' WHERE status IN ('waiting', 'claimed')"), env.DB.prepare("UPDATE jobs SET status = 'closed' WHERE status IN ('preparing', 'ready')")]);
+		await env.DB.batch([env.DB.prepare("UPDATE work SET status = 'cancelled' WHERE status IN ('waiting', 'claimed')"), env.DB.prepare("UPDATE jobs SET status = 'closed' WHERE status IN ('preparing', 'ready')"), env.DB.prepare("DELETE FROM items")]);
 	});
 	const shortlist = async (priority: number) => {
 		const j = await job();
@@ -58,7 +58,7 @@ describe("next work", () => {
 		expect(await next(key)).toEqual({ kind: null, work: [], left: 0, then: expect.stringContaining("Nothing is left") });
 	});
 
-	it("goes by what matters: applications, research that leads to one, judging, other research", async () => {
+	it("goes by what matters: applications, research that leads to one, judging, the applications of lesser jobs, other research", async () => {
 		const [low, high] = [await shortlist(2), await shortlist(5)];
 		const found = await job();
 		const e = await entry();
@@ -70,9 +70,19 @@ describe("next work", () => {
 			seen.push([kind, ...work.map((w: any) => w.job?.id ?? w.jobs[0].id)]);
 			for (const w of work) expect((await complete(key, w.id, { claim: w.claim, ...(kind === "judge" ? { verdict: "skip", line: "No", reasons: ["No"] } : kind === "research" ? RESEARCH : { letter: { text: "Dear team,", sources: [] }, cv: { entries: [{ id: e.id, bullets: [] }] } }) })).status).toBe(200);
 		}
-		// The application for the job of low priority isn't written.
-		expect(seen).toEqual([["research", high.id], ["write", high.id], ["judge", found.id], ["research", low.id]]);
-		expect(await get(low.id)).toMatchObject({ status: "preparing", nextStep: expect.stringContaining("Raise its priority") });
+		expect(seen).toEqual([["research", high.id], ["write", high.id], ["judge", found.id], ["research", low.id], ["write", low.id]]);
+	});
+
+	it("leaves the applications of lesser jobs while the owner has ten to go through", async () => {
+		const { key } = await agent(["work"]);
+		const low = await shortlist(2);
+		await researched(low.id);
+		await ok(t, "POST", "/jobs/status", { ids: [low.id], status: "preparing" });
+		await env.DB.batch(Array.from({ length: 10 }, () => env.DB.prepare("INSERT INTO items (id, key, type, section, job_id, data, state, created_at) VALUES (?1, ?1, 'submit', 'todo', ?1, '{}', 'open', 1)").bind(uuid())));
+		expect((await next(key)).kind).toBeNull();
+		expect(await get(low.id)).toMatchObject({ status: "preparing", nextStep: expect.stringContaining("fewer than 10") });
+		await env.DB.prepare("UPDATE items SET state = 'done' WHERE id = (SELECT id FROM items WHERE type = 'submit' AND state = 'open' LIMIT 1)").run();
+		expect(await next(key)).toMatchObject({ kind: "write", work: [{ job: { id: low.id } }] });
 	});
 
 	it("writes one application after the other, however many wait for the owner, and first goes on with what they answered", async () => {

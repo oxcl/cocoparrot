@@ -29,6 +29,7 @@ import app.coco.core.ui.ItemCard
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsSection
+import app.coco.core.ui.SwitchRow
 import app.coco.core.ui.Tones
 import app.coco.core.update.AboutSection
 import app.coco.jobs.BuildConfig
@@ -45,6 +46,8 @@ import app.coco.jobs.data.failure
 import app.coco.jobs.data.followUpsArePushed
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Website, words for agents (or, without one, what an assistant would do), phones, the account with everything about the server, and the app itself. */
 @Composable
@@ -55,15 +58,18 @@ fun SettingsScreen(go: (NavKey) -> Unit, onBack: (() -> Unit)?) {
   val push by CocoPush.choice.collectAsStateWithLifecycle()
   val settings by control.settings.collectAsStateWithLifecycle()
   val phones by control.phones.collectAsStateWithLifecycle()
+  val me by control.me.collectAsStateWithLifecycle()
   val error = rememberLoading(Unit) {
     coroutineScope {
       launch { control.refreshSettings() }
       launch { control.refreshPhones() }
+      launch { control.refreshMe() }
     }
   }
 
   ListScreen("Settings", onBack, error) {
     settings?.let { now -> SETTING_FIELDS.filter { assisted || it.id != GUIDE_TEXT }.forEach { field -> item { FieldCard(field, now.text(field.id)) { go(EditSetting(field.id)) } } } }
+    settings?.takeIf { me?.ai == true }?.let { now -> item { Part("Coco") { CocoWorks(now.cocoWorks) } } }
     item { ItemCard("Keep your website up to date", { go(OpenWebsiteHook) }, snippet = "Your website is sent your resumes whenever they change.") }
     if (!assisted) {
       item { RemindersSection(followUpsArePushed(push)) }
@@ -74,6 +80,30 @@ fun SettingsScreen(go: (NavKey) -> Unit, onBack: (() -> Unit)?) {
     item { SyncRow(CocoAuth.account, "your jobs", onSetUp = { go(OpenAccount) }, onAccount = { go(OpenAccount) }) }
     item { AboutSection(JobsBrand.appName, BuildConfig.VERSION_NAME) }
   }
+}
+
+/** Coco judges, researches and writes by itself. */
+@Composable
+private fun CocoWorks(on: Boolean) {
+  val server = LocalServer.current
+  val undo = LocalUndo.current
+  val scope = rememberCoroutineScope()
+  var wanted by remember(on) { mutableStateOf(on) }
+  SwitchRow(
+    "Coco does the work", wanted,
+    { to ->
+      wanted = to
+      scope.launch {
+        val failed = failure {
+          server.control.saveSettings(buildJsonObject { put("cocoWorks", to) })
+          server.today.refresh()
+        }
+        if (failed != null) wanted = on
+        undo.tell(failed?.let { "Not changed: $it" } ?: if (to) "Coco starts within a minute" else "Coco stops after what it is at now", problem = failed != null)
+      }
+    },
+    note = "It reads every job that is saved, finds out about the company, and writes your resume, letter and messages. It uses the AI you chose in Coco Hub.",
+  )
 }
 
 /** Has the server notify every phone, to see that it arrives. */

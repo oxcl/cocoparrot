@@ -1,7 +1,11 @@
 package app.coco.jobs.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,16 +14,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.SectionHeading
+import app.coco.core.ui.SettingsNote
 import app.coco.jobs.OpenTask
+import app.coco.jobs.data.CocoAtWork
 import app.coco.jobs.data.Today
 import app.coco.jobs.data.TodayItem
 import app.coco.jobs.data.failure
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** An item of Today as it is, and as it was last once it is done; loaded when nothing is known yet (the app was killed). */
@@ -45,6 +56,17 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
   val state by repo.state.collectAsStateWithLifecycle()
   val failed = rememberLoading(Unit) { repo.refresh() }
   var refreshing by remember { mutableStateOf(false) }
+  // What Coco finishes comes in while the owner looks.
+  val busy = state.shown?.coco?.busy == true
+  val owner = LocalLifecycleOwner.current
+  LaunchedEffect(busy, owner) {
+    if (busy) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+      while (true) {
+        delay(WATCH_MS)
+        failure { repo.refresh() }
+      }
+    }
+  }
 
   CocoScaffold(
     topBar = {
@@ -76,11 +98,33 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
         items(today.top, key = { it.id }) { card(it) }
       },
       footer = {
+        today.coco?.let { item(key = "coco") { AtWork(it) } }
         if (today.updates.isNotEmpty()) item(key = "updates") { SectionHeading("Updates") }
         items(today.updates, key = { it.id }) { UpdateCard(it, go) }
       },
     ) { card(it) }
   }
+}
+
+private const val WATCH_MS = 15_000L
+
+/** What Coco is doing meanwhile. */
+@Composable
+private fun AtWork(coco: CocoAtWork) = Column {
+  SectionHeading("Coco")
+  Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val rests = coco.rests
+    coco.doing.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    if (rests != null) Text("${restingWords(rests.why)}. Coco tries again at ${momentText(rests.until, use24Hour())}.", style = MaterialTheme.typography.bodyMedium)
+    else if (!coco.busy) Text("Everything is done. New jobs are looked at as soon as they are saved.", style = MaterialTheme.typography.bodyMedium)
+    if (coco.left > 0) SettingsNote(if (coco.left == 1) "1 more thing to do after that" else "${coco.left} more things to do after that")
+  }
+}
+
+private fun restingWords(why: String): String = when (why) {
+  "ai_used_up" -> "Your AI has reached its limit for now"
+  "ai_off" -> "Your AI is turned off in Coco Hub"
+  else -> "Your AI doesn't answer right now"
 }
 
 /** Said in place of the to-dos when there are none. */

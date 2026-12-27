@@ -33,6 +33,13 @@ export const json = (column: string): Field => ({
 	put: (_, v) => ({ sql: "?", binds: [JSON.stringify(v)] }),
 });
 
+/** A column that holds yes or no as 1 or 0. */
+export const flag = (column: string): Field => ({
+	column,
+	holds: (v) => ({ sql: `${column} = ?`, binds: [v ? 1 : 0] }),
+	put: (_, v) => ({ sql: "?", binds: [v ? 1 : 0] }),
+});
+
 /** One field inside a JSON column. Not set and null are the same. */
 export const member = (column: string, name: string): Field => ({
 	column,

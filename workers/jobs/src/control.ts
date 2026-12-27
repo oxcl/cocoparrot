@@ -1,6 +1,6 @@
 // The endpoints of Control and Settings: the history and its undo, the search, agents, settings, phones.
 import { listActivity } from "./activity";
-import { countAgents, listAgents, revokeAgent, updateAgent } from "./agents";
+import { countAgents, isAssisted, listAgents, revokeAgent, updateAgent } from "./agents";
 import { isOwner, type Owner } from "./caller";
 import { connectPhone, listDevices, registerDevice, removeDevice } from "./devices";
 import { HttpError } from "./lib";
@@ -16,7 +16,7 @@ import { getWebsiteHook, sendToWebsite, setWebsiteHook } from "./website";
 const owner = (c: Ctx) => c.var.caller as Owner;
 
 export const controlRoutes: Route[] = [
-	{ method: "GET", path: "/me", access: "owner", handle: async (c) => c.json({ user: { id: owner(c).userId, username: owner(c).username }, agents: await countAgents(c.env), files: !!c.env.FILES }) },
+	{ method: "GET", path: "/me", access: "owner", handle: async (c) => c.json({ user: { id: owner(c).userId, username: owner(c).username }, agents: await countAgents(c.env), assisted: await isAssisted(c.env), ai: !!c.env.AI, files: !!c.env.FILES }) },
 
 	{
 		method: "GET",

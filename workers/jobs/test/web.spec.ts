@@ -221,6 +221,20 @@ describe("jobs on the web", () => {
 });
 
 describe("Today on the web", () => {
+	it("says what Coco is doing, once it is turned on", async () => {
+		const cookie = await login();
+		expect(await html(cookie, "/")).not.toContain("Everything is done");
+		expect(await follow(cookie, await post(cookie, "/control/coco/on", {}))).toContain("Turn it off");
+		await env.DB.prepare("UPDATE work SET status = 'cancelled'").run();
+		expect(await html(cookie, "/")).toContain("Everything is done");
+		await env.DB.prepare("UPDATE settings SET rests_until = ?, rests_why = 'ai_used_up'").bind(Date.now() + 60_000).run();
+		await job();
+		const text = await html(cookie, "/");
+		expect(text).toContain("Your AI has reached its limit for now");
+		expect(text).toContain("1 more thing to do after that");
+		expect(await follow(cookie, await post(cookie, "/control/coco/off", {}))).toContain("Turn it on");
+	});
+
 	it("opens a task on a page that tells who they are, and leads on to the next", async () => {
 		const cookie = await login();
 		const a = await application();
@@ -249,7 +263,7 @@ describe("Today on the web", () => {
 		await ok(signIn(), "POST", `/jobs/${a.job.id}/submitted`, {});
 		const at = `/jobs/${a.job.id}`;
 		const { id } = await a.item("message");
-		expect(await html(cookie, at)).toContain("Your assistant drafts a message");
+		expect(await html(cookie, at)).toContain("A message is drafted for you next");
 		const { id: work } = await workFor("message", a.job.id);
 		const { claim } = await given(a.key, work);
 		expect((await call(a.key, "POST", `/work/${work}/complete`, { claim, messages: [{ id, text: "Hi, how do you test?", sources: [], reach: "a@example.com" }] })).status).toBe(200);

@@ -6,7 +6,7 @@ import { SYSTEM } from "../caller";
 import { FILE_FRESH, makeFile, UNFINISHED } from "../cv/file";
 import { again } from "../db";
 import { HttpError, now, type AppEnv } from "../lib";
-import { tell } from "../push";
+import { tell, tellNowAndThen } from "../push";
 import { unfinished } from "./application";
 import { jobRow } from "./facts";
 import { jobName } from "./known";
@@ -38,7 +38,7 @@ async function settle(env: AppEnv, job: Unsettled): Promise<void> {
 	const to = job.open || problem ? "preparing" : "ready";
 	const moved = to !== job.status && (await move(env, job, to));
 	const name = jobName(await jobRow(env, job.id));
-	if (moved && to === "ready") await tell(env, "ready", `${name} is ready to submit.`);
+	if (moved && to === "ready") await tellNowAndThen(env, "ready", `${name} is ready to submit.`);
 	if (problem && problem !== job.problem) await tell(env, "cv", `The CV for ${name} can't be made. ${problem}.`);
 }
 

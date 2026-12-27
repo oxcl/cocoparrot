@@ -71,7 +71,7 @@ fun TaskScreen(id: String, briefed: Boolean, go: (NavKey) -> Unit, onBack: () ->
       Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp).padding(bottom = LocalBarSpace.current),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      item.job?.let { Brief(it, briefed, go) }
+      item.job?.let { Brief(it, briefed, go, deadlineBelow = item.data.deadline != null) }
       PaddedCard {
         LabelPill(itemType(item.type), tone = itemTone(item.type))
         Text(taskTitle(item), style = MaterialTheme.typography.titleLarge)
@@ -82,20 +82,22 @@ fun TaskScreen(id: String, briefed: Boolean, go: (NavKey) -> Unit, onBack: () ->
   }
 }
 
-/** The facts of a job that are told without asking. */
-private val MAIN_FACTS = setOf("Location", "Salary", "Apply until")
+private const val APPLY_UNTIL = "Apply until"
 
-/** What one has to know before doing something for a job: who they are, what the job is and why it fits. */
+/** The facts of a job that are told without asking. */
+private val MAIN_FACTS = setOf("Location", "Salary", APPLY_UNTIL)
+
+/** What one has to know before doing something for a job: who they are, what the job is and why it fits. [deadlineBelow]: the task itself says until when. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Brief(ref: JobRef, briefed: Boolean, go: (NavKey) -> Unit) {
+private fun Brief(ref: JobRef, briefed: Boolean, go: (NavKey) -> Unit, deadlineBelow: Boolean) {
   val jobs = LocalData.current.jobs
   val details by jobs.details.collectAsStateWithLifecycle()
   val job = details[ref.id]
   val failed = rememberLoading(ref.id) { jobs.refreshJob(ref.id) }
   var whole by rememberSaveable { mutableStateOf(false) }
   val company = job?.research?.let(::researchParts).orEmpty()
-  val (main, rest) = job?.let(::jobFacts).orEmpty().partition { (name, _) -> name in MAIN_FACTS }
+  val (main, rest) = job?.let(::jobFacts).orEmpty().filterNot { (name, _) -> deadlineBelow && name == APPLY_UNTIL }.partition { (name, _) -> name in MAIN_FACTS }
   val first = company.take(1) + listOfNotNull(job?.verdictLine?.ifBlank { null }?.let { "Why this job" to it }) + main
   val others = rest + company.drop(1)
   PaddedCard {

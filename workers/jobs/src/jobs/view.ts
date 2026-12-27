@@ -1,7 +1,7 @@
 // Jobs as they are read: one with everything about it, and the lists of the Jobs tab.
 import { decodeCursor, encodeCursor, normalize, parse } from "@coco/items";
 import { jobActivity, type Activity } from "../activity";
-import { isAssisted } from "../agents";
+import { isAssisted, whoWorks } from "../agents";
 import { isOwner, type Caller } from "../caller";
 import { getResearch, type Contact, type Research } from "../companies";
 import { HttpError, type AppEnv } from "../lib";
@@ -14,7 +14,7 @@ import { listNotes, type Note } from "./notes";
 import { listPeople } from "./people";
 import { readPosting } from "./posting";
 import { STATUSES, type Status } from "./status";
-import { WRITES_FROM } from "../work/lifecycle";
+import { AHEAD, WRITES_FROM } from "../work/lifecycle";
 
 export interface JobSummary {
 	id: string;
@@ -85,19 +85,20 @@ export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 	const work = await env.DB.prepare("SELECT status FROM work WHERE status IN ('waiting', 'claimed', 'failed') AND (job_id = ? OR company_id = ?)").bind(r.id, r.status === "shortlisted" ? r.company_id : null).first<string>("status");
 	if (work === "failed") {
 		const asks = await env.DB.prepare("SELECT 1 FROM items JOIN work ON work.id = items.ref_id WHERE items.type = 'failed' AND items.state = 'open' AND (work.job_id = ? OR work.company_id = ?)").bind(r.id, r.company_id).first();
-		return `An agent failed at this 3 times. ${asks ? "Start it again in Today." : "Skip the job and bring it back to start again."}`;
+		return `This failed 3 times. ${asks ? "Start it again in Today." : "Skip the job and bring it back to start again."}`;
 	}
+	const coco = (await whoWorks(env)) === "coco";
 	switch (r.status) {
 		case "found":
-			return "An agent judges it next.";
+			return work === "claimed" ? "It is being judged." : `${coco ? "Coco" : "An agent"} judges it next.`;
 		case "shortlisted":
-			return "An agent researches the company next.";
+			return work === "claimed" ? "The company is being researched." : `${coco ? "Coco" : "An agent"} researches the company next.`;
 		case "preparing": {
 			if (work === "claimed") return "Its application is being written.";
 			if (work) {
-				if (await env.DB.prepare("SELECT 1 FROM cvs WHERE job_id = ?").bind(r.id).first()) return "Your assistant writes its application anew when it works next.";
-				if ((r.priority ?? NO_PRIORITY) < WRITES_FROM) return "Applications are written for jobs of high and top priority. Raise its priority to have one written.";
-				return "Your assistant writes its application when it works next. The best jobs come first.";
+				if (await env.DB.prepare("SELECT 1 FROM cvs WHERE job_id = ?").bind(r.id).first()) return coco ? "Coco writes its application anew next. It takes a few minutes." : "Your assistant writes its application anew when it works next.";
+				if ((r.priority ?? NO_PRIORITY) < WRITES_FROM) return `Its application is written once you have fewer than ${AHEAD} to go through. Raise its priority to High to have it sooner.`;
+				return `${coco ? "Coco writes its application soon." : "Your assistant writes its application when it works next."} The best jobs come first.`;
 			}
 			const open = await env.DB.prepare("SELECT 1 FROM items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')").bind(r.id).first();
 			if (open) return "Write what Today asks for this job.";

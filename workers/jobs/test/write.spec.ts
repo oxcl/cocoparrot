@@ -177,11 +177,14 @@ describe("becoming ready", () => {
 			const a = await application();
 			const name = `Engineer, ${a.job.company}`;
 			said();
+			await env.DB.prepare("UPDATE settings SET told_at = NULL").run();
 			await a.complete({ cv: a.cv("1", "2"), drafts: [a.draft("1"), a.draft("2")], questions: [{ question: "Q?", why: "W" }] });
 			expect(said()).toEqual([`notice write: ${name}: 2 texts to rewrite and 1 question to answer.`]);
 			await act((await a.item("answer")).id, "dismiss");
 			await act((await a.item("rewrite", "1")).id, "drop");
 			expect(said()).toEqual([]);
+			// Told of an application a moment ago: another one is news only after a while.
+			await env.DB.prepare("UPDATE settings SET told_at = 1").run();
 			await act((await a.item("rewrite", "2")).id, "rewrite", { text: "Mine" });
 			expect(said()).toEqual([`notice ready: ${name} is ready to submit.`]);
 		});

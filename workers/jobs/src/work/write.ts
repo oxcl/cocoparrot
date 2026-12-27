@@ -20,7 +20,7 @@ import { getBasics } from "../profile/basics";
 import { listBullets, readAngle, readDraft, readSkills, readSources, type Bullet } from "../profile/bullets";
 import { listEntries } from "../profile/entries";
 import { getProfile } from "../profile/overview";
-import { tell } from "../push";
+import { tell, tellNowAndThen } from "../push";
 import type { Fields } from "../target";
 import { list, number, object, oneLine, oneOf, requiredText, uuid, yesNo } from "../validation";
 import { partExists } from "../visible";
@@ -220,14 +220,16 @@ async function readQuestions(env: AppEnv, agent: Agent, v: unknown) {
 	});
 }
 
-/** One notice for all there is to write now. When nothing is, the job is ready and that is the news. */
+/** One notice for all there is to write now. When nothing is, the job is ready and that is the news. A further round was asked for, so its end is always news. */
 async function tellWhatToWrite(env: AppEnv, jobId: string, name: string): Promise<void> {
 	const row = await env.DB.prepare("SELECT COALESCE(SUM(type = 'rewrite'), 0) AS texts, COALESCE(SUM(type = 'answer'), 0) AS questions FROM items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')")
 		.bind(jobId)
 		.first<{ texts: number; questions: number }>();
 	const { texts, questions } = row!;
 	const said = [texts && `${texts} ${texts === 1 ? "text" : "texts"} to rewrite`, questions && `${questions} ${questions === 1 ? "question" : "questions"} to answer`].filter(Boolean);
-	if (said.length) await tell(env, "write", `${name}: ${said.join(" and ")}.`);
+	if (!said.length) return;
+	const again = await env.DB.prepare("SELECT COUNT(*) AS n FROM work WHERE kind = 'write' AND status = 'done' AND job_id = ?").bind(jobId).first<number>("n");
+	await (again! > 1 ? tell : tellNowAndThen)(env, "write", `${name}: ${said.join(" and ")}.`);
 }
 
 export const write: Kind = {
