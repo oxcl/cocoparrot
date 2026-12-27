@@ -11,6 +11,7 @@ import { makeFile } from "../cv/file";
 import { freezeFiles, gapsOf, readyGuard, restoreFiles } from "./application";
 import { SELECT_JOB, type JobRow } from "./facts";
 import { jobName } from "./known";
+import { syncMessages } from "./messages";
 
 export const STATUSES = ["found", "skipped", "shortlisted", "preparing", "ready", "submitted", "interview", "offer", "rejected", "closed"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -173,6 +174,7 @@ export function apply(env: AppEnv, actor: Actor, moves: readonly Move[], at: num
 			{ sql: `SELECT jobs.id || ':' || contacts.id AS about, jobs.id AS job_id, contacts.id AS ref_id, '{}' AS data FROM contacts JOIN jobs ON jobs.company_id = contacts.company_id WHERE contacts.current = 1 AND jobs.id IN (SELECT value FROM json_each(?)) AND jobs.status = 'submitted'`, binds: [ids] },
 			at,
 		),
+		...syncMessages(env, "SELECT value FROM json_each(?)", [ids], at),
 		...(actor.kind === "agent" ? [news("interview"), news("rejected")] : []),
 	];
 }

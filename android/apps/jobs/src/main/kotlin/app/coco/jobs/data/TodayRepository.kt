@@ -61,6 +61,14 @@ class TodayRepository(
   /** The owner sent the application [item] is about. */
   suspend fun submitted(item: TodayItem): Change = doing(item) { jobs.submitted(checkNotNull(item.job).id) }
 
+  /** Changes an item that stays, and shows what the server has then. */
+  suspend fun changing(send: suspend () -> Change): Change {
+    val change = send()
+    changes.note()
+    failure { refresh() }
+    return change
+  }
+
   /** A change was taken back: shows what the server has now. */
   suspend fun undone() {
     changes.note()

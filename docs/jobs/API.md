@@ -24,7 +24,7 @@ An API key never acts as the owner. An agent is one Coco Auth agent user with on
 (`agents`), at least one. Its name is what history shows, so no two live agents share one and none is called `owner` or
 `system`. Revoking revokes the key in Coco Auth.
 
-**Rights:** `search` (find jobs and save them), `work` (all the work there is: judge, research, write; "Work"), `manage`
+**Rights:** `search` (find jobs and save them), `work` (all the work there is: judge, research, write, message; "Work"), `manage`
 (change what the owner can, except what follows; includes `search`). One agent may have all of them.
 
 **Every agent key, whatever its rights, reads** the search, the jobs and the whole profile (`GET /profile`), also entries
@@ -231,7 +231,7 @@ be `shortlisted`, `preparing` or `ready` (409). Setting one:
 | `shortlisted` (what the verdict `apply` does) | company researched in the last 30 days: straight on to `preparing`; else Research work for the company (failed Research work of it starts over) |
 | `preparing` | Write work |
 | `ready` | needs a CV with nothing open; the PDF is made and a Submit item created. Otherwise 409 saying what is missing |
-| `submitted` | owner only. Freezes the CV file and answers, creates a Message item per contact, starts the follow-up timer: 7 days, or the day the owner chose |
+| `submitted` | owner only. Freezes the CV file and answers, creates a Message item per contact and Message work to draft them, starts the follow-up timer: 7 days, or the day the owner chose |
 | `interview` | a Prepare item; ends the follow-up timer, until the owner sets another day. By an agent: also an `interview` update |
 | `rejected` | by an agent: a `rejected` update |
 | `skipped`, `offer`, `closed` | nothing more |
@@ -279,10 +279,10 @@ expiresAt, lastProblem?, …what this piece needs }], left, then }`. `then` says
 `POST /work/:id/complete { claim, runId?, …result }`. `POST /work/:id/release { claim, problem? }`.
 Only agents call these.
 
-- A batch has one kind: up to 5 jobs to judge, 3 companies to research, or 1 application to write (`BATCH`).
+- A batch has one kind: up to 5 jobs to judge, 3 companies to research, 1 application to write, or the messages of 1 job (`BATCH`).
 - What the agent has and hasn't handed in comes first, with the same claims: asking twice is safe, and one that lost its
   thread gets it back.
-- The order: applications that the owner answered or said something about; new applications; research for jobs of priority 4 or 5
+- The order: messages for what was sent; applications that the owner answered or said something about; new applications; research for jobs of priority 4 or 5
   (`WRITES_FROM`); judging; other research. In each the highest priority first, then the freshest job (by `postedOn`, else when it was found);
   what failed before comes last.
 - A new application is only written for a job of priority 4 or 5, and only while fewer than 3 (`AT_ONCE`) are with the owner
@@ -292,7 +292,7 @@ Only agents call these.
   "Try again" (`POST /today/:id/retry`), which starts over.
 - A refused result (400) isn't an attempt: fix it and complete again. Completing twice answers the first result again.
 - Completing answers `{ job: {id, verdict, status} }` (judge) or `{ company: {id, name}, jobs: [{id, status}] }` (research).
-  Write answers `{ job: {id}, drafts: [{key, id}] }`. Releasing twice counts once. Giving work out writes no activity; a result and a failed attempt do.
+  Write answers `{ job: {id}, drafts: [{key, id}] }`, Message `{ job: {id}, messages: [{id}] }`. Releasing twice counts once. Giving work out writes no activity; a result and a failed attempt do.
 - Expiry is noticed on every read of work and by the cron (every 10 minutes).
 
 | Kind | Next gives | Complete takes |
@@ -300,6 +300,7 @@ Only agents call these.
 | `judge` | `job` with posting, notes and `missing` (what of company, title, posting isn't known), `search`, `profile`, `companyJobs` (the company's other jobs, as in the list), `record` `{ sent, waiting, interviewed, offers, rejected }` | `{ verdict: apply\|skip, line` (one line)`, priority` (1–5, not for skip)`, reasons: [1+], details? }`. apply → `shortlisted`; skip → `skipped` with the line as reason. The owner approves nothing. `details` may add any fact that isn't known yet, never replace one, and must have what is `missing` unless the verdict is skip |
 | `research` | `company` {id, name}, `jobs` (those waiting for it) with posting and notes, `profile` | `{ product, stack, news, funding, blog, github` (each text or `unknown`)`, contacts: [{name, role, link, facts, matching}], contactsNote? }`: 2–3 contacts, fewer only with a `contactsNote` saying why. Then every `shortlisted` job of the company moves to `preparing` |
 | `write` | `job` with posting and notes, `research`, `contacts`, `profile` (cv entries, material, bullets, basics), `resumes` (the general one first: what `headline`, `sections` and `skillGroups` are when the CV leaves them out), `ownAnswers` (earlier owner-written ones: {question, text, sources}; none that rests on material the agent may not see), and of earlier rounds for this job `previousCv` (else null), `previousAnswers` ({question, text, author}), `asked` (what the owner was asked: {question, answer}; `answer` is null when it was dismissed or isn't for agents) | `{ cv: { headline?, introId?, sections?, entries: [{ id, bullets: [bullet id or draft key], coursework? }], skillGroups?, photo? }, letter: { text, sources, max }, drafts: [{ key, entryId, text, sources, skills?, angle? }], answers: [{ question, basics: "<field>" } or { question, text, sources }], questions: [{ question, why, entryId? }] }` |
+| `message` | `job` with posting and notes, `people` to write to ({id, name, role, link, facts, matching}), `research`, `cv` (what was sent, with its letter), `profile`, `ownMessages` (the last 10 the owner wrote) | `{ messages: [{ id, text, sources, reach }] }`: one for each of `people` ("Messages") |
 
 **Judge** is where the memory is: agents that add jobs know nothing of what was there before, Judge sees every job and what
 came of it. Its rules ask it to look at the company's other jobs and at similar ones, to go by what led to interviews
@@ -355,6 +356,15 @@ work. Editing one of its bullets, intros, entries or basics before it is submitt
 something opens again (or its PDF can't be made any more) a `ready` job goes back to `preparing` by itself. All this is
 checked after every change and by the cron.
 
+### Messages
+
+Once an application was sent, each contact of the company is somebody to write to: a `message` item, which has the message to them
+(`messages`, same id). An agent drafts all those of a job as one piece of work, `message`: at most 300 characters (the worker counts;
+a note with an invitation on LinkedIn holds no more), with existing material as `sources`, and `reach`, where the person can be written
+to: a web address, a mail address, or `""`. The owner says it in their own words (`POST /today/:id/write { text }`, typos are put right as
+in a rewrite), as often as they like: the item stays until they say that it went out (`done`). Nothing waits for the draft: they may write
+or send one before. The work is there exactly while an open item has neither a draft nor words (`syncMessages`).
+
 ## Today
 
 Today is the owner's inbox: **everything that waits for the owner is an item here**, and nowhere else is anything asked of
@@ -370,7 +380,7 @@ one line, `why` the reason, `data` is everything required to do it:
 | `rewrite` | `kind: bullet\|answer, draft, sources: [Material], entry?, question?` | `rewrite { text }`, `accept` (answers only), `drop` |
 | `answer` | `question, reason` | `answer { text }` → `{ ok, entryId }`, `dismiss` (not needed) |
 | `submit` | `url, details: [{name, text}] (name, this application's email, phone, location, links), pdf, letter, answers: [{question, text}], deadline` | (`POST /jobs/:id/submitted`) |
-| `message` | `contact: {name, role, link, facts, matching}` | `done`, `dismiss` |
+| `message` | `contact: {name, role, link, facts, matching}, draft, sources: [Material], reach, words` (the owner's; `""` until then)`, drafting` (an agent does it next) | `write { text }` (the item stays), `done`, `dismiss` |
 | `followup` | `submittedAt, contacts` | `done`, `dismiss`, `later` (again in a week) |
 | `deadline` | `url, deadline` | `dismiss` (closes the job: not applied), or `POST /jobs/:id/submitted` |
 | `offer` | | `accept`, `decline`; both close the job |
@@ -388,7 +398,7 @@ one line, `why` the reason, `data` is everything required to do it:
 - `updates`: newest first, `rejected` last.
   `more` loads nothing while something of the batch is still there. An item that is reopened is back in its place.
 - Doing an item twice in the same way answers the same; anything else about an item that is done or gone answers 409, an
-  action that isn't for its type 400, an unknown id 404. `drop` deletes the draft. Only `rewrite` and `answer` take a body.
+  action that isn't for its type 400, an unknown id 404. `drop` deletes the draft. Only `rewrite`, `write` and `answer` take a body.
 
 Notices (`kind=notice`; how they reach the phone: [`docs/SHARED.md`](../SHARED.md) §5): one per event, not per item: text to write for a job, a job ready to submit, a follow-up due, work
 that failed, an agent gone quiet, a CV whose PDF can't be made (once per problem). `kind=sync` otherwise never.

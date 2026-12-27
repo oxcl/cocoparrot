@@ -29,6 +29,7 @@ import app.coco.jobs.data.REWRITE_LINE
 import app.coco.jobs.data.SUBMITTED
 import app.coco.jobs.data.TO_FOLLOW_UP
 import app.coco.jobs.data.TO_PREPARE
+import app.coco.jobs.data.TO_SAY
 import app.coco.jobs.data.TO_SUBMIT
 import app.coco.jobs.data.TO_WRITE_TO
 import app.coco.jobs.data.Today
@@ -123,7 +124,7 @@ class TodayScreensTest : ScreenTest() {
     today(TO_WRITE_TO)
     open(TO_WRITE_TO)
     server.today = Today()
-    press("I wrote to them")
+    press("I wrote to them already")
     waitFor("This is done already")
     waitFor("Nothing to do.")
   }
@@ -180,6 +181,38 @@ class TodayScreensTest : ScreenTest() {
     gone(TO_FOLLOW_UP.title)
   }
 
+  @Test fun aDraftedMessageIsSaidInOnesOwnWordsAndThenSent() {
+    today(TO_SAY)
+    open(TO_SAY)
+    rule.onNodeWithText("Hi Robin, I applied. How do you test maps?").performScrollTo()
+    rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("Hello Robin, how do you test?")
+    press("Save my words")
+    waitFor("Saved. Now send it to them")
+    assertEquals("POST today/t5/write", server.calls.last { it.startsWith("POST") })
+    waitFor("Your message")
+    rule.onNodeWithText("The draft").assertDoesNotExist()
+    rule.onNodeWithText("29 characters").performScrollTo()
+    press("Copy the message")
+    assertEquals("Hello Robin, how do you test?", context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text)
+    rule.onNodeWithText("Open them on linkedin.com", substring = true).performScrollTo()
+
+    press("Change it")
+    rule.onNode(hasSetTextAction() and hasText("Hello Robin, how do you test?")).performScrollTo()
+    press("Leave it as it was")
+    waitFor("Your message")
+    assertTrue(!drafts.forItem("t5").state.value.unsaved)
+    press("I wrote to them")
+    gone(TO_SAY.title)
+  }
+
+  @Test fun aMessageCanBeWrittenBeforeThereIsADraft() {
+    today(TO_WRITE_TO.copy(data = TO_WRITE_TO.data.copy(drafting = true, reach = "")))
+    open(TO_WRITE_TO)
+    rule.onNode(hasText("Your assistant drafts a message", substring = true)).performScrollTo()
+    press("I wrote to them already")
+    gone(TO_WRITE_TO.title)
+  }
+
   @Test fun preparingLeadsToTheJob() {
     today(TO_SUBMIT, top = listOf(TO_PREPARE))
     open(TO_PREPARE)
@@ -195,8 +228,8 @@ class TodayScreensTest : ScreenTest() {
     press("Open the job")
     waitFor("Change status")
     rule.onNodeWithContentDescription("Back").performClick()
-    waitFor("I wrote to them")
-    rule.onNodeWithText("I wrote to them").assertIsDisplayed()
+    waitFor("Open the job")
+    rule.onNodeWithText("Open the job").assertIsDisplayed()
   }
 
   @Test fun theNextOnesComeWithTheButton() {

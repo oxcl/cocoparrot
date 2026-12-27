@@ -97,6 +97,43 @@ function Rewrite({ item }: { item: Item }) {
 	);
 }
 
+/** What to write to them: the draft and room for the owner's words, and once those are there, how to send them. */
+function Message({ item }: { item: Item }) {
+	const { draft, sources, reach, words, drafting } = item.data as { drafting: boolean; draft: string; sources: Material[]; reach: string; words: string };
+	const own = (
+		<Form action={`/today/${item.id}/write`} back>
+			<Area name="text" label={words ? "Change it" : "In your words"} value={words} rows={6} required />
+			<Button kind={words ? undefined : "primary"} icon="check">
+				Save my words
+			</Button>
+		</Form>
+	);
+	return (
+		<>
+			{reach && <Facts facts={[{ label: "Write to them here", value: isWebAddress(reach) ? <Away href={reach} /> : <a href={`mailto:${reach}`}>{reach}</a>, icon: "send" }]} />}
+			{words ? (
+				<>
+					<h3>Your message</h3>
+					<Copyable text={words} />
+					<p class="muted">{words.length} characters</p>
+				</>
+			) : draft ? (
+				<>
+					<h3>The draft</h3>
+					<Prose>{draft}</Prose>
+					{sources.length > 0 && <h3>What it rests on</h3>}
+					{sources.map((m) => (
+						<MaterialText m={m} />
+					))}
+				</>
+			) : (
+				drafting && <p class="muted">Your assistant drafts a message when it works next. You can also write your own now.</p>
+			)}
+			{own}
+		</>
+	);
+}
+
 function Answer({ item }: { item: Item }) {
 	return (
 		<>
@@ -153,8 +190,9 @@ function Body({ item }: { item: Item }): Child {
 			return (
 				<>
 					<Contacts contacts={[contact!]} />
+					<Message item={item} />
 					<Actions>
-						{done("I wrote to them")}
+						<Act action={`/today/${item.id}/done`} label="I wrote to them" kind={item.data.words ? "primary" : undefined} icon="check" />
 						{dismiss}
 					</Actions>
 				</>

@@ -188,7 +188,7 @@ export const LANGUAGE_IDEAS = ["English", "German", "Dutch", "French"];
 
 export const RIGHTS: readonly { id: Right; label: string; meaning: string }[] = [
 	{ id: "search", label: "Find jobs", meaning: "Looks for jobs that fit your searches and saves them." },
-	{ id: "work", label: "Do the work", meaning: "Asks what is next and does it: judges the jobs, researches the companies and prepares the applications. You write the final text." },
+	{ id: "work", label: "Do the work", meaning: "Asks what is next and does it: judges the jobs, researches the companies, prepares the applications and drafts messages to people there. You write the final text." },
 	{ id: "manage", label: "Manage", meaning: "Changes what you can: jobs, their status, the search, your profile. Never your own words, never “submitted”. Includes finding jobs." },
 ];
 const rightName = (id: string): string => RIGHTS.find((r) => r.id === id)?.label ?? id;

@@ -156,7 +156,7 @@ val MANAGE_INCLUDES = setOf("search")
 
 val RIGHTS = listOf(
   Right("search", "Find jobs", "Looks for jobs that fit your searches and saves them."),
-  Right("work", "Do the work", "Asks what is next and does it: judges the jobs, researches the companies and prepares the applications. You write the final text."),
+  Right("work", "Do the work", "Asks what is next and does it: judges the jobs, researches the companies, prepares the applications and drafts messages to people there. You write the final text."),
   Right(MANAGE, "Manage", "Changes what you can: jobs, their status, the search, your profile. Never your own words, never “submitted”. Includes finding jobs."),
 )
 

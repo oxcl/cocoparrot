@@ -9,12 +9,12 @@ import type { Status } from "../jobs/status";
 import { now, type AppEnv } from "../lib";
 import { tell } from "../push";
 
-export type WorkKind = "judge" | "research" | "write";
+export type WorkKind = "judge" | "research" | "write" | "message";
 
 /** The status of a job in which it needs this kind of work. Research is the company's: one piece for all of its jobs. */
-const STAGE: Record<WorkKind, Status> = { judge: "found", research: "shortlisted", write: "preparing" };
+const STAGE: Record<WorkKind, Status> = { judge: "found", research: "shortlisted", write: "preparing", message: "submitted" };
 
-export const WORK_NAMES: Record<WorkKind, string> = { judge: "Judge", research: "Research", write: "Write" };
+export const WORK_NAMES: Record<WorkKind, string> = { judge: "Judge", research: "Research", write: "Write", message: "Messages" };
 
 export const CLAIM_MS = 2 * 60 * 60_000;
 export const MAX_ATTEMPTS = 3;
@@ -81,7 +81,7 @@ export function cancelWork(env: AppEnv, jobIds: string, at: number): D1PreparedS
 	return [
 		env.DB.prepare(
 			`UPDATE work SET status = 'cancelled', done_at = ? WHERE ${OPEN} AND job_id IN ${LISTED}
-			   AND (SELECT status FROM jobs WHERE id = work.job_id) <> CASE kind WHEN 'judge' THEN '${STAGE.judge}' ELSE '${STAGE.write}' END`,
+			   AND (SELECT status FROM jobs WHERE id = work.job_id) <> CASE kind WHEN 'judge' THEN '${STAGE.judge}' WHEN 'message' THEN '${STAGE.message}' ELSE '${STAGE.write}' END`,
 		).bind(at, jobIds),
 		env.DB.prepare(
 			`UPDATE work SET status = 'cancelled', done_at = ? WHERE ${OPEN} AND company_id IN (SELECT company_id FROM jobs WHERE id IN ${LISTED})

@@ -1,6 +1,6 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { agent, application, BASE, entry, job, lastActivity, material, ok, phone, posting, signIn, unique, uuid } from "./helpers";
+import { agent, application, BASE, call, entry, given, job, lastActivity, material, ok, phone, posting, signIn, unique, uuid, workFor } from "./helpers";
 import { PHOTO } from "./jpeg";
 
 const FORM = { origin: BASE, "content-type": "application/x-www-form-urlencoded" };
@@ -221,6 +221,23 @@ describe("jobs on the web", () => {
 });
 
 describe("Today on the web", () => {
+	it("shows the draft of a message, then the owner's words and where to send them", async () => {
+		const cookie = await login();
+		const a = await application(1);
+		await a.complete({ cv: a.cv() });
+		await ok(signIn(), "POST", `/jobs/${a.job.id}/submitted`, {});
+		const at = `/jobs/${a.job.id}`;
+		const { id } = await a.item("message");
+		expect(await html(cookie, at)).toContain("Your assistant drafts a message");
+		const { id: work } = await workFor("message", a.job.id);
+		const { claim } = await given(a.key, work);
+		expect((await call(a.key, "POST", `/work/${work}/complete`, { claim, messages: [{ id, text: "Hi, how do you test?", sources: [], reach: "a@example.com" }] })).status).toBe(200);
+		expect(await html(cookie, at)).toMatch(/mailto:a@example\.com[^]*The draft[^]*how do you test\?[^]*In your words/);
+		const said = await follow(cookie, await post(cookie, `/today/${id}/write`, { text: "Hello from me", back: at }));
+		expect(said).toMatch(/Now send it to them[^]*Your message[^]*Hello from me[^]*13 characters[^]*I wrote to them/);
+		expect(said).not.toContain("The draft");
+	});
+
 	it("takes an application from the draft to the PDF and the submission", async () => {
 		await ok(signIn(), "PUT", "/profile/basics", { name: "Robin Example" });
 		const cookie = await login();

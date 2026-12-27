@@ -10,15 +10,16 @@ import { text, uuid } from "../validation";
 import { judge } from "./judge";
 import type { Kind } from "./kind";
 import { AT_ONCE, CLAIM_MS, endAttempt, expireClaims, MAX_ATTEMPTS, SELECT_WORK, workName, WRITES_FROM, type WorkKind, type WorkRow } from "./lifecycle";
+import { message } from "./message";
 import { research } from "./research";
 import { RULES } from "./rules";
 import { write } from "./write";
 
-export const KINDS: Record<WorkKind, Kind> = { judge, research, write };
+export const KINDS: Record<WorkKind, Kind> = { judge, research, write, message };
 export const WORK_KINDS = Object.keys(KINDS) as WorkKind[];
 
 /** How many pieces are given out together: they share the profile, and what is learned from one helps with the next. */
-export const BATCH: Record<WorkKind, number> = { judge: 5, research: 3, write: 1 };
+export const BATCH: Record<WorkKind, number> = { judge: 5, research: 3, write: 1, message: 1 };
 
 /** SQL: when the job was posted, or else found. */
 const freshnessOf = (jobs: string): string => `COALESCE(unixepoch(${jobs}.posted_on) * 1000, ${jobs}.created_at)`;
@@ -28,14 +29,14 @@ const openApplications = async (env: AppEnv): Promise<number> =>
 	(await env.DB.prepare("SELECT COUNT(*) AS n FROM cvs JOIN jobs ON jobs.id = cvs.job_id WHERE jobs.status IN ('preparing', 'ready')").first<number>("n"))!;
 
 /**
- * What can be done now, first things first: applications (those the owner said something about before new ones, and new
- * ones only while there is `room` with the owner), research that leads to one, judging, other research. In each the best
+ * What can be done now, first things first: messages for what was sent, while it is fresh, applications (those the owner
+ * said something about before new ones, and new ones only while there is `room` with the owner), research that leads to one, judging, other research. In each the best
  * job first, then the freshest; what failed before comes last. Research counts as the best of the jobs waiting for it.
  */
 async function waiting(env: AppEnv, room: boolean): Promise<{ id: string; kind: WorkKind; stage: number }[]> {
 	const best = (what: string) => `(SELECT MAX(${what}) FROM jobs j WHERE j.id = work.job_id OR (j.company_id = work.company_id AND j.status = 'shortlisted'))`;
 	const { results } = await env.DB.prepare(
-		`SELECT id, kind, CASE WHEN kind = 'write' THEN IIF(begun, 0, 1) WHEN kind = 'judge' THEN 3 WHEN priority >= ${WRITES_FROM} THEN 2 ELSE 4 END AS stage
+		`SELECT id, kind, CASE WHEN kind = 'message' THEN 0 WHEN kind = 'write' THEN IIF(begun, 1, 2) WHEN kind = 'judge' THEN 4 WHEN priority >= ${WRITES_FROM} THEN 3 ELSE 5 END AS stage
 		 FROM (SELECT work.id, work.kind, work.attempts, work.created_at, cvs.job_id IS NOT NULL AS begun, ${best(priorityOf("j"))} AS priority, ${best(freshnessOf("j"))} AS fresh
 		       FROM work LEFT JOIN cvs ON cvs.job_id = work.job_id WHERE work.status = 'waiting')
 		 WHERE kind <> 'write' OR begun OR (? AND priority >= ${WRITES_FROM})

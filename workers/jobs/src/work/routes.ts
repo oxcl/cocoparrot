@@ -9,7 +9,7 @@ export const workRoutes: Route[] = [
 		path: "/work/next",
 		access: ["work"],
 		tool: "next_work",
-		guide: `What you do next, chosen for you: up to ${BATCH.judge} jobs to judge, up to ${BATCH.research} companies to research, or one application to write, yours for ${CLAIM_MS / 3_600_000} hours. Answers { kind, how (what to do, the rules, the fields of the result, an example), rules (the owner's words), everything needed, work: [{ id, claim, expiresAt, … }], left (how much waits after this), then }. What you haven't handed in yet comes again. With kind null nothing is left. Needs no body`,
+		guide: `What you do next, chosen for you: up to ${BATCH.judge} jobs to judge, up to ${BATCH.research} companies to research, one application to write, or the messages to the people of one job, yours for ${CLAIM_MS / 3_600_000} hours. Answers { kind, how (what to do, the rules, the fields of the result, an example), rules (the owner's words), everything needed, work: [{ id, claim, expiresAt, … }], left (how much waits after this), then }. What you haven't handed in yet comes again. With kind null nothing is left. Needs no body`,
 		handle: async (c) => c.json(await nextWork(c.env, agentOf(c))),
 	},
 	{

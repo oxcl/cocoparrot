@@ -14,6 +14,7 @@ import { count } from "./words";
 /** What was done with an item, by action. What the owner wrote comes from its form. */
 const SAYS: Record<ActionName, string> = {
 	rewrite: "Saved in your words",
+	write: "Saved. Now send it to them",
 	accept: "Accepted",
 	decline: "Declined",
 	drop: "Dropped",
@@ -26,6 +27,7 @@ const SAYS: Record<ActionName, string> = {
 
 const BODY: Partial<Record<ActionName, (form: FormData) => Record<string, unknown>>> = {
 	rewrite: (form) => ({ text: textOf(form, "text") }),
+	write: (form) => ({ text: textOf(form, "text") }),
 	answer: (form) => ({ text: textOf(form, "text") }),
 };
 

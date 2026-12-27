@@ -196,6 +196,9 @@ class JobsApi(
 
   suspend fun rewrite(itemId: String, text: String): Changed<Unit> = http.post("today/$itemId/rewrite") { setBody(TextBody(text)) }.done()
 
+  /** The owner's words for a message, which is still to be sent then. */
+  suspend fun writeMessage(itemId: String, text: String): Changed<Unit> = http.post("today/$itemId/write") { setBody(TextBody(text)) }.done()
+
   /** Gives the entry the answer is kept with now, which the server decides. */
   suspend fun answer(itemId: String, text: String): Changed<Answered> = http.post("today/$itemId/answer") { setBody(TextBody(text)) }.changed()
 

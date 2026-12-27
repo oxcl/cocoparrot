@@ -6,6 +6,7 @@ import { OF_ASSISTANTS, type ItemType, type Section } from "../items";
 import { getAnswers } from "../jobs/answers";
 import { detailsOf, getCv, photoMissing } from "../jobs/application";
 import { jobRow, type JobRow } from "../jobs/facts";
+import { getMessage } from "../jobs/messages";
 import { listPeople } from "../jobs/people";
 import { type AppEnv } from "../lib";
 import { getBullet } from "../profile/bullets";
@@ -81,8 +82,10 @@ const READ: Record<ItemType, Reader> = {
 		return { title: "Submit the application", why: noPhoto ? "Everything is ready but your photo, which this CV should have. Add it in Profile, Basics" : cv?.letter ? "The CV and the cover letter are ready" : "The CV is ready", data: { url: job.url, details, pdf: cv?.pdf ?? null, letter: cv?.letter ?? "", answers: answers.map(({ question, text }) => ({ question, text })), deadline: job.deadline } };
 	},
 	async message(env, _owner, item) {
-		const contact = (await contactOf(env, item.ref_id!))!;
-		return { title: `Write to ${contact.name}, ${contact.role}`, why: "You applied, and this person works there", data: { contact } };
+		const [contact, { draft, sources, reach, text }] = await Promise.all([contactOf(env, item.ref_id!), getMessage(env, item.id)]);
+		const drafting = !draft && !text && (await isAssisted(env)) && !!(await env.DB.prepare("SELECT 1 FROM work WHERE kind = 'message' AND job_id = ? AND status IN ('waiting', 'claimed')").bind(item.job_id).first());
+		const why = text ? "Your message is written. Send it to them" : draft ? "You applied, and this person works there. Say the draft in your own words, then send it" : "You applied, and this person works there";
+		return { title: `Write to ${contact!.name}, ${contact!.role}`, why, data: { contact, draft, sources: await materialOf(env, sources), reach, words: text, drafting } };
 	},
 	async followup(env, _owner, _item, job) {
 		const [own, { contacts }] = await Promise.all([listPeople(env, job.id), getResearch(env, job.company_id)]);

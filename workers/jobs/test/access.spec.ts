@@ -65,7 +65,7 @@ describe("rights", () => {
 		const ownerOnly = ["PUT /profile/material/:id", "DELETE /profile/material/:id", "POST /profile/entries/:id/documents", "GET /profile/documents/:id", "DELETE /profile/documents/:id", "GET /profile/photo", "PUT /profile/photo", "DELETE /profile/photo"];
 		ownerOnly.push("POST /activity/:id/undo", "GET /me", "GET /connect", "GET /website-hook", "PUT /website-hook", "POST /website-hook/send", "GET /settings", "PUT /settings", "GET /agents", "POST /agents", "PUT /agents/:id", "DELETE /agents/:id");
 		ownerOnly.push("POST /jobs/:id/submitted", "POST /jobs/move", "POST /jobs/delete", "POST /jobs/:id/people", "PUT /people/:id", "DELETE /people/:id", "GET /jobs/:id/cv.pdf", "GET /resumes/:id/cv.pdf", "GET /today", "GET /reminders", "POST /today/more");
-		for (const action of ["rewrite", "accept", "drop", "answer", "dismiss", "done", "later", "retry", "decline"]) ownerOnly.push(`POST /today/:id/${action}`);
+		for (const action of ["rewrite", "write", "accept", "drop", "answer", "dismiss", "done", "later", "retry", "decline"]) ownerOnly.push(`POST /today/:id/${action}`);
 		ownerOnly.push("GET /devices", "POST /devices", "DELETE /devices/:id", "GET /push/socket", "POST /test-push");
 		expect(ROUTES.filter((r) => r.access === "owner").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...ownerOnly].sort());
 		for (const line of ownerOnly) {
