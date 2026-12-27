@@ -52,6 +52,9 @@ export async function unheard(env: AppEnv, before: number): Promise<{ id: string
 	return results;
 }
 
+/** The owner's note is for themselves: nobody answers it, also not when an assistant comes later. */
+export const justKeep = async (env: AppEnv, id: string): Promise<void> => void (await env.DB.prepare("UPDATE notes SET heard_at = created_at WHERE id = ? AND heard_at IS NULL").bind(id).run());
+
 /** Marks the owner's note as heard and adds the answer to it, unless that is "". Rolls the batch back when it was heard, or deleted, before. */
 export async function answeringNote(env: AppEnv, agent: Agent, note: { id: string; jobId: string }, says: string, jobName: string, at: number): Promise<D1PreparedStatement[]> {
 	const heard = [env.DB.prepare("UPDATE notes SET heard_at = ? WHERE id = ? AND heard_at IS NULL AND deleted_at IS NULL").bind(at, note.id), mustChange(env)];

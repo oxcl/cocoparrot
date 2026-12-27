@@ -28,6 +28,7 @@ const Part = ({ href, icon, tone, title, children }: { href: string; icon: IconN
 );
 
 async function controlPage(c: Ctx): Promise<Response> {
+	if (!c.var.assisted) return c.redirect("/control/settings");
 	const [{ activity }, agents, search] = await Promise.all([listActivity(c.env, c.var.owner, {}), listAgents(c.env), getSearch(c.env)]);
 	const live = agents.filter((a) => !a.revokedAt);
 	const on = search.searches.filter((s) => s.enabled);
@@ -114,10 +115,10 @@ async function settingsPage(c: Ctx): Promise<Response> {
 		{ title: "Settings", path: "/control/settings", section: "control", part: "settings" },
 		<>
 			<Form action="/control/settings">
-				<Group title="Your homepage and words" about="The address goes on CVs. The words go at the end of the guide that every agent reads first.">
+				<Group title={c.var.assisted ? "Your homepage and words" : "Your homepage"} about={c.var.assisted ? "The address goes on CVs. The words go at the end of the guide that every agent reads first." : "The address goes on CVs."}>
 					<Line name="websiteUrl" label="Website" value={settings.websiteUrl} inputmode="url" placeholder="https://" />
 					<Line name="mailDomain" label="Domain for an address per application" value={settings.mailDomain} placeholder="example.com" hint={DOMAIN} />
-					<Area name="guideText" label="Your words for agents" value={settings.guideText} rows={5} />
+					{c.var.assisted && <Area name="guideText" label="Your words for agents" value={settings.guideText} rows={5} />}
 					<FormEnd save="Save the settings" />
 				</Group>
 			</Form>
@@ -182,7 +183,7 @@ export function controlPages(web: Web): void {
 		web,
 		"/control/settings",
 		async (c, form) => {
-			await updateSettings(c.env, c.var.owner, { websiteUrl: addressOf(textOf(form, "websiteUrl")), mailDomain: textOf(form, "mailDomain"), guideText: textOf(form, "guideText") });
+			await updateSettings(c.env, c.var.owner, { websiteUrl: addressOf(textOf(form, "websiteUrl")), mailDomain: textOf(form, "mailDomain"), ...(form.has("guideText") && { guideText: textOf(form, "guideText") }) });
 			return { to: "/control/settings", says: "Settings saved" };
 		},
 		settingsPage,

@@ -23,18 +23,20 @@ import androidx.navigation3.runtime.NavKey
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.SyncRow
 import app.coco.core.onboarding.rememberAccess
-import app.coco.core.update.AboutSection
 import app.coco.core.ui.IconTile
 import app.coco.core.ui.ItemCard
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsSection
 import app.coco.core.ui.Tones
+import app.coco.core.update.AboutSection
 import app.coco.jobs.BuildConfig
 import app.coco.jobs.EditSetting
 import app.coco.jobs.JobsApp
 import app.coco.jobs.JobsBrand
 import app.coco.jobs.OpenAccount
+import app.coco.jobs.OpenAgents
+import app.coco.jobs.OpenHistory
 import app.coco.jobs.OpenWebsiteHook
 import app.coco.jobs.data.Device
 import app.coco.jobs.data.Registration
@@ -42,11 +44,12 @@ import app.coco.jobs.data.failure
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-/** Website, words for agents, phones, the account with everything about the server, and the app itself. */
+/** Website, words for agents (or, without one, what an assistant would do), phones, the account with everything about the server, and the app itself. */
 @Composable
-fun SettingsScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(go: (NavKey) -> Unit, onBack: (() -> Unit)?) {
   val context = LocalContext.current
   val control = LocalServer.current.control
+  val assisted = assisted()
   val settings by control.settings.collectAsStateWithLifecycle()
   val phones by control.phones.collectAsStateWithLifecycle()
   val error = rememberLoading(Unit) {
@@ -57,8 +60,12 @@ fun SettingsScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
   }
 
   ListScreen("Settings", onBack, error) {
-    settings?.let { now -> SETTING_FIELDS.forEach { field -> item { FieldCard(field, now.text(field.id)) { go(EditSetting(field.id)) } } } }
+    settings?.let { now -> SETTING_FIELDS.filter { assisted || it.id != GUIDE_TEXT }.forEach { field -> item { FieldCard(field, now.text(field.id)) { go(EditSetting(field.id)) } } } }
     item { ItemCard("Keep your website up to date", { go(OpenWebsiteHook) }, snippet = "Your website is sent your resumes whenever they change.") }
+    if (!assisted) {
+      item { AssistantsEntry { go(OpenAgents) } }
+      item { ItemCard("Activity", { go(OpenHistory) }, snippet = "Everything you did. Most of it can be undone.") }
+    }
     item { Part("Phones") { Phones(phones?.devices, Registration.deviceId(context)); TestNotification() } }
     item { SyncRow(CocoAuth.account, "your jobs", onSetUp = { go(OpenAccount) }, onAccount = { go(OpenAccount) }) }
     item { AboutSection(JobsBrand.appName, BuildConfig.VERSION_NAME) }

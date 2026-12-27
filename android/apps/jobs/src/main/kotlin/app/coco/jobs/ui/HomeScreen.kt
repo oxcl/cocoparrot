@@ -3,13 +3,16 @@ package app.coco.jobs.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavKey
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.ListSelection
@@ -18,12 +21,15 @@ import app.coco.core.ui.TabbedHome
 import app.coco.core.ui.rememberListSelection
 import app.coco.jobs.data.ProfileRepository
 import app.coco.jobs.data.ProfileResponse
+import app.coco.jobs.data.failure
+import kotlinx.coroutines.launch
 
-private val TABS = listOf(
+/** The last tab: what the assistants do, or without one only the settings. */
+private fun tabs(assisted: Boolean) = listOf(
   BottomTab("Today", Icons.Outlined.Today),
   BottomTab("Jobs", Icons.Outlined.WorkOutline),
   BottomTab("Profile", Icons.Outlined.Person),
-  BottomTab("Control", Icons.Outlined.Tune),
+  if (assisted) BottomTab("Control", Icons.Outlined.Tune) else BottomTab("Settings", Icons.Outlined.Settings),
 )
 const val TODAY = 0
 internal const val JOBS = 1
@@ -34,6 +40,12 @@ private const val PROFILE = 2
 fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
   val data = LocalServer.current
   val profile by data.profile.profile.collectAsStateWithLifecycle()
+  val assisted = assisted()
+  // Every time it is shown: an assistant is connected somewhere else, in a browser.
+  LifecycleResumeEffect(data, tab) {
+    val asking = lifecycleScope.launch { failure { data.control.refreshAgents() } }
+    onPauseOrDispose { asking.cancel() }
+  }
   val jobs by data.jobs.list.collectAsStateWithLifecycle()
 
   val ids = remember(profile, jobs, tab) {
@@ -50,12 +62,12 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
     else -> profileActions(profile ?: ProfileResponse(), ids, selection, data.profile, LocalUndo.current)
   }
 
-  TabbedHome(TABS, tab, onTab, actions) { shown ->
+  TabbedHome(tabs(assisted), tab, onTab, actions) { shown ->
     when (shown) {
       TODAY -> TodayTab(go)
       JOBS -> JobsTab(selection, go)
       PROFILE -> ProfileTab(selection, go)
-      else -> ControlTab(go)
+      else -> if (assisted) ControlTab(go) else SettingsScreen(go, onBack = null)
     }
   }
 }

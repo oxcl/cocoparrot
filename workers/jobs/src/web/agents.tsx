@@ -1,6 +1,6 @@
 // Agents: making one (its key is shown once), what each may do, and locking one out.
 import {
-	Act, Actions, Button, Callout, Card, CardHead, Copyable, Empty, Fold, Form, FormEnd, Group, IconTile, Line, Options, Pill, Pills, readForm, Section, textOf, textsOf, Tiles, toneOf, type HeadProps,
+	Act, Actions, Button, Callout, Card, CardHead, Copyable, Fold, Form, FormEnd, Group, IconTile, Line, Options, Pill, Pills, readForm, Section, textOf, textsOf, Tiles, toneOf, type HeadProps,
 } from "@coco/web-ui/pages";
 import { createAgent, listAgents, revokeAgent, updateAgent, type AgentInfo } from "../agents";
 import { apiBase, ROUTES } from "../api";
@@ -10,6 +10,8 @@ import { HttpError } from "../lib";
 import { When } from "./pieces";
 import { onPost, show, ui, type Ctx, type Web } from "./view";
 import { RIGHTS } from "./words";
+
+const ABILITIES = ["Look for new jobs that fit what you want", "Say which ones suit you, and why", "Find out about the company and the people there", "Prepare your CV, a letter and the answers for the form"];
 
 export const TO_AGENTS: HeadProps = { back: { href: "/control/agents", label: "Agents" } };
 export const IN_CONTROL = { section: "control", part: "agents" };
@@ -45,10 +47,50 @@ const AgentCard = ({ a }: { a: AgentInfo }) => (
 	</Card>
 );
 
+const Revoked = ({ agents }: { agents: readonly AgentInfo[] }) =>
+	agents.length ? (
+		<Section title="Revoked" count={agents.length}>
+			<Tiles>
+				{agents.map((a) => (
+					<AgentCard a={a} />
+				))}
+			</Tiles>
+		</Section>
+	) : null;
+
+/** What an assistant is good for, while there is none. The app says the same (AgentScreens.kt). */
+const introPage = (c: Ctx, revoked: readonly AgentInfo[]): Promise<Response> =>
+	show(
+		c,
+		{ title: "Assistants", path: "/control/agents", ...IN_CONTROL, head: { about: "Coco Jobs works without one. If you use Claude, ChatGPT or another assistant, you can let it work on your job hunt." } },
+		<>
+			<Card class="pad">
+				<h3>What it can do</h3>
+				<ul>
+					{ABILITIES.map((a) => (
+						<li>{a}</li>
+					))}
+				</ul>
+				<p>It runs in your own Claude, ChatGPT or other account, and you choose what it may do. It can't send an application: that stays with you.</p>
+				<p class="muted">Once one is connected, Coco Jobs also shows what it did, what it looks for and what it needs from you. When you remove the last one, all of that goes again.</p>
+				<Actions>
+					<Button href="/control/connect" kind="primary" icon="link">
+						Connect an assistant
+					</Button>
+					<Button href="/control/agents/new" icon="lock">
+						Use a key instead
+					</Button>
+				</Actions>
+			</Card>
+			<Revoked agents={revoked} />
+		</>,
+	);
+
 async function agentsPage(c: Ctx): Promise<Response> {
 	const agents = await listAgents(c.env);
 	const revoked = agents.filter((a) => a.revokedAt);
 	const live = agents.filter((a) => !a.revokedAt);
+	if (!live.length) return introPage(c, revoked);
 	const add = (
 		<Actions>
 			<Button href="/control/connect" icon="link">
@@ -61,28 +103,14 @@ async function agentsPage(c: Ctx): Promise<Response> {
 	);
 	return show(
 		c,
-		{ title: "Agents", path: "/control/agents", ...IN_CONTROL, head: { about: "The assistants that work for you, each with a key of its own.", actions: live.length > 0 && add } },
+		{ title: "Agents", path: "/control/agents", ...IN_CONTROL, head: { about: "The assistants that work for you, each with a key of its own.", actions: add } },
 		<>
-			{live.length ? (
-				<Tiles>
-					{live.map((a) => (
-						<AgentCard a={a} />
-					))}
-				</Tiles>
-			) : (
-				<Empty action={add}>
-					No agents yet. Connect ChatGPT, Claude or another assistant through MCP, or make an agent and give its key to the assistant.
-				</Empty>
-			)}
-			{revoked.length > 0 && (
-				<Section title="Revoked" count={revoked.length}>
-					<Tiles>
-						{revoked.map((a) => (
-							<AgentCard a={a} />
-						))}
-					</Tiles>
-				</Section>
-			)}
+			<Tiles>
+				{live.map((a) => (
+					<AgentCard a={a} />
+				))}
+			</Tiles>
+			<Revoked agents={revoked} />
 		</>,
 	);
 }

@@ -4,11 +4,15 @@ import { useContext } from "hono/jsx";
 import type { JobSummary } from "../jobs/view";
 import type { Material } from "../profile/material";
 import { momentText } from "./dates";
-import { materialAuthor, statusName, statusTone, VERDICTS } from "./words";
+import { Assisted } from "./view";
+import { materialAuthor, statusFor, VERDICTS } from "./words";
 
 export const When = ({ at }: { at: number }) => <time datetime={new Date(at).toISOString()}>{momentText(at, useContext(View).zone)}</time>;
 
-export const StatusPill = ({ j }: { j: Pick<JobSummary, "status"> }) => <Pill tone={statusTone(j.status)}>{statusName(j.status)}</Pill>;
+export function StatusPill({ j }: { j: Pick<JobSummary, "status"> }) {
+	const { tone, label } = statusFor(useContext(Assisted), j.status);
+	return <Pill tone={tone}>{label}</Pill>;
+}
 
 /** What an agent thinks of a job, as its icon says too: it stands beside the status and isn't one. */
 export function VerdictPill({ verdict }: { verdict: NonNullable<JobSummary["verdict"]> }) {

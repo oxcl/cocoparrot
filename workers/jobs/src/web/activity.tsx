@@ -80,15 +80,15 @@ async function activityPage(c: Ctx): Promise<Response> {
 	const at = (over: Record<string, string>) => `/control/activity?${new URLSearchParams({ filter, ...(job && { job }), ...(run && { run }), ...over })}`;
 	return show(
 		c,
-		{ title: "Activity", path: pathOf(c), section: "control", part: "activity", head: { about: "Everything you and the agents did. Most of it can be undone." } },
+		{ title: "Activity", path: pathOf(c), section: "control", part: "activity", head: { about: c.var.assisted ? "Everything you and the agents did. Most of it can be undone." : "Everything you did. Most of it can be undone." } },
 		<>
-			<Chips label="Which activity" chips={ACTIVITY_FILTERS.map(([id, label]) => ({ label, href: at({ filter: id }), current: id === filter }))} />
+			{c.var.assisted && <Chips label="Which activity" chips={ACTIVITY_FILTERS.map(([id, label]) => ({ label, href: at({ filter: id }), current: id === filter }))} />}
 			{(job || run) && (
 				<Callout icon={job ? "briefcase" : "robot"}>
 					Only what is about one {job ? "job" : "run"}. <a href="/control/activity">Show everything</a>
 				</Callout>
 			)}
-			{activity.length ? <ActivityList rows={activity} names={names} /> : <Empty>{filter === "all" ? "What you and the agents do will be here." : "Nothing of this kind."}</Empty>}
+			{activity.length ? <ActivityList rows={activity} names={names} /> : <Empty>{filter === "all" ? c.var.assisted ? "What you and the agents do will be here." : "What you do will be here." : "Nothing of this kind."}</Empty>}
 			{next !== null && (
 				<p class="more">
 					<Button href={at({ before: String(next) })}>Older</Button>

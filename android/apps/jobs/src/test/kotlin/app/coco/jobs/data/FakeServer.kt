@@ -175,7 +175,7 @@ class FakeServer {
       method == HttpMethod.Post && path == "jobs" -> {
         val new = CocoJson.decodeFromString(NewJob.serializer(), body)
         val there = jobs[new.id] ?: jobs.values.firstOrNull { new.url != null && it.url == new.url }
-        val job = there ?: Job(new.id, status = FOUND, url = new.url, posting = new.posting.orEmpty(), needsDetails = true).also { jobs[it.id] = it }
+        val job = there ?: Job(new.id, new.title.orEmpty(), new.company.orEmpty(), new.location.orEmpty(), new.salary.orEmpty(), status = FOUND, url = new.url, posting = new.posting.orEmpty(), needsDetails = true, deadline = new.deadline).also { jobs[it.id] = it }
         CocoJson.encodeToString(SavedJob.serializer(), SavedJob(job, duplicate = there != null && there.id != new.id))
       }
       path == "jobs/status" -> {

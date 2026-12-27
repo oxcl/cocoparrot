@@ -8,6 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { isAssisted } from "../agents";
 import { callerOf, isOwner } from "../caller";
 import { settleAfterChange } from "../jobs/settle";
 import { APP, HttpError } from "../lib";
@@ -59,6 +60,7 @@ web.use("*", async (c, next) => {
 	const caller = await callerOf(c.env, identity);
 	if (!caller || !isOwner(caller)) throw new HttpError(403, "Coco Jobs is only for its owner.");
 	c.set("owner", caller);
+	c.set("assisted", await isAssisted(c.env));
 	await next();
 	if (c.req.method !== "GET" && c.res.status < 400) await settleAfterChange(c.env);
 });

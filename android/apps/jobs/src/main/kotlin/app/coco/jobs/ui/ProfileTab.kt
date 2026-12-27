@@ -118,7 +118,7 @@ fun ProfileTab(selection: ListSelection, go: (NavKey) -> Unit) {
       }
 
       item { SectionHeading(IN_GENERAL, addLabel = "Write") { go(EditMaterial(entryId = null)) } }
-      if (p.general.isEmpty()) item { Hint("Things about you that belong to no single entry. Agents that read your profile see them.", Modifier.padding(horizontal = 4.dp)) }
+      if (p.general.isEmpty()) item { Hint("Things about you that belong to no single entry. An assistant reads them too.", Modifier.padding(horizontal = 4.dp)) }
       items(p.general.sortedByDescending { it.createdAt }, key = { it.id }) { m -> MaterialCard(m, selection) { go(EditMaterial(entryId = null, materialId = m.id)) } }
     }
   }

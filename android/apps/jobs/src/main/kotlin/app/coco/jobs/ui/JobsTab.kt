@@ -72,6 +72,7 @@ private const val TYPING_PAUSE_MS = 250L
 fun JobsTab(selection: ListSelection, go: (NavKey) -> Unit) {
   val repo = LocalData.current.jobs
   val phone = phoneAlone()
+  val assisted = assisted()
   /** The job whose status is being changed from the list. */
   var changing by remember { mutableStateOf<JobSummary?>(null) }
   val undo = LocalUndo.current
@@ -138,25 +139,26 @@ fun JobsTab(selection: ListSelection, go: (NavKey) -> Unit) {
       cards = true,
       emptyText = when {
         list.query.isNotEmpty() -> if (list.loaded) "Nothing here has “${list.query}” in its title, company, location or address." else "Searching…"
-        list.loaded -> if (phone != null) trackerEmptyText(list.filter) else emptyText(list.filter)
+        list.loaded -> if (assisted) emptyText(list.filter) else trackerEmptyText(list.filter)
         error == null -> "Loading…"
         else -> null
       },
       header = {
         item(key = "filters") {
-          ChipChoice(null, (if (phone != null) TRACKER_FILTERS else JOB_FILTERS).map { (id, name) -> id to (list.counts[id]?.let { "$name $it" } ?: name) }, filter) { filter = it }
+          ChipChoice(null, (if (assisted) JOB_FILTERS else trackerFilters(list.counts)).map { (id, name) -> id to (list.counts[id]?.let { "$name $it" } ?: name) }, filter) { filter = it }
         }
         error?.let { item(key = "offline") { Offline(it) } }
         if (phone == null) item(key = "moving") { StillOnThisPhone() }
       },
-    ) { job -> JobCard(job, selection, onStatus = { changing = job }.takeIf { phone != null }) { go(OpenJob(job.id)) } }
+    ) { job -> JobCard(job, selection, onStatus = { changing = job }.takeIf { !assisted }) { go(OpenJob(job.id)) } }
   }
-  if (phone != null) changing?.let { StatusSheet(listOf(it), phone) { changing = null } }
+  if (!assisted) changing?.let { StatusSheet(listOf(it)) { changing = null } }
 }
 
 private fun trackerEmptyText(filter: String): String = when (filter) {
   FILTER_SUBMITTED -> "No applications sent yet. Touch the status of a saved job once you have applied."
   FILTER_CLOSED -> "Nothing here yet. Rejected and closed jobs will be."
+  FILTER_SKIPPED -> "No skipped jobs."
   else -> "No saved jobs. Tap + to add one, or share its page to Coco Jobs from your browser."
 }
 
@@ -187,7 +189,7 @@ private fun JobCard(job: JobSummary, selection: ListSelection, onStatus: (() -> 
 private fun ColumnScope.JobCardFacts(job: JobSummary, lines: JobLines, onStatus: (() -> Unit)?) {
   lines.location?.let { IconLine(Icons.Outlined.Place, it, description = "Location") }
   lines.salary?.let { IconLine(Icons.Outlined.Payments, it, description = "Salary") }
-  if (phoneAlone() != null) {
+  if (!assisted()) {
     job.deadline?.let { IconLine(Icons.Outlined.Event, "Apply until ${bothDates(it)}") }
     lines.reason?.let { Hint(it) }
     StatusButton(job.status, onStatus)
@@ -206,9 +208,10 @@ private fun ColumnScope.JobCardFacts(job: JobSummary, lines: JobLines, onStatus:
 /** How far a job is, as a button that changes it. While jobs are being selected it is only a label. */
 @Composable
 private fun StatusButton(status: String, onClick: (() -> Unit)?) {
-  val label = trackerStatus(status).label
-  if (onClick == null) return LabelPill(label, tone = statusTone(status))
-  val (fill, ink) = statusTone(status).colors()
+  val (id, label) = trackerStatus(status)
+  val tone = statusTone(id)
+  if (onClick == null) return LabelPill(label, tone = tone)
+  val (fill, ink) = tone.colors()
   Row(
     Modifier.padding(top = 4.dp).clip(RoundedCornerShape(18.dp)).background(fill).clickable(onClickLabel = "Change the status", role = Role.Button, onClick = onClick).heightIn(min = 40.dp).padding(start = 14.dp, end = 8.dp),
     verticalAlignment = Alignment.CenterVertically,

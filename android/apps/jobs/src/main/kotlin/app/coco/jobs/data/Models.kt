@@ -362,8 +362,17 @@ data class Job(
   val activity: List<Activity> = emptyList(),
 )
 
-/** A job the owner adds: only [url], or only the [posting]. */
-@Serializable data class NewJob(val id: String, val url: String? = null, val posting: String? = null)
+/** A job the owner adds, with what is known of it: a title, a company, its address or the text of the ad is enough. */
+@Serializable data class NewJob(
+  val id: String,
+  val url: String? = null,
+  val posting: String? = null,
+  val title: String? = null,
+  val company: String? = null,
+  val location: String? = null,
+  val salary: String? = null,
+  val deadline: String? = null,
+)
 
 @Serializable data class SavedJob(val job: Job, val duplicate: Boolean = false)
 

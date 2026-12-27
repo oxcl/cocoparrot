@@ -42,12 +42,6 @@ class TrackerScreensTest : ScreenTest() {
   private fun type(label: String, text: String) = rule.onNode(hasText(label) and hasSetTextAction()).performTextInput(text)
   private fun until(what: () -> Boolean) = rule.waitUntil(PATIENCE) { what() }
 
-  /** None of these words means anything to somebody who has no assistant. */
-  private fun plain() {
-    val texts = rule.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-    for (word in listOf("agent", "assistant", "judge", " run ", "Coco reads")) assertTrue("“$word” in $texts", texts.none { it.contains(word, ignoreCase = true) })
-  }
-
   @Test fun theFirstThingToDoIsAddingAJobAndATitleIsEnough() {
     start()
     waitFor("Add your first job")

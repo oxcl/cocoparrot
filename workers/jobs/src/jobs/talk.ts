@@ -3,6 +3,7 @@
 // It is done once, in one batch with the answer. What couldn't be heard at once, because the AI was away, the cron tries again.
 import type { FinishTool } from "@coco/ai-sdk";
 import { commitChange } from "../activity";
+import { isAssisted } from "../agents";
 import { isOwner, COCO, type Caller } from "../caller";
 import { editing } from "../change";
 import { again, Conflict } from "../db";
@@ -18,7 +19,7 @@ import { rewriteApplications } from "../work/lifecycle";
 import { getCv } from "./application";
 import { jobRow, SELECT_JOB, type JobRow } from "./facts";
 import { jobName } from "./known";
-import { addNote, answeringNote, listNotes, unheard, type Note } from "./notes";
+import { addNote, answeringNote, justKeep, listNotes, unheard, type Note } from "./notes";
 import { readPosting } from "./posting";
 import { nextStep } from "./view";
 
@@ -186,11 +187,16 @@ async function act(env: AppEnv, said: Said, { reply, redo, rules, facts }: Heard
 	});
 }
 
-/** A note by anyone. The owner's is heard before this returns, when the AI answers in time. */
+/** A note by anyone. The owner's is heard before this returns, when the AI answers in time. Without an assistant there is nobody to pass anything on to: it is a note and nothing more. */
 export async function say(env: AppEnv, caller: Caller, jobId: string, body: Fields, runId: string | null): Promise<{ value: Note; created: boolean }> {
 	const note = await addNote(env, caller, jobId, body, runId);
-	if (isOwner(caller) && note.created) await hear(env, { ...note.value, jobId });
-	return note;
+	if (!isOwner(caller) || !note.created) return note;
+	if (await isAssisted(env)) {
+		await hear(env, { ...note.value, jobId });
+		return note;
+	}
+	await justKeep(env, note.value.id);
+	return { ...note, value: { ...note.value, waiting: false } };
 }
 
 /** Reads what the owner just said. Nothing that fails here is lost: {@link hearLeftBehind} comes back to it. */

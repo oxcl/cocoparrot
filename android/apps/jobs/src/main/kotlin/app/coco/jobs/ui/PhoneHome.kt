@@ -40,6 +40,7 @@ import app.coco.jobs.AddJob
 import app.coco.jobs.BuildConfig
 import app.coco.jobs.JobsBrand
 import app.coco.jobs.OpenAccount
+import app.coco.jobs.OpenAgents
 import app.coco.jobs.SignInAgain
 import app.coco.jobs.data.Moving
 import app.coco.jobs.data.PhoneData
@@ -106,6 +107,7 @@ private fun PhoneSettingsTab(ended: EndedSession?, go: (NavKey) -> Unit) {
       }
     }
     if (ended == null) item { SyncRow(CocoAuth.account, SYNCS, onSetUp = { go(OpenAccount) }, onAccount = { go(OpenAccount) }) }
+    item { AssistantsEntry { go(OpenAgents) } }
     item { AboutSection(JobsBrand.appName, BuildConfig.VERSION_NAME) }
   }
 }

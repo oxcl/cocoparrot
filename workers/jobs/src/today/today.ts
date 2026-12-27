@@ -1,6 +1,8 @@
 // Today: what to do now, at most five at a time, and what happened. docs/jobs/API.md "Today".
+import { isAssisted } from "../agents";
 import type { Owner } from "../caller";
 import { again, Conflict } from "../db";
+import { OF_ASSISTANTS } from "../items";
 import { now, type AppEnv } from "../lib";
 import { ITEM_COLUMNS, readItem, type Item, type ItemRow } from "./read";
 import { nextBatch, rank, topUp } from "./rank";
@@ -21,10 +23,12 @@ type Row = ItemRow & { posted_on: string | null; found_at: number; submitted_at:
 /** `more`: load the next batch if this one is done. */
 export function getToday(env: AppEnv, owner: Owner, more = false): Promise<Today> {
 	return again(async () => {
-		const [{ results: open }, stored] = await Promise.all([
+		const [{ results: all }, stored, assisted] = await Promise.all([
 			env.DB.prepare(`SELECT ${ITEM_COLUMNS}, jobs.posted_on, jobs.created_at AS found_at, jobs.submitted_at, jobs.priority FROM items LEFT JOIN jobs ON jobs.id = items.job_id WHERE items.state = 'open' ORDER BY items.created_at, items.rowid`).all<Row>(),
 			env.DB.prepare("SELECT today_batch FROM settings WHERE id = 1").first<string>("today_batch"),
+			isAssisted(env),
 		]);
+		const open = assisted ? all : all.filter((i) => !OF_ASSISTANTS.includes(i.type));
 		const todos = open.filter((i) => i.section === "todo" && !TOP.includes(i.type));
 		const ranked = rank(
 			todos.map((i) => ({ id: i.id, type: i.type, jobId: i.job_id!, createdAt: i.created_at, postedOn: i.posted_on, foundAt: i.found_at, submittedAt: i.submitted_at, priority: i.priority })),

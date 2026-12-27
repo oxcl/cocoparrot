@@ -131,7 +131,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `POST /jobs/:id/submitted` | the owner sent it → `{ ok: true }` |
 | `POST /jobs/move` | see "Jobs from the phone" → `{ ok: true }` |
 | `GET /jobs/:id/cv.pdf` | the exact file: the one that was sent, else the one that would be sent now. 409 saying what is missing while there can't be one, 404 when none was sent from here |
-| `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. The owner's is a message to Coco, and mostly answered when this returns ("Talking to Coco"). `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |
+| `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. The owner's is a message to Coco, and mostly answered when this returns ("Talking to Coco"); while no agent is connected it is only a note. `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |
 | `GET /today`, `POST /today/more`, `POST /today/:id/…` | see "Today" |
 | `GET /activity?filter=all\|runs\|found\|skipped\|emails\|errors&job=&run=&before=` M | `{ activity: [{id, at, actor, action, kind, summary, jobId, runId, canUndo, undoneAt, before?, after?}], next }`; 50 a page, newest first, `next` is the `before` of the next page. `actor` is `owner`, `system` or the agent's name. `before`/`after` for the owner only; an agent sees only what is about jobs, companies, notes, work, runs and the search, and never `canUndo` |
 | `POST /activity/:id/undo` | `{ activity }`, the new row |
@@ -241,7 +241,7 @@ Changes are guarded (`WHERE status = <what was read>`): two at once cannot both 
 ## Saving a job
 
 Required from agents: `url, company, title, location, posting` (the full text)`, source`. Optional: `postedOn, salary,
-language, visa, deadline, runId`. The owner may send only `url`, or only `posting`: the job is then `needsDetails`, and
+language, visa, deadline, runId`. The owner needs to send only one of `url`, `posting`, `title` and `company`: the job is then `needsDetails`, and
 Judge must return the missing `details`. Unknown facts are the word `unknown`, never a guess;
 `salary`, `language` and `visa` are `unknown` when an agent leaves them out, `company`, `title` and `posting` can't be. Agents
 without `manage` get `job` in the shape of the list.
@@ -355,7 +355,7 @@ checked after every change and by the cron.
 
 Today is the owner's inbox: **everything that waits for the owner is an item here**, and nowhere else is anything asked of
 them. A new step that needs the owner gets an item type of its own, with everything needed to do it; a step the owner needn't
-take isn't asked for at all.
+take isn't asked for at all. While no agent is connected, `rewrite`, `answer`, `quiet` and `failed` are left out; they stay open.
 
 `GET /today` → `{ top: [Item], todo: [Item], remaining, updates: [Item] }`.
 Item: `{ id, type, section, job: {id, title, company, url}|null, title, why, createdAt, data }`; `title` says what is needed in

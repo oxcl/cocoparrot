@@ -1,7 +1,8 @@
 // Items as the apps show them, each with everything needed to do it.
+import { isAssisted } from "../agents";
 import type { Owner } from "../caller";
 import { getResearch, type Contact } from "../companies";
-import type { ItemType, Section } from "../items";
+import { OF_ASSISTANTS, type ItemType, type Section } from "../items";
 import { getAnswers } from "../jobs/answers";
 import { detailsOf, getCv, photoMissing } from "../jobs/application";
 import { jobRow, type JobRow } from "../jobs/facts";
@@ -110,5 +111,6 @@ export async function readItem(env: AppEnv, owner: Owner, item: ItemRow): Promis
 /** The open items of a job, oldest first. */
 export async function jobItems(env: AppEnv, owner: Owner, jobId: string): Promise<Item[]> {
 	const { results } = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE job_id = ? AND state = 'open' ORDER BY created_at, rowid`).bind(jobId).all<ItemRow>();
-	return Promise.all(results.map((row) => readItem(env, owner, row)));
+	const assisted = await isAssisted(env);
+	return Promise.all(results.filter((row) => assisted || !OF_ASSISTANTS.includes(row.type)).map((row) => readItem(env, owner, row)));
 }

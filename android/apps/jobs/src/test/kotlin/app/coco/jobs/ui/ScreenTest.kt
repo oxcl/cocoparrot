@@ -25,6 +25,7 @@ import app.coco.core.store.AndroidSqlDb
 import app.coco.core.store.CocoStore
 import app.coco.core.ui.CocoTheme
 import app.coco.jobs.JobsBrand
+import app.coco.jobs.data.Agent
 import app.coco.jobs.data.Basics
 import app.coco.jobs.data.Drafts
 import app.coco.jobs.data.FakeServer
@@ -40,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -67,6 +69,8 @@ abstract class ScreenTest {
       general = listOf(Material("g1", null, "Likes maps", createdAt = 1_766_000_000_000)),
     )
     details["e1"] = SHOP
+    // Without one the app is a tracker (AloneOnAServerTest).
+    agents = listOf(Agent("a1", "Morning searcher", listOf("search", "work"), 1_766_000_000_000, 1_766_200_000_000))
   }
   protected val data by lazy { ServerData(SeenStore(CocoStore(AndroidSqlDb(context, "screens.db", 1, CocoStore.SCHEMA))), scope) { server.api } }
   protected val repo by lazy { data.profile }
@@ -92,6 +96,12 @@ abstract class ScreenTest {
   /** The list on the screen; the tabs scroll too, sideways. */
   protected val theList = hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
   protected fun scrollTo(text: String) = rule.onNode(theList).performScrollToNode(hasText(text, substring = true))
+
+  /** None of these words means anything to somebody who has no assistant. */
+  protected fun plain() {
+    val texts = rule.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+    for (word in listOf("agent", "assistant", "judge", "verdict", "priority", " run ", "Coco reads")) assertTrue("“$word” in $texts", texts.none { it.contains(word, ignoreCase = true) })
+  }
 
   /** Taps [text] once it is there: what an answer from the server brings can come a moment later. */
   protected fun click(text: String) {

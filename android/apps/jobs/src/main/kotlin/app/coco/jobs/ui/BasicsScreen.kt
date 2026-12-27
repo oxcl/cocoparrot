@@ -52,7 +52,7 @@ fun IntroScreen(introId: String?, onBack: () -> Unit) = FormScaffold(if (introId
   val existing = now.intros.firstOrNull { it.id == id }
   var label by rememberSaveable { mutableStateOf(existing?.label.orEmpty()) }
   var text by rememberSaveable { mutableStateOf(existing?.text.orEmpty()) }
-  Hint("A few sentences for the top of a CV. Agents choose which one fits a job; only you can write or change it.")
+  Hint("A few sentences for the top of a CV. Each resume has the one that fits; only you can write or change it.")
   PaddedCard {
     Line(label, { label = it }, "What it is for", hint = "Like Backend jobs. Not on the CV")
     MarkedField(text, { text = it }, "Introduction")

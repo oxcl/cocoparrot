@@ -37,6 +37,7 @@ import app.coco.jobs.data.DUE_HOUR
 import app.coco.jobs.data.FOUND
 import app.coco.jobs.data.INTERVIEW
 import app.coco.jobs.data.Job
+import app.coco.jobs.data.NewJob
 import app.coco.jobs.data.OFFER
 import app.coco.jobs.data.SUBMITTED
 import app.coco.jobs.data.SavedJob
@@ -158,7 +159,7 @@ fun JobFormScreen(jobId: String, onBack: () -> Unit) = FormScaffold("The facts",
   // Compared with what the form opened with: what an agent changes meanwhile isn't put back.
   val before by rememberDraft(JobFacts.serializer()) { factsOf(job) }
   var f by rememberDraft(JobFacts.serializer()) { factsOf(job) }
-  if (phoneAlone() != null) TrackerFacts(f, job.status) { f = it }
+  if (!assisted()) TrackerFacts(f, job.status, before) { f = it }
   else PaddedCard {
   Line(f.title, { f = f.copy(title = it) }, "Title")
   Line(f.company, { f = f.copy(company = it) }, "Company")
@@ -180,20 +181,25 @@ fun JobFormScreen(jobId: String, onBack: () -> Unit) = FormScaffold("The facts",
   }
 }
 
-/** What the person writes down about a job themselves. Nothing of it is needed. [status]: before it is sent there is nothing to follow up on. */
+/** What the person writes down about a job themselves. Nothing of it is needed. [status]: before it is sent there is nothing to follow up on. [before]: what an assistant found out can still be corrected. */
 @Composable
-private fun TrackerFacts(f: JobFacts, status: String, onChange: (JobFacts) -> Unit) {
+private fun TrackerFacts(f: JobFacts, status: String, before: JobFacts = JobFacts(), onChange: (JobFacts) -> Unit) {
   PaddedCard {
     Line(f.title, { onChange(f.copy(title = it)) }, "Title")
     Line(f.company, { onChange(f.copy(company = it)) }, "Company")
     Line(f.url, { onChange(f.copy(url = it)) }, "Web address", keyboard = KeyboardType.Uri)
     Line(f.location, { onChange(f.copy(location = it)) }, "Place")
     Line(f.salary, { onChange(f.copy(salary = it)) }, "Pay")
+    if (before.language.isNotBlank()) Line(f.language, { onChange(f.copy(language = it)) }, "Language")
+    if (before.visa.isNotBlank()) Line(f.visa, { onChange(f.copy(visa = it)) }, "Visa")
   }
+  // When it was sent and is followed up on is the server's to know.
+  val phone = phoneAlone() != null
   PaddedCard {
+    if (before.postedOn != null) DayField("Posted", f.postedOn) { onChange(f.copy(postedOn = it)) }
     DayField("Apply until", f.deadline) { onChange(f.copy(deadline = it)) }
-    if (status != FOUND) DayField("Applied on", f.appliedOn) { onChange(f.copy(appliedOn = it)) }
-    if (status in setOf(SUBMITTED, INTERVIEW, OFFER)) DayField("Follow up on", f.followUpOn) { onChange(f.copy(followUpOn = it)) }
+    if (phone && status != FOUND) DayField("Applied on", f.appliedOn) { onChange(f.copy(appliedOn = it)) }
+    if (phone && status in setOf(SUBMITTED, INTERVIEW, OFFER)) DayField("Follow up on", f.followUpOn) { onChange(f.copy(followUpOn = it)) }
   }
   PaddedCard { LongText(f.posting, { onChange(f.copy(posting = it)) }, "The text of the ad", hint = "Ads disappear. Keep a copy for the interview.") }
 }
@@ -211,13 +217,14 @@ fun DayField(label: String, iso: String?, optional: Boolean = true, onChange: (S
 }
 
 /**
- * Adds a job to the ones on this phone, typed here or shared from another app: then its address, or the text of the ad,
+ * Adds a job when nobody else finds out about it: typed here or shared from another app: then its address, or the text of the ad,
  * is filled in. Leaving throws it away.
  */
 @Composable
-fun TrackJobScreen(onBack: () -> Unit, onAdded: (SavedJob, Change) -> Unit) {
+fun TrackJobScreen(onBack: () -> Unit, onAdded: (SavedJob, Change?) -> Unit) {
   val drafts = LocalNewJob.current
-  val phone = phoneAlone() ?: return
+  val phone = phoneAlone()
+  val repo = LocalData.current.jobs
   val scope = rememberCoroutineScope()
   val state by drafts.state.collectAsStateWithLifecycle()
   LaunchedEffect(Unit) { if (state == null) drafts.start() }
@@ -245,9 +252,10 @@ fun TrackJobScreen(onBack: () -> Unit, onAdded: (SavedJob, Change) -> Unit) {
       scope.launch {
         failure {
           var saved: SavedJob? = null
-          val change = phone.change(listOf(job.id)) { add(job).also { saved = it.value } }
+          val change = phone?.change(listOf(job.id)) { add(job).also { saved = it.value } }
+          val added = saved ?: repo.add(NewJob(job.id, address, job.posting.ifEmpty { null }, job.title.ifEmpty { null }, job.company.ifEmpty { null }, job.location.ifEmpty { null }, job.salary.ifEmpty { null }, job.deadline))
           drafts.clear()
-          onAdded(saved!!, change)
+          onAdded(added, change)
         }?.let { undo.tell("Not added: $it", problem = true) }
         busy = false
       }

@@ -79,16 +79,17 @@ private fun ReasonField(reason: String, onChange: (String) -> Unit) = CocoTextFi
   keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 )
 
-/** On this phone alone a job is there because the person put it there, so they can also delete it. */
+/** Without an assistant: the status, and on this phone alone also deleting. */
 @Composable
-private fun trackerActions(jobs: List<JobSummary>, chosen: List<JobSummary>, selection: ListSelection, phone: PhoneData): List<SelectionAction> {
+private fun trackerActions(jobs: List<JobSummary>, chosen: List<JobSummary>, selection: ListSelection): List<SelectionAction> {
   val undo = LocalUndo.current
+  val phone = phoneAlone()
   var choosing by remember { mutableStateOf(false) }
-  if (choosing) StatusSheet(chosen, phone) { choosing = false; selection.clear() }
-  return listOf(
+  if (choosing) StatusSheet(chosen) { choosing = false; selection.clear() }
+  return listOfNotNull(
     selection.allAction(jobs.map { it.id }),
     SelectionAction("Status", Icons.Outlined.Flag) { choosing = true },
-    SelectionAction("Delete", Icons.Outlined.Delete) {
+    if (phone == null) null else SelectionAction("Delete", Icons.Outlined.Delete) {
       val ids = chosen.map { it.id }
       undo.each(listOf(ids), if (ids.size == 1) "Deleted" else "${jobCount(ids.size)} deleted", "Not deleted") { phone.change(it) { delete(it) } }
       selection.clear()
@@ -108,7 +109,7 @@ fun rememberJobActions(jobs: List<JobSummary>, selection: ListSelection, repo: J
   val undo = LocalUndo.current
   var asking by remember { mutableStateOf<Asking?>(null) }
   val chosen = jobs.filter { it.id in selection }
-  phoneAlone()?.let { return trackerActions(jobs, chosen, selection, it) }
+  if (!assisted()) return trackerActions(jobs, chosen, selection)
 
   fun set(targets: List<JobSummary>, status: String, reason: String, done: String) {
     val rest = chosen.size - targets.size

@@ -118,7 +118,7 @@ private fun WorkFields(d: EntryData, hours: String, onHours: (String) -> Unit, o
   Line(d.location.orEmpty(), { onChange(d.copy(location = it)) }, "Place")
   Summary(d, onChange)
   Logo(d, onChange)
-  Line(d.reference.orEmpty(), { onChange(d.copy(reference = it)) }, "Who can be asked about it", hint = "A name and how to reach them. Agents never see it")
+  Line(d.reference.orEmpty(), { onChange(d.copy(reference = it)) }, "Who can be asked about it", hint = "A name and how to reach them. It is never on a CV, and an assistant never sees it")
 }
 
 @Composable

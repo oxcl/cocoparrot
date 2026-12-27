@@ -105,7 +105,7 @@ fun TodoCard(item: TodayItem, open: Boolean, onToggle: () -> Unit, go: (NavKey) 
             }
           }
           FOLLOW_UP -> {
-            item.data.submittedAt?.let { if (phoneAlone() != null) Fact("Applied", bothDates(dayIso(it))) else Fact("Submitted", momentText(it, use24Hour())) }
+            item.data.submittedAt?.let { if (!assisted()) Fact("Applied", bothDates(dayIso(it))) else Fact("Submitted", momentText(it, use24Hour())) }
             item.data.contacts.forEach { Inset("Person there") { ContactFacts(it) } }
             Done(item, "I followed up")
             Buttons {
@@ -190,7 +190,6 @@ private fun ColumnScope.Answering(item: TodayItem, go: (NavKey) -> Unit) {
 @Composable
 private fun Deadline(item: TodayItem, go: (NavKey) -> Unit) {
   val job = item.job ?: return
-  val phone = phoneAlone() ?: return
   var applying by rememberSaveable { mutableStateOf(false) }
   item.data.deadline?.let { Fact("Apply until", bothDates(it)) }
   item.data.url?.let { OpenOnItsSite(it) }
@@ -199,7 +198,7 @@ private fun Deadline(item: TodayItem, go: (NavKey) -> Unit) {
     Doing(item, "dismiss", "I won't apply", "Closed")
     OpenItsJob(item, go)
   }
-  if (applying) AppliedDialog(listOf(JobSummary(job.id, job.title, job.company, url = job.url)), phone) { applying = false }
+  if (applying) AppliedDialog(listOf(JobSummary(job.id, job.title, job.company, url = job.url))) { applying = false }
 }
 
 /** The page of the job, or of its form. */

@@ -37,6 +37,9 @@ export async function listAgents(env: AppEnv): Promise<AgentInfo[]> {
 
 export const countAgents = async (env: AppEnv): Promise<number> => (await env.DB.prepare("SELECT COUNT(*) AS n FROM agents WHERE revoked_at IS NULL").first<number>("n"))!;
 
+/** Whether an assistant works here. Without one Coco Jobs is a job tracker, and says nothing of what only assistants do. */
+export const isAssisted = async (env: AppEnv): Promise<boolean> => (await countAgents(env)) > 0;
+
 /** The names history uses for who isn't an agent. */
 const TAKEN = ["owner", "system", "coco"];
 

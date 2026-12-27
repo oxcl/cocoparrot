@@ -62,7 +62,8 @@ fun ActivityCard(row: Activity, onOpen: (Activity) -> Unit) = ItemCard(
 @Composable
 fun HistoryScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
   var filter by rememberSaveable { mutableStateOf("all") }
-  FeedScreen("Activity", filter, null, go, onBack) { item(key = "filters") { ChipChoice(null, ACTIVITY_FILTERS, filter) { filter = it } } }
+  val assisted = assisted()
+  FeedScreen("Activity", filter, null, go, onBack) { if (assisted) item(key = "filters") { ChipChoice(null, ACTIVITY_FILTERS, filter) { filter = it } } }
 }
 
 /** One round of an agent's work: what it was for, what came out of it, and everything it did. */

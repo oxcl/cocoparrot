@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.PersistableBundle
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -61,12 +63,19 @@ fun AgentsScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
   val known by control.agents.collectAsStateWithLifecycle()
   val error = rememberLoading(Unit) { control.refreshAgents() }
   val time = use24Hour()
-  ListScreen("Agents", onBack, error) {
-    val (revoked, live) = known?.agents.orEmpty().partition { it.revokedAt != null }
+  val (revoked, live) = known?.agents.orEmpty().partition { it.revokedAt != null }
+  val none = known != null && live.isEmpty()
+  ListScreen(if (none) "Assistants" else "Agents", onBack, error) {
+    if (none) {
+      item { WhatAssistantsDo() }
+      item { PrimaryButton(onClick = { go(OpenConnect) }, modifier = Modifier.fillMaxWidth()) { Text("Connect an assistant") } }
+      item { SecondaryButton(onClick = { go(EditAgent()) }, modifier = Modifier.fillMaxWidth()) { Text("Use a key instead") } }
+    } else {
     item { SectionHeading("At work", addLabel = "Add") { go(EditAgent()) } }
-    if (live.isEmpty()) item { Hint(if (known != null) "No agents yet. Connect ChatGPT, Claude or another assistant through MCP, or add an agent and give its key to the assistant." else if (error == null) "Loading…" else "Not loaded yet.", Modifier.padding(horizontal = 4.dp)) }
+    if (live.isEmpty()) item { Hint(if (error == null) "Loading…" else "Not loaded yet.", Modifier.padding(horizontal = 4.dp)) }
     items(live, key = { it.id }) { a -> AgentCard(a, time) { go(EditAgent(a.id)) } }
     item { ItemCard("Connect through MCP", { go(OpenConnect) }, snippet = "For ChatGPT, Claude and others: they sign in here, so there is no key to copy.") }
+    }
     if (revoked.isNotEmpty()) item { SectionHeading("Revoked") }
     items(revoked, key = { it.id }) { a ->
       PaddedCard {
@@ -75,6 +84,37 @@ fun AgentsScreen(go: (NavKey) -> Unit, onBack: () -> Unit) {
       }
     }
   }
+}
+
+private val ABILITIES = listOf(
+  "Look for new jobs that fit what you want",
+  "Say which ones suit you, and why",
+  "Find out about the company and the people there",
+  "Prepare your CV, a letter and the answers for the form",
+)
+
+/** What an assistant is good for, while there is none. The web says the same (web/agents.tsx). */
+@Composable
+private fun WhatAssistantsDo() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  Hint("Coco Jobs works without one. If you use Claude, ChatGPT or another assistant, you can let it work on your job hunt.", Modifier.padding(horizontal = 4.dp))
+  PaddedCard {
+    Text("What it can do", style = MaterialTheme.typography.titleMedium)
+    ABILITIES.forEach { Point { Text(it) } }
+    Text("It runs in your own Claude, ChatGPT or other account, and you choose what it may do. It can't send an application: that stays with you.")
+    Hint("Once one is connected, Coco Jobs also shows what it did, what it looks for and what it needs from you. When you remove the last one, all of that goes again.")
+  }
+}
+
+/** The way to [WhatAssistantsDo] from the settings. */
+@Composable
+fun AssistantsEntry(onOpen: () -> Unit) = ItemCard("Assistants", onOpen, snippet = "Let Claude, ChatGPT or another assistant find jobs and prepare applications. Nothing here needs one.")
+
+/** The same without a server, which is where an assistant works. */
+@Composable
+fun AssistantsWithoutServer(onSetUp: () -> Unit, onBack: () -> Unit) = ListScreen("Assistants", onBack) {
+  item { WhatAssistantsDo() }
+  item { Hint("An assistant works on a server, not on this phone. You can have one of your own at Cloudflare, and the app sets it up for you. Your jobs move there.", Modifier.padding(horizontal = 4.dp)) }
+  item { PrimaryButton(onClick = onSetUp, modifier = Modifier.fillMaxWidth()) { Text("Set up a server") } }
 }
 
 /** An agent at work: when it was last seen and what it may do. */

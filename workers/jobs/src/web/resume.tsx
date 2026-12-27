@@ -84,7 +84,7 @@ async function resumePage(c: Ctx): Promise<Response> {
 			head: {
 				back: { href: "/profile", label: "Profile" },
 				lead: <IconTile name="file" size="l" />,
-				about: [r.headline, r.email && `Shows ${r.email}`, r.general ? "Sent where no other fits, and what agents start from when they make a CV for a job." : null, where(r)].filter(Boolean).map((l) => <div>{l}</div>),
+				about: [r.headline, r.email && `Shows ${r.email}`, r.general ? "Sent where no other fits, and what a CV for a job starts from." : null, where(r)].filter(Boolean).map((l) => <div>{l}</div>),
 				actions: (
 					<>
 						<Button href={`${path}/edit`} icon="edit">
@@ -135,7 +135,7 @@ async function formPage(c: Ctx): Promise<Response> {
 		{ title: r ? "Change the resume" : "New resume", path, section: "profile", head: { back } },
 		<Form action={path} card>
 			{!r && <input type="hidden" name="id" value={newId()} />}
-			<Line name="name" label="What you call it" value={r?.name} hint="Only you and the agents see this name." maxlength={100} required />
+			<Line name="name" label="What you call it" value={r?.name} hint="It is never on the resume itself." maxlength={100} required />
 			<Line name="headline" label="Title" value={r?.headline} hint="Under your name, like “Backend Developer”" maxlength={120} />
 			<Choice name="introId" label="Introduction" value={r?.introId ?? ""} options={[["", "None"], ...basics.intros.map((i) => [i.id, i.label || plainWords(i.text).slice(0, 60)] as const)]} />
 			{!r?.general && <Line name="path" label="Page on your website" value={r?.path} placeholder="/backend" hint="Leave it empty when it isn't on your website." maxlength={100} />}

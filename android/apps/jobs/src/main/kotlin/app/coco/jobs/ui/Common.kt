@@ -72,6 +72,17 @@ val LocalServer = staticCompositionLocalOf<ServerData> { error("No ServerData pr
 /** The jobs on this phone when they are only there, so that a screen leaves out what takes a server; else null. */
 @Composable
 fun phoneAlone(): PhoneData? = LocalData.current as? PhoneData
+
+/**
+ * Whether an assistant works on the jobs. Without one the app is a job tracker and says nothing of what only assistants
+ * do; nothing is lost, and it is all there again with the next one. Until the server has said which there are: yes.
+ */
+@Composable
+fun assisted(): Boolean {
+  val server = LocalData.current as? ServerData ?: return false
+  val agents by server.control.agents.collectAsStateWithLifecycle()
+  return agents?.agents?.any { it.revokedAt == null } ?: true
+}
 val LocalDrafts = staticCompositionLocalOf<Drafts> { error("No Drafts provided") }
 val LocalNewJob = staticCompositionLocalOf<NewJobDraft> { error("No NewJobDraft provided") }
 
@@ -161,7 +172,7 @@ fun Waiting(error: String?, modifier: Modifier = Modifier) = Box(modifier.fillMa
 /** Whether an entry may be on a CV, with what that means. */
 @Composable
 fun OnCvSwitch(on: Boolean, onChange: (Boolean) -> Unit) =
-  SwitchRow(ON_CV, on, onChange, note = "Switched off, it never goes on a CV you send. Agents still read it, for example to fill in a form that asks for your full history.")
+  SwitchRow(ON_CV, on, onChange, note = "Switched off, it never goes on a CV you send. An assistant still reads it, for example to fill in a form that asks for your full history.")
 
 /** An entry as it is offered in a menu: its title and, below it, a word about it. */
 data class EntryOption(val id: String, val title: String, val about: String)

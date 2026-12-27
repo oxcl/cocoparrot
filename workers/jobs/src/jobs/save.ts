@@ -22,7 +22,7 @@ const MUST_SEND = ["url", "company", "title", "location", "posting", "source"];
 function readJob(caller: Caller, body: Fields): { facts: Fields; source: string } {
 	const sent = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== null && v !== ""));
 	if (isOwner(caller)) {
-		if (!sent.url && !sent.posting) throw new HttpError(400, "Send the url of the job, or its posting as text");
+		if (!sent.url && !sent.posting && !sent.title && !sent.company) throw new HttpError(400, "Give the title of the job, its company, its link or the text of its ad");
 	} else {
 		const missing = MUST_SEND.filter((name) => sent[name] === undefined);
 		if (missing.length) {
