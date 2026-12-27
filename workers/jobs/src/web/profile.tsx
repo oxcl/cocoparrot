@@ -130,7 +130,7 @@ export async function profilePage(c: Ctx): Promise<Response> {
 	const resumes = await listResumes(c.env);
 	return show(
 		c,
-		{ title: "Profile", path: "/profile", section: "profile", head: { about: "What is true about you. Agents make CVs and answers from it." } },
+		{ title: "Profile", path: "/profile", section: "profile", head: { about: c.var.assisted ? "What is true about you. Agents make CVs and answers from it." : "What is true about you. Your resumes are made from it." } },
 		<>
 			<BasicsCard b={basics} />
 			<Columns
@@ -182,7 +182,7 @@ export async function profilePage(c: Ctx): Promise<Response> {
 						</Section>
 					);
 				})}
-				<MaterialSection title={IN_GENERAL} material={general} entryId={null} about="Things about you that belong to no single entry. Agents read them too." />
+				<MaterialSection title={IN_GENERAL} material={general} entryId={null} about="Things about you that belong to no single entry. An assistant reads them too." />
 			</Columns>
 		</>,
 	);
@@ -243,7 +243,7 @@ async function introPage(c: Ctx): Promise<Response> {
 		<>
 			<Form action={path} card>
 				{!intro && <input type="hidden" name="id" value={newId()} />}
-				<Line name="label" label="What it is for" value={intro?.label} hint="Only you and the agents see this name." maxlength={100} />
+				<Line name="label" label="What it is for" value={intro?.label} hint="It is never on a CV." maxlength={100} />
 				<Area name="text" label="A few sentences about you" hint={MARKS} value={intro?.text} rows={8} required marks />
 				<FormEnd save="Save the introduction" cancel="/profile" />
 			</Form>

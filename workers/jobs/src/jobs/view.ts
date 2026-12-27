@@ -1,6 +1,7 @@
 // Jobs as they are read: one with everything about it, and the lists of the Jobs tab.
 import { decodeCursor, encodeCursor, normalize, parse } from "@coco/items";
 import { jobActivity, type Activity } from "../activity";
+import { isAssisted } from "../agents";
 import { isOwner, type Caller } from "../caller";
 import { getResearch, type Contact, type Research } from "../companies";
 import { HttpError, type AppEnv } from "../lib";
@@ -75,6 +76,7 @@ export interface Job extends JobSummary {
 }
 
 export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
+	if (["found", "shortlisted", "preparing"].includes(r.status) && !(await isAssisted(env))) return "Apply, then press “I applied”.";
 	const work = await env.DB.prepare("SELECT status FROM work WHERE status IN ('waiting', 'claimed', 'failed') AND (job_id = ? OR company_id = ?)").bind(r.id, r.status === "shortlisted" ? r.company_id : null).first<string>("status");
 	if (work === "failed") {
 		const asks = await env.DB.prepare("SELECT 1 FROM items JOIN work ON work.id = items.ref_id WHERE items.type = 'failed' AND items.state = 'open' AND (work.job_id = ? OR work.company_id = ?)").bind(r.id, r.company_id).first();

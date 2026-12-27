@@ -74,7 +74,6 @@ fun ControlTab(go: (NavKey) -> Unit) {
     item {
       Section(Icons.Outlined.SmartToy, "Agents", { go(OpenAgents) }) {
         val live = agents?.agents.orEmpty().filter { it.revokedAt == null }
-        if (live.isEmpty()) About("None yet. Make one and give its key to the assistant that will work for you.")
         live.forEach { a ->
           Column {
             Text(a.name, style = MaterialTheme.typography.titleSmall)

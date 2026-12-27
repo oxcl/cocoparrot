@@ -53,7 +53,7 @@ export function MaterialSection({ title, material, entryId, about }: { title: st
 					<Area
 						name="text"
 						label="What happened"
-						hint="Anything true about it: what you did, how, for whom, with what result. It doesn't have to be well written; agents take from it, and you write what goes on a CV."
+						hint="Anything true about it: what you did, how, for whom, with what result. It doesn't have to be well written: it is what your CV is written from."
 						rows={10}
 						required
 					/>
@@ -210,7 +210,7 @@ function Documents({ e }: { e: EntryDetails }) {
 					end={<Act action={`/profile/documents/${d.id}/delete`} label="Delete" icon="trash" />}
 				/>
 			))}
-			{!e.documents.length && <p class="muted">Certificates, letters and the like, up to 20 MB each. Agents never get the files.</p>}
+			{!e.documents.length && <p class="muted">Certificates, letters and the like, up to 20 MB each. An assistant never gets the files.</p>}
 			<Fold label="Add a document" icon="plus" button open={useRefused(action)}>
 				<Form action={action} files card>
 					<input type="hidden" name="id" value={newId()} />
@@ -243,7 +243,7 @@ const Work = ({ d }: { d: Fields }) => (
 		<Line name="location" label="Place" value={d.location as string} maxlength={200} />
 		<Summary d={d} />
 		<Logo d={d} />
-		<Area name="reference" label="Who can be asked" value={d.reference as string} hint="Agents never see this person, and they are never on a CV." rows={3} />
+		<Area name="reference" label="Who can be asked" value={d.reference as string} hint="They are never on a CV, and an assistant never sees them." rows={3} />
 	</>
 );
 
@@ -383,7 +383,7 @@ async function entryPage(c: Ctx): Promise<Response> {
 									<Pills>
 										<OffCvPill />
 									</Pills>
-									<p class="muted">It never goes on a CV you send. Agents still read it.</p>
+									<p class="muted">It never goes on a CV you send. An assistant still reads it.</p>
 								</>
 							)}
 							{(summary || notes) && <Prose><Marked>{[summary, notes].filter(Boolean).join("\n\n")}</Marked></Prose>}
@@ -400,7 +400,7 @@ async function entryPage(c: Ctx): Promise<Response> {
 													value: (
 														<>
 															{reference}
-															<small>Agents never see this person.</small>
+															<small>An assistant never sees this person.</small>
 														</>
 													),
 													icon: "user" as const,
@@ -416,7 +416,7 @@ async function entryPage(c: Ctx): Promise<Response> {
 			}
 		>
 			<Bullets e={e} general={general} />
-			<MaterialSection title="Material" material={e.material} entryId={e.id} about="Nothing yet. Write what you did there; agents take from it when they prepare a CV." />
+			<MaterialSection title="Material" material={e.material} entryId={e.id} about="Nothing yet. Write what you did there: your CV is written from it." />
 		</Columns>,
 	);
 }

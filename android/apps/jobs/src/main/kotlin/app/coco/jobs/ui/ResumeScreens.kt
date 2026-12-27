@@ -94,7 +94,7 @@ fun ResumeScreen(resumeId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
         title = resume.headline.ifBlank { "No title yet" },
         onClick = { go(EditResume(resumeId)) },
         snippet = listOfNotNull(
-          "Sent where no other fits, and what agents start from when they make a CV for a job.".takeIf { resume.general },
+          "Sent where no other fits, and what a CV for a job starts from.".takeIf { resume.general },
           pageText(resume),
           resume.email.ifBlank { null }?.let { "Shows $it" },
           "Tap to change the title, the introduction and the languages.",
@@ -184,7 +184,7 @@ fun ResumeFormScreen(resumeId: String?, onBack: () -> Unit, onAdded: (String) ->
     var r by rememberDraft(Resume.serializer()) { existing ?: Resume(newId(), sections = SECTIONS.map { it.first }) }
 
     PaddedCard {
-      Line(r.name, { r = r.copy(name = it) }, "What you call it", hint = "Only you and the agents see this name")
+      Line(r.name, { r = r.copy(name = it) }, "What you call it", hint = "It is never on the resume itself")
       Line(r.headline, { r = r.copy(headline = it) }, "Title", hint = "Under your name, like Backend Developer")
       val none = "" to "None"
       val intros = listOf(none) + basics.intros.map { it.id to it.label.ifBlank { preview(plainWords(it.text), 60) } }

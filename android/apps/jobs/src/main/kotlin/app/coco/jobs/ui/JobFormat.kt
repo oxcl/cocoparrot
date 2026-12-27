@@ -47,7 +47,7 @@ val JOB_STATUSES = listOf(
 
 /** What a status is called here: fewer of them on a phone without a server. */
 @Composable
-fun statusLabel(id: String): String = if (phoneAlone() != null) trackerStatus(id).label else jobStatus(id).label
+fun statusLabel(id: String): String = if (assisted()) jobStatus(id).label else trackerStatus(id).label
 
 fun jobStatus(id: String): JobStatus = JOB_STATUSES.firstOrNull { it.id == id } ?: JobStatus(id, id, "")
 

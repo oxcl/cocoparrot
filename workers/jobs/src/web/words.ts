@@ -29,7 +29,7 @@ export const ENTRY_TYPES: readonly { id: EntryType; one: string; many: string; i
 ];
 
 /** The one switch of an entry. */
-export const ON_CV = { label: "Can be on my CV", meaning: "Switched off, it never goes on a CV you send. Agents still read it, for example to fill in a form that asks for your full history." };
+export const ON_CV = { label: "Can be on my CV", meaning: "Switched off, it never goes on a CV you send. An assistant still reads it, for example to fill in a form that asks for your full history." };
 
 export const PROJECT_STATUSES: readonly Pair[] = [["idea", "Idea"], ["in_progress", "In progress"], ["shipped", "Shipped"]];
 export const CERTIFICATES: readonly Pair[] = [["none", "None"], ["expected", "Expected"], ["received", "Received"]];
@@ -88,10 +88,28 @@ export const JOB_STATUSES: readonly { id: Status; label: string; tone: Tone; mea
 	{ id: "skipped", tone: "neutral", label: "Skipped", meaning: "You don't want it. Nothing more is done for it." },
 	{ id: "closed", tone: "neutral", label: "Closed", meaning: "It is over, or the job is gone. Nothing more is done for it." },
 ];
+/** How far a job is when only the owner works on it: the same statuses, fewer of them and in plain words. The app has the same (TrackerFormat.kt). */
+const TRACKER_STATUSES: typeof JOB_STATUSES = [
+	{ id: "found", tone: "neutral", label: "Saved", meaning: "You may apply for it." },
+	{ id: "submitted", tone: "blue", label: "Applied", meaning: "You sent your application." },
+	{ id: "interview", tone: "green", label: "Interview", meaning: "They want to talk to you." },
+	{ id: "offer", tone: "green", label: "Offer", meaning: "They want you." },
+	{ id: "rejected", tone: "red", label: "Rejected", meaning: "They said no." },
+	{ id: "closed", tone: "neutral", label: "Closed", meaning: "It is over, or you don't want it any more." },
+];
+const trackerStatus = (id: Status): Status => (["shortlisted", "preparing", "ready"].includes(id) ? "found" : id === "skipped" ? "closed" : id);
+/** The statuses to choose from. */
+export const statusesFor = (assisted: boolean) => (assisted ? JOB_STATUSES : TRACKER_STATUSES);
+/** A status as it is shown. */
+export const statusFor = (assisted: boolean, id: Status) => statusesFor(assisted).find((s) => s.id === (assisted ? id : trackerStatus(id)))!;
+
 export const statusTone = (id: Status): Tone => JOB_STATUSES.find((s) => s.id === id)!.tone;
 export const statusName = (id: string): string => JOB_STATUSES.find((s) => s.id === id)?.label ?? id;
 
 export const JOB_FILTERS = [["active", "Active"], ["submitted", "Submitted"], ["skipped", "Skipped"], ["closed", "Closed"]] as const;
+/** The lists to choose from. What was skipped while there was an assistant can still be found. */
+export const filtersFor = (assisted: boolean, counts: Record<string, number>): readonly Pair[] =>
+	assisted ? JOB_FILTERS : [["active", "Saved"], ["submitted", "Applied"], ...(counts.skipped ? [["skipped", "Skipped"] as const] : []), ["closed", "Closed"]];
 /** The list a job is in. */
 export const filterOf = (status: Status): string => (["submitted", "interview", "offer"].includes(status) ? "submitted" : status === "skipped" ? "skipped" : ["rejected", "closed"].includes(status) ? "closed" : "active");
 
@@ -101,7 +119,7 @@ export const canSkip = (j: Pick<JobSummary, "status">): boolean => ["found", "sh
 export const canBringBack = (j: Pick<JobSummary, "status">): boolean => ["skipped", "rejected", "closed"].includes(j.status);
 
 /** What a job is called, whatever is known about it. */
-export const jobTitle = (j: { title: string; url: string | null }): string => j.title || (isWebAddress(j.url) ? `A job on ${hostOf(j.url)}` : "A job added as text");
+export const jobTitle = (j: { title: string; url: string | null; company?: string }): string => j.title || (j.company ? `A job at ${j.company}` : isWebAddress(j.url) ? `A job on ${hostOf(j.url)}` : "A job added as text");
 
 const UNKNOWN = "unknown";
 /** The word "unknown" as a sentence of its own. */

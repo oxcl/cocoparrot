@@ -104,7 +104,7 @@ describe("saving a job", () => {
 		const first = await call(t, "POST", "/jobs", { url: null, posting: words });
 		expect(first.data.job).toMatchObject({ url: null, posting: words, needsDetails: true });
 		expect((await call(t, "POST", "/jobs", { posting: words })).data).toMatchObject({ duplicate: true, job: { id: first.data.job.id } });
-		expect((await call(t, "POST", "/jobs", {})).data.error).toBe("Send the url of the job, or its posting as text");
+		expect((await call(t, "POST", "/jobs", {})).data.error).toBe("Give the title of the job, its company, its link or the text of its ad");
 	});
 
 	it("answers a retry of the owner's app without calling it a duplicate", async () => {

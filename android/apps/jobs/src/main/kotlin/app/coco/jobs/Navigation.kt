@@ -23,6 +23,7 @@ import app.coco.jobs.ui.ActivityScreen
 import app.coco.jobs.ui.AddJobScreen
 import app.coco.jobs.ui.AgentScreen
 import app.coco.jobs.ui.AgentsScreen
+import app.coco.jobs.ui.AssistantsWithoutServer
 import app.coco.jobs.ui.BasicsScreen
 import app.coco.jobs.ui.BulletScreen
 import app.coco.jobs.ui.ConnectScreen
@@ -62,6 +63,7 @@ import app.coco.jobs.ui.TodayTab
 import app.coco.jobs.ui.TrackJobScreen
 import app.coco.jobs.ui.UndoBar
 import app.coco.jobs.ui.WebsiteHookScreen
+import app.coco.jobs.ui.assisted
 import app.coco.jobs.ui.phoneAlone
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
@@ -175,6 +177,7 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
   val scope = rememberCoroutineScope()
   val undo = remember(data) { UndoBar(SnackbarHostState(), scope, data::undo) }
   val phone = phoneAlone()
+  val assisted = assisted()
   // Signed in or out: the jobs are others, so what was open of them closes. A page of the account finishes what it does.
   var alone by rememberSaveable { mutableStateOf(phone != null) }
   LaunchedEffect(phone) {
@@ -215,13 +218,13 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
         entry<OpenJob> { JobScreen(it.jobId, go, back) }
         entry<EditJob> { JobFormScreen(it.jobId, back) }
         entry<OpenPosting> { PostingScreen(it.jobId, back) }
-        entry<EditNote> { if (phone != null || it.noteId == null) OwnNoteScreen(it.jobId, it.noteId, back) else NoteScreen(it.jobId, it.noteId, back) }
+        entry<EditNote> { if (!assisted || it.noteId == null) OwnNoteScreen(it.jobId, it.noteId, back) else NoteScreen(it.jobId, it.noteId, back) }
         entry<EditContact> { ContactScreen(it.jobId, it.contactId, back) }
         entry<AddJob> {
-          if (phone != null) TrackJobScreen(back) { saved, change ->
+          if (!assisted) TrackJobScreen(back) { saved, change ->
             back()
             go(OpenJob(saved.job.id))
-            if (saved.duplicate) undo.tell("This job was here already") else undo.offer("Added", change)
+            if (saved.duplicate) undo.tell("This job was here already") else if (change == null) undo.tell("Added") else undo.offer("Added", change)
           } else AddJobScreen(back, onAdded = { saved ->
             back()
             go(OpenJob(saved.job.id))
@@ -235,7 +238,7 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
         entry<EditSearch> { SearchWizardScreen(it.searchId, back) }
         entry<OpenSearchLists> { SearchListsScreen(go, back) }
         entry<EditSearchList> { SearchListScreen(it.field, back) }
-        entry<OpenAgents> { AgentsScreen(go, back) }
+        entry<OpenAgents> { if (phone != null) AssistantsWithoutServer({ go(OpenAccount) }, back) else AgentsScreen(go, back) }
         entry<EditAgent> { AgentScreen(it.agentId, go, back) }
         entry<OpenGuide> { GuideScreen(it.agentId, back) }
         entry<OpenConnect> { ConnectScreen(back) }

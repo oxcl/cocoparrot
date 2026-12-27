@@ -3,6 +3,7 @@ package app.coco.jobs.ui
 import app.coco.jobs.data.CLOSED
 import app.coco.jobs.data.FILTER_ACTIVE
 import app.coco.jobs.data.FILTER_CLOSED
+import app.coco.jobs.data.FILTER_SKIPPED
 import app.coco.jobs.data.FILTER_SUBMITTED
 import app.coco.jobs.data.FOUND
 import app.coco.jobs.data.INTERVIEW
@@ -35,7 +36,9 @@ fun trackerStatus(id: String): JobStatus = TRACKER_STATUSES.first {
   }
 }
 
-val TRACKER_FILTERS = listOf(FILTER_ACTIVE to "Saved", FILTER_SUBMITTED to "Applied", FILTER_CLOSED to "Closed")
+/** The lists of jobs with how many are in each. What was skipped while there was an assistant can still be found. */
+fun trackerFilters(counts: Map<String, Int>): List<Pair<String, String>> =
+  listOfNotNull(FILTER_ACTIVE to "Saved", FILTER_SUBMITTED to "Applied", (FILTER_SKIPPED to "Skipped").takeIf { (counts[FILTER_SKIPPED] ?: 0) > 0 }, FILTER_CLOSED to "Closed")
 
 /** A day (`YYYY-MM-DD`) as a moment in the middle of it, or at [hour]. */
 fun dayMillis(iso: String, hour: Int = 12, zone: ZoneId = ZoneId.systemDefault()): Long = LocalDate.parse(iso).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()

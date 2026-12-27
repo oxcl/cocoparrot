@@ -44,7 +44,7 @@ Sync with the web page and other phones, asked like in every app. The tracker's 
 Each step is released by itself and leaves the owner's app working.
 
 1. The tracker on the phone: local data, statuses, Today, reminders, first start without a server. **Done**, see below.
-2. Assistants as something one adds; what belongs to them is hidden until then, in the app and on the web.
+2. Assistants as something one adds; what belongs to them is hidden until then, in the app and on the web. **Done**, see below.
 3. Sync of local data, and the server without R2 (core:cloud: an optional bucket; ask the Coco Master Chief session).
 4. Interviews, files, overview, CSV, and the profile on the phone.
 
@@ -58,3 +58,17 @@ Each step is released by itself and leaves the owner's app working.
 - Reminders ring at 9:00: the day before a deadline and on the day, and when a follow-up is due.
 - Until step 3 the jobs are either on the phone or on the server. Signing in moves them there (`API.md`, "Jobs from the phone");
   signing out leaves them there. The set-up says so before it starts.
+
+## How it is built (step 2)
+
+- An assistant is there while at least one row of `agents` isn't revoked: `isAssisted(env)` in the worker, `assisted()` in the app (until the
+  server has said which there are: yes, so that nothing flickers for who has one). Nothing is deleted when the last one goes; hiding
+  is all that happens, and it is there again with the next.
+- Without one, on a server: the last tab is Settings instead of Control, with **Assistants** and Activity in it; jobs show the six
+  statuses, notes instead of the talk, and no verdict or priority; Skipped is a list only while something is in it. The web does the same.
+- Today leaves out what asks something for an assistant (`rewrite`, `answer`) or about one (`quiet`, `failed`): `OF_ASSISTANTS`.
+- A note is then a note: the AI doesn't read it, also not once there is an assistant.
+- The screens of the tracker are the same with and without a server. What only the phone can do until step 3: the day of applying, the
+  follow-up's day, deadlines in Today, people on a job, deleting a job, reminders through Coco Calendar.
+- Texts that are true either way ("An assistant never sees this person") aren't made twice.
+- Minimum pay and countries: a new server starts without any (migration 0003 dropped the ones 0001 began with).

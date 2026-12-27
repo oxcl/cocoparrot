@@ -17,6 +17,8 @@ const STAGES = {
 } as const satisfies Record<string, readonly Status[]>;
 
 export type ItemType = keyof typeof STAGES | "reply" | "confirmed" | "quiet" | "failed";
+/** What only means something while an assistant works here: it waits, unseen, until there is one again. */
+export const OF_ASSISTANTS: readonly ItemType[] = ["rewrite", "answer", "quiet", "failed"];
 export type Section = "todo" | "update";
 
 const list = (values: readonly string[]) => `(${values.map((v) => `'${v}'`).join(", ")})`;

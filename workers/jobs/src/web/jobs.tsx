@@ -12,8 +12,8 @@ import { entryNames } from "./activity";
 import { postedText } from "./dates";
 import { FactFields, factsIn, JobView, type JobPart } from "./job";
 import { StatusPill, VerdictPill } from "./pieces";
-import { onPost, show, ui, type Ctx, type Web } from "./view";
-import { canBringBack, canSkip, count, filterOf, JOB_FILTERS, JOB_STATUSES, jobTitle, known, priorityName, statusName, statusReason } from "./words";
+import { Assisted, onPost, show, ui, type Ctx, type Web } from "./view";
+import { canBringBack, canSkip, count, filtersFor, JOB_STATUSES, jobTitle, known, priorityName, statusesFor, statusFor, statusReason } from "./words";
 
 const NOTHING: Record<string, string> = {
 	active: "No jobs yet. The ones agents find, and the ones you add, will be here.",
@@ -22,9 +22,12 @@ const NOTHING: Record<string, string> = {
 	closed: "Nothing here yet. Rejected and closed jobs will be.",
 };
 
+const NOTHING_SAVED: Record<string, string> = { ...NOTHING, active: "No saved jobs. Add one you may apply for, or have applied for.", skipped: "No skipped jobs." };
+
 /** Title and posting date on the first line, then everything else, each on lines of its own and never cut. */
 function JobItem({ j, href, ticked, open }: { j: JobSummary; href: string; ticked: boolean; open?: "page" | "beside" }) {
 	const { zone } = useContext(View);
+	const assisted = useContext(Assisted);
 	const reason = statusReason(j);
 	return (
 		<PickItem
@@ -49,17 +52,29 @@ function JobItem({ j, href, ticked, open }: { j: JobSummary; href: string; ticke
 			{j.salary && <span class="muted">{known("Salary", j.salary)}</span>}
 			<Pills>
 				<StatusPill j={j} />
-				{j.verdict && <VerdictPill verdict={j.verdict} />}
-				{j.priority && <Pill>{priorityName(j.priority)}</Pill>}
+				{assisted && j.verdict && <VerdictPill verdict={j.verdict} />}
+				{assisted && j.priority && <Pill>{priorityName(j.priority)}</Pill>}
 			</Pills>
-			{(j.verdictLine || j.status === "found") && <span class="muted">{j.verdictLine || (j.needsDetails ? "An agent finds out the missing details" : "Not judged yet")}</span>}
+			{assisted && (j.verdictLine || j.status === "found") && <span class="muted">{j.verdictLine || (j.needsDetails ? "An agent finds out the missing details" : "Not judged yet")}</span>}
 			{reason && <span class="muted">{reason}</span>}
 		</PickItem>
 	);
 }
 
 /** What to do with the ticked jobs. */
-const JobActions = (at: { back: string; all: string; clear: string }) => (
+function JobActions(at: { back: string; all: string; clear: string }) {
+	if (!useContext(Assisted))
+		return (
+			<SelectionBar action="/jobs/change" {...at}>
+				<SelectionMenu icon="flag" label="Status">
+					<Choice name="status" label="Status" options={statusesFor(false).map((s) => [s.id, s.label] as const)} />
+					<Button kind="primary" name="to" value="chosen">
+						Change status
+					</Button>
+				</SelectionMenu>
+			</SelectionBar>
+		);
+	return (
 	<SelectionBar action="/jobs/change" {...at}>
 		<SelectionMenu icon="skip" label="Skip">
 			<Line name="skipReason" label="Reason, if you like" />
@@ -80,7 +95,8 @@ const JobActions = (at: { back: string; all: string; clear: string }) => (
 			</Button>
 		</SelectionMenu>
 	</SelectionBar>
-);
+	);
+}
 
 /** Which list is shown, and which part of it. An open job keeps it in its address, so that the list beside it stays the same. */
 export interface Where {
@@ -109,9 +125,9 @@ export async function jobsPage(c: Ctx, where: Where, job?: Job, part: JobPart = 
 	const list = (
 		<>
 			<ListHead title="Jobs" level={job ? 2 : 1}>
-				<TabLinks label="Which jobs" tabs={JOB_FILTERS.map(([id, label]) => ({ label, count: counts[id], href: listAt({ filter: id, q }), current: id === filter }))} />
+				<TabLinks label="Which jobs" tabs={filtersFor(c.var.assisted, counts).map(([id, label]) => ({ label, count: counts[id as keyof typeof counts], href: listAt({ filter: id, q }), current: id === filter }))} />
 			</ListHead>
-			{!jobs.length && <Empty>{q ? `Nothing here has “${q}” in its title, company, location or address.` : NOTHING[filter]}</Empty>}
+			{!jobs.length && <Empty>{q ? `Nothing here has “${q}” in its title, company, location or address.` : (c.var.assisted ? NOTHING : NOTHING_SAVED)[filter]}</Empty>}
 			<PickList>
 				{jobs.map((j) => (
 					<JobItem j={j} href={jobAt(j.id, where)} ticked={all} open={j.id === beside?.id ? (job ? "page" : "beside") : undefined} />
@@ -166,7 +182,7 @@ export async function changeStatus(c: Ctx, ids: readonly string[], to: Status, r
 	const fit = about ? jobs.filter(about.fits).map((j) => j.id) : ids;
 	if (!fit.length) throw new HttpError(409, about!.only);
 	const changed = await setStatus(c.env, c.var.owner, fit, to, reason, null);
-	const done = about?.done ?? `Now ${statusName(to).toLowerCase()}`;
+	const done = about?.done ?? `Now ${statusFor(c.var.assisted, to).label.toLowerCase()}`;
 	const left = ids.length - fit.length;
 	return `${ids.length > 1 ? `${done}: ${count(changed, "job")}` : done}${left ? `. ${left} not changed: ${about!.only.toLowerCase()}` : ""}`;
 }
@@ -180,16 +196,23 @@ async function newPage(c: Ctx): Promise<Response> {
 		{ title: "Add a job", path: "/jobs/new", section: "jobs", head: TO_JOBS },
 		<Form action="/jobs/new">
 			<input type="hidden" name="id" value={newId()} />
-			<Group title="The ad" about="Give the link to the job, or paste the whole text of its ad, or both. An agent finds out the rest and judges it.">
+			{!c.var.assisted && (
+				<Group title="The job" about="A title or a company is enough. Everything else can wait.">
+					<FactFields />
+				</Group>
+			)}
+			<Group title="The ad" about={c.var.assisted ? "Give the link to the job, or paste the whole text of its ad, or both. An agent finds out the rest and judges it." : "Ads disappear. Keep a copy for the interview."}>
 				<Line name="url" label="Link" placeholder="https://" inputmode="url" />
 				<Area name="posting" label="The text of the ad" rows={12} />
 			</Group>
+			{c.var.assisted && (
 			<Group title="What you know already" about="Leave out what you don't know.">
 				<Fold label="Title, company and more" open={more}>
 					<FactFields />
 					<Line name="source" label="Where you saw it" maxlength={200} />
 				</Fold>
 			</Group>
+			)}
 			<FormEnd save="Add the job" icon="plus" cancel="/jobs" />
 		</Form>,
 	);
@@ -205,7 +228,7 @@ export function jobListPages(web: Web): void {
 		async (c, form) => {
 			const facts = Object.fromEntries(Object.entries({ ...factsIn(form), source: textOf(form, "source") }).filter(([, v]) => v));
 			const { job, duplicate } = await saveJob(c.env, c.var.owner, { id: textOf(form, "id"), ...facts }, null);
-			return { to: `/jobs/${job.id}`, says: duplicate ? "This job was there already" : "Added. An agent judges it next." };
+			return { to: `/jobs/${job.id}`, says: duplicate ? "This job was there already" : c.var.assisted ? "Added. An agent judges it next." : "Added" };
 		},
 		newPage,
 	);

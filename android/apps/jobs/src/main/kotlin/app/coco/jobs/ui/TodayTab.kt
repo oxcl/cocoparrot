@@ -89,7 +89,7 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
         }
       },
       cards = true,
-      emptyText = if (nothing != null) null else emptyText(today),
+      emptyText = if (nothing != null) null else emptyText(today, assisted()),
       empty = nothing,
       state = list,
       header = {
@@ -121,9 +121,10 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
 }
 
 /** Said in place of the to-dos when there are none. */
-private fun emptyText(today: Today): String? = when {
+private fun emptyText(today: Today, assisted: Boolean): String? = when {
   today.remaining > 0 -> "These are done."
   today.top.isNotEmpty() -> null
   today.updates.isNotEmpty() -> "Nothing to do right now."
+  !assisted -> "Nothing is due. What there is to follow up on or to prepare for will be here."
   else -> "Nothing to do. When there is something to write, to send or to answer, it will be here, a few at a time."
 }

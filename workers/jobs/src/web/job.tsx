@@ -17,11 +17,16 @@ import { bothDates } from "./dates";
 import { Contacts, CvLink, FormAnswers, ItemCard } from "./item";
 import { changeStatus, jobsPage, whereIn } from "./jobs";
 import { StatusPill, VerdictPill, When } from "./pieces";
-import { onPost, show, type Ctx, type Web } from "./view";
-import { byWhom, canBringBack, canSkip, filterOf, jobFacts, JOB_STATUSES, jobTitle, priorityName, researchParts, sizeText, statusReason } from "./words";
+import { Assisted, onPost, show, type Ctx, type Web } from "./view";
+import { byWhom, canBringBack, canSkip, filterOf, jobFacts, JOB_STATUSES, jobTitle, priorityName, researchParts, sizeText, statusesFor, statusFor, statusReason } from "./words";
 
 /** The facts of a job but its address and posting, which come first where a job is added and last where it is changed. */
-export const FactFields = ({ job }: { job?: Job }) => (
+export function FactFields({ job }: { job?: Job }) {
+	// Without an assistant only what a person would write down themselves; what is there already can still be changed.
+	const assisted = useContext(Assisted);
+	const more = assisted || !!(job?.language || job?.visa);
+	const posted = assisted || !!job?.postedOn;
+	return (
 	<>
 		<Line name="title" label="Title" value={job?.title} maxlength={300} />
 		<Line name="company" label="Company" value={job?.company} maxlength={200} />
@@ -29,16 +34,19 @@ export const FactFields = ({ job }: { job?: Job }) => (
 			<Line name="location" label="Location" value={job?.location} maxlength={300} />
 			<Line name="salary" label="Salary" value={job?.salary} maxlength={500} />
 		</Beside>
+		{more && (
+			<Beside>
+				<Line name="language" label="Language" value={job?.language} maxlength={200} />
+				<Line name="visa" label="Visa" value={job?.visa} maxlength={1000} />
+			</Beside>
+		)}
 		<Beside>
-			<Line name="language" label="Language" value={job?.language} maxlength={200} />
-			<Line name="visa" label="Visa" value={job?.visa} maxlength={1000} />
-		</Beside>
-		<Beside>
-			<Line name="postedOn" label="Posted" type="date" value={job?.postedOn} hint={job?.postedOn && bothDates(job.postedOn)} />
+			{posted && <Line name="postedOn" label="Posted" type="date" value={job?.postedOn} hint={job?.postedOn && bothDates(job.postedOn)} />}
 			<Line name="deadline" label="Apply until" type="date" value={job?.deadline} hint={job?.deadline && bothDates(job.deadline)} />
 		</Beside>
 	</>
-);
+	);
+}
 
 /** The facts in a form, as the API takes them. */
 export function factsIn(form: FormData): Fields {
@@ -137,13 +145,14 @@ const Answers = ({ job }: { job: Job }) =>
 /** What was said about this job: by the owner, to Coco, who acts on it and answers here; and by the agents. */
 function Talk({ job }: { job: Job }) {
 	const action = `/jobs/${job.id}/notes`;
+	const assisted = useContext(Assisted);
 	return (
 		<>
-			<Section title="Talk to Coco">
+			<Section title={assisted ? "Talk to Coco" : "Notes"}>
 				{job.notes.map((n) => (
 					<Card class="pad">
 						<div class="muted">
-							{byWhom(n.addedBy)}, <When at={n.createdAt} />
+							{(assisted || n.addedBy !== "owner") && `${byWhom(n.addedBy)}, `}<When at={n.createdAt} />
 						</div>
 						<Prose>{n.text}</Prose>
 						{n.waiting && <p class="muted">Coco reads this within a minute or two. Open the page again for the answer.</p>}
@@ -155,13 +164,13 @@ function Talk({ job }: { job: Job }) {
 						</Actions>
 					</Card>
 				))}
-				{!job.notes.length && <p class="muted">Say what should be different on this resume or in an answer, what holds for every job like this one, or ask something. Coco does it and answers here.</p>}
+				{!job.notes.length && <p class="muted">{assisted ? "Say what should be different on this resume or in an answer, what holds for every job like this one, or ask something. Coco does it and answers here." : "What you want to remember about this job."}</p>}
 			</Section>
 			<Form action={action} card>
 				<input type="hidden" name="id" value={newId()} />
-				<Area name="text" label="Your message" rows={4} required />
-				<Button kind="primary" icon="send">
-					Send
+				<Area name="text" label={assisted ? "Your message" : "A new note"} rows={4} required />
+				<Button kind="primary" icon={assisted ? "send" : "plus"}>
+					{assisted ? "Send" : "Add the note"}
 				</Button>
 			</Form>
 		</>
@@ -173,6 +182,25 @@ function JobButtons({ job }: { job: Job }) {
 	const { path } = useContext(View);
 	const change = `/jobs/${job.id}/status`;
 	const edit = `/jobs/${job.id}/edit`;
+	const assisted = useContext(Assisted);
+	if (!assisted)
+		return (
+			<Actions>
+				{["found", "shortlisted", "preparing", "ready"].includes(job.status) && <Act action={`/jobs/${job.id}/submitted`} label="I applied" kind="primary" icon="check" />}
+				{canBringBack(job) && <Act action={change} fields={{ to: "found" }} label="Bring back" icon="undo" />}
+				{isWebAddress(job.url) && (
+					<Button href={job.url} away icon="away">
+						Open on {hostOf(job.url)}
+					</Button>
+				)}
+				<Button href={change} icon="flag">
+					Change status
+				</Button>
+				<Button href={edit} icon="edit">
+					Edit
+				</Button>
+			</Actions>
+		);
 	return (
 		<Actions>
 			{job.status === "found" && job.needsDetails && (
@@ -212,7 +240,6 @@ function JobButtons({ job }: { job: Job }) {
 	);
 }
 
-/** Everything about a job. `level` of its heading: 2 beside a list that has its own. */
 /** The parts of its page. */
 export type JobPart = "job" | "resume" | "talk";
 const PARTS: readonly (readonly [JobPart, string])[] = [
@@ -220,9 +247,14 @@ const PARTS: readonly (readonly [JobPart, string])[] = [
 	["resume", "Resume"],
 	["talk", "Talk to Coco"],
 ];
+/** Without an assistant there are notes in place of the talk, and a resume only when one was made before. */
+const partsOf = (job: Job, assisted: boolean): typeof PARTS => (assisted ? PARTS : PARTS.filter(([id]) => id !== "resume" || job.cv).map(([id, label]) => [id, id === "talk" ? "Notes" : label] as const));
+
+/** Everything about a job. `level` of its heading: 2 beside a list that has its own. */
 
 /** `at`: where a part of it is. */
 export function JobView({ job, names, level, back, part, at }: { job: Job; names: Map<string, string>; level: 1 | 2; back: Way; part: JobPart; at: (part: JobPart) => string }) {
+	const assisted = useContext(Assisted);
 	const reason = statusReason(job);
 	return (
 		<>
@@ -235,8 +267,8 @@ export function JobView({ job, names, level, back, part, at }: { job: Job; names
 			>
 				<Pills>
 					<StatusPill j={job} />
-					{job.verdict && <VerdictPill verdict={job.verdict} />}
-					{job.priority && <Pill>{priorityName(job.priority)}</Pill>}
+					{assisted && job.verdict && <VerdictPill verdict={job.verdict} />}
+					{assisted && job.priority && <Pill>{priorityName(job.priority)}</Pill>}
 					{reason && <span>{reason}</span>}
 				</Pills>
 				<Callout icon="flag" title="Next step">
@@ -245,7 +277,7 @@ export function JobView({ job, names, level, back, part, at }: { job: Job; names
 				<JobButtons job={job} />
 			</PageHead>
 
-			<TabLinks label="About this job" tabs={PARTS.map(([id, label]) => ({ label, href: at(id), current: id === part }))} />
+			<TabLinks label="About this job" tabs={partsOf(job, assisted).map(([id, label]) => ({ label, href: at(id), current: id === part }))} />
 			{part === "resume" ? <Resume job={job} /> : part === "talk" ? <Talk job={job} /> : <About job={job} names={names} />}
 		</>
 	);
@@ -254,6 +286,7 @@ export function JobView({ job, names, level, back, part, at }: { job: Job; names
 /** All of it but the resume and what was said. */
 function About({ job, names }: { job: Job; names: Map<string, string> }) {
 	const { research } = job;
+	const assisted = useContext(Assisted);
 	return (
 		<>
 			{!!job.items?.length && (
@@ -269,7 +302,7 @@ function About({ job, names }: { job: Job; names: Map<string, string> }) {
 					<Facts
 						facts={[
 							...jobFacts(job),
-							...(job.submittedAt ? [{ label: "Submitted", value: <When at={job.submittedAt} />, icon: "send" as const }] : []),
+							...(job.submittedAt ? [{ label: assisted ? "Submitted" : "Applied", value: <When at={job.submittedAt} />, icon: "send" as const }] : []),
 							...(job.followUpAt ? [{ label: "Follow up", value: <When at={job.followUpAt} />, icon: "clock" as const }] : []),
 						]}
 					/>
@@ -280,7 +313,7 @@ function About({ job, names }: { job: Job; names: Map<string, string> }) {
 							</div>
 						</Fold>
 					) : (
-						<p class="muted">The text of the ad isn't known yet.</p>
+						assisted && <p class="muted">The text of the ad isn't known yet.</p>
 					)}
 					{job.url && (
 						<p class="muted">
@@ -290,7 +323,7 @@ function About({ job, names }: { job: Job; names: Map<string, string> }) {
 				</Card>
 			</Section>
 
-			{job.verdict && (
+			{assisted && job.verdict && (
 				<Section title="Verdict">
 					<Card class="pad">
 						<Pills>
@@ -325,7 +358,7 @@ function About({ job, names }: { job: Job; names: Map<string, string> }) {
 				</Section>
 			)}
 
-			<Section title="Where it came from">
+			{(assisted || job.foundBy !== "owner") && <Section title="Where it came from">
 				<Card class="pad">
 					<Facts
 						facts={[
@@ -336,7 +369,7 @@ function About({ job, names }: { job: Job; names: Map<string, string> }) {
 						]}
 					/>
 				</Card>
-			</Section>
+			</Section>}
 
 			{!!job.activity?.length && (
 				<Section title="What happened" action={<a href={`/control/activity?job=${job.id}`}>All of it</a>}>
@@ -364,10 +397,10 @@ async function statusPage(c: Ctx): Promise<Response> {
 		c,
 		{ title: "Change status", path, section: "jobs", head: toJob(job) },
 		<Form action={path} back>
-			<Group title="Status" about="Set it as it is. What you or an agent did for the job so far stays.">
-				<Options name="status" label="Status" hideLabel value={[job.status]} options={JOB_STATUSES} />
+			<Group title="Status" about={c.var.assisted ? "Set it as it is. What you or an agent did for the job so far stays." : "How far it is."}>
+				<Options name="status" label="Status" hideLabel value={[statusFor(c.var.assisted, job.status).id]} options={statusesFor(c.var.assisted)} />
 			</Group>
-			<Group title="Why" about="It is shown with the status, and the agents read it.">
+			<Group title="Why" about={c.var.assisted ? "It is shown with the status, and the agents read it." : "It is shown with the status."}>
 				<Line name="reason" label="Reason, if you like" maxlength={1000} />
 			</Group>
 			<FormEnd save="Change status" cancel={`/jobs/${job.id}`} />
@@ -382,10 +415,10 @@ async function editPage(c: Ctx): Promise<Response> {
 		c,
 		{ title: "The facts", path, section: "jobs", head: toJob(job) },
 		<Form action={path}>
-			<Group title="The job" about="What was found out about it. Correct it here and everyone works with the right facts.">
+			<Group title="The job" about={c.var.assisted ? "What was found out about it. Correct it here and everyone works with the right facts." : "What you know about it. Nothing here is needed."}>
 				<FactFields job={job} />
 			</Group>
-			<Group title="The ad" about="Agents judge the job and write the application by its text.">
+			<Group title="The ad" about={c.var.assisted ? "Agents judge the job and write the application by its text." : "Ads disappear. Keep a copy for the interview."}>
 				<Line name="url" label="Web address" value={job.url} inputmode="url" />
 				<Area name="posting" label="The whole text of the ad" value={job.posting} rows={16} />
 			</Group>
@@ -446,7 +479,7 @@ export function jobPages(web: Web): void {
 	});
 	onPost(web, "/jobs/:id/submitted", async (c, form) => {
 		await setStatus(c.env, c.var.owner, [id(c)], "submitted", "", null);
-		return { to: here(c, form), says: "Marked as submitted. In a week Today reminds you to follow up." };
+		return { to: here(c, form), says: c.var.assisted ? "Marked as submitted. In a week Today reminds you to follow up." : "Applied. In a week Today reminds you to follow up." };
 	});
 
 	onPost(
@@ -454,7 +487,7 @@ export function jobPages(web: Web): void {
 		"/jobs/:id/notes",
 		async (c, form) => {
 			await say(c.env, c.var.owner, id(c), { id: textOf(form, "id"), text: textOf(form, "text") }, null);
-			return { to: `/jobs/${id(c)}/talk`, says: "Sent" };
+			return { to: `/jobs/${id(c)}/talk`, says: c.var.assisted ? "Sent" : "Note added" };
 		},
 		(c) => jobPage(c, id(c), "talk"),
 	);

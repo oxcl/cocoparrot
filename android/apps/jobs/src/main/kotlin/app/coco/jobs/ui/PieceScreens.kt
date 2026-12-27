@@ -50,7 +50,7 @@ fun MaterialScreen(entryId: String?, materialId: String?, onBack: () -> Unit) = 
       existing.source?.commit?.let { Hint("Commit: $it") }
       existing.source?.link?.let { OpenLink(it) }
     }
-  } else Hint("Anything true about it: what you did, how, for whom, with what result. It doesn't have to be well written; agents take from it, and you write what goes on a CV.")
+  } else Hint("Anything true about it: what you did, how, for whom, with what result. It doesn't have to be well written; it is what your CV is written from.")
   PaddedCard {
     LongText(text, { text = it }, "What happened")
     BelongsTo(about, entryOptions(profile.entries)) { about = it }

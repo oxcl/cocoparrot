@@ -179,7 +179,7 @@ fun EntryScreen(entryId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
       item { PaddedCard { OnCvSwitch(choosing ?: e.onCv, ::choose) } }
 
       item { SectionHeading("Material") }
-      if (e.material.isEmpty()) item { Hint("Nothing yet. Write what you did there; agents take from it when they prepare a CV.", Modifier.padding(horizontal = 4.dp)) }
+      if (e.material.isEmpty()) item { Hint("Nothing yet. Write what you did there; your CV is written from it.", Modifier.padding(horizontal = 4.dp)) }
       items(e.material.sortedByDescending { it.createdAt }, key = { it.id }) { m -> MaterialCard(m, selection) { go(EditMaterial(entryId, m.id)) } }
 
       item { SectionHeading("Bullets", addLabel = "Add") { go(EditBullet(entryId)) } }
@@ -207,7 +207,7 @@ fun EntryScreen(entryId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
           }
         }
       }
-      if (e.documents.isEmpty() && uploading == null) item { Hint("Certificates, letters and the like, up to 20 MB each. Agents never get the files.", Modifier.padding(horizontal = 4.dp)) }
+      if (e.documents.isEmpty() && uploading == null) item { Hint("Certificates, letters and the like, up to 20 MB each. An assistant never gets the files.", Modifier.padding(horizontal = 4.dp)) }
       items(e.documents, key = { it.id }) { d ->
         ItemCard(
           title = d.name,
@@ -245,7 +245,7 @@ private fun Facts(e: Entry, onEdit: () -> Unit) = PaddedCard {
   e.data.reference?.let {
     Inset("Who can be asked") {
       Text("Who can be asked: $it")
-      Hint("Agents never see this person.")
+      Hint("An assistant never sees this person.")
     }
   }
   SecondaryButton(onClick = onEdit, icon = Icons.Outlined.Edit) { Text("Change") }

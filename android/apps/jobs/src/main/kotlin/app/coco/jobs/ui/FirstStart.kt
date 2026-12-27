@@ -25,7 +25,7 @@ import app.coco.core.push.CocoPush
 import app.coco.jobs.JobsBrand
 
 /** What the notifications of a server are for. */
-const val NOTIFICATIONS_ABOUT = "You are told when there is something to write, a job is ready to submit, a follow-up is due, or an assistant failed or went quiet."
+const val NOTIFICATIONS_ABOUT = "You are told when a follow-up is due. With an assistant also when there is something to write, a job is ready to submit, or the assistant failed or went quiet."
 
 val ForNotices = notificationPermission("To tell you when something needs you, like an application that is ready to submit.") {
   // Only a server sends them; Coco Calendar rings what is on this phone.
@@ -56,7 +56,7 @@ val JobsOnboarding = Onboarding(
   permissions = listOf(ForNotices),
   syncs = SYNCS,
   serverNote = SERVER_NOTE,
-  ai = "answers what you write on a job",
+  ai = "answers what you write on a job, once an assistant is connected",
   notifications = NOTIFICATIONS_ABOUT,
 )
 

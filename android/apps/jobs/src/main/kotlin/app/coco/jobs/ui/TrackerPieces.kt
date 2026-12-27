@@ -34,6 +34,7 @@ import app.coco.core.ui.SectionHeading
 import app.coco.core.ui.SwitchRow
 import app.coco.jobs.EditContact
 import app.coco.jobs.EditNote
+import app.coco.jobs.data.BY_OWNER
 import app.coco.jobs.data.Contact
 import app.coco.jobs.data.DUE_HOUR
 import app.coco.jobs.data.FOLLOW_UP_DAYS
@@ -47,10 +48,11 @@ import java.time.LocalDate
 /** How far [jobs] are, to be changed with one touch; "Applied" asks when. [onDone] once it is said, or left. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatusSheet(jobs: List<JobSummary>, phone: PhoneData, onDone: () -> Unit) {
+fun StatusSheet(jobs: List<JobSummary>, onDone: () -> Unit) {
   val undo = LocalUndo.current
+  val repo = LocalData.current.jobs
   var applying by rememberSaveable { mutableStateOf(false) }
-  if (applying) return AppliedDialog(jobs, phone, onDone)
+  if (applying) return AppliedDialog(jobs, onDone)
   val current = jobs.map { trackerStatus(it.status).id }.distinct().singleOrNull()
   ModalBottomSheet(onDismissRequest = onDone) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -61,7 +63,7 @@ fun StatusSheet(jobs: List<JobSummary>, phone: PhoneData, onDone: () -> Unit) {
             current -> onDone()
             SUBMITTED -> applying = true
             else -> {
-              undo.setStatus(phone.jobs, jobs.map { it.id }, status.id, "", if (jobs.size == 1) "Status: ${status.label}" else "Status of ${jobCount(jobs.size)}: ${status.label}")
+              undo.setStatus(repo, jobs.map { it.id }, status.id, "", if (jobs.size == 1) "Status: ${status.label}" else "Status of ${jobCount(jobs.size)}: ${status.label}")
               onDone()
             }
           }
@@ -71,10 +73,15 @@ fun StatusSheet(jobs: List<JobSummary>, phone: PhoneData, onDone: () -> Unit) {
   }
 }
 
-/** Asks when the application for [jobs] was sent (today), and offers to be reminded of it. */
+/** Asks when the application for [jobs] was sent (today), and offers to be reminded of it. A server takes it as sent now, and reminds in a week. */
 @Composable
-fun AppliedDialog(jobs: List<JobSummary>, phone: PhoneData, onDone: () -> Unit) {
+fun AppliedDialog(jobs: List<JobSummary>, onDone: () -> Unit) {
   val undo = LocalUndo.current
+  val repo = LocalData.current.jobs
+  val phone = phoneAlone() ?: return FormDialog("Did you apply?", "Yes, I applied", onConfirm = {
+    undo.setStatus(repo, jobs.map { it.id }, SUBMITTED, "", if (jobs.size == 1) "Applied" else "Applied: ${jobCount(jobs.size)}")
+    onDone()
+  }, onDismiss = onDone) { Text("${jobs.singleOrNull()?.let(::jobTitle) ?: jobCount(jobs.size)}\n\nIn a week Today reminds you to follow up.") }
   val today = LocalDate.now()
   var on by rememberSaveable { mutableStateOf(today.toString()) }
   var remind by rememberSaveable { mutableStateOf(true) }
@@ -92,11 +99,18 @@ fun AppliedDialog(jobs: List<JobSummary>, phone: PhoneData, onDone: () -> Unit) 
   }
 }
 
-/** What the person keeps on a job: notes, people and what happened when. */
-fun LazyListScope.kept(job: Job, go: (NavKey) -> Unit) {
+/** What the person wants to remember about a job, and what an assistant noted while there was one. */
+fun LazyListScope.notes(job: Job, go: (NavKey) -> Unit) {
   item { SectionHeading("Notes") }
-  items(job.notes, key = { "note:${it.id}" }) { ItemCard(preview(it.text), onClick = { go(EditNote(job.id, it.id)) }, snippet = momentText(it.createdAt, use24Hour())) }
+  items(job.notes, key = { "note:${it.id}" }) {
+    ItemCard(preview(it.text), onClick = { go(EditNote(job.id, it.id)) }, snippet = (if (it.addedBy == BY_OWNER) "" else "${byWhom(it.addedBy)}, ") + momentText(it.createdAt, use24Hour()))
+  }
   item(key = "note") { SecondaryButton(onClick = { go(EditNote(job.id)) }, icon = Icons.Outlined.Add) { Text("Write a note") } }
+}
+
+/** What the person keeps on a job on this phone: notes, people and what happened when. */
+fun LazyListScope.kept(job: Job, go: (NavKey) -> Unit) {
+  notes(job, go)
   item { SectionHeading("People") }
   items(job.contacts, key = { "contact:${it.id}" }) { PaddedCard(onClick = { go(EditContact(job.id, it.id)) }) { ContactFacts(it) } }
   item(key = "contact") { SecondaryButton(onClick = { go(EditContact(job.id)) }, icon = Icons.Outlined.Add) { Text("Add a person") } }

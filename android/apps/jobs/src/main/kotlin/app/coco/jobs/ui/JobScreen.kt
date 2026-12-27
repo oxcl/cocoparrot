@@ -80,7 +80,8 @@ private enum class JobPart(val label: String) { Job("Job"), Resume("Resume"), Ta
 /**
  * Everything about one job, in the order that serves before an interview: where it stands, why it fits, what they ask
  * for, who they are, whom to talk to, the answers to their form; then where it came
- * from and what happened. The resume for it and the talk about it with Coco are tabs of their own.
+ * from and what happened. The resume for it and the talk about it with Coco are tabs of their own. Without an assistant
+ * there are notes in place of the talk, and a resume only when one was made before.
  */
 @Composable
 fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
@@ -94,6 +95,7 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   var choosing by remember { mutableStateOf(false) }
   var submitting by remember { mutableStateOf(false) }
   val phone = phoneAlone()
+  val assisted = assisted()
 
   /** What is on its way to Coco. */
   var sending by remember { mutableStateOf<String?>(null) }
@@ -107,7 +109,7 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   ListScreen(
     "Job", onBack, error,
     bottomBar = {
-      if (job != null && phone != null) TrackerActions(job, onApplied = { submitting = true }, onBringBack = { set(FOUND, done = "Saved again") })
+      if (job != null && !assisted) TrackerActions(job, onApplied = { submitting = true }, onBringBack = { set(FOUND, done = "Saved again") })
       else if (job != null && part == JobPart.Talk) TalkComposer(job) { sending = it }
       else if (job != null) JobActions(
         job,
@@ -135,23 +137,25 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
       }
       return@ListScreen
     }
-    item { PartTabs(JobPart.entries.map { it to it.label }, part) { part = it } }
-    if (part == JobPart.Resume) return@ListScreen resume(job, go)
-    if (part == JobPart.Talk) return@ListScreen talk(job, sending) { go(EditNote(jobId, it.id)) }
+    val parts = JobPart.entries.filter { assisted || it == JobPart.Job || it == JobPart.Resume && job.cv != null }
+    if (parts.size > 1) item { PartTabs(parts.map { it to it.label }, part) { part = it } }
+    if (part == JobPart.Resume && part in parts) return@ListScreen resume(job, go)
+    if (part == JobPart.Talk && part in parts) return@ListScreen talk(job, sending) { go(EditNote(jobId, it.id)) }
     item { KeyFacts(job) }
-    verdict(job)
+    if (assisted) verdict(job)
     posting(job) { go(OpenPosting(jobId)) }
     company(job)
     contacts(job)
     answers(job)
-    origin(job, go)
-    history(job) { row -> (data as? ServerData)?.control?.open(row); go(OpenActivity(row.id)) }
+    if (!assisted) notes(job, go)
+    if (assisted || job.foundBy != BY_OWNER) origin(job, go)
+    history(job, all = if (assisted) "Control, Activity" else "Settings, Activity") { row -> (data as? ServerData)?.control?.open(row); go(OpenActivity(row.id)) }
   }
 
   if (skipping && job != null) SkipDialog("Skip ${jobTitle(job.summary())}?", { skipping = false }) { skipping = false; set(SKIPPED, it, "Skipped") }
-  if (job != null && phone != null) {
-    if (submitting) AppliedDialog(listOf(job.summary()), phone) { submitting = false }
-    if (choosing) StatusSheet(listOf(job.summary()), phone) { choosing = false }
+  if (job != null && !assisted) {
+    if (submitting) AppliedDialog(listOf(job.summary())) { submitting = false }
+    if (choosing) StatusSheet(listOf(job.summary())) { choosing = false }
     return
   }
   if (submitting && job != null) SubmittedDialog(jobTitle(job.summary()), { submitting = false }) {
@@ -164,7 +168,7 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   }
 }
 
-/** The same for a job that is only on this phone. */
+/** What comes next when only the person works on it. */
 @Composable
 private fun TrackerActions(job: Job, onApplied: () -> Unit, onBringBack: () -> Unit) {
   val (label, act) = when (trackerStatus(job.status).id) {
@@ -204,20 +208,21 @@ fun Fact(name: String, text: String) = Column {
 private fun Head(job: Job, onStatus: () -> Unit, onEdit: () -> Unit) {
   val summary = job.summary()
   val browser = LocalUriHandler.current
+  val assisted = assisted()
   PaddedCard {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
       SelectionContainer { Text(jobTitle(summary), style = MaterialTheme.typography.headlineSmall) }
       if (job.company.isNotBlank()) SelectionContainer { Text(job.company, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      LabelPill(statusLabel(job.status), tone = statusTone(job.status))
-      verdictWord(job.verdict)?.let { LabelPill(it, tone = verdictTone(job.verdict)) }
-      priorityWord(job.priority)?.let { LabelPill(it, tone = Tones.Neutral) }
+      LabelPill(statusLabel(job.status), tone = statusTone(if (assisted) job.status else trackerStatus(job.status).id))
+      if (assisted) verdictWord(job.verdict)?.let { LabelPill(it, tone = verdictTone(job.verdict)) }
+      if (assisted) priorityWord(job.priority)?.let { LabelPill(it, tone = Tones.Neutral) }
     }
     statusReason(summary)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       SecondaryButton(onClick = onStatus) { Text("Change status") }
-      SecondaryButton(onClick = onEdit) { Text(if (phoneAlone() != null) "Edit" else "Change the facts") }
+      SecondaryButton(onClick = onEdit) { Text(if (assisted) "Change the facts" else "Edit") }
       job.url?.takeIf { webAddress(it) == it }?.let { url ->
         SecondaryButton(onClick = { runCatching { browser.openUri(url) } }, icon = Icons.AutoMirrored.Outlined.OpenInNew) { Text("Open on ${hostOf(url) ?: "the web"}") }
       }
@@ -229,11 +234,11 @@ private fun Head(job: Job, onStatus: () -> Unit, onEdit: () -> Unit) {
 @Composable
 private fun KeyFacts(job: Job) {
   val time = use24Hour()
-  val phone = phoneAlone() != null
+  val plain = !assisted()
   FactGroup(
     jobFacts(job) + listOfNotNull(
-      job.submittedAt?.let { if (phone) "Applied" to bothDates(dayIso(it)) else "Submitted" to momentText(it, time) },
-      job.followUpAt?.let { "Follow up" to if (phone) bothDates(dayIso(it)) else momentText(it, time) },
+      job.submittedAt?.let { if (plain) "Applied" to bothDates(dayIso(it)) else "Submitted" to momentText(it, time) },
+      job.followUpAt?.let { "Follow up" to if (plain) bothDates(dayIso(it)) else momentText(it, time) },
       job.nextStep.ifBlank { null }?.let { "Next step" to it },
       if (job.items.isEmpty()) null else "Waiting for you in Today" to job.items.joinToString("\n") { it.title },
     ),
@@ -254,7 +259,7 @@ private fun LazyListScope.verdict(job: Job) {
 
 /** One point of a list: a dot, and the text aligned beside it. */
 @Composable
-private fun Point(text: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+fun Point(text: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
   Text("•", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
   text()
 }
@@ -421,9 +426,9 @@ private fun LazyListScope.origin(job: Job, go: (NavKey) -> Unit) {
   }
 }
 
-private fun LazyListScope.history(job: Job, onOpen: (Activity) -> Unit) {
+private fun LazyListScope.history(job: Job, all: String, onOpen: (Activity) -> Unit) {
   if (job.activity.isEmpty()) return
   item { SectionHeading("What happened") }
   items(job.activity, key = { "activity:${it.id}" }) { ActivityCard(it, onOpen) }
-  if (job.activity.size >= HISTORY) item { Hint("These are the latest. Everything is in Control, Activity.", Modifier.padding(horizontal = 4.dp)) }
+  if (job.activity.size >= HISTORY) item { Hint("These are the latest. Everything is in $all.", Modifier.padding(horizontal = 4.dp)) }
 }

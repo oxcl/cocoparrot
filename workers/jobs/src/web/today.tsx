@@ -51,7 +51,7 @@ async function todayPage(c: Ctx): Promise<Response> {
 						These are done. {count(remaining, "more thing waits", "more things wait")}.
 					</Empty>
 				)}
-				{!todo.length && !remaining && <Empty>Nothing to do. When an agent needs your words, or an application is ready to send, it will be here.</Empty>}
+				{!todo.length && !remaining && <Empty>{c.var.assisted ? "Nothing to do. When an agent needs your words, or an application is ready to send, it will be here." : "Nothing is due. What there is to follow up on or to prepare for will be here."}</Empty>}
 				{todo.length > 0 && remaining > 0 && <p class="muted">{count(remaining, "more")} after these.</p>}
 			</Section>
 		</>
