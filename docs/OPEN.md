@@ -1,5 +1,7 @@
 # Coco for everyone: local first, your own server, one build
 
+> Being changed: one app, **Coco**, takes over the Cloudflare sign-in, notifications and alarms ([`coco/PLAN.md`](coco/PLAN.md)).
+
 The owner's decision (December 2026): anyone can install a Coco app from F-Droid or GitHub and use it at once, without an
 account. Who wants sync signs in with Cloudflare, and the app sets up a server on *their* account. Nobody uses the
 owner's servers. The Master Chief session holds this plan; an app's own session does the work in its app.
