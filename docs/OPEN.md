@@ -85,7 +85,8 @@ Every app starts the same way: `core:onboarding`. An app says what is its own (`
 1. **Slides**: what the app is for, two to four pages with a picture that moves (`SlidePicture`, or a picture made of the app's
    own components), then **Get started**.
 2. **The app's own steps** (`OwnStep`), such as becoming the phone's app for SMS.
-3. **Permissions** on one page, each with its reason. Only what the app can't do without is `required`.
+3. **Permissions** on one page, each a card with its reason. Touching a card brings Android's question for it, and then it says
+   "Allowed". Only what the app can't do without is `required`; Continue waits for that alone.
 4. **As in another app?** What the person settled in one Coco app is offered here with one tap: their Cloudflare account, or the
    Coco account, and how notifications arrive (`PhoneSettings`: between apps with our signature only). Then a second app only
    asks for its own permissions.

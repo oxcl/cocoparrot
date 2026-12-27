@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,8 +34,8 @@ import app.coco.core.ui.NotificationSetupScreen
 class Slide(val title: String, val text: String, val picture: @Composable (shown: Boolean) -> Unit)
 
 /**
- * Something Android lets only the person allow. [names] are asked for together with everyone else's; one that Android has a
- * page of its own for has [page] instead. Without a [required] one the app has nothing to do. One that isn't [needed] yet, such as
+ * Something Android lets only the person allow. [names] are what Android asks about; one that Android has a page of its
+ * own for has [page] instead. Without a [required] one the app has nothing to do. One that isn't [needed] yet, such as
  * notifications before there is a server to send them, is asked for once it is.
  */
 class AppPermission(
@@ -148,15 +149,28 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
   }
 
   var step by rememberSaveable { mutableStateOf(onboarding.stepsAfter(null, ::open)) }
-  val next: () -> Unit = { step = onboarding.stepsAfter(step, ::open) }
+  // What was gone through, for the way back.
+  var past by rememberSaveable { mutableStateOf(emptyList<String>()) }
+  var slide by rememberSaveable { mutableIntStateOf(0) }
+  val next: () -> Unit = {
+    past = past + listOfNotNull(step)
+    step = onboarding.stepsAfter(step, ::open)
+  }
+  // Settled for good, such as being signed in, there is nothing to go back to. What was allowed shows as allowed.
+  val before = past.lastOrNull { it == SLIDES || it == PERMISSIONS || open(it) }
   val now = step
   if (now == null) {
     LaunchedEffect(Unit) { onDone() }
     return
   }
+  // The pages have their own ways back within them, which come first.
+  BackHandler(before != null) {
+    past = past.take(past.lastIndexOf(before))
+    step = before
+  }
   Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     when (now) {
-      SLIDES -> SlidesPage(onboarding.slides, next)
+      SLIDES -> SlidesPage(onboarding.slides, slide) { slide = it; next() }
       PERMISSIONS -> {
         val asked = remember { onboarding.permissions.filter { it.needed() } }
         PermissionsPage(asked, onDone = { store.asked += asked.map { it.id }; next() })
@@ -164,8 +178,9 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
       TAKE_OVER -> elsewhere?.let { TakeOverPage(it, onboarding, sync!!, onDone = next, onOwn = next) } ?: LaunchedEffect(Unit) { next() }
       SYNC -> {
         var wanted by rememberSaveable { mutableStateOf(false) }
+        BackHandler(wanted) { sync!!.dismiss(); wanted = false }
         if (!wanted) SyncPage(onboarding, onWanted = { wanted = true }, onSkip = next)
-        else SetUpServer(onboarding, sync!!, onBack = { wanted = false }, onDone = next)
+        else SetUpServer(onboarding, sync!!, onBack = { sync.dismiss(); wanted = false }, onDone = next)
       }
       AI -> AiScreen(sync!!, onboarding.ai!!, onBack = null, onDone = { store.noAi = sync.state.value.ai == null; next() })
       NOTIFICATIONS -> NotificationSetupScreen(onboarding.notifications!!, onDone = next)

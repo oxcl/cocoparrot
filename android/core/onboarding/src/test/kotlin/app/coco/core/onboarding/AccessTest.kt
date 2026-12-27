@@ -131,6 +131,30 @@ class AccessTest {
     assertEquals(1, runs)
   }
 
+  @Test fun atTheFirstStart_theCardAsks_andSaysWhatIsAllowed() {
+    compose.setContent {
+      CocoTheme(CocoBrand("Test", Icons.Outlined.Contacts, Accents.Blue)) { OnboardingGate(Onboarding("Test", emptyList(), listOf(contacts))) { Text("The app") } }
+    }
+    compose.onNodeWithText("Contacts (optional)").performClick()
+    answer(allowed = false, again = true)
+    compose.onNodeWithText("Allowed", substring = true).assertDoesNotExist()
+    compose.onNodeWithText("Allow", substring = true).performClick()
+    answer(allowed = true)
+    compose.onNodeWithText("Allowed", substring = true).assertIsDisplayed()
+    compose.onNodeWithText("The app").assertDoesNotExist()
+    compose.onNodeWithText("Continue").performClick()
+    compose.onNodeWithText("The app").assertIsDisplayed()
+  }
+
+  @Test fun atTheFirstStart_withoutAnOptionalOne_itGoesOn() {
+    compose.setContent {
+      CocoTheme(CocoBrand("Test", Icons.Outlined.Contacts, Accents.Blue)) { OnboardingGate(Onboarding("Test", emptyList(), listOf(contacts))) { Text("The app") } }
+    }
+    compose.onNodeWithText("Continue").performClick()
+    compose.onNodeWithText("The app").assertIsDisplayed()
+    assertNull(shadowOf(activity).lastRequestedPermission)
+  }
+
   @Test fun aPermissionThatCameWithAnUpdate_isAskedForOnce() {
     val old = AppPermission(Icons.Outlined.Contacts, "Calls", "For calls.", listOf("android.permission.READ_CALL_LOG"))
     OnboardingStore(app).run { done = true; asked = setOf(old.id) }

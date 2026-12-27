@@ -3,6 +3,7 @@ package app.coco.core.cloud
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -93,6 +94,7 @@ fun SyncScreen(
   val state by sync.state.collectAsStateWithLifecycle()
   val signedIn by account.state.collectAsStateWithLifecycle()
   var haveOne by rememberSaveable { mutableStateOf(false) }
+  BackHandler(haveOne) { haveOne = false }
   if (haveOne) return CocoSignInScreen(account, appName, onSignedIn = { onDone() }, onBack = { haveOne = false }, afterSignIn = afterSignIn)
   // Somebody signed in is here to let the app look after the server they have.
   LaunchedEffect(signedIn, state.busy, state.access) { if (signedIn is AccountState.SignedIn && !state.busy && state.access != null) onDone() }
