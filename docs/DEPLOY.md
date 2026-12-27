@@ -211,7 +211,7 @@ with the id `com.cocoparrot.pills`, put its `google-services.json` into the repo
 ## 6. Coco Lab
 
 The experiments for the next Coco Assistant (`docs/assistant/LAB.md`). No database and no secret: the user gives their own keys
-(ElevenLabs, OpenRouter) on the page. Two models run on Workers AI, on the account's daily free neurons, and cost money beyond them.
+(ElevenLabs, DeepSeek) or their ChatGPT login on the page. One small model runs on Workers AI, on the account's daily free neurons, and costs money beyond them.
 
 ```sh
 cd workers/assistant && npx wrangler deploy && cd ../..

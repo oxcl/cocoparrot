@@ -62,82 +62,75 @@ export function sessionPages(web: Hono<HonoEnv>): void {
 	});
 }
 
+const Drawn = ({ d }: { d: string }) => (
+	<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d={d} />
+	</svg>
+);
+const MIC = "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3";
+const SETTINGS = "M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM8 14.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z";
+const NEW = "M12 5v14M5 12h14";
+const CLOSE = "M6 6l12 12M18 6L6 18";
+
+/** A conversation, with the microphone under it. Everything one sets once is behind the button at the top. */
 export const LabPage = () => (
 	<Document ui={ui} title="Coco Lab">
 		<body class="lab">
 			<link rel="stylesheet" href="/lab.css" />
 			<script src="/lab.js" type="module" />
 			<header>
-				<h1>Coco Lab</h1>
-				<LogoutForm action="/logout" />
+				<select id="answerer" class="input" aria-label="Who answers" />
+				<button id="forget" class="round" type="button" aria-label="New conversation" title="New conversation">
+					<Drawn d={NEW} />
+				</button>
+				<button id="open" class="round" type="button" aria-label="Settings" title="Settings">
+					<Drawn d={SETTINGS} />
+				</button>
 			</header>
 			<main>
-				<section aria-label="Talk">
-					<div class="modes" role="radiogroup" aria-label="What to try">
-						<label>
-							<input type="radio" name="mode" value="live" />
-							<span>Live</span>
-						</label>
-						<label>
-							<input type="radio" name="mode" value="compare" />
-							<span>Compare models</span>
-						</label>
-					</div>
-					<div class="bar">
-						<button id="mic" class="button primary" type="button">
-							Start listening
-						</button>
-						<div class="hearing">
-							<p id="state" role="status">
-								The microphone is off
-							</p>
-							<div class="level">
-								<i id="level" />
-							</div>
-						</div>
-					</div>
-					<div class="knobs">
-						<label class="knob">
-							<span>Language</span>
-							<select id="language" class="input" />
-						</label>
-						<label class="knob">
-							<span id="pausing" />
-							<span class="range">
-								<input id="pause" type="range" step="50" />
-								<output id="paused" />
-							</span>
-						</label>
-					</div>
-					<p id="problem" class="problem" role="alert" hidden />
-				</section>
-				<aside>
-					<section class="card">
-						<h2>Keys</h2>
+				<div id="start" />
+				<div id="feed" />
+			</main>
+			<footer>
+				<p id="problem" role="alert" hidden />
+				<div class="talk">
+					<p id="state" role="status">
+						Tap to talk
+					</p>
+					<button id="mic" type="button" aria-label="Start listening" aria-pressed="false">
+						<Drawn d={MIC} />
+					</button>
+				</div>
+			</footer>
+			<dialog id="sheet" aria-labelledby="settings-title">
+				<div class="top">
+					<h2 id="settings-title">Settings</h2>
+					<button id="close" class="round" type="button" aria-label="Close">
+						<Drawn d={CLOSE} />
+					</button>
+				</div>
+				<p id="wrong" class="failed" role="alert" />
+				<details name="settings" id="accounts">
+					<summary>Accounts</summary>
+					<div class="fields">
+						<div id="chatgpt" />
 						<div id="keys" />
-					</section>
-					<section class="card" id="assistant">
-						<h2>Assistant</h2>
+					</div>
+				</details>
+				<details name="settings" id="voice">
+					<summary>Your voice</summary>
+					<div class="fields">
+						<div id="teach" />
+						<div id="knowing" />
+					</div>
+				</details>
+				<details name="settings">
+					<summary>The assistant</summary>
+					<div class="fields">
 						<label class="knob">
 							<span>Its name</span>
 							<input id="name" class="input" maxlength={40} autocomplete="off" />
 						</label>
-						<label class="knob">
-							<span>Who decides if it is spoken to</span>
-							<select id="gate" class="input" />
-						</label>
-						<label class="knob">
-							<span>Counts as spoken to from</span>
-							<span class="range">
-								<input id="enough" type="range" min="0.05" max="0.95" step="0.05" />
-								<output id="enoughs" />
-							</span>
-						</label>
-						<label class="knob">
-							<span>Who answers</span>
-							<select id="answerer" class="input" />
-						</label>
-						<div id="chatgpt" />
 						<label class="knob">
 							<span>Thinks before it answers</span>
 							<select id="thinking" class="input">
@@ -145,30 +138,33 @@ export const LabPage = () => (
 								<option value="low">A little</option>
 							</select>
 						</label>
-						<button id="forget" class="button small" type="button">
-							Start a new conversation
-						</button>
-					</section>
-					<details class="card" id="scribe">
-						<summary>Scribe settings</summary>
-						<div id="settings" />
-					</details>
-					<section class="card" id="voice">
-						<h2>Your voice</h2>
-						<div id="teach" />
-					</section>
-					<details class="card" id="list">
-						<summary>
-							Models <small id="ticked" />
-						</summary>
-						<input id="find" class="input" type="search" placeholder="Find a model" aria-label="Find a model" autocomplete="off" />
-						<div id="models" />
-					</details>
-				</aside>
-				<div id="feed">
-					<p class="nothing" id="intro" />
-				</div>
-			</main>
+						<label class="knob">
+							<span>Who decides if it is spoken to</span>
+							<select id="gate" class="input" />
+						</label>
+						<label class="knob">
+							<span>
+								Answers when this sure<small>Higher answers less often by mistake, and misses more.</small>
+							</span>
+							<span class="range">
+								<input id="enough" type="range" min="0.05" max="0.95" step="0.05" />
+								<output id="enoughs" />
+							</span>
+						</label>
+					</div>
+				</details>
+				<details name="settings">
+					<summary>Listening</summary>
+					<div class="fields">
+						<label class="knob">
+							<span>Language</span>
+							<select id="language" class="input" />
+						</label>
+						<div id="settings" class="fields" />
+					</div>
+				</details>
+				<LogoutForm action="/logout" />
+			</dialog>
 		</body>
 	</Document>
 );

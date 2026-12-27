@@ -1,4 +1,5 @@
 // What answers: a language model on the user's own account, asked only for what was said to the assistant.
+import { DEEPSEEK } from "./services";
 import { events } from "./sse";
 
 export const ANSWERERS = [
@@ -8,7 +9,6 @@ export const ANSWERERS = [
 export type Answerer = (typeof ANSWERERS)[number];
 export const THINKING = ["none", "low"] as const;
 
-const DEEPSEEK = "https://api.deepseek.com";
 const CHATGPT = "https://chatgpt.com/backend-api/codex/responses";
 const MAX_MS = 60_000;
 
@@ -30,12 +30,6 @@ const instructions = ({ name, timeZone }: Wanted) =>
 		"What the user says was written down by a machine and may be misheard. You can't do anything on their devices yet or look anything up: say so if they ask for it.",
 		`It is ${new Date().toLocaleString("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" })}.`,
 	].join("\n");
-
-export const isDeepSeekKey = async (key: string): Promise<boolean> => {
-	const r = await fetch(`${DEEPSEEK}/models`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
-	if (r.ok || r.status === 401) return r.ok;
-	throw new Error(`DeepSeek answered ${r.status}`);
-};
 
 /** The answer, piece by piece. `login`: the headers that say whose account it is on. */
 export async function* answer(model: Answerer, wanted: Wanted, login: Record<string, string>, stop: AbortSignal): AsyncGenerator<string> {
