@@ -334,6 +334,8 @@ same claims (its own last 11 minutes), order, rules and checks, and goes on for 
   is closed (quoted, and checked against the page), the job becomes `closed`. The owner can undo that.
 - When the AI can't be asked (used up, off, away), the piece waits again without a lost attempt and Coco rests: until the service says, at most an
   hour. Anything else that goes wrong is an attempt.
+- A minute without work reads next to nothing: once there was nothing to take, it looks again only after a newer row of `activity`
+  (`settings.idle_as_of`). So whatever makes work has to write an activity, as every change does. The Free plan reads 5 million rows a day.
 - `GET /today` has `coco`: `{ doing: [text], left: n, rests: { until, why }|null }`, or null when Coco doesn't work here.
 - Off for a new server; the switch is in Settings. An agent that asks for work gets some as before: nothing is done twice.
 

@@ -44,11 +44,12 @@ async function settle(env: AppEnv, job: Unsettled): Promise<void> {
 
 /** `patient`: leaves out the CVs whose making was cut off, which would end this request too. */
 export async function settleApplications(env: AppEnv, patient = false): Promise<void> {
+	// CROSS JOIN: from the CVs to their jobs, as most jobs in preparing have none yet.
 	const { results } = await env.DB.prepare(
 		`SELECT id, status, open, problem FROM (
 		   SELECT jobs.id, jobs.status, ${unfinished("jobs.id")} AS open, ${FILE_FRESH} AS fresh, cvs.pdf_key IS NOT NULL AS made, cvs.pdf_problem AS problem
-		   FROM jobs JOIN cvs ON cvs.job_id = jobs.id WHERE jobs.status IN ('preparing', 'ready') AND NOT (? AND cvs.pdf_problem = ?))
-		 WHERE CASE status WHEN 'ready' THEN open OR NOT fresh OR NOT made ELSE NOT open AND (made OR NOT fresh) END`,
+		   FROM cvs CROSS JOIN jobs ON jobs.id = cvs.job_id WHERE jobs.status IN ('preparing', 'ready') AND NOT (? AND cvs.pdf_problem = ?))
+		 WHERE CASE status WHEN 'ready' THEN open OR NOT fresh OR NOT made ELSE (made OR NOT fresh) AND NOT open END`,
 	).bind(patient ? 1 : 0, UNFINISHED).all<Unsettled>();
 	for (const job of results) {
 		await settle(env, job).catch((err) => {

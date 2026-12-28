@@ -56,13 +56,23 @@ export async function hold(env: AppEnv, agent: Agent, ids: readonly string[]): P
 
 /**
  * The next piece for Coco itself, or null: when it doesn't work here, rests, has enough in hand or nothing is left. Runs
- * that ask at the same moment never get more than {@link AT_ONCE} together.
+ * that ask at the same moment never get more than {@link AT_ONCE} together. Asked every minute, it looks through all that
+ * waits only when something happened since there was nothing: every change that makes work writes an activity, but
+ * for {@link giveBack}.
  */
 export async function takeOne(env: AppEnv): Promise<WorkRow | null> {
-	const works = "EXISTS (SELECT 1 FROM settings WHERE coco_works = 1 AND COALESCE(rests_until, 0) <= ?)";
-	if (!(await env.DB.prepare(`SELECT ${works} AS works`).bind(now()).first<number>("works"))) return null;
+	const works = "SELECT 1 FROM settings WHERE coco_works = 1 AND COALESCE(rests_until, 0) <= ?";
+	if (!(await env.DB.prepare(works).bind(now()).first())) return null;
 	await expireClaims(env);
-	for (const { id } of (await waiting(env)).slice(0, 2 * AT_ONCE)) {
+	// Read before looking, so that what happens meanwhile is newer.
+	const { newest, idle, held } = (await env.DB.prepare(
+		`SELECT (SELECT COALESCE(MAX(id), 0) FROM activity) AS newest, (SELECT idle_as_of FROM settings WHERE id = 1) AS idle,
+		        (SELECT COUNT(*) FROM work WHERE status = 'claimed' AND agent_id = ?) AS held`,
+	).bind(COCO.id).first<{ newest: number; idle: number | null; held: number }>())!;
+	if (held >= AT_ONCE || idle === newest) return null;
+	const next = await waiting(env);
+	if (!next.length) await env.DB.prepare("UPDATE settings SET idle_as_of = ? WHERE id = 1").bind(newest).run();
+	for (const { id } of next.slice(0, 2 * AT_ONCE)) {
 		const at = now();
 		const { meta } = await env.DB.prepare(
 			`UPDATE work SET status = 'claimed', agent_id = ?1, claim = ${NEW_ID}, claimed_at = ?2, expires_at = ?3
@@ -76,8 +86,10 @@ export async function takeOne(env: AppEnv): Promise<WorkRow | null> {
 }
 
 /** The piece waits again as if it had never been given out. */
-export const giveBack = (env: AppEnv, w: WorkRow): D1PreparedStatement =>
-	env.DB.prepare("UPDATE work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ?").bind(w.id, w.claim);
+export const giveBack = (env: AppEnv, w: WorkRow): D1PreparedStatement[] => [
+	env.DB.prepare("UPDATE work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ?").bind(w.id, w.claim),
+	env.DB.prepare("UPDATE settings SET idle_as_of = NULL WHERE id = 1"),
+];
 
 export interface CocoAtWork {
 	/** What it is at now, longest first. */

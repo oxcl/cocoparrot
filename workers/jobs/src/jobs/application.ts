@@ -135,8 +135,8 @@ const gaps = (job: string): { is: string; says: string }[] => [
 	{ is: `EXISTS (SELECT 1 FROM work WHERE work.job_id = ${job} AND work.kind = 'write' AND work.status IN ('waiting', 'claimed', 'failed'))`, says: "its Write work isn't done" },
 ];
 
-/** SQL: something is open in the application of the job with the id `job` (SQL). */
-export const unfinished = (job: string): string => `(${gaps(job).map((g) => g.is).join(" OR ")})`;
+/** SQL: something is open in the application of the job with the id `job` (SQL). From the last, as the bullets of a CV take the most reads. */
+export const unfinished = (job: string): string => `(${gaps(job).map((g) => g.is).reverse().join(" OR ")})`;
 
 export async function gapsOf(env: AppEnv, jobId: string): Promise<string[]> {
 	const all = gaps("?1");

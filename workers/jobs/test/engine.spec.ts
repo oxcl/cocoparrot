@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { everyMinute } from "../src/cron";
 import type { AppEnv } from "../src/lib";
-import { KINDS, takeOne } from "../src/work/claims";
+import { giveBack, KINDS, takeOne } from "../src/work/claims";
 import { workOn } from "../src/work/engine";
 import { application, call, capturePushes, job, lastActivity, LETTER, ok, phone, signIn, undo, workFor } from "./helpers";
 
@@ -104,6 +104,22 @@ describe("Coco works", () => {
 		await ok(t, "PUT", "/settings", { cocoWorks: false });
 		expect(await takeOne(e)).toBeNull();
 		expect(await coco()).toBeNull();
+	});
+
+	it("doesn't look through what waits again until something happened", async () => {
+		await job({}).then((j) => ok(t, "POST", "/jobs/status", { ids: [j.id], status: "skipped", reason: "No" }));
+		const idle = () => env.DB.prepare("SELECT idle_as_of = (SELECT MAX(id) FROM activity) AS idle FROM settings").first<number>("idle");
+		expect(await takeOne(e)).toBeNull();
+		expect(await idle()).toBe(1);
+		const j = await job();
+		expect(await idle()).toBe(0);
+		const w = (await takeOne(e))!;
+		expect(w.job_id).toBe(j.id);
+		// Another run finds nothing; then this piece is given back, which is no activity.
+		expect(await takeOne(e)).toBeNull();
+		expect(await idle()).toBe(1);
+		await env.DB.batch(giveBack(e, w));
+		expect((await takeOne(e))?.job_id).toBe(j.id);
 	});
 
 	it("drops what the owner decided meanwhile", async () => {

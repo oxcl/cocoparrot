@@ -77,7 +77,7 @@ const close = (env: AppEnv, w: WorkRow, reason: string) => setStatus(env, COCO, 
 async function rest(env: AppEnv, w: WorkRow, why: AiErrorCode, retryAt?: number): Promise<void> {
 	const longest = RESTS[why] ?? RESTS.ai_unavailable!;
 	const at = now();
-	await env.DB.batch([giveBack(env, w), env.DB.prepare("UPDATE settings SET rests_until = ?, rests_why = ? WHERE id = 1").bind(Math.min(Math.max(retryAt ?? at + longest, at + 60_000), at + longest), why)]);
+	await env.DB.batch([...giveBack(env, w), env.DB.prepare("UPDATE settings SET rests_until = ?, rests_why = ? WHERE id = 1").bind(Math.min(Math.max(retryAt ?? at + longest, at + 60_000), at + longest), why)]);
 }
 
 /** Does one piece that Coco holds. It is over afterwards in any case: done, given back, or waiting for the AI. */
