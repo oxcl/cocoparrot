@@ -1,6 +1,7 @@
 package app.coco.messenger.cloud
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
@@ -33,6 +34,7 @@ import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.data.toChatMessage
 import app.coco.messenger.notify.MessengerItems
 import app.coco.messenger.notify.SMS_APP
+import app.coco.messenger.mms.MmsSender
 import app.coco.messenger.sms.SmsSender
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -321,7 +323,8 @@ object Cloud {
   }
 
   /** This phone's own: its SMS are here, and so is what is done with them. */
-  private fun isOwn(context: Context, lineId: Int) = lineId == PHONE || SimLines.subIdFor(context, lineId) != null
+  /** Whether [lineId] is a SIM of this phone. */
+  fun isOwn(context: Context, lineId: Int) = lineId == PHONE || SimLines.subIdFor(context, lineId) != null
 
   /** This phone's SMS of a conversation, newest last. */
   private fun ownMessages(context: Context, lineId: Int, key: String): List<SmsMessage> =
@@ -437,7 +440,7 @@ object Cloud {
     val byId = LinkedHashMap<String, CloudMessage>()
     base.messages.forEach { byId[it.id] = it }
     // Local rows are fresher for status (sending -> sent) and have the pictures, cloud rows know spam.
-    local.forEach { l -> byId[l.id] = byId[l.id]?.let { c -> c.copy(type = l.type, status = l.status, body = l.body, sender = l.sender, attachments = l.attachments, fetch = l.fetch) } ?: l }
+    local.forEach { l -> byId[l.id] = byId[l.id]?.let { c -> c.copy(date = l.date, type = l.type, status = l.status, body = l.body, sender = l.sender, attachments = l.attachments, fetch = l.fetch) } ?: l }
     val oldest = base.messages.firstOrNull()?.date ?: Long.MIN_VALUE
     val merged = byId.values.filter { cloud == null || it.date >= oldest || !base.hasMore }.sortedBy { it.date }
     return base.copy(messages = merged)
@@ -648,19 +651,20 @@ object Cloud {
 
   /**
    * Sends through [lineId]. A line on this phone sends straight from its SIM (works offline); a line on another phone
-   * goes through the server, which wakes that phone.
+   * goes through the server, which wakes that phone. [pictures] only go from this phone, as an MMS.
    */
-  suspend fun send(context: Context, lineId: Int, address: String, body: String) = withContext(Dispatchers.IO) {
+  suspend fun send(context: Context, lineId: Int, address: String, body: String, pictures: List<Uri> = emptyList()) = withContext(Dispatchers.IO) {
     require(canReceive(address)) { "$address isn't a phone number" }
     val key = addressKey(address)
     if (isOwn(context, lineId)) {
       // Without lines to choose from: the SIM the conversation was on last.
       val subId = SimLines.subIdFor(context, lineId) ?: ownMessages(context, lineId, key).lastOrNull()?.subId ?: -1
-      SmsSender.send(context, address, body, subId = subId)
+      if (pictures.isEmpty()) SmsSender.send(context, address, body, subId = subId) else MmsSender.send(context, address, body, pictures, subId)
       // Sending means you've read it; the draft is done with.
       setState(context, lineId, key, StateRequest(read = true))
       saveDraft(context, lineId, address, "")
     } else {
+      require(pictures.isEmpty()) { "Pictures can only be sent from this phone's own SIM" }
       val clientId = java.util.UUID.randomUUID().toString()
       try {
         api(context).send(lineId, address, body, clientId)

@@ -2,6 +2,9 @@ package app.coco.messenger.notify
 
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import android.content.Intent
 import app.coco.core.ai.PushTranslation
 import app.coco.core.ai.replyText
@@ -93,10 +96,16 @@ object MessengerItems {
   /** The conversation (its contact) that is on screen, if any. */
   @Volatile var onScreen: String? = null
 
-  /** A text of the owner's that didn't go out: said in its conversation's notification, unless that is on screen. */
-  fun notSent(context: Context, msg: SmsMessage) {
-    if (onScreen == addressKey(msg.address)) return
-    CocoNotifier.show(context, named(context, fromSms(context, msg)), error = "Your message wasn't sent. Open the chat to try again.")
+  /**
+   * A message of the owner's that didn't go out, and [why] if that is known: said in its conversation's notification. While that is
+   * on screen the message itself says that it failed.
+   */
+  fun notSent(context: Context, msg: SmsMessage, why: String? = null) {
+    if (onScreen == addressKey(msg.address)) {
+      if (why != null) Handler(Looper.getMainLooper()).post { Toast.makeText(context, why, Toast.LENGTH_LONG).show() }
+      return
+    }
+    CocoNotifier.show(context, named(context, fromSms(context, msg)), error = "Your message wasn't sent. ${why ?: "Open the chat to try again."}")
   }
 
   /** With the contact's name for its number, which stays in `data`. */

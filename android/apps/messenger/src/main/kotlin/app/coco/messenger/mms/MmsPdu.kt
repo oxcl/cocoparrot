@@ -19,6 +19,9 @@ class MmsFormatException(message: String) : Exception(message)
  * from the network, so every length is checked and anything odd ends in an [MmsFormatException].
  */
 object MmsPdu {
+  private const val SEND = 0x80
+  private const val SENT = 0x81
+  private const val ACCEPTED = 0x80
   private const val NOTIFICATION = 0x82
   private const val RETRIEVED = 0x84
 
@@ -48,6 +51,73 @@ object MmsPdu {
     write(byteArrayOf(0, 0x8D.toByte(), 0x92.toByte(), 0x95.toByte(), 0x81.toByte(), 0x91.toByte(), 0x81.toByte()))
   }.toByteArray()
 
+  /**
+   * A message to send, from "me": the network fills in the number. The [parts] go in their order, a SMIL first; each needs
+   * a name, by which the SMIL means it.
+   */
+  fun request(transaction: String, to: List<String>, parts: List<MmsPart>): ByteArray = ByteArrayOutputStream().apply {
+    bytes(0x8C, SEND)
+    bytes(0x98); text(transaction)
+    bytes(0x8D, 0x92) // version 1.2
+    bytes(0x89, 1, 0x81)
+    to.forEach { bytes(0x97); text("$it/TYPE=PLMN") }
+    bytes(0x86, 0x81, 0x90, 0x81) // no delivery or read reports
+    bytes(0x84)
+    // multipart/related, which starts with the SMIL
+    sized { bytes(0xB3, 0x89); text("application/smil"); bytes(0x8A); text("<${parts.first().name}>") }
+    uintvar(parts.size)
+    for (p in parts) {
+      val data = p.text?.toByteArray() ?: p.data
+      val headers = ByteArrayOutputStream().apply {
+        sized {
+          if (p.type == "text/plain") bytes(0x83) else text(p.type)
+          if (p.text != null) bytes(0x81, 0xEA) // UTF-8
+          bytes(0x85); text(p.name!!)
+        }
+        bytes(0xC0); text("\"<${p.name}>")
+        bytes(0x8E); text(p.name!!)
+      }
+      uintvar(headers.size())
+      uintvar(data.size)
+      headers.writeTo(this)
+      write(data)
+    }
+  }.toByteArray()
+
+  /** Why the network didn't take what was sent, from its answer [pdu]; null if it did, or answered nothing we know. */
+  fun refusal(pdu: ByteArray): String? = try {
+    reading(pdu) { it.headers() }.takeIf { it.type == SENT && (it.responseStatus ?: ACCEPTED) != ACCEPTED }
+      ?.let { h -> h.responseText?.trim()?.ifEmpty { null } ?: "code ${h.responseStatus}" }
+  } catch (e: MmsFormatException) {
+    null
+  }
+
+  private fun ByteArrayOutputStream.bytes(vararg b: Int) = b.forEach(::write)
+
+  private fun ByteArrayOutputStream.text(s: String) {
+    val b = s.toByteArray()
+    if (b.isNotEmpty() && b[0] < 0) write(0x7F) // so that it isn't taken for a number
+    write(b)
+    write(0)
+  }
+
+  /** With its length in front. */
+  private fun ByteArrayOutputStream.sized(block: ByteArrayOutputStream.() -> Unit) {
+    val value = ByteArrayOutputStream().apply(block)
+    if (value.size() < 31) write(value.size()) else { write(31); uintvar(value.size()) }
+    value.writeTo(this)
+  }
+
+  private fun ByteArrayOutputStream.uintvar(n: Int) {
+    var shift = 28
+    while (shift > 0 && n shr shift == 0) shift -= 7
+    while (shift > 0) {
+      write(0x80 or ((n shr shift) and 0x7F))
+      shift -= 7
+    }
+    write(n and 0x7F)
+  }
+
   private fun <T> reading(pdu: ByteArray, block: (Reader) -> T): T = try {
     block(Reader(pdu, 0, pdu.size))
   } catch (e: IndexOutOfBoundsException) {
@@ -66,6 +136,8 @@ private class Headers {
   var expiry: Pair<Boolean, Long>? = null
   var size: Long? = null
   var retrieveStatus: Int? = null
+  var responseStatus: Int? = null
+  var responseText: String? = null
   var content: ContentType? = null
 }
 
@@ -94,6 +166,8 @@ private class Reader(private val b: ByteArray, private var at: Int, val end: Int
         0x88 -> value().let { v -> h.expiry = (v.byte() == 0x81) to v.long() }
         0x8E -> h.size = long()
         0x99 -> h.retrieveStatus = byte()
+        0x92 -> h.responseStatus = byte()
+        0x93 -> h.responseText = encoded()
         0x84 -> h.content = contentType() // the last one: the message itself follows
         else -> skipValue()
       }

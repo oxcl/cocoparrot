@@ -82,8 +82,9 @@
         </receiver>
 
         <receiver android:name=".mms.MmsDownloadedReceiver" android:exported="false" />
+        <receiver android:name=".mms.MmsSentReceiver" android:exported="false" />
 
-        <!-- Android's MMS service writes what it downloads into a file of ours; a viewer reads one attachment. -->
+        <!-- Android's MMS service reads and writes messages in files of ours; a viewer reads one attachment. -->
         <provider
             android:name=".mms.MmsFiles"
             android:authorities="${applicationId}.mms"

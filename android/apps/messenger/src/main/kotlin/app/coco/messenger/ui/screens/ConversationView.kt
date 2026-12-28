@@ -10,12 +10,14 @@ import app.coco.messenger.data.Attachment
 import app.coco.messenger.data.Fetch
 import app.coco.messenger.data.PHONE
 import app.coco.messenger.mms.MmsDownload
+import app.coco.messenger.mms.MmsSender
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.telephony.SmsMessage
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -132,6 +134,9 @@ fun ConversationView(
   // The draft as the server last gave it to this screen (null until the server answered). Only a draft that differs
   // from it is saved on leaving, so a stale screen never overwrites a draft written elsewhere.
   var loadedDraft by rememberSaveable(lineId, addressKey) { mutableStateOf<String?>(null) }
+  val pictures = rememberPickedPictures(lineId, addressKey)
+  // Pictures go out from this phone only; the server doesn't carry them to another.
+  val ownSim = remember(lineId) { Cloud.isOwn(context, lineId) }
   var marking by remember(lineId, addressKey) { mutableStateOf(false) }
   // An action that closes the chat was tapped: a chat marked unread isn't read again on its way out.
   var leaving by remember(lineId, addressKey) { mutableStateOf(false) }
@@ -241,26 +246,36 @@ fun ConversationView(
 
   /** Sends a text that failed again, as it was: it takes the failed one's place (see [withoutResent]). */
   fun resend(body: String) = act("Sending", false) { Cloud.send(context, lineId, number, body) }
+  /** The same for one with pictures, which are only on this phone. */
+  fun resend(m: CloudMessage): (() -> Unit)? {
+    if (!m.isMms) return { resend(m.body) }
+    val id = m.localId.takeIf { m.attachments.isNotEmpty() } ?: return null
+    return { appScope.launch(Dispatchers.IO) { MmsSender.again(context.applicationContext, id) } }
+  }
   /** Fetches an MMS that couldn't be downloaded. */
   fun download(m: CloudMessage) {
-    val id = m.id.substringAfterLast(':').toLongOrNull() ?: return
+    val id = m.localId ?: return
     appScope.launch { MmsDownload.again(context.applicationContext, id) }
   }
   val canResend = !trash && !selecting && canReceive(number) && conv?.canSend != false
 
   fun deliver(typed: String, body: String) {
     if (text.trim() == typed) text = "" // not what was written while it was being translated
+    val sending = pictures.uris
+    pictures.uris = emptyList()
     scope.launch {
-      runCatching { Cloud.send(context, lineId, number, body) }
+      runCatching { Cloud.send(context, lineId, number, body, sending) }
         .onSuccess { loadedDraft = "" } // sending cleared the draft on the server
         .onFailure {
+          Log.w("ConversationView", "Couldn't send", it)
           if (text.isBlank()) text = typed
+          if (pictures.uris.isEmpty()) pictures.uris = sending
           Toast.makeText(context, "Couldn't send: ${it.message}", Toast.LENGTH_LONG).show()
         }
     }
   }
 
-  if (translation != null) SendDialog(translation, ::smsNote)
+  if (translation != null) SendDialog(translation) { if (pictures.uris.isEmpty()) smsNote(it) else null }
 
   val body: @Composable (Modifier) -> Unit = { modifier ->
     Column(modifier) {
@@ -294,7 +309,7 @@ fun ConversationView(
             attachments = m.attachments,
             fetch = m.fetch,
             onDownload = if (m.fetch == Fetch.Waiting && !trash && !selecting) ({ download(m) }) else null,
-            onResend = if (canResend && m.status == "failed" && m.attachments.isEmpty()) ({ resend(m.body) }) else null,
+            onResend = if (canResend && m.status == "failed") resend(m) else null,
             selected = selection.tick(m.id),
             onClick = if (selecting) ({ selection.toggle(m.id) }) else null,
             // A selected message leaves the long-press to its text (the selection handles); tap deselects.
@@ -308,10 +323,15 @@ fun ConversationView(
       else if (conv?.canSend == false) {
         Text("You can read this line but not send from it.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else {
-        MessageComposer(text, { text = it }, if (conv?.lineOnline == false) "Message (sends when that phone is back)" else "Message", onSend = {
-          val typed = text.trim()
-          if (translation != null) translation.send(typed) { deliver(typed, it) } else deliver(typed, typed)
-        })
+        MessageComposer(
+          text, { text = it }, if (conv?.lineOnline == false) "Message (sends when that phone is back)" else "Message",
+          onSend = {
+            val typed = text.trim()
+            if (translation != null && typed.isNotEmpty()) translation.send(typed) { deliver(typed, it) } else deliver(typed, typed)
+          },
+          onAttach = if (ownSim) pictures.pick else null,
+          attached = if (pictures.uris.isEmpty()) null else ({ PickedRow(pictures, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) }),
+        )
       }
     }
   }

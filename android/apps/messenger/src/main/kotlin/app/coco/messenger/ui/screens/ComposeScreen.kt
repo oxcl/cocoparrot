@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,6 +58,11 @@ fun ComposeScreen(
   var busy by rememberSaveable { mutableStateOf(false) }
   var pickerOpen by rememberSaveable { mutableStateOf(false) }
 
+  val pictures = rememberPickedPictures()
+  // Pictures go out from this phone only.
+  val ownSim = remember(lineId) { Cloud.isOwn(context, lineId) }
+  val sending = if (ownSim) pictures.uris else emptyList()
+
   LaunchedEffect(registered) { if (registered) runCatching { Cloud.refreshLines(context) } }
   // Default: this phone's own first SIM, else any online line.
   LaunchedEffect(lines, registered) {
@@ -72,7 +79,7 @@ fun ComposeScreen(
     buttons = {
       SecondaryButton(
         modifier = Modifier.weight(1f),
-        enabled = !busy && to.isNotBlank() && body.isNotBlank(),
+        enabled = !busy && to.isNotBlank() && body.isNotBlank() && sending.isEmpty(), // a draft is only text
         onClick = {
           scope.launch {
             runCatching { Cloud.saveDraft(context, lineId.takeIf { it >= 0 }, to.trim(), body) }
@@ -84,12 +91,12 @@ fun ComposeScreen(
       PrimaryButton(
         modifier = Modifier.weight(1f),
         icon = Icons.AutoMirrored.Outlined.Send,
-        enabled = !busy && (selected != null || !registered) && to.isNotBlank() && body.isNotBlank(),
+        enabled = !busy && (selected != null || !registered) && to.isNotBlank() && (body.isNotBlank() || sending.isNotEmpty()),
         onClick = {
           busy = true
           val address = to.trim()
           scope.launch {
-            runCatching { Cloud.send(context, lineId, address, body.trim()) }
+            runCatching { Cloud.send(context, lineId, address, body.trim(), sending) }
               .onSuccess { onSent(lineId, addressKey(address), address) }
               .onFailure { Toast.makeText(context, "Couldn't send: ${it.message}", Toast.LENGTH_LONG).show() }
             busy = false
@@ -98,7 +105,12 @@ fun ComposeScreen(
       ) { Text("Send") }
     },
   ) {
-    if (!registered) return@NewMessageForm MessageFields(to, { to = it }, body, { body = it })
+    val fields = @Composable {
+      MessageFields(to, { to = it }, body, { body = it })
+      if (sending.isNotEmpty()) PickedRow(pictures)
+      if (ownSim) SecondaryButton(pictures.pick, icon = Icons.Outlined.AttachFile) { Text("Add pictures") }
+    }
+    if (!registered) return@NewMessageForm fields()
     if (lines.isEmpty()) {
       Text("You can't send from any line yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -120,6 +132,6 @@ fun ComposeScreen(
         }
       }
     }
-    MessageFields(to, { to = it }, body, { body = it })
+    fields()
   }
 }

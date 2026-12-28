@@ -37,7 +37,7 @@ fun conversationId(lineId: Int, addressKey: String) = "$lineId:$addressKey"
 
 /**
  * What a chat shows of texts that failed: not those that were sent again, since the later one (by [date], with the same
- * [body]) says how it went.
+ * [body]) says how it went. An MMS is sent again in its own place, and two with the same words can have other pictures.
  */
 private fun <T> resent(sent: List<T>, body: (T) -> String, date: (T) -> Long): (String, Long) -> Boolean {
   val latest = HashMap<String, Long>()
@@ -46,10 +46,10 @@ private fun <T> resent(sent: List<T>, body: (T) -> String, date: (T) -> Long): (
 }
 
 fun withoutResent(t: ThreadResponse): ThreadResponse {
-  val sent = t.messages.filter { it.fromMe }.map { it.body to it.date } + t.pending.map { it.body to it.createdAt }
+  val sent = t.messages.filter { it.fromMe && !it.isMms }.map { it.body to it.date } + t.pending.map { it.body to it.createdAt }
   val again = resent(sent, { it.first }, { it.second })
   return t.copy(
-    messages = t.messages.filterNot { it.fromMe && it.status == "failed" && again(it.body, it.date) },
+    messages = t.messages.filterNot { it.fromMe && !it.isMms && it.status == "failed" && again(it.body, it.date) },
     pending = t.pending.filterNot { it.status == "failed" && again(it.body, it.createdAt) },
   )
 }
@@ -164,7 +164,11 @@ data class CloudMessage(
   /** Only for an MMS of this phone, never from the server. */
   val attachments: List<Attachment> = emptyList(),
   val fetch: Fetch? = null,
-)
+) {
+  /** Its row on the phone it is from, negative for an MMS (MmsStore). */
+  val localId: Long? get() = id.substringAfterLast(':').toLongOrNull()
+  val isMms: Boolean get() = (localId ?: 0) < 0
+}
 
 @Serializable data class PendingSend(val id: String, val body: String, val status: String, val error: String? = null, val createdAt: Long)
 

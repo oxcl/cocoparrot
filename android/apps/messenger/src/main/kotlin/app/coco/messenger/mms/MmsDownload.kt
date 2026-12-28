@@ -76,7 +76,7 @@ object MmsDownload {
       val scheme = Uri.parse(waiting.location).scheme?.lowercase()
       require(scheme == "http" || scheme == "https") { "Not a web address" }
       val sms = SimLines.smsManager(context, waiting.subId)
-      val location = if (sms.carrierConfigValues?.getBoolean(SmsManager.MMS_CONFIG_APPEND_TRANSACTION_ID) == true) waiting.location + waiting.transaction else waiting.location
+      val location = if (sms.carrierConfigValues.getBoolean(SmsManager.MMS_CONFIG_APPEND_TRANSACTION_ID)) waiting.location + waiting.transaction else waiting.location
       val done = PendingIntent.getBroadcast(
         context, 0,
         Intent(context, MmsDownloadedReceiver::class.java).setData(Uri.parse("coco-mms:${file.name}")) // tells the tries apart
@@ -155,7 +155,7 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
   }
 }
 
-private fun BroadcastReceiver.inBackground(context: Context, block: () -> Unit) {
+internal fun BroadcastReceiver.inBackground(context: Context, block: () -> Unit) {
   val pending = goAsync()
   (context.applicationContext as CocoApp).scope.launch {
     try {

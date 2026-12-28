@@ -287,7 +287,7 @@ transport isn't `socket` (register it first), `426` when it isn't an upgrade.
 
 ## 6. Planned
 - Webhooks / a live event stream for agents, instead of polling `/changes`.
-- An agent-perspective `GET /conversations?view=inbox&unread=1` shortcut, and sending MMS.
+- An agent-perspective `GET /conversations?view=inbox&unread=1` shortcut, and sending pictures through the server.
 
 ## Phone-only endpoints (`/api/device`, Coco Auth access token)
 

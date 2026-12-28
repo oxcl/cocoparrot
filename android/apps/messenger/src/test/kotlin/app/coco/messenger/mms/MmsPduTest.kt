@@ -40,6 +40,34 @@ class MmsPduTest {
   private val text = part(sized(bytes(0x83, 0x81, 0xEA)), "Привет".toByteArray())
   private val picture = part(bytes(sized(bytes(0x9E, 0x85, "a.jpg")), 0x8E, "a.jpg", 0xC0, "\"<a>"), jpeg)
 
+  /** What we send, read as the one it goes to gets it. */
+  @Test fun writesAMessage() {
+    val picture = MmsPart("image/jpeg", "picture0.jpg", jpeg, null)
+    val words = MmsPart("text/plain", "text.txt", ByteArray(0), "Բարև 🌞")
+    val sent = MmsPdu.request("T9", listOf("+15551234567"), listOf(MmsSender.smil(listOf(picture, words)), picture, words))
+    assertEquals(listOf(0x8C, 0x80, 0x98), sent.take(3).map { it.toInt() and 0xFF })
+    val m = MmsPdu.content(sent.clone().also { it[1] = 0x84.toByte() })
+    assertNull("the network says who it is from", m.from)
+    assertEquals(listOf("+15551234567"), m.to)
+    assertEquals(listOf("application/smil", "image/jpeg", "text/plain"), m.parts.map { it.type })
+    assertEquals(listOf("smil.xml", "picture0.jpg", "text.txt"), m.parts.map { it.name })
+    assertArrayEquals(jpeg, m.parts[1].data)
+    assertEquals("Բարև 🌞", m.parts[2].text)
+  }
+
+  @Test fun writesALargeOne() {
+    val large = ByteArray(300_000) { (it * 7).toByte() }
+    val sent = MmsPdu.request("T9", listOf("1"), listOf(MmsPart("image/jpeg", "a.jpg", large, null)))
+    assertArrayEquals(large, MmsPdu.content(sent.also { it[1] = 0x84.toByte() }).parts.single().data)
+  }
+
+  @Test fun readsHowSendingWent() {
+    assertNull(MmsPdu.refusal(bytes(0x8C, 0x81, 0x98, "T9", 0x8D, 0x92, 0x92, 0x80, 0x8B, "id-1")))
+    assertEquals("No credit", MmsPdu.refusal(bytes(0x8C, 0x81, 0x98, "T9", 0x8D, 0x92, 0x92, 0x82, 0x93, "No credit")))
+    assertEquals("code 130", MmsPdu.refusal(bytes(0x8C, 0x81, 0x98, "T9", 0x8D, 0x92, 0x92, 0x82)))
+    assertNull("nothing we know", MmsPdu.refusal(bytes()))
+  }
+
   @Test fun readsTheNotice() {
     val n = MmsPdu.notice(notice, now = 1000)!!
     assertEquals(MmsNotice("http://mms.example/x?1", "T1", "+15551234567", 1000 + 3600_000L, 4096), n)

@@ -56,7 +56,7 @@ fun AttachmentView(a: Attachment, onClick: (() -> Unit)?, onLongClick: (() -> Un
   val tap = Modifier.clip(MaterialTheme.shapes.small)
     .combinedClickable(onClickLabel = "Open", onLongClick = onLongClick, onClick = { if (onClick != null) onClick() else scope.launch { open(context, a) } })
   if (a.kind == AttachmentKind.Picture) {
-    val loaded by produceState<Loaded?>(null, a.uri) { value = Loaded(withContext(Dispatchers.IO) { picture(context, a) }) }
+    val loaded by produceState<Loaded?>(null, a.uri) { value = Loaded(withContext(Dispatchers.IO) { picture(context, Uri.parse(a.uri), LONGEST) }) }
     val picture = loaded?.picture
     if (loaded == null) return Box(Modifier.fillMaxWidth().height(180.dp))
     // Its own shape, so that the corners are the picture's.
@@ -77,14 +77,15 @@ fun AttachmentView(a: Attachment, onClick: (() -> Unit)?, onLongClick: (() -> Un
   }
 }
 
-/** No larger than a bubble needs. Null for one Android can't read. */
-private fun picture(context: Context, a: Attachment): ImageBitmap? = runCatching {
-  ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, Uri.parse(a.uri))) { decoder, info, _ ->
+/** No longer than [most] pixels. Null for one Android can't read. */
+internal fun picture(context: Context, uri: Uri, most: Int): ImageBitmap? = runCatching {
+  ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
     val longest = maxOf(info.size.width, info.size.height)
-    if (longest > LONGEST) decoder.setTargetSize(maxOf(1, info.size.width * LONGEST / longest), maxOf(1, info.size.height * LONGEST / longest))
+    if (longest > most) decoder.setTargetSize(maxOf(1, info.size.width * most / longest), maxOf(1, info.size.height * most / longest))
   }.asImageBitmap()
 }.getOrNull()
 
+/** As a bubble needs it. */
 private const val LONGEST = 1200
 
 /** Hands a copy to the app for it. Not files of other kinds: anyone can send one, also an app to install. */

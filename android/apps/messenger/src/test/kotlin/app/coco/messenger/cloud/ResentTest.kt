@@ -19,6 +19,11 @@ class ResentTest {
     assertEquals(listOf("a"), shown(listOf(message("a", "hi", 2, "failed")), listOf(PendingSend("p", "hi", "failed", createdAt = 1))))
   }
 
+  @Test fun aFailedPictureStays_untilItIsSentItself() {
+    assertEquals(listOf("d:-1", "d:-2"), shown(listOf(message("d:-1", "", 1, "failed"), message("d:-2", "", 2, "sent"))))
+    assertEquals(listOf("d:1", "d:-2"), shown(listOf(message("d:1", "Picture", 1, "failed"), message("d:-2", "Picture", 2, "sent"))))
+  }
+
   @Test fun everythingElseStays() {
     val all = listOf(message("a", "hi", 1, "sent"), message("b", "hi", 2, "failed"), message("c", "hi", 3, "received", fromMe = false), message("d", "yo", 4, "sent"))
     assertEquals(listOf("a", "b", "c", "d"), shown(all))

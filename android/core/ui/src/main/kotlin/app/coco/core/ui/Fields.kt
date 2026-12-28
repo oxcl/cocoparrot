@@ -17,10 +17,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -99,10 +101,19 @@ private fun fieldColors(): TextFieldColors = CocoTheme.colors.card.let { card ->
 
 /**
  * Writing a message: the field and the round send button, along the bottom of a conversation and of Peek. Spoken into, the
- * whole bar is the sound wave, or the words appear in it as they are said (DESIGN.md §6).
+ * whole bar is the sound wave, or the words appear in it as they are said (DESIGN.md §6). With [onAttach] it has a button to add
+ * something; what was added is shown in [attached], above the text, and can be sent without any.
  */
 @Composable
-fun MessageComposer(value: String, onValueChange: (String) -> Unit, placeholder: String, onSend: () -> Unit, modifier: Modifier = Modifier) {
+fun MessageComposer(
+  value: String,
+  onValueChange: (String) -> Unit,
+  placeholder: String,
+  onSend: () -> Unit,
+  modifier: Modifier = Modifier,
+  onAttach: (() -> Unit)? = null,
+  attached: (@Composable () -> Unit)? = null,
+) {
   val dictation = rememberDictation(value, onValueChange)
   val pill = Modifier.heightIn(min = 48.dp).background(CocoTheme.colors.card, RoundedCornerShape(24.dp)).border(1.dp, CocoTheme.colors.divider, RoundedCornerShape(24.dp))
   Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -113,25 +124,29 @@ fun MessageComposer(value: String, onValueChange: (String) -> Unit, placeholder:
       return@Row
     }
     val style = MaterialTheme.typography.bodyLarge
-    Row(Modifier.weight(1f).then(pill), verticalAlignment = Alignment.Bottom) {
-      BasicTextField(
-        value = value,
-        onValueChange = { dictation?.cancel(); onValueChange(it) },
-        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        maxLines = 6,
-        modifier = Modifier.weight(1f),
-        decorationBox = { field ->
-          Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 18.dp, end = if (dictation == null) 18.dp else 0.dp, top = 12.dp, bottom = 12.dp), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            field()
-          }
-        },
-      )
-      if (dictation != null) MicrophoneButton(dictation)
+    Column(Modifier.weight(1f).then(pill)) {
+      attached?.invoke()
+      Row(verticalAlignment = Alignment.Bottom) {
+        if (onAttach != null) IconButton(onAttach, Modifier.size(48.dp)) { Icon(Icons.Outlined.AttachFile, "Attach", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        BasicTextField(
+          value = value,
+          onValueChange = { dictation?.cancel(); onValueChange(it) },
+          textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+          cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+          maxLines = 6,
+          modifier = Modifier.weight(1f),
+          decorationBox = { field ->
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (onAttach == null) 18.dp else 2.dp, end = if (dictation == null) 18.dp else 0.dp, top = 12.dp, bottom = 12.dp), contentAlignment = Alignment.CenterStart) {
+              if (value.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              field()
+            }
+          },
+        )
+        if (dictation != null) MicrophoneButton(dictation)
+      }
     }
-    FilledIconButton(onClick = { dictation?.cancel(); onSend() }, enabled = value.isNotBlank(), modifier = round,
+    FilledIconButton(onClick = { dictation?.cancel(); onSend() }, enabled = value.isNotBlank() || attached != null, modifier = round,
       colors = IconButtonDefaults.filledIconButtonColors(containerColor = CocoTheme.colors.fill, contentColor = CocoTheme.colors.onFill)) {
       Icon(Icons.AutoMirrored.Filled.Send, "Send")
     }

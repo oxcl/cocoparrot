@@ -67,6 +67,19 @@ class MicrophoneTest {
     assertEquals(0, sent)
   }
 
+  @Test fun whatIsAttachedGoesWithoutText() {
+    text = ""
+    var attached by mutableStateOf(false)
+    show({ null }) {
+      MessageComposer(text, { text = it }, "Message", onSend = { sent++ }, onAttach = { attached = true }, attached = if (attached) ({ Text("A picture") }) else null)
+    }
+    compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+    compose.onNodeWithContentDescription("Attach").performClick()
+    compose.onNodeWithText("A picture").assertExists()
+    compose.onNodeWithContentDescription("Send").performClick()
+    assertEquals(1, sent)
+  }
+
   @Test fun aCancelledRecordingLeavesTheText() {
     composer(FakeMicrophone(Hearing.Recording))
     compose.onNodeWithContentDescription("Speak").performClick()

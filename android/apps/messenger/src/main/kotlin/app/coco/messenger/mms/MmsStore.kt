@@ -209,11 +209,65 @@ class MmsStore(context: Context) {
     true
   }
 
+  /** A message on its way out, with the id it has from now on. It is a draft, which nothing shows, until all of it is there. */
+  fun keepOutgoing(address: String, parts: List<MmsPart>, subId: Int): Long {
+    val row = ContentUris.parseId(resolver.insert(Mms.Draft.CONTENT_URI, ContentValues().apply {
+      put(Mms.MESSAGE_TYPE, SENT)
+      put(Mms.MMS_VERSION, VERSION)
+      put(Mms.DATE, System.currentTimeMillis() / 1000)
+      put(Mms.READ, 1)
+      put(Mms.SEEN, 1)
+      put(Mms.CONTENT_TYPE, "application/vnd.wap.multipart.related")
+      put(Mms.SUBSCRIPTION_ID, subId)
+      put(Mms.THREAD_ID, thread(listOf(address)))
+    })!!)
+    try {
+      address(row, "insert-address-token", FROM)
+      address(row, address, TO)
+      parts.forEachIndexed { i, p -> part(row, i, p) }
+    } catch (e: Exception) {
+      delete(-row)
+      throw e
+    }
+    return -row
+  }
+
+  class Outgoing(val address: String, val subId: Int, val parts: List<MmsPart>)
+
+  /** What is sent for the message with [id]. */
+  fun outgoing(id: Long): Outgoing? {
+    val m = byRow(-id) ?: return null
+    val parts = resolver.query(uri(-id, "part"), arrayOf(Mms.Part._ID, Mms.Part.CONTENT_TYPE, Mms.Part.NAME, Mms.Part.TEXT), null, null, "${Mms.Part.SEQ} ASC")?.use { c ->
+      List(c.count) {
+        c.moveToNext()
+        val text = c.getString(3)
+        val data = if (text != null) ByteArray(0) else resolver.openInputStream(ContentUris.withAppendedId(PARTS, c.getLong(0)))!!.use { it.readBytes() }
+        MmsPart(c.getString(1), c.getString(2), data, text)
+      }
+    }.orEmpty()
+    return Outgoing(m.first, m.second, parts)
+  }
+
+  /** Who the message in [row] goes to, and through which SIM. */
+  private fun byRow(row: Long): Pair<String, Int>? {
+    val to = resolver.query(uri(row, "addr"), arrayOf(Mms.Addr.ADDRESS), "${Mms.Addr.TYPE} = $TO", null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: return null
+    val subId = resolver.query(uri(row), arrayOf(Mms.SUBSCRIPTION_ID), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getInt(0) else -1 } ?: return null
+    return to to subId
+  }
+
+  /** On its way (from now on, so it is the newest of its conversation), sent or failed: one of Mms.MESSAGE_BOX_…. */
+  fun setBox(id: Long, box: Int) {
+    resolver.update(uri(-id), ContentValues().apply {
+      put(Mms.MESSAGE_BOX, box)
+      if (box == Mms.MESSAGE_BOX_OUTBOX) put(Mms.DATE, System.currentTimeMillis() / 1000)
+    }, null, null)
+  }
+
   private fun part(row: Long, index: Int, p: MmsPart) {
     val uri = resolver.insert(uri(row, "part"), ContentValues().apply {
       put(Mms.Part.SEQ, index)
       put(Mms.Part.CONTENT_TYPE, p.type)
-      p.name?.let { put(Mms.Part.CONTENT_LOCATION, it); put(Mms.Part.NAME, it) }
+      p.name?.let { put(Mms.Part.CONTENT_LOCATION, it); put(Mms.Part.CONTENT_ID, "<$it>"); put(Mms.Part.NAME, it) }
       if (p.text != null) {
         put(Mms.Part.CHARSET, UTF_8)
         put(Mms.Part.TEXT, p.text)
