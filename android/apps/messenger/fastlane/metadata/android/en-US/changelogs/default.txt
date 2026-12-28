@@ -1,0 +1,7 @@
+First release on F-Droid.
+
+• SMS and MMS, with pictures and group conversations
+• Shows whether a message was sent
+• Star, pin, archive, spam, trash and drafts
+• Search, and emoji with their own search
+• Optional sync through a server on your own Cloudflare account

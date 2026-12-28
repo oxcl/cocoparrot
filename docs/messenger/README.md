@@ -73,6 +73,9 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
   `telephony.db` (`carriers`) to a server on `10.0.2.2` that answers M-Send.conf, and to receive call `injectSmsPduForSubscriber`
   of the `isms` service with a class 1 WAP push whose location is on that server (the emulator drops binary SMS from its console).
 
+**Store page** (F-Droid): `android/apps/messenger/fastlane/metadata/android/en-US/`: texts, icon, screenshots (of made-up people and
+messages) and `changelogs/default.txt`, what is new in the current version.
+
 ## Web app
 
 https://messenger.cocoparrot.com: sign in with your Coco account (the Coco Auth owner, or a user the owner gave the
