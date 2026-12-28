@@ -278,7 +278,7 @@ class ScreensTest {
     rule.onNodeWithText("Number or name").assertDoesNotExist()
     signedOutAccount()
     click("Settings")
-    waitFor("Off. Have your contacts on your other phones and in the browser.")
+    waitFor("Off. Does more, on a server you own.")
   }
 
   @Test fun theFirstStart_saysWhatItIs_thenAsksToBeThePhoneApp_thenForWhatItNeeds() {

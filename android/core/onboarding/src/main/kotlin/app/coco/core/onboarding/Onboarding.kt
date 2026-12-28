@@ -3,12 +3,16 @@ package app.coco.core.onboarding
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,9 +27,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.CloudScreen
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.CocoHub
-import app.coco.core.cloud.SyncScreen
+import app.coco.core.cloud.Gain
 import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.NotificationSetupScreen
@@ -54,9 +59,10 @@ class OwnStep(val id: String, val needed: (Context) -> Boolean, val content: @Co
 
 /**
  * The first start of an app, the same in all of them: what it is for, what it needs from the phone, then what is optional,
- * sync and how notifications arrive.
+ * Coco Cloud and how notifications arrive.
  *
- * [syncs] is what would be synced ("your birthdays"), null for an app without a server; [afterSignIn] the app's own part of
+ * [syncs] is what a server would keep ("your birthdays"), null for an app without one; [gains] what the person gets by it, in the
+ * app's own words; [afterSignIn] the app's own part of
  * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing; it is set in Coco Hub.
  * [serverNote] is for an app whose server is more than sync: what to know before setting one up.
  * [files] is what a server that keeps files is for besides ("your documents"), with what that costs: turned on afterwards, by
@@ -69,29 +75,36 @@ class Onboarding(
   val permissions: List<AppPermission> = emptyList(),
   val own: List<OwnStep> = emptyList(),
   val syncs: String? = null,
+  gains: List<Gain>? = null,
   val serverNote: String? = null,
   val afterSignIn: suspend (AuthUser) -> Unit = {},
   val ai: String? = null,
   val files: String? = null,
   val notifications: String? = null,
-)
+) {
+  val gains: List<Gain> = gains ?: listOfNotNull(
+    syncs?.let { Gain(Icons.Outlined.Devices, "On all your devices", "${it.replaceFirstChar(Char::uppercase)} on your other phones and in the browser") },
+    Gain(Icons.Outlined.CloudDone, "Never lost", "A lost or new phone loses nothing"),
+    ai?.let { Gain(Icons.Outlined.AutoAwesome, "With AI", "It $it") },
+  )
+}
 
 /** The transport of core:push-unified. */
 private const val COCO = "unified"
 
 internal const val SLIDES = "slides"
 internal const val PERMISSIONS = "permissions"
-internal const val SYNC = "sync"
+internal const val CLOUD_STEP = "cloud"
 internal const val NOTIFICATIONS = "notifications"
 
 /** The steps in their order. [open] says whether one still has something to ask. */
 internal fun Onboarding.stepsAfter(step: String?, open: (String) -> Boolean): String? {
-  val all = listOf(SLIDES) + own.map { it.id } + listOf(PERMISSIONS, SYNC, NOTIFICATIONS)
+  val all = listOf(SLIDES) + own.map { it.id } + listOf(PERMISSIONS, CLOUD_STEP, NOTIFICATIONS)
   return all.drop(all.indexOf(step) + 1).firstOrNull(open)
 }
 
 /**
- * The app itself, behind its first start. Later it still asks once how notifications should arrive, when sync is turned on in
+ * The app itself, behind its first start. Later it still asks once how notifications should arrive, when Coco Cloud is turned on in
  * Settings and nobody has said so yet; and once for each optional permission that came with an update ([AskAccess]). Without a
  * required one the app waits behind the page of the first start. For what is declined and needed after all: [rememberAccess].
  */
@@ -143,7 +156,7 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
   fun open(step: String): Boolean = when (step) {
     SLIDES -> onboarding.slides.isNotEmpty()
     PERMISSIONS -> onboarding.permissions.any { it.needed() && !it.granted(context) }
-    SYNC -> sync != null && !account.isSignedIn
+    CLOUD_STEP -> sync != null && !account.isSignedIn
     NOTIFICATIONS -> onboarding.notifications != null && account.isSignedIn && CocoPush.choice.value == null
     else -> onboarding.own.first { it.id == step }.needed(context)
   }
@@ -165,6 +178,7 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
   }
   // The pages have their own ways back within them, which come first.
   BackHandler(before != null) {
+    sync?.dismiss()
     past = past.take(past.lastIndexOf(before))
     step = before
   }
@@ -175,12 +189,8 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
         val asked = remember { onboarding.permissions.filter { it.needed() } }
         PermissionsPage(asked, onDone = { store.asked += asked.map { it.id }; next() })
       }
-        SYNC -> {
-        var wanted by rememberSaveable { mutableStateOf(false) }
-        BackHandler(wanted) { sync!!.dismiss(); wanted = false }
-        if (!wanted) SyncPage(onboarding, onWanted = { wanted = true }, onSkip = next)
-        else SetUpServer(onboarding, sync!!, onBack = { sync.dismiss(); wanted = false }, onDone = next)
-      }
+      // Everything works without it, so it can wait.
+      CLOUD_STEP -> CloudOf(onboarding, sync!!, onBack = null, onDone = next, onSkip = { sync.dismiss(); next() })
       NOTIFICATIONS -> NotificationsStep(onboarding.notifications!!, onDone = next)
       else -> onboarding.own.first { it.id == now }.content(next)
     }
@@ -205,11 +215,10 @@ internal fun NotificationsStep(text: String, onDone: () -> Unit, receives: suspe
 /** Having let this app in to Cloudflare, the Hub gets a server of its own, if it hasn't one yet. */
 private suspend fun hubReceives(context: Context) = CloudSync.sharedOrNull?.state?.value?.access != null || CocoHub(context).receives()
 
-/** SyncScreen in the words of this app. */
+/** [CloudScreen] in the words of this app. */
 @Composable
-internal fun SetUpServer(onboarding: Onboarding, sync: CloudSync, onBack: () -> Unit, onDone: () -> Unit) = SyncScreen(
-  CocoAuth.account, onboarding.appName, onboarding.syncs!!, sync, onBack, onDone, onboarding.afterSignIn,
-  why = onboarding.serverNote,
+internal fun CloudOf(onboarding: Onboarding, sync: CloudSync, onBack: (() -> Unit)?, onDone: () -> Unit, onSkip: (() -> Unit)? = null, getHub: Boolean = false) = CloudScreen(
+  CocoAuth.account, onboarding.appName, onboarding.gains, sync, onDone, onBack, onSkip, onboarding.afterSignIn, onboarding.serverNote, getHub,
 )
 
 /** Whether this app was started before. An app that was updated to its first version with this page has been. */

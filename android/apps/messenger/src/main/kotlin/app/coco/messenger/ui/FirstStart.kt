@@ -8,27 +8,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.Contacts
-import androidx.compose.material.icons.outlined.Drafts
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Report
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material.icons.outlined.Sms
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import app.coco.core.cloud.Gain
 import app.coco.core.onboarding.AppPermission
 import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.OwnStep
-import app.coco.core.onboarding.Slide
-import app.coco.core.onboarding.SlidePicture
 import app.coco.core.onboarding.appSettings
 import app.coco.core.onboarding.notificationPermission
 import app.coco.core.ui.NoticeCard
@@ -76,20 +74,17 @@ private const val NOTIFICATIONS_ABOUT = "Texts that arrive on this phone always 
 /** What Coco Messenger says and asks at its first start. */
 fun messengerOnboarding(context: Context) = Onboarding(
   appName = MessengerBrand.appName,
-  slides = listOf(
-    Slide("All your texts", "A calm inbox for your SMS. Star, pin or archive a conversation, and spam stays out of sight.") {
-      SlidePicture(Icons.Outlined.Forum, listOf(Icons.Outlined.Star, Icons.Outlined.PushPin, Icons.Outlined.Archive, Icons.Outlined.Report), it)
-    },
-    Slide("Found again", "Search every text by its words, by who wrote it or by when. A text you didn't finish waits as a draft.") {
-      SlidePicture(Icons.Outlined.Search, listOf(Icons.Outlined.Contacts, Icons.Outlined.Sms, Icons.Outlined.Drafts), it)
-    },
-    Slide("In your language", "With sync turned on, texts in other languages are translated, and so are your answers.") {
-      SlidePicture(Icons.Outlined.Translate, listOf(Icons.Outlined.Forum, Icons.Outlined.Sms, Icons.Outlined.Star), it)
-    },
-  ),
+  slides = Introduction,
   own = listOf(OwnStep("sms-app", needed = { !ForSmsApp.granted(it) }) { DefaultSmsScreen(it) }),
   permissions = listOf(ForSmsApp, ForSms, notificationPermission("To tell you when a text arrives."), ForContacts, ForSims),
   syncs = "your messages",
+  gains = listOf(
+    Gain(Icons.Outlined.Language, "On the web", "Read and answer your texts in the browser"),
+    Gain(Icons.Outlined.Devices, "All your phones in one inbox", "Answer any SIM card's texts from here"),
+    Gain(Icons.Outlined.Translate, "Translation", "Of texts, and of what you answer"),
+    Gain(Icons.Outlined.AutoAwesome, "Search with AI", "Ask for a text in your own words"),
+    Gain(Icons.Outlined.CloudDone, "Saved in your cloud", "A lost phone loses no messages"),
+  ),
   afterSignIn = { Cloud.connect(context) },
   ai = "translates messages, and finds them by what you mean",
   notifications = NOTIFICATIONS_ABOUT,

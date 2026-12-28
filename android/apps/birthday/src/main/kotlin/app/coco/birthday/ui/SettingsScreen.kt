@@ -4,24 +4,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.birthday.BirthdayBrand
 import app.coco.birthday.BuildConfig
-import app.coco.birthday.data.SettingsDto
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.coco.core.cloud.SyncRow
-import app.coco.core.handover.HubBanner
 import app.coco.core.auth.CocoAuth
-import app.coco.core.network.CocoJson
-import app.coco.core.update.AboutSection
+import app.coco.core.cloud.CloudRow
+import app.coco.core.handover.HubBanner
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.ChoiceChip
 import app.coco.core.ui.MenuField
@@ -29,8 +21,7 @@ import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.SettingsSection
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import app.coco.core.update.AboutSection
 
 /** The Settings tab. [onAccount] opens the page about the account and sync. */
 @Composable
@@ -39,7 +30,7 @@ fun SettingsScreen(onAccount: () -> Unit) {
     HubBanner()
     ReminderSettings()
     ContactSettings()
-    SyncRow(CocoAuth.account, "your birthdays", onSetUp = onAccount, onAccount = onAccount)
+    CloudRow(CocoAuth.account, onOpen = onAccount)
     AboutSection(BirthdayBrand.appName, BuildConfig.VERSION_NAME)
   }
 }

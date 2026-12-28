@@ -37,6 +37,9 @@ class CocoHub(private val context: Context) {
   /** The account this app may work on, null when it isn't let in. */
   suspend fun access(): CloudAccess? = access(ACCESS)
 
+  /** Whose Cloudflare account it is signed in to, as they know it; null when it isn't, or can't say. Asking it lets nobody in. */
+  suspend fun name(): String? = try { call(NAME)?.getString(NAME)?.removeSuffix("'s Account")?.takeIf { it.isNotBlank() } } catch (_: IOException) { null }
+
   /** Whether it is signed in to a server, and so receives notifications for the apps. False too when it can't say. */
   suspend fun receives(): Boolean = try { call(RECEIVES)?.getBoolean(RECEIVES) == true } catch (_: IOException) { false }
 
@@ -74,6 +77,7 @@ class CocoHub(private val context: Context) {
     const val ACCESS = "access"
     const val TOKEN = "token"
     const val RECEIVES = "receives"
+    const val NAME = "name"
     const val OFFLINE = "offline"
 
     /** Which page to [open]: the choice of what answers the AI features. */
@@ -84,4 +88,4 @@ class CocoHub(private val context: Context) {
 }
 
 /** Coco Hub isn't here, isn't signed in to Cloudflare, or the person took this app's access back. */
-class NotLetInException : SetupException("Coco Hub on this phone doesn't let this app in to Cloudflare. Open Coco Hub, or turn sync on again.")
+class NotLetInException : SetupException("Coco Hub on this phone doesn't let this app in to Cloudflare. Open Coco Hub, or turn on Coco Cloud again.")

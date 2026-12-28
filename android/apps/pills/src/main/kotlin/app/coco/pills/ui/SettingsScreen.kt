@@ -11,17 +11,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.SyncRow
+import app.coco.core.cloud.CloudRow
+import app.coco.core.handover.HubReminders
+import app.coco.core.handover.HubSettings
 import app.coco.core.onboarding.notificationPermission
 import app.coco.core.onboarding.rememberAccess
 import app.coco.core.push.CocoPush
-import app.coco.core.handover.HubReminders
-import app.coco.core.handover.HubSettings
-import app.coco.core.update.AboutSection
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.SettingsSection
+import app.coco.core.update.AboutSection
 import app.coco.pills.BuildConfig
 import app.coco.pills.PillsBrand
 import app.coco.pills.data.TestPushResult
@@ -46,7 +46,7 @@ fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
   SettingsScaffold(onBack = null) {
     SettingsSection("Reminders") { HubSettings("Coco Hub rings your reminders. It has the test alarm and what your phone must allow.") }
     if (account is AccountState.SignedIn) SyncSettings()
-    SyncRow(CocoAuth.account, "your pills", onSetUp = onAccount, onAccount = onAccount)
+    CloudRow(CocoAuth.account, onOpen = onAccount)
     AboutSection(PillsBrand.appName, BuildConfig.VERSION_NAME)
   }
 }

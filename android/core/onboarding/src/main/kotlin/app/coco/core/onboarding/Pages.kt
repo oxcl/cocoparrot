@@ -12,6 +12,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,17 +33,17 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,22 +54,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.coco.core.cloud.CloudSync
 import app.coco.core.ui.BrandName
-import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CocoCard
-import app.coco.core.ui.PaddedCard
+import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SettingsNote
-import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 /** A page of the first start: the app's name, what is asked, and the buttons within the thumb's reach. */
 @Composable
@@ -105,7 +108,7 @@ internal fun SlidesPage(slides: List<Slide>, start: Int, onDone: (at: Int) -> Un
           verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 280.dp), contentAlignment = Alignment.Center) { slide.picture(pager.settledPage == page) }
+          Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 280.dp).padding(bottom = 10.dp), contentAlignment = Alignment.Center) { slide.picture(pager.settledPage == page) }
           Text(slide.title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
           Text(slide.text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(max = 420.dp))
         }
@@ -205,32 +208,33 @@ private fun PermissionCard(p: AppPermission, granted: Boolean, onAnswer: () -> U
   }
 }
 
-/** Whether to sync at all; how is on the next page (SyncScreen). */
+/**
+ * A look at the app on a slide: its own components with invented content, a little smaller than life, in the frame of a phone or, with
+ * an [address], of a browser. It comes in when its page does. Nothing in it can be touched; a screen reader hears the slide's words.
+ */
 @Composable
-internal fun SyncPage(onboarding: Onboarding, onWanted: () -> Unit, onSkip: () -> Unit) {
-  val note = onboarding.serverNote
-  Page(buttons = {
-    PrimaryButton(onWanted, Modifier.fillMaxWidth()) { Text("Turn on sync") }
-    TextButton(onSkip) { Text("Not now") }
-  }) {
-    Text("Also on your other phones?", style = MaterialTheme.typography.headlineSmall)
-    Text("Everything works on this phone alone. With sync you also have ${onboarding.syncs} on your other phones and in the browser.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    PaddedCard {
-      Settled(Icons.Outlined.CloudSync, "A server of your own", "The app sets it up on your Cloudflare account. A free one is enough.")
-      Settled(Icons.Outlined.Lock, "Yours alone", "The makers of this app can't see what is on it.")
-      Settled(Icons.Outlined.Settings, "Any time", if (note == null) "You can turn it on or off in Settings." else "You can turn it on later in Settings.")
-    }
-    note?.let { SettingsNote(it) }
-  }
-}
-
-@Composable
-private fun Settled(icon: ImageVector, title: String, text: String) {
-  Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-    Icon(icon, null, Modifier.padding(top = 2.dp).size(22.dp))
-    Column {
-      Text(title, style = MaterialTheme.typography.bodyLarge)
-      Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun SlidePreview(shown: Boolean, modifier: Modifier = Modifier, address: String? = null, content: @Composable ColumnScope.() -> Unit) {
+  val still = remember { !ValueAnimator.areAnimatorsEnabled() }
+  val here by animateFloatAsState(if (shown || still) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow), label = "preview")
+  val density = LocalDensity.current
+  // A picture: it keeps its proportions, whatever size of text the phone is set to.
+  CompositionLocalProvider(LocalDensity provides Density(density.density * 0.84f, 1f)) {
+    Box(
+      modifier.graphicsLayer {
+        val s = 0.92f + 0.08f * here
+        scaleX = s; scaleY = s; alpha = 0.2f + 0.8f * here.coerceIn(0f, 1f); translationY = (1 - here) * 24.dp.toPx()
+      }.clearAndSetSemantics {},
+    ) {
+      Surface(Modifier.fillMaxWidth(), RoundedCornerShape(if (address == null) 28.dp else 16.dp), MaterialTheme.colorScheme.background, border = BorderStroke(2.dp, CocoTheme.colors.divider), shadowElevation = 6.dp) {
+        Column {
+          if (address != null) Row(Modifier.fillMaxWidth().background(CocoTheme.colors.quiet).padding(horizontal = 14.dp, vertical = 9.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            repeat(3) { Box(Modifier.size(9.dp).background(CocoTheme.colors.divider, CircleShape)) }
+            Text(address, Modifier.padding(start = 8.dp).weight(1f).background(MaterialTheme.colorScheme.background, CircleShape).padding(horizontal = 12.dp, vertical = 3.dp), style = MaterialTheme.typography.bodySmall)
+          }
+          content()
+        }
+      }
+      Box(Modifier.matchParentSize().pointerInput(Unit) {}) // over it, so that nothing below is touched
     }
   }
 }

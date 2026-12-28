@@ -33,13 +33,15 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
 - **Names** come from the phone's own contacts (`data/Contacts.kt`) and stay on the phone: the server only knows numbers.
 - **Sending**: a long text is sent once the radio confirmed every part (`sms/PartsLeft.kt`). Sending a failed one again
   is a new message; the failed one is no longer shown (`withoutResent`).
+- **Sent later** (`sms/Scheduled.kt`): holding Send schedules a text. This phone keeps it (`PhoneState`) and sends it at its time by an alarm, also
+  through another phone's line; what is missed while the phone is off goes out when it is on again. One that couldn't be sent waits under Scheduled.
 - **Your own server**: the app sets it up on your Cloudflare account ([`OPEN.md`](../OPEN.md) §2). For one deployed by hand,
   "I have a server already" takes its addresses ([`DEPLOY.md`](../DEPLOY.md), "Your own server").
-- **How notifications arrive**: asked once sync is on, changeable under Settings, account. Coco Hub, **Always connected** (the app's own WebSocket, with a permanent notification) or **Check
+- **How notifications arrive**: asked once Coco Cloud is on, changeable under Settings, account. Coco Hub, **Always connected** (the app's own WebSocket, with a permanent notification) or **Check
   now and then** (about every 15 minutes, nothing stays running).
 
 - **First start** (`ui/FirstStart.kt`, the shared `core:onboarding`): slides, becoming the phone's SMS app (needed to receive SMS),
-  permissions, sync, AI and notifications.
+  permissions, Coco Cloud and notifications.
 - **Without an account** it is a complete SMS app: stars, pins, archive, spam, trash, drafts and search work on this phone's
   own SMS. What Android's SMS database has no place for is in `data/PhoneState.kt` (the only copy, never started over);
   `data/PhoneInbox.kt` makes the drawer, lists and chats of it by the server's rules. The screens are the same as with an
@@ -47,7 +49,7 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
 - **SIM cards** in the drawer: a SIM icon for one in this phone, a cloud for one on another phone. "Add a SIM card" explains how
   another phone is added (`ui/screens/AddPhoneScreen.kt`). Without a server it introduces that first, as translation and
   "Search with AI" do (`ui/Features.kt`; [`docs/OPEN.md`](../OPEN.md) §5).
-- **Sync** (Settings): a server of your own, or your **Coco account** (Coco Auth, shared with mail). The phone registers itself as a
+- **Coco Cloud** (Settings): a server of your own, or your **Coco account** (Coco Auth, shared with mail). The phone registers itself as a
   device (by its installation id, so signing in again keeps the same device), uploads its full SMS history and then
   what was done with it, then every incoming/outgoing SMS (WorkManager, retries offline).
 - **What is done is written to the phone first** and shown at once, with an account too: `PhoneState.changes` holds what the

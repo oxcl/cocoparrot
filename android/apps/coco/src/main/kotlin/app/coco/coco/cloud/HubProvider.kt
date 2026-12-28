@@ -53,6 +53,7 @@ class HubProvider : ContentProvider() {
         } catch (_: IOException) {
           Bundle().apply { putBoolean(CocoHub.OFFLINE, true) }
         }
+        CocoHub.NAME -> cloudflare().state.value.account?.let { Bundle().apply { putString(CocoHub.NAME, it.name) } }
         CocoHub.RECEIVES -> Bundle().apply { putBoolean(CocoHub.RECEIVES, receives()) }
         else -> null
       }

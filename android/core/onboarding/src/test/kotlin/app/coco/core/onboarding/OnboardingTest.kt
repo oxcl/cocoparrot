@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
 import app.coco.core.cloud.CloudState
+import app.coco.core.cloud.CloudSync
 import app.coco.core.common.MemoryKeyValueStore
 import app.coco.core.items.CocoItem
 import app.coco.core.push.CocoPush
@@ -127,7 +128,7 @@ class OnboardingTest {
     val seen = mutableListOf<String>()
     var step: String? = null
     while (true) step = o.stepsAfter(step) { true }?.also { seen += it } ?: break
-    assertEquals(listOf(SLIDES, "own", PERMISSIONS, SYNC, NOTIFICATIONS), seen)
+    assertEquals(listOf(SLIDES, "own", PERMISSIONS, CLOUD_STEP, NOTIFICATIONS), seen)
   }
 
   private class Way(override val id: String, override val title: String) : PushTransport {
@@ -164,23 +165,26 @@ class OnboardingTest {
     assertFalse(done())
   }
 
-  private fun showSyncPage(onboarding: Onboarding) = compose.setContent {
-    CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { SyncPage(onboarding, onWanted = {}, onSkip = {}) }
+  private fun showCloud(onboarding: Onboarding, getHub: Boolean = false) {
+    CocoAuth.init(compose.activity.application, CocoAuthConfig(app = "test", appName = "Test", debug = false))
+    CloudSync.init(compose.activity.application, CocoAuth.account, "test")
+    compose.setContent {
+      CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { CloudOf(onboarding, CloudSync.shared, onBack = null, onDone = {}, onSkip = {}, getHub = getHub) }
+    }
   }
 
-  @Test fun sync_isAnExtraForAnAppThatWorksWithoutIt() {
-    showSyncPage(Onboarding("Test", emptyList(), syncs = "your cakes"))
-    compose.onNodeWithText("Everything works on this phone alone.", substring = true).assertIsDisplayed()
-    compose.onNodeWithText("A free one is enough.", substring = true).assertIsDisplayed()
+  @Test fun cocoCloud_saysWhatIsGained_andWhoseTheServerIs() {
+    showCloud(Onboarding("Test", emptyList(), syncs = "your cakes", ai = "bakes", serverNote = "The server bakes."))
+    for (text in listOf("Your cakes on your other phones and in the browser", "It bakes", "A server you own, free on Cloudflare", "The server bakes.")) compose.onNodeWithText(text).assertExists()
     compose.onNodeWithText("Not now").assertIsDisplayed()
+    compose.onNodeWithText("Install Coco Hub").assertDoesNotExist()
+    compose.onNodeWithText("Turn on Coco Cloud").performClick()
+    compose.onNodeWithText("Install Coco Hub").assertExists()
   }
 
-  @Test fun whatAServerIsBesides_isSaidWithoutMakingItNeeded() {
-    showSyncPage(Onboarding("Test", emptyList(), syncs = "your cakes", serverNote = "The server bakes."))
-    compose.onNodeWithText("Everything works on this phone alone.", substring = true).assertIsDisplayed()
-    compose.onNodeWithText("The server bakes.").assertIsDisplayed()
-    compose.onNodeWithText("Not now").assertIsDisplayed()
-    compose.onNodeWithText("A free one is enough.", substring = true).assertIsDisplayed()
+  @Test fun whoWasToldThatTheHubIsMissing_seesAtOnceWhatItIs() {
+    showCloud(Onboarding("Test", emptyList(), syncs = "your cakes"), getHub = true)
+    compose.onNodeWithText("Install Coco Hub").assertExists()
   }
 
   @Test fun files_sayWhatTheyCost_beforeTheyAreTurnedOn() {

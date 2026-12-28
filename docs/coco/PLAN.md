@@ -19,7 +19,7 @@ does what is left in its app.
 
 - **An app works without the Hub.** What needs it says so where it is used, with a button that gets it: sync by the app's own set-up, and
   reminders. Signing in to a server that somebody else set up needs no Hub.
-- **Signed in to the Hub, an app needs one tap**: Turn on sync, and nothing is asked (the owner's rule). It signs in to the server that is there
+- **Signed in to the Hub, an app needs one tap**: "Continue as …" on its Coco Cloud page, and nothing is asked (the owner's rule). It signs in to the server that is there
   and brings it up to date unseen afterwards. Taking an app's access back is in the Hub, next to its name, and holds until sync is turned on there again.
 - **Only apps with our signature** (`CocoApps.isOurs`, checked on both sides) get an answer. What renews the sign-in never leaves the Hub.
 - **Without the Hub, or signed out there**: apps go on syncing; only their servers aren't updated, and the account page says so.

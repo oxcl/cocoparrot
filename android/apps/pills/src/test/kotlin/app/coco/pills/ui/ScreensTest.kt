@@ -139,7 +139,7 @@ class ScreensTest {
     val account = signedOut()
     var signIn = 0
     show(repo()) { SettingsScreen(account, onAccount = { signIn++ }) }
-    rule.onNodeWithText("Off. Have your pills on your other phones and in the browser.").performScrollTo().performClick()
+    rule.onNodeWithText("Off. Does more, on a server you own.").performScrollTo().performClick()
     assertEquals(1, signIn)
     listOf("Sync now", "Notifications", "Send a test notification").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
   }

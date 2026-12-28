@@ -4,7 +4,7 @@
 > ([`coco/PLAN.md`](coco/PLAN.md)).
 
 The owner's decision (December 2026): anyone can install a Coco app from F-Droid or GitHub and use it at once, without an
-account. Who wants sync gets Coco Hub, signs in with Cloudflare there, and the app sets up a server on *their* account. Nobody uses the
+account. Who wants Coco Cloud gets Coco Hub, signs in with Cloudflare there, and the app sets up a server on *their* account. Nobody uses the
 owner's servers. The Master Chief session holds this plan; an app's own session does the work in its app.
 
 ## 1. Without an account
@@ -30,7 +30,7 @@ An app opens to its content. No sign-in wall, no question about servers, no empt
 - What has to run without a connection, such as handing reminders to Calendar, can't be in a worker that waits for one.
 - **A database that holds the only copy is never dropped**: `AndroidSqlDb(…, upgrades = mapOf(2 to listOf("ALTER …")))`. Without
   `upgrades` it is a cache.
-- What needs a server says so where it is used, in one sentence, and offers to set it up. Settings has one row, **Sync**,
+- What needs a server says so where it is used, in one sentence, and offers to set it up. Settings has one row, **Coco Cloud**,
   in place of the account row while there is no account.
 
 What can't be done without a server: Mail (it works on the mailboxes for you), and the assistants and CVs of Jobs. Mail
@@ -46,7 +46,7 @@ that fails, after which the database is put back.
 - **It only touches what it made** (the worker's var `COCO_BUNDLE`), and a Coco deployed by hand, like the owner's, once its owner
   agrees to have it **taken over**: the same workers go on with their database, files, secrets and domains, so nothing is copied and
   everyone stays signed in. It refuses before anything changes when the worker uses another database or bucket, has a binding or a
-  migration the app doesn't know, or isn't the server the app is signed in to. Offered under Account and sync, and when setting up.
+  migration the app doesn't know, or isn't the server the app is signed in to. Offered under Coco Cloud, and when setting up.
 - **Deploying by hand stays possible** on such a server: `keep_vars` in each `wrangler.jsonc` keeps the mark and the AI choice. The next
   version of an app then brings its own again, so push to `main` what you deploy. Never rename a migration.
 - **No password.** Whoever may write to the database is the owner: the app adds a session there and uses it like any other.
@@ -61,13 +61,13 @@ that fails, after which the database is put back.
   registered on the owner's account (Manage Account → OAuth clients). Its scopes: Workers Edit, D1 Edit, R2 Edit, Account Settings Read. A client starts private, for members of that account only; for everybody else it has to be made
   public, which takes a logo and a website whose domain is verified, and can't be undone.
 - **In an app**: `alias(libs.plugins.coco.server)` packs the bundle (it needs `npm ci` in the root; the worker has the app's folder name);
-  `CloudSync.init(this, account, "<app>").check()` after `CocoAuth.init`; `SyncRow` in Settings instead of `CocoAccountRow`; `SyncScreen` as a
+  `CloudSync.init(this, account, "<app>").check()` after `CocoAuth.init`; `CloudRow` in Settings instead of `CocoAccountRow`; `CloudScreen` as a
   page of its own; `CocoAccountScreen(…, what = "birthdays", ownServer = ownServer(CloudSync.shared))`, whose `onSignOut(remove)` ends with
   `CloudSync.shared.forget()`; `OtherAccountsData` when the data on the phone is another account's. CI then also releases the app when
   its worker changes.
 - What it can't set up yet: queues and mail sending (Coco Mail), so Mail keeps the guide in `DEPLOY.md`.
 - **Files (R2) are apart, because Cloudflare wants a card for them.** A bucket that `OPTIONAL_BUCKETS` in `scripts/bundle-server.mjs` names
-  isn't made with the server: the person turns files on under Account and sync (`Onboarding.files` says what they are for and cost,
+  isn't made with the server: the person turns files on under Coco Cloud (`Onboarding.files` says what they are for and cost,
   `CloudSync.keepFiles` does it). The one sign-in covers them. The worker sees it by its binding, which is
   undefined without. A bucket that is bound stays so in every update, whether or not the app may use R2. Coco Jobs does this.
 - **The Free plan** also has five cron triggers for the whole account and 10 ms of CPU time per request: a worker takes one trigger, and
@@ -96,12 +96,14 @@ The apps hold no push code of Google's and no connection of their own. They spea
 Every app starts the same way: `core:onboarding`. An app says what is its own (`Onboarding`) and puts its content into
 `OnboardingGate`; Birthday is the example (`ui/FirstStart.kt`).
 
-1. **Slides**: what the app is for, two to four pages with a picture that moves (`SlidePicture`, or a picture made of the app's
-   own components), then **Get started**.
+1. **Slides**: what the app is for, a few pages with a picture that moves (`SlidePicture`, or better the app itself at work: its own components with invented content in a `SlidePreview`, as Messenger does in
+   `ui/Introduction.kt`), then **Get started**.
 2. **The app's own steps** (`OwnStep`), such as becoming the phone's app for SMS.
 3. **Permissions** on one page, each a card with its reason. Touching a card brings Android's question for it, and then it says
    "Allowed". Only what the app can't do without is `required`; Continue waits for that alone.
-4. **Sync**, with "Not now". **Turn on sync** opens Coco Hub, or offers to get it; signed in there, the app goes on at once. "I have a
+4. **Coco Cloud** (`CloudScreen`), with "Not now". It isn't called sync: the page shows what the app can do with it (`Onboarding.gains`, written by
+   the app), and that the server is one's own. With Coco Hub signed in on the phone the button is "Continue as …" (`CocoHub.name`) and does it all;
+   without the Hub a sheet says what it is for (`HubSheet`). "I have a
    server already" signs in to one that somebody set up, without the Hub.
 5. **Notifications**, once there is a server they come from. An app uses the Hub without asking once that is signed in to a server (`CocoHub.receives`). Else: the Hub (its `full`
    build also does one's own Firebase), another UnifiedPush app, a connection of the app's own, or none.
@@ -115,7 +117,7 @@ chosen ChatGPT does it where it answers in text. The Hub sets up Coco AI on the 
 Coco AI is packed into the Hub (`cocoServer { ai = true }`) and, to keep it up to date, into every app whose worker calls it.
 
 All of it can
-be changed on one page, `AccountPage(onboarding, …)`, the same in every app and opened from `SyncRow` in Settings: the account, the
+be changed on one page, `AccountPage(onboarding, …)`, the same in every app and opened from `CloudRow` in Settings: the account, the
 server and its updates, notifications, and what is chosen for AI, with the way to Coco Hub. An app that was only updated doesn't greet; it goes on as before.
 
 **Permissions after the first start.** Each is one `AppPermission`, kept as a value and used in both places
@@ -131,7 +133,7 @@ server and its updates, notifications, and what is chosen for AI, with the way t
 `rememberFeature` in `core:onboarding`, Messenger is the example (`ui/Features.kt`).
 
 - `val translate = rememberFeature(Translating, onSetUp = { backStack.add(SetUp) }) { translation.translate() }`, called by the button.
-  All there: it just goes. Else a sheet with a small demo, what it is, what is missing, **Set up server** (or **Set up AI**, which
+  All there: it just goes. Else a sheet with a small demo, what it is, what is missing, **Set up Coco Cloud** (**Install Coco Hub** when that is missing, or **Choose an AI**, which
   opens Coco Hub) and "Not now". Once it is set up, what was touched goes on by itself.
 - `Feature(title, text, ai = AiPart.Text) { demo }`; without `ai` it needs only the server. `translationFeature` and `aiSearchFeature`
   are there for the apps that have these, `FromTo` is a ready demo.

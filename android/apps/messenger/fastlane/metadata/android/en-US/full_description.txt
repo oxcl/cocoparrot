@@ -14,14 +14,14 @@ Coco Messenger replaces your phone's SMS app. It works right after installing, w
 <li>Light and dark</li>
 </ul>
 
-<b>Your own server, if you want one</b>
-Sync is optional and off until you set it up. The app can put a small server on your own Cloudflare account, using the companion app Coco Hub. Then you can:
+<b>Coco Cloud, if you want it</b>
+It is optional and off until you set it up. The app puts a small server on your own Cloudflare account, using the companion app Coco Hub. Then you can:
 <ul>
 <li>read and send texts in the browser, through your phone</li>
 <li>see the texts of several phones in one inbox</li>
 <li>have messages translated, by the AI you choose</li>
 </ul>
-With sync on, your messages are stored on that server, and what is translated goes to the AI you chose. The developer runs no server for you and receives none of your messages. Cloudflare is a commercial service with a free plan; its server software is not free software.
+With Coco Cloud on, your messages are stored on that server, and what is translated goes to the AI you chose. The developer runs no server for you and receives none of your messages. Cloudflare is a commercial service with a free plan; its server software is not free software.
 
 <b>Permissions</b>
 To receive and send texts, it has to be your default SMS app. Contacts are used to show names instead of numbers, and names never leave the phone. The Phone permission tells your SIM cards apart.

@@ -281,7 +281,7 @@ fun HomeScreen(
             if (ended) item(key = "ended") {
               Text(
                 buildAnnotatedString {
-                  append("Sync is off: you were signed out. ")
+                  append("Coco Cloud is off: you were signed out. ")
                   withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Turn it on again") }
                 },
                 Modifier.fillMaxWidth().clickable(onClick = onSync).padding(horizontal = 24.dp, vertical = 12.dp),

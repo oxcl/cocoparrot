@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.items.FilterContact
 import app.coco.core.onboarding.rememberAccess
+import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CocoTopBar
@@ -242,7 +243,7 @@ private fun People(typed: String, chosen: List<String>, onPick: (String) -> Unit
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp)) {
     if (number != null) item(key = "number") { CocoListRow(title = "Send to $number", time = "", onClick = { onPick(number) }, wrap = true) }
     if (!names) item(key = "names") { SheetRow(Icons.Outlined.Contacts, "Show my contacts", onClick = showNames) }
-    items(shown, key = { it.name + "\n" + it.value }) { c -> CocoListRow(title = c.name, time = "", onClick = { onPick(c.value) }, snippet = c.value.takeIf { it != c.name }, wrap = true) }
+    items(shown, key = { it.name + "\n" + it.value }) { c -> CocoListRow(title = c.name, time = "", onClick = { onPick(c.value) }, snippet = c.value.takeIf { it != c.name }, wrap = true, start = { CocoAvatar(c.name) }) }
     if (number == null && found?.isEmpty() == true && typed.isNotBlank()) item(key = "none") { Text("No contact with that name. You can type a number.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
   }
 }

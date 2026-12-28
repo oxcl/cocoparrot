@@ -31,8 +31,8 @@ class Feature(val title: String, val text: String, val ai: AiPart? = null, val d
 
 /** What a [Feature] still lacks, in the order in which it is set up. */
 internal enum class Missing(val needs: String, val button: String) {
-  Server("It needs a server of your own. Coco sets it up for you, and a free Cloudflare account is enough.", "Set up server"),
-  Ai("It needs AI, which you turn on in Coco Hub, for all Coco apps at once.", "Set up AI"),
+  Server("Part of Coco Cloud: free, and on a server you own.", "Set up Coco Cloud"),
+  Ai("Choose once in Coco Hub which AI does it, for all Coco apps.", "Choose an AI"),
 }
 
 /** Null when nothing is, as far as the app can tell: on a server that was set up by hand it can't look, and the server says it. */
@@ -57,6 +57,12 @@ fun rememberFeature(feature: Feature, onSetUp: () -> Unit, onReady: () -> Unit):
   val cloud = sync?.state?.collectAsStateWithLifecycle()?.value
   val missing = missing(feature.ai, account is AccountState.SignedIn, cloud)
   var asking by rememberSaveable { mutableStateOf(false) }
+  // Coco Hub sets up either: without it that is what is missing.
+  var hub by remember { mutableStateOf(CocoHub(context.applicationContext).isHere()) }
+  LifecycleResumeEffect(Unit) {
+    hub = CocoHub(context.applicationContext).isHere()
+    onPauseOrDispose {}
+  }
   // What they went to set up. It outlives the screen, which is gone while they do it.
   var settingUp by rememberSaveable { mutableStateOf<Missing?>(null) }
   val cameBack = remember { settingUp != null }
@@ -75,7 +81,7 @@ fun rememberFeature(feature: Feature, onSetUp: () -> Unit, onReady: () -> Unit):
   }
 
   if (asking && missing != null) FeatureSheet(
-    feature.title, feature.text, missing.needs, missing.button,
+    feature.title, feature.text, missing.needs, if (hub) missing.button else "Install Coco Hub",
     onSetUp = {
       asking = false
       settingUp = missing
@@ -90,7 +96,7 @@ fun rememberFeature(feature: Feature, onSetUp: () -> Unit, onReady: () -> Unit):
   return { if (missing == null) go() else asking = true }
 }
 
-/** Setting up the server, or signing in to one, as a destination of its own: where [rememberFeature] sends people. [onClose] when done or given up. */
+/** Coco Cloud as a destination of its own, with the way to Coco Hub open when that is missing: where [rememberFeature] sends people. [onClose] when done or given up. */
 @Composable
 fun SetUpPage(onboarding: Onboarding, onClose: () -> Unit) {
   val sync = CloudSync.shared
@@ -102,5 +108,5 @@ fun SetUpPage(onboarding: Onboarding, onClose: () -> Unit) {
     onClose()
   }
   BackHandler(onBack = ::close)
-  SetUpServer(onboarding, sync, onBack = ::close, onDone = ::close)
+  CloudOf(onboarding, sync, onBack = ::close, onDone = ::close, getHub = true)
 }

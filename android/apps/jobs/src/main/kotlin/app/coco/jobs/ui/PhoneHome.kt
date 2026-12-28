@@ -15,19 +15,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.EndedSession
-import app.coco.core.cloud.SyncRow
+import app.coco.core.cloud.CloudRow
 import app.coco.core.handover.HubBanner
 import app.coco.core.handover.HubSettings
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.NoticeCard
 import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
-import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsSection
 import app.coco.core.ui.TabbedHome
 import app.coco.core.ui.Tones
@@ -94,7 +92,7 @@ private fun PhoneSettingsTab(ended: EndedSession?, onAssistants: () -> Unit, go:
   ListScreen("Settings", onBack = null) {
     if (ended != null) item { SessionEnded(ended, go) }
     item { RemindersSection(pushed = false) }
-    if (ended == null) item { SyncRow(CocoAuth.account, SYNCS, onSetUp = { go(OpenAccount) }, onAccount = { go(OpenAccount) }) }
+    if (ended == null) item { CloudRow(CocoAuth.account, onOpen = { go(OpenAccount) }) }
     item { AssistantsEntry(onAssistants) }
     item { AboutSection(JobsBrand.appName, BuildConfig.VERSION_NAME) }
   }

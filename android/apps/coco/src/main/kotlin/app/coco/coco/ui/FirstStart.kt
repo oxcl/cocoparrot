@@ -40,7 +40,7 @@ val HubOnboarding = Onboarding(
     Slide("Reminders you don't miss", "It rings for all of them, as a quiet notification or as loud as the alarm that wakes you. No account and no internet needed.") {
       SlidePicture(Icons.Outlined.NotificationsActive, listOf(Icons.Outlined.Alarm, Icons.Outlined.Schedule, Icons.Outlined.MoreTime), it)
     },
-    Slide("Sync over servers of your own", "Each app's server is on your account. Messages between them and this phone are encrypted for the app they are for.") {
+    Slide("Coco Cloud, on servers you own", "Your apps do more with it: other phones, the web, AI. Each app's server is on your account. Messages between them and this phone are encrypted for the app they are for.") {
       SlidePicture(Icons.Outlined.Lock, listOf(Icons.Outlined.Cloud, Icons.Outlined.PhoneAndroid, Icons.Outlined.Notifications), it)
     },
   ),

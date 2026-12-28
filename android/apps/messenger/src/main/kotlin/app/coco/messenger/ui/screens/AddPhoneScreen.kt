@@ -54,11 +54,11 @@ fun AddPhoneScreen(onBack: () -> Unit) {
         Modifier.fillMaxWidth(), icon = Icons.Outlined.Share,
       ) { Text("Send the link") }
       if (cloudflare != null) {
-        Step(2, "Turn on sync there", "It asks for it at the first start. Later it is in Settings, under Sync.")
+        Step(2, "Turn on Coco Cloud there", "It offers it at the first start. Later it is in Settings.")
         Step(3, "Sign in to the same Cloudflare account", "That is ${cloudflare.accountName}. It finds your server by itself.")
       } else {
         val account = CocoAuth.account
-        Step(2, "Choose “I have a server already”", "It asks for it at the first start, under Turn on sync. Later it is in Settings, under Sync.")
+        Step(2, "Choose “I have a server already”", "It is on the Coco Cloud page, at the first start and later in Settings.")
         Step(3, "Sign in as ${account.user?.username.orEmpty()}", "Coco account server:\n${account.servers.authUrl}\nCoco Messenger server:\n${account.servers.serverUrl}")
       }
       SettingsNote("Its SIM cards then show up below and in the sidebar by themselves.")

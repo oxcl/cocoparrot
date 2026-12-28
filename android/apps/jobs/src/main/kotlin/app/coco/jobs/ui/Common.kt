@@ -94,7 +94,7 @@ fun keepsFiles(): Boolean {
   return me?.files ?: true
 }
 
-const val NO_FILES = "Your server keeps no files. You can turn them on in Settings, under Account and sync."
+const val NO_FILES = "Your server keeps no files. You can turn them on in Settings, under Coco Cloud."
 
 val LocalDrafts = staticCompositionLocalOf<Drafts> { error("No Drafts provided") }
 val LocalNewJob = staticCompositionLocalOf<NewJobDraft> { error("No NewJobDraft provided") }

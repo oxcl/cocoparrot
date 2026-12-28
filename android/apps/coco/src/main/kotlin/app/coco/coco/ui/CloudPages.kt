@@ -83,7 +83,7 @@ private fun ChooseAccount(accounts: List<CloudflareAccount>, onChoose: (Cloudfla
   PrimaryButton({ onChoose(chosen) }, Modifier.fillMaxWidth()) { Text("Use this one") }
 }
 
-/** An app wants to sync and nobody is signed in to Cloudflare yet. Afterwards it comes to the front again and goes on by itself. */
+/** An app wants a server and nobody is signed in to Cloudflare yet. Afterwards it comes to the front again and goes on by itself. */
 @Composable
 fun AskPage(app: HubApp, packageName: String) {
   val cloudflare = app.cloudflare
@@ -96,7 +96,7 @@ fun AskPage(app: HubApp, packageName: String) {
     openApp(context, packageName)
   }
   BackHandler(onBack = back)
-  FormScaffold("Sync $name", back) {
+  FormScaffold("Coco Cloud for $name", back) {
     Text("$name gets a server of its own on your Cloudflare account. Sign in once, for all Coco apps on this phone.", style = MaterialTheme.typography.bodyLarge)
     Text("The makers of these apps can't see what is on it.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     state.error?.let { SettingsNote(it, error = true) }

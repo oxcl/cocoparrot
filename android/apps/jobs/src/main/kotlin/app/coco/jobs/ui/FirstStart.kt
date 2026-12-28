@@ -16,8 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoSignInScreen
+import app.coco.core.cloud.CloudScreen
 import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.SyncScreen
 import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.Slide
 import app.coco.core.onboarding.SlidePicture
@@ -71,5 +71,5 @@ fun SignInAgainScreen(onBack: () -> Unit) {
   if (!setUpHere) return CocoSignInScreen(CocoAuth.account, JobsBrand.appName, onSignedIn = {}, onBack = onBack)
   val leave = { sync.dismiss(); onBack() }
   BackHandler(onBack = leave)
-  SyncScreen(CocoAuth.account, JobsBrand.appName, SYNCS, sync, onBack = leave, onDone = {})
+  CloudScreen(CocoAuth.account, JobsBrand.appName, JobsOnboarding.gains, sync, onDone = {}, onBack = leave)
 }

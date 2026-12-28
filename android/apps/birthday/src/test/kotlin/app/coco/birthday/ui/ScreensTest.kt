@@ -228,7 +228,7 @@ class ScreensTest {
     // It may have been scrolled to where the tabs float over it.
     rule.onNodeWithText(row).performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
     waitFor("Signed-in devices")
-    listOf("Account and sync", "$row (owner)", "Two-step verification is on.", "Server: https://auth.test", "Change password", "Pixel 9 (this device)", "Old tablet").forEach(::waitFor)
+    listOf("Coco Cloud", "$row (owner)", "Two-step verification is on.", "Server: https://auth.test", "Change password", "Pixel 9 (this device)", "Old tablet").forEach(::waitFor)
     rule.onNodeWithContentDescription("Back").performClick()
     waitFor("Reminders")
     // Still on the Settings tab, scrolled to where it was.
@@ -269,7 +269,7 @@ class ScreensTest {
     open()
     waitFor("Mia Thompson")
     click("Settings")
-    waitFor("Off. Have your birthdays on your other phones and in the browser.")
+    waitFor("Off. Does more, on a server you own.")
     assertTrue(!there("Signed in"))
   }
 

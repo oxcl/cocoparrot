@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.SyncRow
+import app.coco.core.cloud.CloudRow
 import app.coco.core.onboarding.rememberAccess
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.IconTile
@@ -77,7 +77,7 @@ fun SettingsScreen(go: (NavKey) -> Unit, onBack: (() -> Unit)?) {
       item { ItemCard("Activity", { go(OpenHistory) }, snippet = "Everything you did. Most of it can be undone.") }
     }
     item { Part("Phones") { Phones(phones?.devices, Registration.deviceId(context)); TestNotification() } }
-    item { SyncRow(CocoAuth.account, "your jobs", onSetUp = { go(OpenAccount) }, onAccount = { go(OpenAccount) }) }
+    item { CloudRow(CocoAuth.account, onOpen = { go(OpenAccount) }) }
     item { AboutSection(JobsBrand.appName, BuildConfig.VERSION_NAME) }
   }
 }

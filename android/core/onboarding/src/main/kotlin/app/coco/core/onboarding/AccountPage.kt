@@ -1,31 +1,28 @@
 package app.coco.core.onboarding
 
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAccountScreen
 import app.coco.core.auth.CocoAuth
-import app.coco.core.auth.AccountState
-import app.coco.core.cloud.CloudState
 import app.coco.core.cloud.AiChoice
+import app.coco.core.cloud.CLOUD
+import app.coco.core.cloud.CloudState
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.CocoHub
 import app.coco.core.cloud.ownServer
 import app.coco.core.common.CocoApps
 import app.coco.core.ui.NotificationSettingsSection
-import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SettingsLink
 import app.coco.core.ui.SettingsNote
@@ -33,7 +30,7 @@ import app.coco.core.ui.SettingsSection
 
 /**
  * Everything the first start asked, to be changed later: the account and its devices, the person's own server and its updates,
- * AI, and how notifications arrive. The same page in every app, one destination, opened from SyncRow in Settings. [onSignOut],
+ * AI, and how notifications arrive. The same page in every app, one destination, opened from CloudRow in Settings; without an account it is the page that offers Coco Cloud. [onSignOut],
  * [what] and [unsent] as in [CocoAccountScreen].
  */
 @Composable
@@ -48,31 +45,27 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
   val access = sync?.state?.collectAsStateWithLifecycle()?.value?.access
 
   when (page) {
-    SYNC -> return SetUpServer(onboarding, sync!!, onBack = home, onDone = home)
+    CLOUD_STEP -> return CloudOf(onboarding, sync!!, onBack = home, onDone = home)
+  }
+  if (signedIn !is AccountState.SignedIn && sync != null && onboarding.syncs != null) {
+    val leave = { sync.dismiss(); onBack() }
+    BackHandler(onBack = leave)
+    return CloudOf(onboarding, sync, onBack = leave, onDone = {})
   }
   CocoAccountScreen(
     account, onBack, onSignOut, what,
     ownServer = ownServer(sync),
     hasPassword = access == null || access.tookOver,
     unsent = unsent,
-    title = "Account and sync",
+    title = CLOUD,
     more = {
-      if (sync != null && access == null && (signedIn as? AccountState.SignedIn)?.user?.kind == "owner") LookAfterServer { page = SYNC }
+      if (sync != null && access == null && (signedIn as? AccountState.SignedIn)?.user?.kind == "owner") LookAfterServer { page = CLOUD_STEP }
       if (onboarding.ai != null && sync != null) AiSection(sync, onboarding.ai)
       if (onboarding.files != null && sync != null && access != null) {
         val state by sync.state.collectAsStateWithLifecycle()
         FilesSection(state, onboarding.files, onTurnOn = sync::keepFiles)
       }
       if (onboarding.notifications != null && account.isSignedIn) NotificationSettingsSection(onboarding.notifications)
-    },
-    signedOut = {
-      if (sync == null || onboarding.syncs == null) LaunchedEffect(Unit) { onBack() }
-      else PaddedCard {
-        Text("Sync is off", style = MaterialTheme.typography.bodyLarge)
-        SettingsNote("Everything is on this phone alone. Turn it on to have ${onboarding.syncs} on your other phones and in the browser.")
-        onboarding.serverNote?.let { SettingsNote(it) }
-        PrimaryButton({ page = SYNC }, Modifier.fillMaxWidth()) { Text("Set up sync") }
-      }
     },
   )
 }
@@ -109,7 +102,7 @@ private fun AiSection(sync: CloudSync, does: String) {
   }
   // Set up on a server by an app; one that somebody deployed by hand is set there.
   if (state.access == null) return SettingsSection("AI") {
-    SettingsNote(if (CocoAuth.account.isSignedIn) "Set on the server you signed in to." else "AI $does. It needs a server: set up sync first.")
+    SettingsNote("Set on the server you signed in to.")
   }
   val hub = remember { CocoHub(context.applicationContext) }
   SettingsLink("AI", onOpen = { if (hub.isHere()) hub.open(context, CocoHub.AI) else CocoApps.getHub(context) }) {

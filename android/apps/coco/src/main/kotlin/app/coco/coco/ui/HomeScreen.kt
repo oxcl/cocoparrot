@@ -72,7 +72,7 @@ private fun CloudflareSection(app: HubApp) {
     if (on == null) {
       Text(
         if (state.ended) "Cloudflare ended the sign-in. Your apps go on syncing, but their servers aren't kept up to date."
-        else "Sync your Coco apps over servers of your own. Sign in once, and every app can use it. A free account is enough.",
+        else "Coco Cloud: servers of your own, for all your Coco apps. Sign in once, and every app can use it. A free account is enough.",
         style = MaterialTheme.typography.bodyLarge,
       )
       state.error?.let { SettingsNote(it, error = true) }
@@ -124,7 +124,7 @@ private fun AppsSection(app: HubApp) {
   val rung by app.reminders.apps.collectAsStateWithLifecycle()
   SettingsSection("Apps") {
     val names = (cloud.apps + rung + received.map { it.packageName }).toSortedSet()
-    if (names.isEmpty()) SettingsNote("None yet. A Coco app shows up here once it has a reminder or turns on sync.")
+    if (names.isEmpty()) SettingsNote("None yet. A Coco app shows up here once it has a reminder or turns on Coco Cloud.")
     names.forEach { name ->
       // An app can have several, one for each account in it.
       val addresses = received.filter { it.packageName == name }

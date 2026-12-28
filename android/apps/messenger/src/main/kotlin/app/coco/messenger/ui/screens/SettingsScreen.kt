@@ -11,22 +11,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.coco.core.onboarding.rememberAccess
-import app.coco.messenger.ui.ForSims
 import app.coco.core.ai.TranslationSettingsSection
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.SyncRow
-import app.coco.core.update.AboutSection
+import app.coco.core.cloud.CloudRow
+import app.coco.core.onboarding.rememberAccess
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.SettingsSection
+import app.coco.core.update.AboutSection
 import app.coco.messenger.BuildConfig
 import app.coco.messenger.MessengerBrand
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudConfig
 import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.cloud.SimLines
+import app.coco.messenger.ui.ForSims
 import kotlinx.coroutines.delay
 
 /** Shared settings scaffold (core:ui) with this phone's sync status and the row that opens the page of the account and sync (core:onboarding). */
@@ -68,7 +68,7 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit) {
         message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
       }
     }
-    SyncRow(CocoAuth.account, "your messages", onSetUp = onAccount, onAccount = onAccount)
+    CloudRow(CocoAuth.account, onOpen = onAccount)
     AboutSection(MessengerBrand.appName, BuildConfig.VERSION_NAME)
   }
 }

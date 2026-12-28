@@ -68,9 +68,9 @@ class PhoneTest {
   @Test fun itOffersTheOneSignIn_andAnAppThatAsksComesFirst() {
     compose.onNodeWithText("Sign in with Cloudflare").performScrollTo().assertIsDisplayed()
     compose.runOnUiThread { app.cloudflare.ask(app.packageName) }
-    compose.onNodeWithText("Sync Coco Hub").assertIsDisplayed()
+    compose.onNodeWithText("Coco Cloud for Coco Hub").assertIsDisplayed()
     compose.onNodeWithText("Not now").performScrollTo().performClick()
-    compose.onNodeWithText("Sync Coco Hub").assertDoesNotExist()
+    compose.onNodeWithText("Coco Cloud for Coco Hub").assertDoesNotExist()
   }
 
   /** The way every other app's reminders go: found by its action. Robolectric doesn't say who asks, so nothing is taken. */

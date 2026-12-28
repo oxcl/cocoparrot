@@ -159,7 +159,7 @@ class Cloudflare internal constructor(
     return runCatching { token() }.onSuccess { note(caller) }.getOrElse { if (it is NotLetInException) null else throw it }
   }
 
-  /** The person turns on sync in [caller]. Signed in here, that is all there is to it; else they are asked to, once Coco is opened. */
+  /** The person turns on Coco Cloud in [caller]. Signed in here, that is all there is to it; else they are asked to, once Coco is opened. */
   fun ask(caller: String): CloudAccess? {
     if (_state.value.account != null) putBack(caller)
     accessFor(caller)?.let { return it }
@@ -182,7 +182,7 @@ class Cloudflare internal constructor(
 
   fun notNow() = _state.update { it.copy(asking = null) }
 
-  /** Until the person turns on sync there again. */
+  /** Until the person turns on Coco Cloud there again. */
   fun takeBack(app: String) {
     removed = removed + app
     store.write(REMOVED, removed, NAMES)

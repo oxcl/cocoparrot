@@ -32,7 +32,7 @@ import app.coco.calendar.core.calendarNameProblem
 import app.coco.calendar.data.TestPushResult
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.SyncRow
+import app.coco.core.cloud.CloudRow
 import app.coco.core.handover.HubReminders
 import app.coco.core.handover.HubSettings
 import app.coco.core.onboarding.rememberFeature
@@ -101,7 +101,7 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onSetUp: () -> Uni
       }
     }
     SettingsSection("Reminders") { HubSettings("Coco Hub rings your alerts and reminders. It has the test alarm and what your phone must allow.") }
-    SyncRow(CocoAuth.account, "your events", onSetUp = onAccount, onAccount = onAccount)
+    CloudRow(CocoAuth.account, onOpen = onAccount)
     if (signedIn) SettingsSection("Sync") { SyncState() }
     AboutSection(CalendarBrand.appName, BuildConfig.VERSION_NAME)
   }

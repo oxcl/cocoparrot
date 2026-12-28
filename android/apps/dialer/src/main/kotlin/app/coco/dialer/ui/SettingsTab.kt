@@ -20,7 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.SyncRow
+import app.coco.core.cloud.CloudRow
 import app.coco.core.common.CocoTime
 import app.coco.core.common.Xiaomi
 import app.coco.core.onboarding.rememberAccess
@@ -74,7 +74,7 @@ fun SettingsTab(paths: Paths) {
     ) { Xiaomi.openSettings(context) }
     val signedIn by LocalData.current.signedIn.collectAsStateWithLifecycle()
     if (signedIn) SyncSection()
-    SyncRow(CocoAuth.account, "your contacts", onSetUp = paths.account, onAccount = paths.account)
+    CloudRow(CocoAuth.account, onOpen = paths.account)
     AboutSection(DialerBrand.appName, BuildConfig.VERSION_NAME)
   }
 }

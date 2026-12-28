@@ -71,7 +71,7 @@ class FeatureTest {
     show()
     compose.onNodeWithText("Translate").performClick()
     compose.onNodeWithText("Read it in your language").assertIsDisplayed()
-    press("Set up server")
+    press("Install Coco Hub")
     compose.onNodeWithText("Read it in your language").assertDoesNotExist()
     assertEquals(1, setUps)
     assertEquals(0, runs)

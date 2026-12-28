@@ -91,7 +91,10 @@ class HubTest {
     receives = true
     assertEquals(true, hub.asks(CocoHub.RECEIVES)?.getBoolean(CocoHub.RECEIVES))
     assertNull(hub.asks(CocoHub.RECEIVES, caller = "stranger"))
+    assertNull(hub.asks(CocoHub.NAME))
     hub.signsIn()
+    assertEquals("Mine", hub.asks(CocoHub.NAME)?.getString(CocoHub.NAME))
+    assertEquals("only told", emptySet<String>(), hub.state.value.apps)
     assertEquals("Mine", hub.state.value.account?.name)
     assertEquals(listOf("acc"), own.connected.map { it.accountId })
     assertTrue("Mine" in hub.asks(CocoHub.ASK)!!.getString(CocoHub.ACCESS)!!)
@@ -127,7 +130,7 @@ class HubTest {
   @Test fun strangers_getNothing_andAskNothing() = runTest {
     val hub = cloudflare(backgroundScope)
     hub.signsIn()
-    for (caller in listOf("stranger", null)) for (method in listOf(CocoHub.ASK, CocoHub.ACCESS, CocoHub.TOKEN)) assertNull(hub.asks(method, caller))
+    for (caller in listOf("stranger", null)) for (method in listOf(CocoHub.ASK, CocoHub.ACCESS, CocoHub.TOKEN, CocoHub.NAME)) assertNull(hub.asks(method, caller))
     assertNull(hub.state.value.asking)
   }
 
