@@ -19,18 +19,22 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.coco.core.auth.EndedSession
 import app.coco.core.onboarding.AccountPage
+import app.coco.core.onboarding.SetUpPage
+import app.coco.core.onboarding.rememberFeature
 import app.coco.jobs.data.Added
 import app.coco.jobs.ui.ActivityScreen
 import app.coco.jobs.ui.AddJobScreen
 import app.coco.jobs.ui.AgentScreen
 import app.coco.jobs.ui.AgentsScreen
-import app.coco.jobs.ui.AssistantsWithoutServer
+import app.coco.jobs.ui.AskingCoco
 import app.coco.jobs.ui.BasicsScreen
 import app.coco.jobs.ui.BulletScreen
+import app.coco.jobs.ui.ChatScreen
 import app.coco.jobs.ui.ConnectScreen
 import app.coco.jobs.ui.ContactScreen
 import app.coco.jobs.ui.EntryFormScreen
 import app.coco.jobs.ui.EntryScreen
+import app.coco.jobs.ui.FindingJobs
 import app.coco.jobs.ui.GuideScreen
 import app.coco.jobs.ui.HistoryScreen
 import app.coco.jobs.ui.HomeScreen
@@ -162,6 +166,12 @@ import kotlinx.serialization.Serializable
 /** The account, the server, AI and notifications, from Settings. */
 @Serializable data object OpenAccount : NavKey
 
+/** Setting up a server for what was just touched. */
+@Serializable data object SetUp : NavKey
+
+/** The talk with Coco about all the jobs. */
+@Serializable data object OpenChat : NavKey
+
 /** Signing in to the server that ended the session. */
 @Serializable data object SignInAgain : NavKey
 
@@ -189,7 +199,8 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
     if (alone == (phone != null)) return@LaunchedEffect
     alone = phone != null
     tab = TODAY
-    backStack.removeAll { it != Home && (alone || it != OpenAccount) }
+    // Signed in, the jobs of this phone go to the server as they are: one that Coco is to prepare stays open.
+    backStack.removeAll { it != Home && (alone || it != OpenAccount && it != SetUp && it !is OpenJob) }
   }
   // A job shared from another app, now or before signing in, waits for an answer.
   val newJob by draftJob.state.collectAsStateWithLifecycle()
@@ -205,8 +216,15 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
       backStack = backStack,
       onBack = back,
       entryProvider = entryProvider {
-        entry<Home> { if (phone != null) PhoneHome(phone, tab, { tab = it }, ended, go) else HomeScreen(tab, { tab = it }, go) }
-        entry<ShowToday> { TodayTab(go, back) }
+        entry<Home> {
+          // Here, above both, so that what was touched without a server goes on once there is one.
+          val ask = rememberFeature(AskingCoco, onSetUp = { go(SetUp) }) { go(OpenChat) }
+          val assistants = rememberFeature(FindingJobs, onSetUp = { go(SetUp) }) { go(OpenAgents) }
+          if (phone != null) PhoneHome(phone, tab, { tab = it }, ended, ask, assistants, go) else HomeScreen(tab, { tab = it }, ask, go)
+        }
+        entry<ShowToday> { TodayTab(go, back, rememberFeature(AskingCoco, onSetUp = { go(SetUp) }) { go(OpenChat) }) }
+        entry<OpenChat> { ChatScreen(go, back) }
+        entry<SetUp> { SetUpPage(JobsOnboarding, onClose = back) }
         entry<OpenTask> { key ->
           // Only while it is the page in front: what is done on another page moves on when one comes back to it.
           TaskScreen(key.itemId, key.briefed, go, back) { next, briefed -> if (backStack.last() == key) backStack[backStack.lastIndex] = OpenTask(next, briefed) }
@@ -246,7 +264,7 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
         entry<EditSearch> { SearchWizardScreen(it.searchId, back) }
         entry<OpenSearchLists> { SearchListsScreen(go, back) }
         entry<EditSearchList> { SearchListScreen(it.field, back) }
-        entry<OpenAgents> { if (phone != null) AssistantsWithoutServer({ go(OpenAccount) }, back) else AgentsScreen(go, back) }
+        entry<OpenAgents> { AgentsScreen(go, back) }
         entry<EditAgent> { AgentScreen(it.agentId, go, back) }
         entry<OpenGuide> { GuideScreen(it.agentId, back) }
         entry<OpenConnect> { ConnectScreen(back) }

@@ -57,7 +57,7 @@ val JobsOnboarding = Onboarding(
   permissions = listOf(ForNotices),
   syncs = SYNCS,
   serverNote = SERVER_NOTE,
-  ai = "answers what you write on a job, once an assistant is connected",
+  ai = "reads your jobs, writes resumes and letters, and answers when you ask Coco",
   files = FILES_NOTE,
   notifications = NOTIFICATIONS_ABOUT,
 )

@@ -35,7 +35,7 @@ class ProfileScreensTest : ScreenTest() {
   @Test fun theProfileTabShowsEverything() {
     val opened = mutableListOf<NavKey>()
     var tab by mutableIntStateOf(TODAY)
-    show { HomeScreen(tab, { tab = it }) { opened += it } }
+    show { HomeScreen(tab, { tab = it }, {}) { opened += it } }
     rule.onNodeWithText("Profile").performClick()
     rule.onNodeWithText("Alex Example").assertExists()
     rule.onNodeWithText("German").assertExists()

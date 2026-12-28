@@ -109,14 +109,6 @@ private fun WhatAssistantsDo() = Column(verticalArrangement = Arrangement.spaced
 @Composable
 fun AssistantsEntry(onOpen: () -> Unit) = ItemCard("Assistants", onOpen, snippet = "Let Claude, ChatGPT or another assistant find jobs and prepare applications. Nothing here needs one.")
 
-/** The same without a server, which is where an assistant works. */
-@Composable
-fun AssistantsWithoutServer(onSetUp: () -> Unit, onBack: () -> Unit) = ListScreen("Assistants", onBack) {
-  item { WhatAssistantsDo() }
-  item { Hint("An assistant works on a server, not on this phone. You can have one of your own at Cloudflare, and the app sets it up for you. Your jobs move there.", Modifier.padding(horizontal = 4.dp)) }
-  item { PrimaryButton(onClick = onSetUp, modifier = Modifier.fillMaxWidth()) { Text("Set up a server") } }
-}
-
 /** An agent at work: when it was last seen and what it may do. */
 @Composable
 private fun AgentCard(a: Agent, time: Boolean, onOpen: () -> Unit) = ItemCard(

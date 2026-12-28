@@ -207,6 +207,13 @@ class JobsApi(
   /** The actions without words: `accept`, `drop`, `dismiss`, `done`, `later`, `retry`, `decline`. */
   override suspend fun act(itemId: String, action: String): Changed<Unit> = http.post("today/$itemId/$action").done().also { onDays() }
 
+  // ---------------------------------------------------------------- Ask Coco
+
+  suspend fun chat(): Chat = http.get("chat").body()
+
+  /** Answers once Coco has: it looks things up and does what it was told before. */
+  suspend fun ask(message: NewMessage): Exchange = http.post("chat") { longCall(); setBody(message) }.body<Exchange>().also { onDays() }
+
   // ---------------------------------------------------------------- Control
 
   /** [filter]: `all`, `runs`, `found`, `skipped`, `emails` or `errors`; [before] is the last page's `next`. */

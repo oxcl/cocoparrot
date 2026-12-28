@@ -20,6 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
+import app.coco.core.auth.CocoAuth
+import app.coco.core.auth.CocoAuthConfig
 import app.coco.core.common.MemoryKeyValueStore
 import app.coco.core.store.AndroidSqlDb
 import app.coco.core.store.CocoStore
@@ -79,7 +81,12 @@ abstract class ScreenTest {
   protected val newJob = NewJobDraft(MemoryKeyValueStore())
   protected val drafts by lazy { Drafts(folder.root) }
 
-  @Before fun load() = runBlocking { repo.refresh(); repo.refreshEntry("e1") }
+  @Before fun load() = runBlocking {
+    // What needs a server asks whether there is an account.
+    CocoAuth.init(context, CocoAuthConfig(app = "test", appName = "Test", debug = false))
+    repo.refresh()
+    repo.refreshEntry("e1")
+  }
 
   @Composable
   protected fun Screen(content: @Composable () -> Unit) = CocoTheme(JobsBrand) {

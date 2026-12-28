@@ -37,7 +37,6 @@ import app.coco.jobs.AddJob
 import app.coco.jobs.BuildConfig
 import app.coco.jobs.JobsBrand
 import app.coco.jobs.OpenAccount
-import app.coco.jobs.OpenAgents
 import app.coco.jobs.SignInAgain
 import app.coco.jobs.data.Moving
 import app.coco.jobs.data.PhoneData
@@ -50,9 +49,9 @@ private val PHONE_TABS = listOf(
   BottomTab("Settings", Icons.Outlined.Settings),
 )
 
-/** The tabs without a server. [ended]: there was one, and it ended the session. */
+/** The tabs without a server. [ended]: there was one, and it ended the session. [onAsk] and [onAssistants] introduce what takes one. */
 @Composable
-fun PhoneHome(phone: PhoneData, tab: Int, onTab: (Int) -> Unit, ended: EndedSession?, go: (NavKey) -> Unit) {
+fun PhoneHome(phone: PhoneData, tab: Int, onTab: (Int) -> Unit, ended: EndedSession?, onAsk: () -> Unit, onAssistants: () -> Unit, go: (NavKey) -> Unit) {
   val jobs by phone.jobs.list.collectAsStateWithLifecycle()
   val held by phone.tracker.held.collectAsStateWithLifecycle()
   LaunchedEffect(phone) { phone.tracker.count() }
@@ -65,9 +64,9 @@ fun PhoneHome(phone: PhoneData, tab: Int, onTab: (Int) -> Unit, ended: EndedSess
   )
   TabbedHome(PHONE_TABS, tab, onTab, if (selection.active) rememberJobActions(jobs.jobs, selection, phone.jobs) else null) { shown ->
     when (shown) {
-      TODAY -> TodayTab(go, above = above, nothing = { held?.let { if (it.jobs == 0) FirstJob { go(AddJob) } else Hint("Nothing is due. Deadlines, follow-ups and offers to answer will be here.") } })
-      JOBS -> JobsTab(selection, go)
-      else -> PhoneSettingsTab(ended, go)
+      TODAY -> TodayTab(go, onAsk = onAsk, above = above, nothing = { held?.let { if (it.jobs == 0) FirstJob { go(AddJob) } else Hint("Nothing is due. Deadlines, follow-ups and offers to answer will be here.") } })
+      JOBS -> JobsTab(selection, go, onAsk)
+      else -> PhoneSettingsTab(ended, onAssistants, go)
     }
   }
 }
@@ -91,12 +90,12 @@ private fun SessionEnded(ended: EndedSession, go: (NavKey) -> Unit) = NoticeCard
 )
 
 @Composable
-private fun PhoneSettingsTab(ended: EndedSession?, go: (NavKey) -> Unit) {
+private fun PhoneSettingsTab(ended: EndedSession?, onAssistants: () -> Unit, go: (NavKey) -> Unit) {
   ListScreen("Settings", onBack = null) {
     if (ended != null) item { SessionEnded(ended, go) }
     item { RemindersSection(pushed = false) }
     if (ended == null) item { SyncRow(CocoAuth.account, SYNCS, onSetUp = { go(OpenAccount) }, onAccount = { go(OpenAccount) }) }
-    item { AssistantsEntry { go(OpenAgents) } }
+    item { AssistantsEntry(onAssistants) }
     item { AboutSection(JobsBrand.appName, BuildConfig.VERSION_NAME) }
   }
 }

@@ -46,6 +46,11 @@ class PhoneData(val tracker: Tracker, scope: CoroutineScope, io: CoroutineContex
 class ServerData(private val seen: SeenStore, scope: CoroutineScope, private val io: CoroutineContext = Dispatchers.IO, private val api: () -> JobsApi) : JobsData(seen, scope, io, api) {
   val profile = ProfileRepository(seen, scope, io, api)
   val control = ControlRepository(seen, io, api)
+  val chat = ChatRepository(seen, scope, io, api) {
+    failure { jobs.refresh() }
+    failure { today.refresh() }
+    failure { profile.refresh() }
+  }
 
   /** The owner's own words in place of an assistant's draft. */
   suspend fun rewrite(item: TodayItem, text: String): Change = today.doing(item) { Change(api().rewrite(item.id, text).undoOrder) }
@@ -84,6 +89,7 @@ class ServerData(private val seen: SeenStore, scope: CoroutineScope, private val
     jobs.clear()
     today.clear()
     control.clear()
+    chat.clear()
     _due.value = emptyList()
     seen.clear()
   }

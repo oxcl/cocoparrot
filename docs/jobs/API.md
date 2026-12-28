@@ -137,6 +137,8 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `POST /jobs/move` | see "Jobs from the phone" → `{ ok: true }` |
 | `GET /jobs/:id/cv.pdf` | the exact file: the one that was sent, else the one that would be sent now. 409 saying what is missing while there can't be one, 404 when none was sent from here |
 | `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. The owner's is a message to Coco, and mostly answered when this returns ("Talking to Coco"); while no agent is connected it is only a note. `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |
+| `GET /chat` | `{ chat: [Exchange] }`, the last 100, oldest first; see "Ask Coco" |
+| `POST /chat` | `{ id?, text }` → Exchange, once Coco has answered (up to 100 seconds). The same `id` again answers what became of it; 409 without AI |
 | `GET /today`, `POST /today/:id/…` | see "Today" |
 | `GET /activity?filter=all\|runs\|found\|skipped\|emails\|errors&job=&run=&before=` M | `{ activity: [{id, at, actor, action, kind, summary, jobId, runId, canUndo, undoneAt, before?, after?}], next }`; 50 a page, newest first, `next` is the `before` of the next page. `actor` is `owner`, `system` or the agent's name. `before`/`after` for the owner only; an agent sees only what is about jobs, companies, notes, work, runs and the search, and never `canUndo` |
 | `POST /activity/:id/undo` | `{ activity }`, the new row |
@@ -348,6 +350,22 @@ batch with the answer (a note by "Coco") and only once per note, it does any of 
 All of it is history that can be undone. Nothing else is in its power: what the owner has to do themselves, it says where. The request
 waits up to 15 seconds for the AI. What wasn't heard then, the cron tries every minute, for an hour; then Coco says that nothing was
 done. A changed note isn't read again, and notes by agents are never instructions.
+
+### Ask Coco
+
+The talk about everything: "Ask Coco" at the top of Today and Jobs in the app, `/chat` on the web. Only the owner's session has it, and
+only a server with AI. Exchange: `{ id, said, reply|null, doing, did: [Activity], jobs: [{id, title, company, status}], createdAt }`;
+`reply` is null while Coco is at it, and `doing` says what it is at.
+
+- `src/chat/chat.ts` runs `runAgent` with the model of the feature `assistant`: with what waits on Today, the counts, the application
+  record, the rules, the profile's entries and what was said before. `src/chat/tools.ts` has what it can do: look through all the jobs and their
+  postings, read one, set statuses and priorities, have applications written anew, change a job's facts, do what is on Today, keep
+  rules and facts, change the searches, undo. At most 16 tools, as Coco AI takes no more in one step.
+- It acts on the owner's word and with their powers (`onTheirWord()`), but every change is history by "Coco", can be undone and is listed
+  under the answer (`did`). It never sends anything to anyone: "submitted" is only what the owner says that they did.
+- `write_anew` leaves a note on the job that begins with "You asked:", which Write takes as the owner's words.
+- What is cut off (the request ended, the worker restarted) the cron goes on with within a minute or two; after 15 minutes Coco says that it was
+  interrupted. What it did until then stays listed.
 
 ## Writing rules (enforced)
 

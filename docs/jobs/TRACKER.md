@@ -32,6 +32,8 @@ Sync with the web page and other phones, asked like in every app. The tracker's 
   criteria, research, drafts to rewrite, the statuses between Saved and Applied, and their items in Today.
 - Coco can do the work itself, without any assistant (`API.md`, "Coco works"): a switch in Settings, off until somebody wants it, there only with an
   AI on the server. What is said here of an assistant holds for it too.
+- What takes a server or AI is introduced where it would be used, and only when it is touched (`ui/Features.kt`, `docs/OPEN.md` §5): "Have
+  Coco prepare this" on a saved job, "Ask Coco" on Today and Jobs, and Assistants in Settings. "Not now" leaves the tracker as it was.
 - Coco's own answers and proofreading (Coco AI) are a separate choice (`Onboarding.ai`), off without it.
 - The owner's Coco, with its assistants, works as it does now, and none of its data is lost.
 

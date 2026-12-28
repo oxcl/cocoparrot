@@ -85,7 +85,7 @@ async function todayPage(c: Ctx): Promise<Response> {
 	);
 	return show(
 		c,
-		{ title: "Today", path: "/", section: "today", main: true, head: { about: <Now /> } },
+		{ title: "Today", path: "/", section: "today", main: true, head: { about: <Now />, actions: c.env.AI && <Button href="/chat" icon="robot">Ask Coco</Button> } },
 		updates.length ? (
 			<Columns
 				aside={
