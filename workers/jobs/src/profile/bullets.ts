@@ -31,11 +31,11 @@ export interface Bullet {
 
 export const bulletTarget: Target = {
 	type: "bullet",
-	table: "bullets",
+	table: "jobs_bullets",
 	fields: { text: plain("text"), author: plain("author"), draft: plain("draft"), sources: json("sources"), skills: json("skills"), angle: plain("angle"), deleted },
 	stamped: true,
-	mayRestore: parentIsThere("bullets"),
-	effects: (env, id, changed, at) => ("author" in changed || "deleted" in changed ? [syncRewrites(env, "bullets", "bullets.id = ?", [id], at)] : []),
+	mayRestore: parentIsThere("jobs_bullets"),
+	effects: (env, id, changed, at) => ("author" in changed || "deleted" in changed ? [syncRewrites(env, "jobs_bullets", "jobs_bullets.id = ?", [id], at)] : []),
 };
 
 interface BulletRow {
@@ -52,7 +52,7 @@ interface BulletRow {
 }
 /** Of the sources only those that are still there. */
 const COLUMNS = `id, entry_id, text, author, draft, skills, angle, created_at, updated_at,
-	 (SELECT json_group_array(s.value) FROM json_each(bullets.sources) s WHERE EXISTS (SELECT 1 FROM material WHERE material.id = s.value AND ${partExists("material")})) AS sources`;
+	 (SELECT json_group_array(s.value) FROM json_each(jobs_bullets.sources) s WHERE EXISTS (SELECT 1 FROM jobs_material WHERE jobs_material.id = s.value AND ${partExists("jobs_material")})) AS sources`;
 
 const toBullet = (r: BulletRow): Bullet => ({
 	id: r.id,
@@ -73,7 +73,7 @@ const fieldsOf = ({ text: words, author, draft, skills, angle }: Bullet): Fields
 /** All of them, or those of one entry. */
 export async function listBullets(env: AppEnv, entryId?: string): Promise<Bullet[]> {
 	const { results } = await env.DB.prepare(
-		`SELECT ${COLUMNS} FROM bullets WHERE ${partExists("bullets")}${entryId === undefined ? "" : " AND entry_id = ?"} ORDER BY created_at, id`,
+		`SELECT ${COLUMNS} FROM jobs_bullets WHERE ${partExists("jobs_bullets")}${entryId === undefined ? "" : " AND entry_id = ?"} ORDER BY created_at, id`,
 	)
 		.bind(...(entryId === undefined ? [] : [entryId]))
 		.all<BulletRow>();
@@ -81,13 +81,13 @@ export async function listBullets(env: AppEnv, entryId?: string): Promise<Bullet
 }
 
 async function find(env: AppEnv, id: string): Promise<Bullet | null> {
-	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM bullets WHERE id = ? AND ${partExists("bullets")}`).bind(id).first<BulletRow>();
+	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_bullets WHERE id = ? AND ${partExists("jobs_bullets")}`).bind(id).first<BulletRow>();
 	return row && toBullet(row);
 }
 
 /** Those of these ids that are there. */
 export const bulletsOf = async (env: AppEnv, ids: readonly string[]): Promise<Bullet[]> =>
-	(await rowsFor<BulletRow>(env, `SELECT ${COLUMNS} FROM bullets WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("bullets")}`, ids)).map(toBullet);
+	(await rowsFor<BulletRow>(env, `SELECT ${COLUMNS} FROM jobs_bullets WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("jobs_bullets")}`, ids)).map(toBullet);
 
 export async function getBullet(env: AppEnv, id: string): Promise<Bullet> {
 	const b = await find(env, id);
@@ -101,7 +101,7 @@ async function getMine(env: AppEnv, caller: Caller, id: string): Promise<Bullet>
 	if (!isOwner(caller) && b.author === "owner") throw new HttpError(403, "The owner wrote this bullet, so only the owner can change or delete it");
 	return b;
 }
-const mineGuard = (caller: Caller) => (isOwner(caller) ? undefined : `${partExists("bullets")} AND author = 'ai'`);
+const mineGuard = (caller: Caller) => (isOwner(caller) ? undefined : `${partExists("jobs_bullets")} AND author = 'ai'`);
 
 const BULLET_MAX = 2000;
 const readText = (v: unknown) => requiredText(v, "text", BULLET_MAX);
@@ -121,7 +121,7 @@ export async function readSources(env: AppEnv, caller: Caller, entryId: string, 
 		throw new HttpError(400, `${what} is missing: name the material this bullet is based on`);
 	}
 	const { results } = await env.DB.prepare(
-		`SELECT id FROM material WHERE id IN (SELECT value FROM json_each(?)) AND (entry_id IS NULL OR entry_id = ?) AND ${partExists("material")}`,
+		`SELECT id FROM jobs_material WHERE id IN (SELECT value FROM json_each(?)) AND (entry_id IS NULL OR entry_id = ?) AND ${partExists("jobs_material")}`,
 	)
 		.bind(JSON.stringify(ids), entryId)
 		.all<{ id: string }>();
@@ -142,12 +142,12 @@ export async function addBullet(env: AppEnv, caller: Caller, body: Fields, runId
 		angle: readAngle(body.angle),
 	};
 	return once(
-		() => usedId(env, "bullets", id, () => find(env, id)),
+		() => usedId(env, "jobs_bullets", id, () => find(env, id)),
 		async () => {
 			const at = now();
 			const row = insert(
 				env,
-				"bullets",
+				"jobs_bullets",
 				{ id, entry_id: entry.id, ...fields, sources: JSON.stringify(fields.sources), skills: JSON.stringify(fields.skills), created_at: at, updated_at: at },
 				entryExists(),
 				entry.id,

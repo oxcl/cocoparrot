@@ -18,11 +18,11 @@ let seq = 0;
 async function account(provider: string, scopes: string, status = "ok") {
 	const email = `cal${++seq}@${provider}.test`;
 	const refresh = await encryptString(env.TOKEN_ENC_KEY, `refresh-${email}`);
-	const r = await env.DB.prepare("INSERT INTO accounts (email, provider, scopes, status, refresh_token_enc) VALUES (?, ?, ?, ?, ?) RETURNING id").bind(email, provider, scopes, status, refresh).first<{ id: number }>();
+	const r = await env.DB.prepare("INSERT INTO mail_accounts (email, provider, scopes, status, refresh_token_enc) VALUES (?, ?, ?, ?, ?) RETURNING id").bind(email, provider, scopes, status, refresh).first<{ id: number }>();
 	return { id: r!.id, email };
 }
 const grant = (userId: number, scopes: string[], accounts: number[] | null) =>
-	env.DB.prepare("INSERT INTO people (auth_user_id, kind, scopes, accounts, perspective, created_at) VALUES (?, 'member', ?, ?, 'agent', 0) ON CONFLICT(auth_user_id) DO UPDATE SET scopes=excluded.scopes, accounts=excluded.accounts")
+	env.DB.prepare("INSERT INTO mail_people (auth_user_id, kind, scopes, accounts, perspective, created_at) VALUES (?, 'member', ?, ?, 'agent', 0) ON CONFLICT(auth_user_id) DO UPDATE SET scopes=excluded.scopes, accounts=excluded.accounts")
 		.bind(userId, JSON.stringify(scopes), accounts && JSON.stringify(accounts))
 		.run();
 const get = (path: string, extra: Partial<ProviderRequest> = {}): ProviderRequest => ({ method: "GET", path, ...extra });
@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
 	vi.restoreAllMocks();
-	await env.DB.prepare("DELETE FROM people").run();
+	await env.DB.prepare("DELETE FROM mail_people").run();
 });
 
 describe("calendarAccounts", () => {
@@ -83,7 +83,7 @@ describe("calendarAccounts", () => {
 		await account("google", GOOGLE);
 		for (const id of [bob, dora]) await grant(id, ["read", "organize"], null);
 		for (const id of [bob, dora, 999, tina]) expect(await mail.calendarAccounts(id)).toEqual([]);
-		expect(await env.DB.prepare("SELECT 1 FROM people WHERE auth_user_id IN (999, ?)").bind(tina).first()).toBeNull();
+		expect(await env.DB.prepare("SELECT 1 FROM mail_people WHERE auth_user_id IN (999, ?)").bind(tina).first()).toBeNull();
 	});
 });
 
@@ -92,9 +92,9 @@ describe("ownAddresses", () => {
 		const g = await account("google", "https://mail.google.com/");
 		const imap = await account("imap", "");
 		const proton = await account("proton", "");
-		const domain = await env.DB.prepare("INSERT INTO accounts (email, provider, scopes, refresh_token_enc) VALUES (?, 'domain', '', '') RETURNING id").bind(`own${++seq}.test`).first<{ id: number }>();
+		const domain = await env.DB.prepare("INSERT INTO mail_accounts (email, provider, scopes, refresh_token_enc) VALUES (?, 'domain', '', '') RETURNING id").bind(`own${++seq}.test`).first<{ id: number }>();
 		const alias = `me@own${seq}.test`;
-		await env.DB.prepare("INSERT INTO aliases (account_id, address) VALUES (?, ?)").bind(domain!.id, alias).run();
+		await env.DB.prepare("INSERT INTO mail_aliases (account_id, address) VALUES (?, ?)").bind(domain!.id, alias).run();
 		return { g, imap, proton, domain: { id: domain!.id, email: alias } };
 	}
 

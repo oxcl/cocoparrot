@@ -13,16 +13,16 @@ const set = async (id: string, to: string, reason?: string) => expect((await sta
 const get = (id: string) => ok(t, "GET", `/jobs/${id}`);
 const count = (sql: string, ...binds: unknown[]) => env.DB.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).bind(...binds).first<number>("n");
 const openWork = async (id: string) =>
-	(await env.DB.prepare("SELECT kind FROM work WHERE status IN ('waiting', 'claimed', 'failed') AND (job_id = ?1 OR company_id = (SELECT company_id FROM jobs WHERE id = ?1)) ORDER BY kind").bind(id).all<{ kind: string }>()).results.map((w) => w.kind);
-const items = async (id: string, state = "open") => (await env.DB.prepare("SELECT type FROM items WHERE job_id = ? AND state = ? ORDER BY type").bind(id, state).all<{ type: string }>()).results.map((i) => i.type);
+	(await env.DB.prepare("SELECT kind FROM jobs_work WHERE status IN ('waiting', 'claimed', 'failed') AND (job_id = ?1 OR company_id = (SELECT company_id FROM jobs_jobs WHERE id = ?1)) ORDER BY kind").bind(id).all<{ kind: string }>()).results.map((w) => w.kind);
+const items = async (id: string, state = "open") => (await env.DB.prepare("SELECT type FROM jobs_items WHERE job_id = ? AND state = ? ORDER BY type").bind(id, state).all<{ type: string }>()).results.map((i) => i.type);
 /** A CV with one bullet of this author. */
 async function withCv(id: string, author = "owner") {
 	const [entry, bullet] = [uuid(), uuid()];
 	await env.DB.batch([
-		env.DB.prepare("INSERT INTO entries (id, type, on_cv, data, created_at, updated_at) VALUES (?, 'project', 1, '{\"title\":\"Maps\"}', 1, 1)").bind(entry),
-		env.DB.prepare("INSERT INTO bullets (id, entry_id, text, author, created_at, updated_at) VALUES (?, ?, 'Built it', ?, 1, 1)").bind(bullet, entry, author),
-		env.DB.prepare("INSERT INTO cvs (job_id, entries, updated_at) VALUES (?, ?, 1)").bind(id, JSON.stringify([{ id: entry, bullets: [bullet] }])),
-		env.DB.prepare("UPDATE work SET status = 'done' WHERE job_id = ? AND kind = 'write'").bind(id),
+		env.DB.prepare("INSERT INTO jobs_entries (id, type, on_cv, data, created_at, updated_at) VALUES (?, 'project', 1, '{\"title\":\"Maps\"}', 1, 1)").bind(entry),
+		env.DB.prepare("INSERT INTO jobs_bullets (id, entry_id, text, author, created_at, updated_at) VALUES (?, ?, 'Built it', ?, 1, 1)").bind(bullet, entry, author),
+		env.DB.prepare("INSERT INTO jobs_cvs (job_id, entries, updated_at) VALUES (?, ?, 1)").bind(id, JSON.stringify([{ id: entry, bullets: [bullet] }])),
+		env.DB.prepare("UPDATE jobs_work SET status = 'done' WHERE job_id = ? AND kind = 'write'").bind(id),
 	]);
 	return { entry, bullet };
 }
@@ -82,8 +82,8 @@ describe("saving a job", () => {
 		expect(new Set(all.map((r) => r.data.job.id)).size).toBe(1);
 		expect(all.filter((r) => r.data.duplicate)).toHaveLength(4);
 		const { id } = all[0].data.job;
-		expect(await count("work WHERE job_id = ?", id)).toBe(1);
-		expect(await count("activity WHERE job_id = ?", id)).toBe(1);
+		expect(await count("jobs_work WHERE job_id = ?", id)).toBe(1);
+		expect(await count("jobs_activity WHERE job_id = ?", id)).toBe(1);
 	});
 
 	it("without an address drops the same company, title and posting", async () => {
@@ -222,7 +222,7 @@ describe("statuses", () => {
 		expect(await lastActivity()).toMatchObject({ kind: "skipped", summary: `Skipped Engineer, ${j.company}: Too far` });
 		await set(j.id, "found");
 		expect(await openWork(j.id)).toEqual(["judge"]);
-		await env.DB.prepare("UPDATE jobs SET verdict = 'skip' WHERE id = ?").bind(j.id).run();
+		await env.DB.prepare("UPDATE jobs_jobs SET verdict = 'skip' WHERE id = ?").bind(j.id).run();
 		await set(j.id, "skipped");
 		await set(j.id, "found");
 		expect([(await get(j.id)).status, await openWork(j.id)]).toEqual(["shortlisted", ["research"]]);
@@ -263,13 +263,13 @@ describe("statuses", () => {
 		expect(await status([j.id], "ready")).toMatchObject({ status: 409, data: { error: `Engineer, ${j.company} can't be ready yet: it has no CV; its Write work isn't done` } });
 		const { bullet } = await withCv(j.id, "ai");
 		expect((await status([j.id], "ready")).data.error).toContain("bullets the owner hasn't rewritten");
-		await env.DB.prepare("UPDATE bullets SET author = 'owner' WHERE id = ?").bind(bullet).run();
-		await env.DB.prepare("INSERT INTO answers (id, job_id, position, question, text, author, updated_at) VALUES (?, ?, 0, 'Q', 'A', 'ai', 1)").bind(uuid(), j.id).run();
+		await env.DB.prepare("UPDATE jobs_bullets SET author = 'owner' WHERE id = ?").bind(bullet).run();
+		await env.DB.prepare("INSERT INTO jobs_answers (id, job_id, position, question, text, author, updated_at) VALUES (?, ?, 0, 'Q', 'A', 'ai', 1)").bind(uuid(), j.id).run();
 		expect((await status([j.id], "ready")).data.error).toContain("form answers");
-		await env.DB.prepare("UPDATE answers SET author = 'owner' WHERE job_id = ?").bind(j.id).run();
+		await env.DB.prepare("UPDATE jobs_answers SET author = 'owner' WHERE job_id = ?").bind(j.id).run();
 		expect((await status([j.id], "ready")).data.error).toContain("the PDF of its CV can't be made. The basics have no name");
-		await env.DB.prepare("UPDATE basics SET name = 'Mika Beispiel'").run();
-		await env.DB.prepare("UPDATE cvs SET pdf_as_of = NULL").run();
+		await env.DB.prepare("UPDATE jobs_basics SET name = 'Mika Beispiel'").run();
+		await env.DB.prepare("UPDATE jobs_cvs SET pdf_as_of = NULL").run();
 		await set(j.id, "ready");
 		expect(await items(j.id)).toEqual(["submit"]);
 		const full = await get(j.id);
@@ -335,7 +335,7 @@ describe("statuses", () => {
 		for (const from of STATUSES) {
 			for (const to of STATUSES.filter((s) => s !== from)) {
 				for (const s of [from, to]) {
-					await env.DB.prepare("UPDATE work SET status = 'done' WHERE job_id = ? AND kind = 'write' AND status = 'waiting'").bind(j.id).run();
+					await env.DB.prepare("UPDATE jobs_work SET status = 'done' WHERE job_id = ? AND kind = 'write' AND status = 'waiting'").bind(j.id).run();
 					expect((await status([j.id], s)).status, `${from} to ${to}`).toBe(200);
 				}
 				expect((await get(j.id)).status).toBe(to);
@@ -378,7 +378,7 @@ describe("statuses", () => {
 		expect((await status([...ids.slice(1), uuid()], "skipped")).status).toBe(404);
 		expect((await get(ids[1])).status).toBe("found");
 		expect((await status(ids, "skipped", "Not now")).data).toEqual({ changed: 100 });
-		expect(await count("work WHERE status = 'waiting' AND job_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).toBe(0);
+		expect(await count("jobs_work WHERE status = 'waiting' AND job_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).toBe(0);
 		expect((await status([...ids, uuid()], "found")).data.error).toContain("at most 100");
 		expect((await status([], "found")).status).toBe(400);
 	}, 60_000);

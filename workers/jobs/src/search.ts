@@ -12,13 +12,13 @@ export type Search = { searches: SavedSearch[] } & SearchLists;
 
 export const searchListsTarget: Target = {
 	type: "searchLists",
-	table: "search_lists",
+	table: "jobs_search_lists",
 	fields: Object.fromEntries(LISTS.map((f) => [f, json(f)])),
 	stamped: false,
 };
 
 async function getLists(env: AppEnv): Promise<SearchLists> {
-	const row = (await env.DB.prepare(`SELECT ${LISTS.join(", ")} FROM search_lists WHERE id = 1`).first<Record<string, string>>())!;
+	const row = (await env.DB.prepare(`SELECT ${LISTS.join(", ")} FROM jobs_search_lists WHERE id = 1`).first<Record<string, string>>())!;
 	return Object.fromEntries(LISTS.map((f) => [f, JSON.parse(row[f])])) as SearchLists;
 }
 

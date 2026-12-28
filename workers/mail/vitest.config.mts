@@ -18,7 +18,7 @@ const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 // R2, the Hub Durable Object, …), the same setup as workers/messenger; AUTH is the fake Coco Auth from @coco/auth-sdk.
 // "web-app" runs the modules of public/ in a DOM against a fake server.
 export default defineConfig(async () => {
-	const migrations = await readD1Migrations("./migrations");
+	const migrations = await readD1Migrations("../coco/migrations");
 	return {
 		test: {
 			projects: [

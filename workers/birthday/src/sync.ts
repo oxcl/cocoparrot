@@ -92,11 +92,11 @@ export async function sync(env: AppEnv, userId: number, raw: Record<string, unkn
 		const statements: D1PreparedStatement[] = [];
 		// All that changes goes first, so that a contact can move from one person to another.
 		const gone = JSON.stringify([...written.keys()].filter((id) => before.has(id)));
-		const created = await env.DB.prepare("SELECT id, created_at FROM people WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))").bind(userId, gone).all<{ id: string; created_at: number }>();
+		const created = await env.DB.prepare("SELECT id, created_at FROM birthday_people WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))").bind(userId, gone).all<{ id: string; created_at: number }>();
 		const createdAt = new Map(created.results.map((r) => [r.id, r.created_at]));
 		statements.push(
-			env.DB.prepare("DELETE FROM events WHERE user_id = ? AND person_id IN (SELECT value FROM json_each(?))").bind(userId, gone),
-			env.DB.prepare("DELETE FROM people WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))").bind(userId, gone),
+			env.DB.prepare("DELETE FROM birthday_events WHERE user_id = ? AND person_id IN (SELECT value FROM json_each(?))").bind(userId, gone),
+			env.DB.prepare("DELETE FROM birthday_people WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))").bind(userId, gone),
 		);
 		for (const [id, w] of written) if (w) statements.push(insertPerson(env, userId, id, w.person, w.at, createdAt.get(id)), ...insertEvents(env, userId, id, w.person.events));
 		await env.DB.batch(statements);

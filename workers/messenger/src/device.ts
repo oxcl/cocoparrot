@@ -89,12 +89,12 @@ deviceApi.post("/register", async (c) => {
 	const name = ((typeof body.name === "string" && body.name.trim()) || c.var.identity.clientName || "Android phone").slice(0, 100);
 	const t = now();
 	const find = () =>
-		c.env.DB.prepare("SELECT id FROM devices WHERE user_id = ? AND installation_id = ?").bind(p.user.id, installationId).first<{ id: string }>();
+		c.env.DB.prepare("SELECT id FROM messenger_devices WHERE user_id = ? AND installation_id = ?").bind(p.user.id, installationId).first<{ id: string }>();
 	let device = await find();
 	if (!device) {
 		const id = crypto.randomUUID();
 		await c.env.DB.prepare(
-			`INSERT INTO devices (id, user_id, name, installation_id, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)
+			`INSERT INTO messenger_devices (id, user_id, name, installation_id, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)
 			 ON CONFLICT DO NOTHING`,
 		)
 			.bind(id, p.user.id, name, installationId, t, t)
@@ -110,11 +110,11 @@ deviceApi.post("/register", async (c) => {
 	if (previous?.session_id) await c.env.AUTH.logout(previous.session_id);
 	// One session is one phone: that other row lets go of it.
 	await c.env.DB.batch([
-		c.env.DB.prepare("UPDATE devices SET session_id = NULL, push_transport = 'none', push_token = NULL WHERE session_id = ? AND id <> ?").bind(sessionId, device.id),
-		c.env.DB.prepare("UPDATE devices SET session_id = ?, name = ?, last_seen_at = ? WHERE id = ?").bind(sessionId, name, t, device.id),
+		c.env.DB.prepare("UPDATE messenger_devices SET session_id = NULL, push_transport = 'none', push_token = NULL WHERE session_id = ? AND id <> ?").bind(sessionId, device.id),
+		c.env.DB.prepare("UPDATE messenger_devices SET session_id = ?, name = ?, last_seen_at = ? WHERE id = ?").bind(sessionId, name, t, device.id),
 		// A push that found the previous session ended a moment ago turned the phone's push off: its choice stays.
 		...(previous
-			? [c.env.DB.prepare("UPDATE devices SET push_transport = ?, push_token = ? WHERE id = ?").bind(previous.push_transport, previous.push_token, device.id)]
+			? [c.env.DB.prepare("UPDATE messenger_devices SET push_transport = ?, push_token = ? WHERE id = ?").bind(previous.push_transport, previous.push_token, device.id)]
 			: []),
 	]);
 	await Promise.all(left.map((d) => endPushOf(c.env, d)));
@@ -151,7 +151,7 @@ deviceApi.put("/push", async (c) => {
 /** The phone's own push connection (transport "socket"), held by its PushHub object. */
 deviceApi.get("/push/socket", async (c) => {
 	if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") return c.json({ error: "Expected a WebSocket upgrade" }, 426);
-	const row = await c.env.DB.prepare("SELECT push_transport FROM devices WHERE id = ?").bind(c.var.deviceId).first<{ push_transport: string }>();
+	const row = await c.env.DB.prepare("SELECT push_transport FROM messenger_devices WHERE id = ?").bind(c.var.deviceId).first<{ push_transport: string }>();
 	// Nothing would ever arrive here: the phone has to say first that it uses the socket.
 	if (row?.push_transport !== "socket") {
 		return c.json({ error: "push_not_registered", message: 'Choose this connection first: PUT /api/device/push {"transport":"socket"}.' }, 409);
@@ -164,7 +164,7 @@ deviceApi.get("/push/socket", async (c) => {
 type LineRow = { id: number; sub_id: number; slot: number | null; number: string | null; carrier: string | null; removed_at: number | null };
 
 async function deviceLines(env: AppEnv, deviceId: string) {
-	const { results } = await env.DB.prepare("SELECT id, sub_id, slot, number, carrier, removed_at FROM lines WHERE device_id = ? ORDER BY slot, id")
+	const { results } = await env.DB.prepare("SELECT id, sub_id, slot, number, carrier, removed_at FROM messenger_lines WHERE device_id = ? ORDER BY slot, id")
 		.bind(deviceId)
 		.all<LineRow>();
 	return results;
@@ -174,7 +174,7 @@ async function deviceLines(env: AppEnv, deviceId: string) {
 async function grantOwnLine(env: AppEnv, p: Principal, lineId: number) {
 	if (p.user.kind !== "member") return;
 	await env.DB.prepare(
-		"INSERT INTO grants (user_id, line_id, can_read, can_send, can_organize) VALUES (?, ?, 1, 1, 1) ON CONFLICT DO NOTHING",
+		"INSERT INTO messenger_grants (user_id, line_id, can_read, can_send, can_organize) VALUES (?, ?, 1, 1, 1) ON CONFLICT DO NOTHING",
 	)
 		.bind(p.user.id, lineId)
 		.run();
@@ -193,12 +193,12 @@ deviceApi.post("/lines", async (c) => {
 	// First SIM report from a phone that uploaded messages before it: its "SMS" line becomes the first SIM, keeping history and state.
 	if (unknown && lines.length && !existing.some((l) => lines.some((n) => n.subId === l.sub_id))) {
 		const first = [...lines].sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99))[0];
-		await c.env.DB.prepare("UPDATE lines SET sub_id = ?, label = NULL, updated_at = ? WHERE id = ?").bind(first.subId, t, unknown.id).run();
+		await c.env.DB.prepare("UPDATE messenger_lines SET sub_id = ?, label = NULL, updated_at = ? WHERE id = ?").bind(first.subId, t, unknown.id).run();
 	}
 	for (const l of lines) {
 		await c.env.DB.prepare(
-			`INSERT INTO lines (device_id, sub_id, slot, number, carrier, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-			 ON CONFLICT (device_id, sub_id) DO UPDATE SET slot = excluded.slot, number = COALESCE(excluded.number, lines.number),
+			`INSERT INTO messenger_lines (device_id, sub_id, slot, number, carrier, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (device_id, sub_id) DO UPDATE SET slot = excluded.slot, number = COALESCE(excluded.number, messenger_lines.number),
 			   carrier = excluded.carrier, removed_at = NULL, updated_at = excluded.updated_at`,
 		)
 			.bind(deviceId, l.subId, l.slot ?? null, l.number?.trim() || null, l.carrier?.slice(0, 60) || null, t, t)
@@ -209,7 +209,7 @@ deviceApi.post("/lines", async (c) => {
 		const keep = new Set(lines.map((l) => l.subId));
 		const gone = existing.filter((l) => !keep.has(l.sub_id) && l.removed_at === null).map((l) => l.id);
 		if (gone.length) {
-			await c.env.DB.prepare("UPDATE lines SET removed_at = ? WHERE id IN (SELECT value FROM json_each(?))").bind(t, JSON.stringify(gone)).run();
+			await c.env.DB.prepare("UPDATE messenger_lines SET removed_at = ? WHERE id IN (SELECT value FROM json_each(?))").bind(t, JSON.stringify(gone)).run();
 		}
 	}
 	for (const l of existing) await grantOwnLine(c.env, c.var.p, l.id);
@@ -231,7 +231,7 @@ async function lineResolver(env: AppEnv, p: Principal, deviceId: string) {
 		}
 		const t = now();
 		await env.DB.prepare(
-			"INSERT INTO lines (device_id, sub_id, created_at, updated_at, removed_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+			"INSERT INTO messenger_lines (device_id, sub_id, created_at, updated_at, removed_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
 		)
 			// A SIM that only shows up in old messages is history: keep it out of the sidebar.
 			.bind(deviceId, sub, t, t, sub === -1 ? null : t)
@@ -265,7 +265,7 @@ deviceApi.post("/messages", async (c) => {
 		for (const m of valid) rows.push({ ...m, key: addressKey(m.address), lineId: await resolve(m.subId) });
 
 		const { results: before } = await c.env.DB.prepare(
-			"SELECT local_id, line_id, address_key, body, type, date, read FROM messages WHERE device_id = ? AND local_id IN (SELECT value FROM json_each(?))",
+			"SELECT local_id, line_id, address_key, body, type, date, read FROM messenger_messages WHERE device_id = ? AND local_id IN (SELECT value FROM json_each(?))",
 		)
 			.bind(deviceId, JSON.stringify(rows.map((r) => r.localId)))
 			.all<{ local_id: number; line_id: number | null; address_key: string; body: string; type: number; date: number; read: number }>();
@@ -275,15 +275,15 @@ deviceApi.post("/messages", async (c) => {
 		// messages.updated_at is when the message's spam/trash flags last changed (it drives /changes), so uploads
 		// leave it alone: 0 for a new message that isn't spam, untouched on re-upload.
 		const stmt = c.env.DB.prepare(
-			`INSERT INTO messages (device_id, local_id, thread_id, address, address_key, body, type, date, read, line_id, sub_id, updated_at, search, sender, spam)
+			`INSERT INTO messenger_messages (device_id, local_id, thread_id, address, address_key, body, type, date, read, line_id, sub_id, updated_at, search, sender, spam)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?15, ?13, ?14, ?16)
 			 ON CONFLICT (device_id, local_id) DO UPDATE SET
 			   thread_id = excluded.thread_id, address = excluded.address, address_key = excluded.address_key,
 			   body = excluded.body, type = excluded.type, date = excluded.date, read = excluded.read,
 			   line_id = excluded.line_id, sub_id = excluded.sub_id, search = excluded.search, sender = excluded.sender,
-			   deleted = CASE WHEN messages.date <> excluded.date THEN 0 ELSE messages.deleted END,
-			   spam = CASE WHEN messages.date <> excluded.date THEN excluded.spam ELSE messages.spam END,
-			   updated_at = CASE WHEN messages.date <> excluded.date AND (messages.deleted = 1 OR messages.spam = 1) THEN ?12 ELSE messages.updated_at END`,
+			   deleted = CASE WHEN messenger_messages.date <> excluded.date THEN 0 ELSE messenger_messages.deleted END,
+			   spam = CASE WHEN messenger_messages.date <> excluded.date THEN excluded.spam ELSE messenger_messages.spam END,
+			   updated_at = CASE WHEN messenger_messages.date <> excluded.date AND (messenger_messages.deleted = 1 OR messenger_messages.spam = 1) THEN ?12 ELSE messenger_messages.updated_at END`,
 		);
 		// A message that moved to another line (SIMs became known) takes its conversation's per-user state along.
 		const moves = new Set<string>();
@@ -298,8 +298,8 @@ deviceApi.post("/messages", async (c) => {
 			...[...moves].map((s) => {
 				const [from, to, key] = JSON.parse(s) as [number, number, string];
 				return c.env.DB.prepare(
-					`INSERT OR IGNORE INTO conv_state (user_id, line_id, address_key, read_until, starred, archived_at, pinned_at, updated_at)
-					 SELECT user_id, ?, address_key, read_until, starred, archived_at, pinned_at, ? FROM conv_state WHERE line_id = ? AND address_key = ?`,
+					`INSERT OR IGNORE INTO messenger_conv_state (user_id, line_id, address_key, read_until, starred, archived_at, pinned_at, updated_at)
+					 SELECT user_id, ?, address_key, read_until, starred, archived_at, pinned_at, ? FROM messenger_conv_state WHERE line_id = ? AND address_key = ?`,
 				).bind(to, t, from, key);
 			}),
 		]);
@@ -315,7 +315,7 @@ deviceApi.post("/messages", async (c) => {
 		const forOthers = new Set<string>();
 		if (newSent.length) {
 			const { results: outbox } = await c.env.DB.prepare(
-				`SELECT line_id, address_key, body, (SELECT COUNT(*) FROM attachments a WHERE a.outbox_id = outbox.id) AS pictures FROM outbox WHERE device_id = ? AND user_id <> ?
+				`SELECT line_id, address_key, body, (SELECT COUNT(*) FROM messenger_attachments a WHERE a.outbox_id = messenger_outbox.id) AS pictures FROM messenger_outbox WHERE device_id = ? AND user_id <> ?
 				 AND address_key IN (SELECT value FROM json_each(?))`,
 			)
 				.bind(deviceId, p.user.id, JSON.stringify([...new Set(newSent.map((m) => m.key))]))
@@ -399,17 +399,17 @@ deviceApi.get("/outbox", async (c) => {
 	const deviceId = c.var.deviceId;
 	const t = now();
 	const stale = t - OUTBOX_LEASE_MS;
-	const mine = "line_id IN (SELECT id FROM lines WHERE device_id = ?1)";
+	const mine = "line_id IN (SELECT id FROM messenger_lines WHERE device_id = ?1)";
 	// Items claimed but never confirmed (the response was lost, or the app died before sending) are handed out again
 	// after a while; the phone remembers which ids it already sent, so this never sends twice. After a few tries
 	// they fail visibly instead of hanging in "sending".
 	const [gaveUp, claimed] = await c.env.DB.batch([
 		c.env.DB.prepare(
-			`UPDATE outbox SET status = 'failed', error = 'The phone never confirmed sending this', updated_at = ?2
+			`UPDATE messenger_outbox SET status = 'failed', error = 'The phone never confirmed sending this', updated_at = ?2
 			 WHERE status = 'sending' AND updated_at < ?3 AND attempts >= ${OUTBOX_MAX_ATTEMPTS} AND ${mine} RETURNING line_id AS lineId`,
 		).bind(deviceId, t, stale),
 		c.env.DB.prepare(
-			`UPDATE outbox SET status = 'sending', device_id = ?1, updated_at = ?2, attempts = attempts + 1
+			`UPDATE messenger_outbox SET status = 'sending', device_id = ?1, updated_at = ?2, attempts = attempts + 1
 			 WHERE (status = 'pending' OR (status = 'sending' AND updated_at < ?3)) AND ${mine}
 			 RETURNING id, address, body, line_id AS lineId, created_at AS createdAt`,
 		).bind(deviceId, t, stale),
@@ -429,7 +429,7 @@ deviceApi.post("/outbox/:id", async (c) => {
 	if (body?.status !== "sent" && body?.status !== "failed") {
 		return c.json({ error: "status must be 'sent' or 'failed'" }, 400);
 	}
-	const item = await c.env.DB.prepare("UPDATE outbox SET status = ?, error = ?, updated_at = ? WHERE id = ? AND device_id = ? RETURNING line_id")
+	const item = await c.env.DB.prepare("UPDATE messenger_outbox SET status = ?, error = ?, updated_at = ? WHERE id = ? AND device_id = ? RETURNING line_id")
 		.bind(body.status, body.error?.slice(0, 500) ?? null, now(), c.req.param("id"), c.var.deviceId)
 		.first<{ line_id: number }>();
 	if (item && body.status === "sent") await forgetSent(c.env, c.req.param("id"));
@@ -444,12 +444,12 @@ deviceApi.post("/crash", async (c) => {
 	const body = await c.req.json<{ report?: string }>().catch(() => null);
 	if (!body?.report) return c.json({ error: "report is required" }, 400);
 	await c.env.DB.batch([
-		c.env.DB.prepare("INSERT INTO crashes (device_id, report, created_at) VALUES (?, ?, ?)").bind(
+		c.env.DB.prepare("INSERT INTO messenger_crashes (device_id, report, created_at) VALUES (?, ?, ?)").bind(
 			c.var.deviceId,
 			body.report.slice(0, 64_000),
 			now(),
 		),
-		c.env.DB.prepare("DELETE FROM crashes WHERE id NOT IN (SELECT id FROM crashes ORDER BY id DESC LIMIT 100)"),
+		c.env.DB.prepare("DELETE FROM messenger_crashes WHERE id NOT IN (SELECT id FROM messenger_crashes ORDER BY id DESC LIMIT 100)"),
 	]);
 	return c.json({ ok: true });
 });

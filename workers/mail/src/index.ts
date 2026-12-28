@@ -109,8 +109,8 @@ async function issueTicket(env: Env, who: Who, provider: string, lite: boolean, 
 async function consumeTicket(env: Env, ticket: string, provider: string) {
   const t = await verifyToken<{ t: string; jti: string; who: Who; provider: string; lite: boolean; hint?: string; exp: number }>(env.SESSION_SECRET, ticket);
   if (!t || t.t !== "connect" || t.provider !== provider) return null;
-  await env.DB.prepare("DELETE FROM connect_tickets WHERE exp<?").bind(Math.floor(Date.now() / 1000)).run();
-  try { await env.DB.prepare("INSERT INTO connect_tickets (jti,exp) VALUES (?,?)").bind(t.jti, t.exp).run(); } catch { return null; } // already used
+  await env.DB.prepare("DELETE FROM mail_connect_tickets WHERE exp<?").bind(Math.floor(Date.now() / 1000)).run();
+  try { await env.DB.prepare("INSERT INTO mail_connect_tickets (jti,exp) VALUES (?,?)").bind(t.jti, t.exp).run(); } catch { return null; } // already used
   return t;
 }
 /** Resolve the identity for a connect request: a ticket (app) or the web's Coco Auth cookies (anyone with the connect permission). */
@@ -160,7 +160,7 @@ async function endOAuth(c: any, providerName: string): Promise<{ who: Who; app: 
 /** Whoever connects an account gets access to it (people limited to a list of accounts get the new one added). */
 async function grantAccess(env: Env, p: { personId?: number; accounts: number[] | null }, accountId: number) {
   if (!p.personId || !p.accounts || p.accounts.includes(accountId)) return;
-  await env.DB.prepare("UPDATE people SET accounts=? WHERE id=?").bind(JSON.stringify([...p.accounts, accountId]), p.personId).run();
+  await env.DB.prepare("UPDATE mail_people SET accounts=? WHERE id=?").bind(JSON.stringify([...p.accounts, accountId]), p.personId).run();
 }
 const grantWho = async (env: Env, who: Who, accountId: number) => {
   if (!who.p) return;
@@ -187,10 +187,10 @@ app.get("/auth/callback", async (c) => {
     if (!tok.refresh_token) return fail("Google did not return a refresh token. Revoke the app at myaccount.google.com/permissions and retry.");
     const enc = await encryptString(c.env.TOKEN_ENC_KEY, tok.refresh_token);
     await c.env.DB.prepare(
-      `INSERT INTO accounts (email, refresh_token_enc, scopes) VALUES (?,?,?)
+      `INSERT INTO mail_accounts (email, refresh_token_enc, scopes) VALUES (?,?,?)
        ON CONFLICT(email) DO UPDATE SET refresh_token_enc=excluded.refresh_token_enc, scopes=excluded.scopes, status='ok', last_error=NULL`,
     ).bind(email, enc, tok.scope).run();
-    const acc = await c.env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first<{ id: number }>();
+    const acc = await c.env.DB.prepare("SELECT id FROM mail_accounts WHERE email=?").bind(email).first<{ id: number }>();
     await grantWho(c.env, e.who, acc!.id);
     c.executionCtx.waitUntil(
       (async () => {
@@ -221,10 +221,10 @@ app.get("/auth/microsoft/callback", async (c) => {
     const { email } = await msProfile(tok.access_token);
     const enc = await encryptString(c.env.TOKEN_ENC_KEY, tok.refresh_token);
     await c.env.DB.prepare(
-      `INSERT INTO accounts (email, refresh_token_enc, scopes, provider) VALUES (?,?,?,'microsoft')
+      `INSERT INTO mail_accounts (email, refresh_token_enc, scopes, provider) VALUES (?,?,?,'microsoft')
        ON CONFLICT(email) DO UPDATE SET refresh_token_enc=excluded.refresh_token_enc, scopes=excluded.scopes, status='ok', last_error=NULL`,
     ).bind(email, enc, tok.scope).run();
-    const acc = await c.env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first<{ id: number }>();
+    const acc = await c.env.DB.prepare("SELECT id FROM mail_accounts WHERE email=?").bind(email).first<{ id: number }>();
     await grantWho(c.env, e.who, acc!.id);
     c.executionCtx.waitUntil((async () => {
       await P.sync(c.env, acc!.id);
@@ -243,13 +243,13 @@ app.post("/ms/notify", async (c) => {
   const touched = new Set<number>();
   const work: Promise<unknown>[] = [];
   for (const n of body.value ?? []) {
-    const acc = await c.env.DB.prepare("SELECT id, client_state FROM accounts WHERE subscription_id=?").bind(n.subscriptionId).first<{ id: number; client_state: string | null }>();
+    const acc = await c.env.DB.prepare("SELECT id, client_state FROM mail_accounts WHERE subscription_id=?").bind(n.subscriptionId).first<{ id: number; client_state: string | null }>();
     if (!acc?.client_state || !(await timingSafeEqual(n.clientState ?? "", acc.client_state))) continue; // unknown or forged: ignore
     const msgId = n.resourceData?.id;
     if (!msgId) continue;
     touched.add(acc.id);
     work.push(n.changeType === "deleted"
-      ? c.env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(acc.id, msgId).run()
+      ? c.env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id=?").bind(acc.id, msgId).run()
       : msFetchOne(c.env, acc.id, msgId));
   }
   // Graph wants a 2xx within ~3s; do the work after responding
@@ -264,7 +264,7 @@ app.post("/pubsub", async (c) => {
   const body = await c.req.json<{ message?: { data?: string } }>();
   if (!body.message?.data) return c.body(null, 204);
   const { emailAddress } = JSON.parse(atob(body.message.data)) as { emailAddress: string; historyId: string };
-  const acc = await c.env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(emailAddress.toLowerCase()).first<{ id: number }>();
+  const acc = await c.env.DB.prepare("SELECT id FROM mail_accounts WHERE email=?").bind(emailAddress.toLowerCase()).first<{ id: number }>();
   if (!acc) return c.body(null, 204); // ack events for accounts we no longer track
   const r = await P.sync(c.env, acc.id); // throws -> 500 -> Pub/Sub retries
   if (r.changed || r.deleted) await announce(c.env, { type: "mailbox", accountId: acc.id, ...r });
@@ -315,7 +315,7 @@ const requireSession = async (c: any, next: any) => {
 function touchDevices(c: any, identity: Identity) {
   const now = Date.now();
   if (identity.via !== "session" || !identity.sessionId) return;
-  c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE devices SET last_seen=? WHERE session_id=? AND auth_user_id=? AND last_seen<?")
+  c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE mail_devices SET last_seen=? WHERE session_id=? AND auth_user_id=? AND last_seen<?")
     .bind(now, identity.sessionId, identity.userId, now - 3600_000).run().catch((e: unknown) => console.error("device touch failed", e)));
 }
 app.use("/api/*", requireAuth, requireSession);
@@ -387,11 +387,11 @@ async function unreadCounts(env: Env, p: Principal) {
   // People's counts are kept by the database (migration 0024). An agent's own are counted: its unread mail starts with its grant.
   const counts = p.perspective === "agent" && p.personId
     ? `(SELECT m.account_id, COALESCE(m.tier,'') AS tier, SUM(m.labels LIKE '%"INBOX"%') AS inbox, SUM(m.labels LIKE '%"STARRED"%') AS starred, SUM(${NOT_JUNK}) AS anywhere
-       FROM messages m WHERE m.internal_date>=${Number(p.since)} AND ${unreadExpr(p)}=1 GROUP BY 1, 2)`
-    : "unread_counts";
+       FROM mail_messages m WHERE m.internal_date>=${Number(p.since)} AND ${unreadExpr(p)}=1 GROUP BY 1, 2)`
+    : "mail_unread_counts";
   const { results } = await env.DB.prepare(
     `SELECT COALESCE(NULLIF(n.tier,''), a.tier) AS tier, SUM(n.inbox) AS inbox, SUM(n.starred) AS starred, SUM(n.anywhere) AS anywhere
-     FROM ${counts} n JOIN accounts a ON a.id=n.account_id WHERE 1=1${accountClause(p, "n.account_id")} GROUP BY 1`).all<{ tier: string; inbox: number; starred: number; anywhere: number }>();
+     FROM ${counts} n JOIN mail_accounts a ON a.id=n.account_id WHERE 1=1${accountClause(p, "n.account_id")} GROUP BY 1`).all<{ tier: string; inbox: number; starred: number; anywhere: number }>();
   const sum = (k: "inbox" | "starred" | "anywhere") => results.reduce((n, r) => n + r[k], 0);
   return { inbox: sum("inbox"), starred: sum("starred"), anywhere: sum("anywhere"), tiers: new Map(results.map((r) => [r.tier, r.inbox])) };
 }
@@ -412,7 +412,7 @@ app.get("/api/inbox", async (c) => {
   const binds = isTier ? [view] : special ? [1, 1] : [`%"${view}"%`];
   const { results } = await c.env.DB.prepare(
     `SELECT m.account_id,a.email AS account_email,m.id,m.thread_id,m.internal_date,m.subject,m.from_addr,m.to_addr,m.snippet,m.delivery,${U} AS unread,${EFF} AS tier,m.labels
-     FROM messages m CROSS JOIN accounts a ON a.id=m.account_id -- in this order: newest first, until the page is full
+     FROM mail_messages m CROSS JOIN mail_accounts a ON a.id=m.account_id -- in this order: newest first, until the page is full
      WHERE ${where}${accountClause(p, "m.account_id")} AND m.internal_date<? ORDER BY m.internal_date DESC LIMIT ?`).bind(...binds, before, limit).all();
   return c.json({ items: await listRows(c.env, results as any[]), hasMore: results.length >= limit });
 });
@@ -426,7 +426,7 @@ app.post("/api/search/agent", agenticSearchRoute(searchAdapter));
 app.post("/api/accounts/:id/tier", async (c) => {
   const { tier } = await c.req.json<{ tier: string }>();
   if (!TIERS.includes(tier)) return c.json({ error: "bad tier" }, 400);
-  await c.env.DB.prepare("UPDATE accounts SET tier=? WHERE id=?").bind(tier, Number(c.req.param("id"))).run();
+  await c.env.DB.prepare("UPDATE mail_accounts SET tier=? WHERE id=?").bind(tier, Number(c.req.param("id"))).run();
   c.executionCtx.waitUntil(announce(c.env, { type: "accounts" }));
   return c.json({ ok: true });
 });
@@ -438,7 +438,7 @@ const mailboxChanged = (c: Context<{ Bindings: Env; Variables: AppVars }>, accou
 app.post("/api/messages/:account/:id/tier", async (c) => {
   const { tier } = await c.req.json<{ tier: string | null }>();
   if (tier !== null && !TIERS.includes(tier)) return c.json({ error: "bad tier" }, 400);
-  await c.env.DB.prepare("UPDATE messages SET tier=? WHERE account_id=? AND id=?").bind(tier, Number(c.req.param("account")), c.req.param("id")).run();
+  await c.env.DB.prepare("UPDATE mail_messages SET tier=? WHERE account_id=? AND id=?").bind(tier, Number(c.req.param("account")), c.req.param("id")).run();
   mailboxChanged(c, Number(c.req.param("account")));
   return c.json({ ok: true });
 });
@@ -447,7 +447,7 @@ app.get("/api/me", (c) => { const p = c.get("p"); return c.json({ owner: c.get("
 
 app.get("/api/accounts", async (c) => {
   const p = c.get("p");
-  const { results } = await c.env.DB.prepare(`SELECT id,email,watch_expiration,status,provider,tier FROM accounts WHERE 1=1${accountClause(p, "id")} ORDER BY id`).all();
+  const { results } = await c.env.DB.prepare(`SELECT id,email,watch_expiration,status,provider,tier FROM mail_accounts WHERE 1=1${accountClause(p, "id")} ORDER BY id`).all();
   return c.json(results);
 });
 
@@ -460,7 +460,7 @@ app.get("/api/accounts/:id/folders/:fid/messages", async (c) => {
   const page = await P.folderPage(c.env, acct, c.req.param("fid"), c.req.query("cursor") || null, limit);
   if (!page.ids.length) return c.json({ items: [], next: null, hasMore: false });
   const { results } = await c.env.DB.prepare(
-    `SELECT m.id,m.thread_id,m.internal_date,m.subject,m.from_addr,m.to_addr,m.snippet,m.delivery,${unreadExpr(c.get("p"))} AS unread,m.labels FROM messages m
+    `SELECT m.id,m.thread_id,m.internal_date,m.subject,m.from_addr,m.to_addr,m.snippet,m.delivery,${unreadExpr(c.get("p"))} AS unread,m.labels FROM mail_messages m
      WHERE m.account_id=? AND m.id IN (${page.ids.map(() => "?").join(",")})`).bind(acct, ...page.ids).all<any>();
   const order = new Map(page.ids.map((id, i) => [id, i]));
   results.sort((a, b) => order.get(a.id)! - order.get(b.id)!); // keep the provider's order
@@ -475,7 +475,7 @@ app.get("/api/messages", async (c) => {
   if (!/^[A-Z_a-z0-9-]+$/.test(label)) return c.json({ error: "bad label" }, 400);
   const query = () =>
     c.env.DB.prepare(
-      `SELECT m.id,m.thread_id,m.internal_date,m.subject,m.from_addr,m.to_addr,m.snippet,m.delivery,${unreadExpr(c.get("p"))} AS unread,m.labels FROM messages m
+      `SELECT m.id,m.thread_id,m.internal_date,m.subject,m.from_addr,m.to_addr,m.snippet,m.delivery,${unreadExpr(c.get("p"))} AS unread,m.labels FROM mail_messages m
        WHERE m.account_id=? AND m.labels LIKE ? AND m.internal_date<? ORDER BY m.internal_date DESC LIMIT ?`,
     ).bind(account, `%"${label}"%`, before, limit).all<{ internal_date: number }>();
   let { results } = await query();
@@ -529,16 +529,16 @@ app.get("/api/messages/:account/:id", async (c) => {
   m.unsubscribe = parseUnsubscribe(m.listUnsubscribe, m.listUnsubscribePost); // { https?, mailto?, oneClick } or null
   delete m.listUnsubscribe; delete m.listUnsubscribePost;
   // Who an answer goes to: { to, all: { to, cc } | null }.
-  const { results: accounts } = await c.env.DB.prepare("SELECT id,email FROM accounts").all<{ id: number; email: string }>();
+  const { results: accounts } = await c.env.DB.prepare("SELECT id,email FROM mail_accounts").all<{ id: number; email: string }>();
   m.reply = replyTo(m, accounts.find((a) => a.id === acct)?.email ?? "", accounts.map((a) => a.email));
   delete m.replyTo;
   // domain accounts: which of your addresses this arrived at (the SMTP recipient, not the To header) and its state, so a client can offer "disable this address"
   const al = await c.env.DB.prepare(
-    `SELECT al.address,al.enabled,al.tier,al.count FROM messages m JOIN aliases al ON al.account_id=m.account_id AND al.address=m.to_addr WHERE m.account_id=? AND m.id=?`).bind(acct, id).first<any>();
+    `SELECT al.address,al.enabled,al.tier,al.count FROM mail_messages m JOIN mail_aliases al ON al.account_id=m.account_id AND al.address=m.to_addr WHERE m.account_id=? AND m.id=?`).bind(acct, id).first<any>();
   if (al) m.alias = { address: al.address, enabled: !!al.enabled, tier: al.tier, count: al.count };
   const pr = c.get("p");
   if (pr.perspective === "agent") { // the provider's UNREAD flag is the human's; show this agent's own state
-    const u = await c.env.DB.prepare(`SELECT ${unreadExpr(pr)} AS u FROM messages m WHERE m.account_id=? AND m.id=?`).bind(acct, id).first<{ u: number }>();
+    const u = await c.env.DB.prepare(`SELECT ${unreadExpr(pr)} AS u FROM mail_messages m WHERE m.account_id=? AND m.id=?`).bind(acct, id).first<{ u: number }>();
     m.labels = (m.labels ?? []).filter((l: string) => l !== "UNREAD").concat(u?.u ? ["UNREAD"] : []);
   }
   return c.json(m);
@@ -549,13 +549,13 @@ inviteRoutes(app);
 /** The conversation a message belongs to, oldest first, in the shape of the lists: all but spam, trash and drafts, and always the message itself. */
 app.get("/api/messages/:account/:id/thread", async (c) => {
   const acct = Number(c.req.param("account")), id = c.req.param("id");
-  const row = await c.env.DB.prepare("SELECT thread_id FROM messages WHERE account_id=? AND id=?").bind(acct, id).first<{ thread_id: string }>();
+  const row = await c.env.DB.prepare("SELECT thread_id FROM mail_messages WHERE account_id=? AND id=?").bind(acct, id).first<{ thread_id: string }>();
   if (!row) return c.json({ items: [] });
   // The provider knows of mail that was never listed here. If it doesn't answer, there is what we have.
   await Promise.race([P.loadThread(c.env, acct, row.thread_id), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 6000))]).catch((e) => console.error("conversation", acct, String(e)));
   const { results } = await c.env.DB.prepare(
     `SELECT m.account_id,a.email AS account_email,m.id,m.thread_id,m.internal_date,m.subject,m.from_addr,m.to_addr,m.snippet,m.delivery,${unreadExpr(c.get("p"))} AS unread,${EFF} AS tier,m.labels
-     FROM messages m JOIN accounts a ON a.id=m.account_id
+     FROM mail_messages m JOIN mail_accounts a ON a.id=m.account_id
      WHERE m.account_id=? AND m.thread_id=? AND (m.id=? OR (${NOT_JUNK} AND m.labels NOT LIKE '%"DRAFT"%')) ORDER BY m.internal_date DESC LIMIT 100`).bind(acct, row.thread_id, id).all<any>();
   return c.json({ items: (await listRows(c.env, results)).reverse() });
 });
@@ -581,8 +581,8 @@ app.post("/api/messages/:account/:id/modify", async (c) => {
 });
 
 const setSeen = (env: Env, personId: number, acct: number, id: string, seen: boolean) => seen
-  ? env.DB.prepare("INSERT OR IGNORE INTO person_seen (person_id,account_id,msg_id) VALUES (?,?,?)").bind(personId, acct, id).run()
-  : env.DB.prepare("DELETE FROM person_seen WHERE person_id=? AND account_id=? AND msg_id=?").bind(personId, acct, id).run();
+  ? env.DB.prepare("INSERT OR IGNORE INTO mail_person_seen (person_id,account_id,msg_id) VALUES (?,?,?)").bind(personId, acct, id).run()
+  : env.DB.prepare("DELETE FROM mail_person_seen WHERE person_id=? AND account_id=? AND msg_id=?").bind(personId, acct, id).run();
 
 /** Mark a message seen/unseen from the caller's own point of view (agents: private; humans: the real mailbox). */
 app.post("/api/messages/:account/:id/seen", async (c) => {
@@ -599,7 +599,7 @@ app.post("/api/messages/:account/:id/seen", async (c) => {
 app.post("/api/send", async (c) => {
   const b = await c.req.json<{ account: number; from?: string; references?: string; to: string; cc?: string; bcc?: string; subject: string; text: string; threadId?: string; inReplyTo?: string; attachments?: { filename: string; mimeType: string; data: string }[] }>();
   if ((b.attachments ?? []).reduce((n, a) => n + a.data.length, 0) > 34_000_000) return c.json({ error: "attachments too large (25 MB max in total)" }, 413);
-  const acc = await c.env.DB.prepare("SELECT email FROM accounts WHERE id=?").bind(b.account).first<{ email: string }>();
+  const acc = await c.env.DB.prepare("SELECT email FROM mail_accounts WHERE id=?").bind(b.account).first<{ email: string }>();
   if (!acc) return c.json({ error: "unknown account" }, 404);
   const sent = await P.send(c.env, { id: b.account, email: acc.email }, b);
   mailboxChanged(c, b.account);
@@ -611,20 +611,20 @@ app.delete("/api/accounts/:id", async (c) => {
   // best effort: stop Gmail push and revoke the token at Google, then forget everything locally
   try { await P.stop(c.env, id); } catch (e) { console.error("watch stop failed", e); }
   try {
-    const row = await c.env.DB.prepare("SELECT refresh_token_enc, provider FROM accounts WHERE id=?").bind(id).first<{ refresh_token_enc: string; provider: string }>();
+    const row = await c.env.DB.prepare("SELECT refresh_token_enc, provider FROM mail_accounts WHERE id=?").bind(id).first<{ refresh_token_enc: string; provider: string }>();
     if (row?.provider === "google") await fetch("https://oauth2.googleapis.com/revoke", { method: "POST", body: new URLSearchParams({ token: await decryptString(c.env.TOKEN_ENC_KEY, row.refresh_token_enc) }) });
   } catch (e) { console.error("revoke failed", e); }
   await c.env.DB.batch([
-    c.env.DB.prepare("DELETE FROM messages WHERE account_id=?").bind(id),
-    c.env.DB.prepare("DELETE FROM person_seen WHERE account_id=?").bind(id),
-    c.env.DB.prepare("DELETE FROM accounts WHERE id=?").bind(id),
+    c.env.DB.prepare("DELETE FROM mail_messages WHERE account_id=?").bind(id),
+    c.env.DB.prepare("DELETE FROM mail_person_seen WHERE account_id=?").bind(id),
+    c.env.DB.prepare("DELETE FROM mail_accounts WHERE id=?").bind(id),
   ]);
   await trimPush(c.env); // nothing of this account stays waiting for a phone
   await announce(c.env, { type: "accounts" });
   return c.json({ ok: true });
 });
 
-app.get("/api/push/log", async (c) => c.json((await c.env.DB.prepare("SELECT ts,device,event,detail FROM push_log ORDER BY id DESC LIMIT 100").all()).results));
+app.get("/api/push/log", async (c) => c.json((await c.env.DB.prepare("SELECT ts,device,event,detail FROM mail_push_log ORDER BY id DESC LIMIT 100").all()).results));
 
 // ---------- administration: owner only. Identity is Coco Auth's (via RPC, the owner's identity as actor); mail keeps the grants ----------
 const ownerOnly = async (c: any, next: any) => (c.get("p").kind === "owner" ? next() : c.json({ error: "owner only" }, 403));
@@ -645,7 +645,7 @@ const grantJson = (r: PersonRow) => ({ scopes: JSON.parse(r.scopes) as string[],
 /** The people row for a Coco Auth user the owner just created or added, with this grant. */
 async function upsertPerson(env: Env, u: PublicUser, g: { scopes: string[]; accounts: number[] | null; perspective: string }): Promise<number> {
   const row = await env.DB.prepare(
-    `INSERT INTO people (auth_user_id,kind,scopes,accounts,perspective,created_at) VALUES (?,?,?,?,?,?)
+    `INSERT INTO mail_people (auth_user_id,kind,scopes,accounts,perspective,created_at) VALUES (?,?,?,?,?,?)
      ON CONFLICT(auth_user_id) DO UPDATE SET kind=excluded.kind, scopes=excluded.scopes, accounts=excluded.accounts, perspective=excluded.perspective
      RETURNING id`,
   ).bind(u.id, u.kind === "agent" ? "agent" : "member", JSON.stringify(g.scopes), g.accounts ? JSON.stringify(g.accounts) : null, g.perspective === "human" ? "human" : "agent", Date.now())
@@ -666,7 +666,7 @@ app.get("/api/keys", async (c) => {
   const r = await c.env.AUTH.listApiKeys(c.get("identity"));
   if (isAuthError(r)) return authFail(c, r);
   const userIds = [...new Set(r.keys.map((k) => k.userId))];
-  const { results } = await c.env.DB.prepare(`SELECT ${PERSON_COLS} FROM people WHERE auth_user_id IN (SELECT value FROM json_each(?))`)
+  const { results } = await c.env.DB.prepare(`SELECT ${PERSON_COLS} FROM mail_people WHERE auth_user_id IN (SELECT value FROM json_each(?))`)
     .bind(JSON.stringify(userIds)).all<PersonRow>();
   const people = new Map(results.map((p) => [p.auth_user_id, p]));
   const names = await profiles(c.env, userIds);
@@ -709,7 +709,7 @@ app.delete("/api/keys/:id", async (c) => {
 
 /** People: a Coco account (username + password, shared with the other Coco apps) with limited access to mail. */
 app.get("/api/members", async (c) => {
-  const { results } = await c.env.DB.prepare(`SELECT ${PERSON_COLS} FROM people WHERE kind='member' ORDER BY id DESC`).all<PersonRow>();
+  const { results } = await c.env.DB.prepare(`SELECT ${PERSON_COLS} FROM mail_people WHERE kind='member' ORDER BY id DESC`).all<PersonRow>();
   const prof = await profiles(c.env, results.map((r) => r.auth_user_id));
   const list = results.map((r) => {
     const u = prof.get(r.auth_user_id);
@@ -750,7 +750,7 @@ app.patch("/api/members/:id", async (c) => {
   if (!person) return c.json({ error: "no such person" }, 404);
   const g = grantJson(person);
   const next = { scopes: b.scopes !== undefined ? cleanScopes(b.scopes) : g.scopes, accounts: b.accounts !== undefined ? cleanAccounts(b.accounts) : g.accounts, perspective: b.perspective === "human" || b.perspective === "agent" ? b.perspective : g.perspective };
-  await c.env.DB.prepare("UPDATE people SET scopes=?, accounts=?, perspective=? WHERE id=?").bind(JSON.stringify(next.scopes), next.accounts ? JSON.stringify(next.accounts) : null, next.perspective, id).run();
+  await c.env.DB.prepare("UPDATE mail_people SET scopes=?, accounts=?, perspective=? WHERE id=?").bind(JSON.stringify(next.scopes), next.accounts ? JSON.stringify(next.accounts) : null, next.perspective, id).run();
   await trimPush(c.env, person.auth_user_id);
   return c.json({ ok: true, ...next });
 });
@@ -798,23 +798,23 @@ app.post("/api/domains", async (c) => {
   const domain = String(b.domain ?? "").trim().toLowerCase();
   if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(domain)) return c.json({ error: "bad domain" }, 400);
   if (b.tier && !TIERS.includes(b.tier)) return c.json({ error: "bad tier" }, 400);
-  const old = await c.env.DB.prepare("SELECT provider FROM accounts WHERE email=?").bind(domain).first<{ provider: string }>();
+  const old = await c.env.DB.prepare("SELECT provider FROM mail_accounts WHERE email=?").bind(domain).first<{ provider: string }>();
   if (old) return c.json({ error: "an account with that name already exists" }, 409);
-  const r = await c.env.DB.prepare("INSERT INTO accounts (email, refresh_token_enc, provider, tier, catch_all) VALUES (?,?,?,?,?)")
+  const r = await c.env.DB.prepare("INSERT INTO mail_accounts (email, refresh_token_enc, provider, tier, catch_all) VALUES (?,?,?,?,?)")
     .bind(domain, "-", "domain", b.tier ?? "disposable", b.catchAll === false ? 0 : 1).run();
   await announce(c.env, { type: "accounts" });
   return c.json({ ok: true, accountId: r.meta.last_row_id });
 });
 
-const domainAcct = (env: Env, id: number) => env.DB.prepare("SELECT id,email,catch_all,open_prefix FROM accounts WHERE id=? AND provider='domain'").bind(id).first<{ id: number; email: string; catch_all: number; open_prefix: string | null }>();
+const domainAcct = (env: Env, id: number) => env.DB.prepare("SELECT id,email,catch_all,open_prefix FROM mail_accounts WHERE id=? AND provider='domain'").bind(id).first<{ id: number; email: string; catch_all: number; open_prefix: string | null }>();
 
 app.get("/api/accounts/:id/aliases", async (c) => {
   const a = await domainAcct(c.env, Number(c.req.param("id")));
   if (!a) return c.json({ error: "not a domain account" }, 400);
   const { results } = await c.env.DB.prepare(
     `SELECT al.address,al.enabled,al.tier,al.note,al.created_at,al.last_at,al.count,
-       (SELECT COUNT(*) FROM messages m WHERE m.account_id=al.account_id AND m.to_addr=al.address AND ${unreadExpr(c.get("p"))}=1 AND m.labels LIKE '%"INBOX"%') AS unread
-     FROM aliases al WHERE al.account_id=? ORDER BY COALESCE(al.last_at, al.created_at*1000) DESC`).bind(a.id).all();
+       (SELECT COUNT(*) FROM mail_messages m WHERE m.account_id=al.account_id AND m.to_addr=al.address AND ${unreadExpr(c.get("p"))}=1 AND m.labels LIKE '%"INBOX"%') AS unread
+     FROM mail_aliases al WHERE al.account_id=? ORDER BY COALESCE(al.last_at, al.created_at*1000) DESC`).bind(a.id).all();
   return c.json({ domain: a.email, catchAll: !!a.catch_all, openPrefix: a.open_prefix, aliases: results.map((r: any) => ({ ...r, enabled: !!r.enabled })) });
 });
 
@@ -827,7 +827,7 @@ app.post("/api/accounts/:id/aliases", async (c) => {
   if (!/^[a-z0-9][a-z0-9._+-]{0,63}$/.test(local)) return c.json({ error: "bad address" }, 400);
   if (b.tier && !TIERS.includes(b.tier)) return c.json({ error: "bad tier" }, 400);
   const address = `${local}@${a.email}`;
-  await c.env.DB.prepare("INSERT OR IGNORE INTO aliases (account_id,address,tier,note) VALUES (?,?,?,?)").bind(a.id, address, b.tier ?? null, b.note ?? null).run();
+  await c.env.DB.prepare("INSERT OR IGNORE INTO mail_aliases (account_id,address,tier,note) VALUES (?,?,?,?)").bind(a.id, address, b.tier ?? null, b.note ?? null).run();
   return c.json({ ok: true, address });
 });
 
@@ -836,16 +836,16 @@ app.patch("/api/accounts/:id/aliases/:address", async (c) => {
   const a = await domainAcct(c.env, Number(c.req.param("id")));
   if (!a) return c.json({ error: "not a domain account" }, 400);
   const address = decodeURIComponent(c.req.param("address")).toLowerCase();
-  const cur = await c.env.DB.prepare("SELECT tier FROM aliases WHERE account_id=? AND address=?").bind(a.id, address).first<{ tier: string | null }>();
+  const cur = await c.env.DB.prepare("SELECT tier FROM mail_aliases WHERE account_id=? AND address=?").bind(a.id, address).first<{ tier: string | null }>();
   if (!cur) return c.json({ error: "no such alias" }, 404);
   const b = await c.req.json<{ enabled?: boolean; tier?: string | null; note?: string }>();
   if (b.tier && !TIERS.includes(b.tier)) return c.json({ error: "bad tier" }, 400);
   const st = [];
-  if (b.enabled !== undefined) st.push(c.env.DB.prepare("UPDATE aliases SET enabled=? WHERE account_id=? AND address=?").bind(b.enabled ? 1 : 0, a.id, address));
-  if (b.note !== undefined) st.push(c.env.DB.prepare("UPDATE aliases SET note=? WHERE account_id=? AND address=?").bind(b.note, a.id, address));
+  if (b.enabled !== undefined) st.push(c.env.DB.prepare("UPDATE mail_aliases SET enabled=? WHERE account_id=? AND address=?").bind(b.enabled ? 1 : 0, a.id, address));
+  if (b.note !== undefined) st.push(c.env.DB.prepare("UPDATE mail_aliases SET note=? WHERE account_id=? AND address=?").bind(b.note, a.id, address));
   if (b.tier !== undefined) {
-    st.push(c.env.DB.prepare("UPDATE aliases SET tier=? WHERE account_id=? AND address=?").bind(b.tier, a.id, address));
-    st.push(c.env.DB.prepare("UPDATE messages SET tier=? WHERE account_id=? AND to_addr=? AND (tier IS NULL OR tier IS ?)").bind(b.tier, a.id, address, cur.tier));
+    st.push(c.env.DB.prepare("UPDATE mail_aliases SET tier=? WHERE account_id=? AND address=?").bind(b.tier, a.id, address));
+    st.push(c.env.DB.prepare("UPDATE mail_messages SET tier=? WHERE account_id=? AND to_addr=? AND (tier IS NULL OR tier IS ?)").bind(b.tier, a.id, address, cur.tier));
   }
   if (st.length) await c.env.DB.batch(st);
   if (b.tier !== undefined) mailboxChanged(c, a.id);
@@ -870,14 +870,14 @@ app.post("/api/messages/:account/:id/unsubscribe", async (c) => {
     method = "one-click";
   } else if (u.mailto) {
     if (!p.scopes.has("send")) return c.json({ error: "this login may not send mail (needed for a mailto: unsubscribe)", url: u.https }, 403);
-    const mt = new URL(u.mailto), acc = await c.env.DB.prepare("SELECT email,provider FROM accounts WHERE id=?").bind(acct).first<{ email: string; provider: string }>();
-    const alias = await c.env.DB.prepare("SELECT m.to_addr AS a FROM messages m WHERE m.account_id=? AND m.id=?").bind(acct, id).first<{ a: string }>();
+    const mt = new URL(u.mailto), acc = await c.env.DB.prepare("SELECT email,provider FROM mail_accounts WHERE id=?").bind(acct).first<{ email: string; provider: string }>();
+    const alias = await c.env.DB.prepare("SELECT m.to_addr AS a FROM mail_messages m WHERE m.account_id=? AND m.id=?").bind(acct, id).first<{ a: string }>();
     await P.send(c.env, { id: acct, email: acc!.email }, { from: acc!.provider === "domain" ? alias?.a : undefined, to: decodeURIComponent(mt.pathname), subject: mt.searchParams.get("subject") || "unsubscribe", text: mt.searchParams.get("body") || "unsubscribe" });
     method = "mailto";
   } else { return c.json({ ok: false, method: "manual", url: u.https }); }
   let disabled: string | null = null;
-  const al = await c.env.DB.prepare("SELECT al.address FROM messages m JOIN aliases al ON al.account_id=m.account_id AND al.address=m.to_addr WHERE m.account_id=? AND m.id=?").bind(acct, id).first<{ address: string }>();
-  if (al && body.disableAlias !== false) { await c.env.DB.prepare("UPDATE aliases SET enabled=0 WHERE account_id=? AND address=?").bind(acct, al.address).run(); disabled = al.address; }
+  const al = await c.env.DB.prepare("SELECT al.address FROM mail_messages m JOIN mail_aliases al ON al.account_id=m.account_id AND al.address=m.to_addr WHERE m.account_id=? AND m.id=?").bind(acct, id).first<{ address: string }>();
+  if (al && body.disableAlias !== false) { await c.env.DB.prepare("UPDATE mail_aliases SET enabled=0 WHERE account_id=? AND address=?").bind(acct, al.address).run(); disabled = al.address; }
   return c.json({ ok: true, method, disabledAlias: disabled });
 });
 
@@ -900,7 +900,7 @@ export default {
   async scheduled(evt: ScheduledController, env: Env, ctx: ExecutionContext) {
     if (evt.cron === "*/2 * * * *") { // Proton has no push: poll its change feed (1 small API call per account when nothing changed)
       ctx.waitUntil((async () => {
-        const { results } = await env.DB.prepare("SELECT id FROM accounts WHERE provider IN ('proton','imap') AND status='ok'").all<{ id: number }>();
+        const { results } = await env.DB.prepare("SELECT id FROM mail_accounts WHERE provider IN ('proton','imap') AND status='ok'").all<{ id: number }>();
         for (const a of results) {
           try {
             const r = await P.sync(env, a.id);
@@ -915,7 +915,7 @@ export default {
     }
     ctx.waitUntil((async () => {
       const soon = Date.now() + 2 * 86400_000;
-      const { results } = await env.DB.prepare("SELECT id, watch_expiration FROM accounts").all<{ id: number; watch_expiration: number | null }>();
+      const { results } = await env.DB.prepare("SELECT id, watch_expiration FROM mail_accounts").all<{ id: number; watch_expiration: number | null }>();
       for (const a of results) {
         try {
           await P.keepAlive(env, a.id); // keep-alive: Google drops refresh tokens unused for 6 months, Microsoft after 90 days

@@ -14,7 +14,7 @@ const SIGNED_OUT = { kind: "notice", app: APP, notice: "signed-out", message: "C
 export async function receive(env: AppEnv, id: string, request: Request): Promise<Response> {
 	if (Number(request.headers.get("content-length") ?? 0) > MAX_MESSAGE) throw new HttpError(413, "At most 4096 bytes");
 	if (request.headers.get("content-encoding") !== "aes128gcm") throw new HttpError(415, "Only messages encrypted with aes128gcm");
-	const phone = await env.DB.prepare(`SELECT ${REACHABLE} JOIN addresses a ON a.phone_id = p.id WHERE a.id = ?`).bind(id).first<ReachablePhone>();
+	const phone = await env.DB.prepare(`SELECT ${REACHABLE} JOIN push_addresses a ON a.phone_id = p.id WHERE a.id = ?`).bind(id).first<ReachablePhone>();
 	if (!phone) throw new HttpError(404, "No such address");
 	const body = await request.arrayBuffer();
 	if (body.byteLength > (phone.push_transport === "fcm" ? MAX_BODY : MAX_MESSAGE)) throw new HttpError(413, "Too long for this phone");
@@ -22,7 +22,7 @@ export async function receive(env: AppEnv, id: string, request: Request): Promis
 	const { sessionIds } = await env.AUTH.liveCredentials({ sessionIds: [phone.session_id] });
 	if (!sessionIds.length) {
 		// Of several messages at once only one says it.
-		const { meta } = await env.DB.prepare("DELETE FROM phones WHERE id = ?").bind(phone.id).run();
+		const { meta } = await env.DB.prepare("DELETE FROM push_phones WHERE id = ?").bind(phone.id).run();
 		if (meta.changes) await send(env, phone, SIGNED_OUT);
 		await end(env, phone);
 		throw new HttpError(410, "The phone is signed out");

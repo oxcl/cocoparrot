@@ -65,7 +65,7 @@ async function google(status = { of: 200 }) {
 
 /** The time the phone gave has come. */
 async function pass(token: string) {
-	const { id } = (await env.DB.prepare("SELECT id FROM phones WHERE session_id = ?").bind(sessionOf(token)).first<{ id: string }>())!;
+	const { id } = (await env.DB.prepare("SELECT id FROM push_phones WHERE session_id = ?").bind(sessionOf(token)).first<{ id: string }>())!;
 	const hub = hubFor(env, id);
 	await runInDurableObject(hub, async (_, state) => {
 		const wake = await state.storage.get<{ at: number }>("wake");
@@ -110,7 +110,7 @@ describe("waking a phone for its next alarm", () => {
 		const p = await phone();
 		await wake(p.token, Date.now() + 30 * 86_400_000);
 		await send(p.address, "one");
-		const { id } = (await env.DB.prepare("SELECT id FROM phones WHERE session_id = ?").bind(sessionOf(p.token)).first<{ id: string }>())!;
+		const { id } = (await env.DB.prepare("SELECT id FROM push_phones WHERE session_id = ?").bind(sessionOf(p.token)).first<{ id: string }>())!;
 		const at = await runInDurableObject(hubFor(env, id), (_, state) => state.storage.getAlarm());
 		expect(at!).toBeLessThan(Date.now() + 4 * 86_400_000);
 	});
@@ -207,7 +207,7 @@ describe("the person's own Firebase", () => {
 		expect((await call(p.token, "PUT", "/firebase", { project_info: {} })).status).toBe(400);
 		expect((await call(p.token, "PUT", "/firebase", g.key())).data).toEqual({ firebaseProject: "my-project" });
 		expect(g.urls.some((u) => u.includes("evil"))).toBe(false);
-		const stored = await env.DB.prepare("SELECT sealed_key FROM firebase WHERE user_id = 1").first<string>("sealed_key");
+		const stored = await env.DB.prepare("SELECT sealed_key FROM push_firebase WHERE user_id = 1").first<string>("sealed_key");
 		expect(stored).not.toContain("PRIVATE");
 		expect((await use()).data.pushTransports).toEqual(["socket", "unified", "fcm"]);
 		// Another user's phones have nothing of it.

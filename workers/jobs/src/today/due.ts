@@ -38,8 +38,8 @@ export async function dueItems(env: AppEnv, jobId: string | null = null): Promis
 	const at = now();
 	const assisted = await isAssisted(env);
 	const { results } = await env.DB.prepare(
-		`${SELECT_JOB} WHERE (?1 IS NULL OR jobs.id = ?1) AND (jobs.status = 'offer' OR jobs.status IN (SELECT value FROM json_each(?2)) AND jobs.deadline <= ?3)
-		 ORDER BY jobs.status = 'offer' DESC, jobs.deadline, jobs.created_at, jobs.id`,
+		`${SELECT_JOB} WHERE (?1 IS NULL OR jobs_jobs.id = ?1) AND (jobs_jobs.status = 'offer' OR jobs_jobs.status IN (SELECT value FROM json_each(?2)) AND jobs_jobs.deadline <= ?3)
+		 ORDER BY jobs_jobs.status = 'offer' DESC, jobs_jobs.deadline, jobs_jobs.created_at, jobs_jobs.id`,
 	)
 		.bind(jobId, JSON.stringify(assisted ? [] : NOT_SENT), dayOf(at + AHEAD * DAY))
 		.all<JobRow>();
@@ -71,7 +71,7 @@ export interface DueJob {
 /** All days to come that a phone may ring for: deadlines as they are on Today, and follow-ups. */
 export async function reminders(env: AppEnv): Promise<DueJob[]> {
 	const { results } = await env.DB.prepare(
-		`${SELECT_JOB} WHERE jobs.status IN (SELECT value FROM json_each(?1)) AND jobs.deadline >= ?2 OR jobs.status IN (SELECT value FROM json_each(?3)) AND jobs.follow_up_at IS NOT NULL ORDER BY jobs.created_at, jobs.id`,
+		`${SELECT_JOB} WHERE jobs_jobs.status IN (SELECT value FROM json_each(?1)) AND jobs_jobs.deadline >= ?2 OR jobs_jobs.status IN (SELECT value FROM json_each(?3)) AND jobs_jobs.follow_up_at IS NOT NULL ORDER BY jobs_jobs.created_at, jobs_jobs.id`,
 	)
 		.bind(JSON.stringify((await isAssisted(env)) ? [] : NOT_SENT), dayOf(now() - DAY), JSON.stringify(SENT))
 		.all<JobRow>();

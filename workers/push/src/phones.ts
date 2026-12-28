@@ -19,10 +19,10 @@ export interface Session {
 }
 
 const firebaseOf = (env: AppEnv, userId: number) =>
-	env.DB.prepare("SELECT project FROM firebase WHERE user_id = ?").bind(userId).first<{ project: string }>();
+	env.DB.prepare("SELECT project FROM push_firebase WHERE user_id = ?").bind(userId).first<{ project: string }>();
 
 async function setPush(env: AppEnv, before: Phone, push: Registration) {
-	await env.DB.prepare("UPDATE phones SET push_transport = ?, push_token = ? WHERE id = ?").bind(push.transport, push.token, before.id).run();
+	await env.DB.prepare("UPDATE push_phones SET push_transport = ?, push_token = ? WHERE id = ?").bind(push.transport, push.token, before.id).run();
 	if (before.push_transport !== push.transport) await end(env, before);
 }
 
@@ -37,27 +37,27 @@ export async function registerPhone(env: AppEnv, s: Session, body: Record<string
 		return Response.json({ error: "push_unsupported", message: "Google's push needs your own Firebase project", pushTransports }, { status: 409 });
 	}
 	// What this phone was under an older session, and what this session was under another installation.
-	const { results: old } = await env.DB.prepare(`DELETE FROM phones WHERE (user_id = ?1 AND installation_id = ?2) <> (session_id = ?3) AND (session_id = ?3 OR (user_id = ?1 AND installation_id = ?2)) RETURNING ${COLUMNS}`)
+	const { results: old } = await env.DB.prepare(`DELETE FROM push_phones WHERE (user_id = ?1 AND installation_id = ?2) <> (session_id = ?3) AND (session_id = ?3 OR (user_id = ?1 AND installation_id = ?2)) RETURNING ${COLUMNS}`)
 		.bind(s.userId, installationId, s.sessionId)
 		.all<Phone>();
 	await Promise.all(old.map((p) => end(env, p)));
-	await env.DB.prepare("INSERT INTO phones (id, user_id, session_id, installation_id) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+	await env.DB.prepare("INSERT INTO push_phones (id, user_id, session_id, installation_id) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
 		.bind(crypto.randomUUID(), s.userId, s.sessionId, installationId)
 		.run();
 	const phone = await phoneOf(env, s);
 	if (push) await setPush(env, phone, push);
-	const { results } = await env.DB.prepare("SELECT id FROM addresses WHERE phone_id = ?").bind(phone.id).all<{ id: string }>();
+	const { results } = await env.DB.prepare("SELECT id FROM push_addresses WHERE phone_id = ?").bind(phone.id).all<{ id: string }>();
 	return Response.json({ addresses: results.map((a) => a.id), firebaseProject: firebase?.project ?? null, pushTransports });
 }
 
 async function phoneOf(env: AppEnv, s: Session): Promise<Phone> {
-	const phone = await env.DB.prepare(`SELECT ${COLUMNS} FROM phones WHERE user_id = ? AND session_id = ?`).bind(s.userId, s.sessionId).first<Phone>();
+	const phone = await env.DB.prepare(`SELECT ${COLUMNS} FROM push_phones WHERE user_id = ? AND session_id = ?`).bind(s.userId, s.sessionId).first<Phone>();
 	if (!phone) throw new HttpError(403, "Register this phone first");
 	return phone;
 }
 
 export async function removePhone(env: AppEnv, s: Session): Promise<void> {
-	const phone = await env.DB.prepare(`DELETE FROM phones WHERE user_id = ? AND session_id = ? RETURNING ${COLUMNS}`).bind(s.userId, s.sessionId).first<Phone>();
+	const phone = await env.DB.prepare(`DELETE FROM push_phones WHERE user_id = ? AND session_id = ? RETURNING ${COLUMNS}`).bind(s.userId, s.sessionId).first<Phone>();
 	if (phone) await end(env, phone);
 }
 
@@ -87,7 +87,7 @@ export async function sendTest(env: AppEnv, s: Session): Promise<void> {
 export async function addAddress(env: AppEnv, s: Session): Promise<string> {
 	const phone = await phoneOf(env, s);
 	const id = randomToken(24);
-	const { meta } = await env.DB.prepare("INSERT INTO addresses (id, phone_id) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM addresses WHERE phone_id = ?2) < ?3")
+	const { meta } = await env.DB.prepare("INSERT INTO push_addresses (id, phone_id) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM push_addresses WHERE phone_id = ?2) < ?3")
 		.bind(id, phone.id, MAX_ADDRESSES)
 		.run();
 	if (!meta.changes) throw new HttpError(409, "This phone has too many addresses");
@@ -95,7 +95,7 @@ export async function addAddress(env: AppEnv, s: Session): Promise<string> {
 }
 
 export async function removeAddress(env: AppEnv, s: Session, id: string): Promise<void> {
-	await env.DB.prepare("DELETE FROM addresses WHERE id = ? AND phone_id = ?").bind(id, (await phoneOf(env, s)).id).run();
+	await env.DB.prepare("DELETE FROM push_addresses WHERE id = ? AND phone_id = ?").bind(id, (await phoneOf(env, s)).id).run();
 }
 
 /** Takes the service-account key of the person's Firebase project, once Google says that it works. */
@@ -112,7 +112,7 @@ export async function setFirebase(env: AppEnv, userId: number, body: Record<stri
 		console.warn("Firebase key refused", String(err).slice(0, 300));
 		throw new HttpError(400, "Google doesn't accept this key. Make a new one and try again.");
 	}
-	await env.DB.prepare("INSERT INTO firebase (user_id, project, sealed_key) VALUES (?1, ?2, ?3) ON CONFLICT (user_id) DO UPDATE SET project = ?2, sealed_key = ?3")
+	await env.DB.prepare("INSERT INTO push_firebase (user_id, project, sealed_key) VALUES (?1, ?2, ?3) ON CONFLICT (user_id) DO UPDATE SET project = ?2, sealed_key = ?3")
 		.bind(userId, project_id, await encryptString(env.SEALING_KEY, JSON.stringify(key)))
 		.run();
 	return { firebaseProject: project_id };
@@ -121,7 +121,7 @@ export async function setFirebase(env: AppEnv, userId: number, body: Record<stri
 /** Forgets the key. Phones that used Google's push hear nothing until they choose another way. */
 export async function removeFirebase(env: AppEnv, userId: number): Promise<void> {
 	await env.DB.batch([
-		env.DB.prepare("DELETE FROM firebase WHERE user_id = ?").bind(userId),
-		env.DB.prepare("UPDATE phones SET push_transport = 'none', push_token = NULL WHERE user_id = ? AND push_transport = 'fcm'").bind(userId),
+		env.DB.prepare("DELETE FROM push_firebase WHERE user_id = ?").bind(userId),
+		env.DB.prepare("UPDATE push_phones SET push_transport = 'none', push_token = NULL WHERE user_id = ? AND push_transport = 'fcm'").bind(userId),
 	]);
 }

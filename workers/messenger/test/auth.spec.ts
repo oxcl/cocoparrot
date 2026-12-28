@@ -131,7 +131,7 @@ describe("phones are Coco Auth sessions", () => {
 		const thread = await v1(second, `/conversations/${lineId}/${encodeURIComponent(k)}`);
 		expect(thread.status).toBe(200);
 		expect(thread.data.messages.map((m: any) => m.body)).toEqual(["kept"]);
-		const rows = await env.DB.prepare("SELECT id, push_transport FROM devices WHERE installation_id = ?").bind(installation).all<{ id: string; push_transport: string }>();
+		const rows = await env.DB.prepare("SELECT id, push_transport FROM messenger_devices WHERE installation_id = ?").bind(installation).all<{ id: string; push_transport: string }>();
 		expect(rows.results).toEqual([{ id: firstId, push_transport: "socket" }]);
 		const devices = (await v1(second, "/devices")).data.devices.filter((d: any) => d.id === firstId);
 		expect(devices).toHaveLength(1);
@@ -153,7 +153,7 @@ describe("phones are Coco Auth sessions", () => {
 			expect(memberDevice).not.toBe(ownerDevice);
 			// The owner's sign-in on that phone is untouched; only one of the two rows gets pushes.
 			expect((await device(ownerPhone, "/me")).status).toBe(200);
-			const rows = await env.DB.prepare("SELECT id, push_token FROM devices WHERE installation_id = ? ORDER BY created_at, id").bind(installation).all<{ id: string; push_token: string | null }>();
+			const rows = await env.DB.prepare("SELECT id, push_token FROM messenger_devices WHERE installation_id = ? ORDER BY created_at, id").bind(installation).all<{ id: string; push_token: string | null }>();
 			expect(Object.fromEntries(rows.results.map((x) => [x.id, x.push_token]))).toEqual({ [ownerDevice]: null, [memberDevice]: address });
 		});
 	});

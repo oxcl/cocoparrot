@@ -18,10 +18,10 @@ const html = async (cookie: string, path: string) => {
 const words = (page: string) => page.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 /** None of this means anything to somebody who has no assistant. */
 const AGENTS = /\bagents?\b|\bjudge|\bverdict|\bpriority|\bruns?\b|Talk to Coco|Control\b/i;
-const alone = () => env.DB.prepare("UPDATE agents SET revoked_at = 1 WHERE revoked_at IS NULL").run();
+const alone = () => env.DB.prepare("UPDATE jobs_agents SET revoked_at = 1 WHERE revoked_at IS NULL").run();
 
 beforeEach(async () => {
-	for (const table of ["work", "items", "cvs", "names", "notes"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
+	for (const table of ["jobs_work", "jobs_items", "jobs_cvs", "jobs_names", "jobs_notes"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
 	await ai("/reset", {});
 });
 
@@ -30,7 +30,7 @@ describe("without an assistant", () => {
 		const cookie = await login();
 		const e = await entry();
 		const judged = await job();
-		await env.DB.prepare("UPDATE jobs SET verdict = 'apply', verdict_line = 'Fits you', priority = 5 WHERE id = ?").bind(judged.id).run();
+		await env.DB.prepare("UPDATE jobs_jobs SET verdict = 'apply', verdict_line = 'Fits you', priority = 5 WHERE id = ?").bind(judged.id).run();
 		await agent();
 		expect(words(await html(cookie, `/jobs/${judged.id}`))).toMatch(/Verdict/);
 		await alone();
@@ -136,8 +136,8 @@ describe("what is kept on a job", () => {
 	});
 
 	it("deadlines and offers are on Today while they are due", async () => {
-		await env.DB.prepare("UPDATE jobs SET deadline = NULL").run();
-		await env.DB.prepare("UPDATE jobs SET status = 'closed' WHERE status = 'offer'").run();
+		await env.DB.prepare("UPDATE jobs_jobs SET deadline = NULL").run();
+		await env.DB.prepare("UPDATE jobs_jobs SET status = 'closed' WHERE status = 'offer'").run();
 		await alone();
 		const [near, far, past, offer] = [await job({ deadline: iso(2) }), await job({ deadline: iso(5) }), await job({ deadline: iso(-1) }), await job()];
 		await ok(t, "POST", "/jobs/status", { ids: [offer.id], status: "offer" });
@@ -204,7 +204,7 @@ describe("what is kept on a job", () => {
 		const followUpAt = Date.now() + 2 * DAY;
 		await ok(t, "POST", `/jobs/${j.id}/submitted`, { followUpAt });
 		await ok(t, "POST", `/jobs/${j.id}/notes`, { text: "Ask about the garden" });
-		await env.DB.prepare("INSERT INTO items (id, key, type, section, job_id, data, state, created_at) VALUES (?, ?, 'confirmed', 'update', ?, '{\"text\":\"x\"}', 'open', 1)").bind(uuid(), uuid(), j.id).run();
+		await env.DB.prepare("INSERT INTO jobs_items (id, key, type, section, job_id, data, state, created_at) VALUES (?, ?, 'confirmed', 'update', ?, '{\"text\":\"x\"}', 'open', 1)").bind(uuid(), uuid(), j.id).run();
 		const listed = async () => (await ok(t, "GET", `/jobs?filter=all&q=${j.company.split(" ")[1]}`)).jobs.map((x: { id: string }) => x.id);
 		expect(await listed()).toEqual([j.id]);
 		expect((await call(t, "POST", "/jobs/delete", { ids: [j.id, uuid()] })).status).toBe(404);
@@ -231,10 +231,10 @@ describe("what is kept on a job", () => {
 		await agent();
 		const j = await job();
 		await ok(t, "POST", "/jobs/delete", { ids: [j.id] });
-		expect(await env.DB.prepare("SELECT status FROM work WHERE job_id = ?").bind(j.id).first("status")).toBe("cancelled");
+		expect(await env.DB.prepare("SELECT status FROM jobs_work WHERE job_id = ?").bind(j.id).first("status")).toBe("cancelled");
 		await back();
 		expect(await get(j.id)).toMatchObject({ status: "found" });
-		expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM work WHERE job_id = ? AND status = 'waiting'").bind(j.id).first("n")).toBe(1);
+		expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs_work WHERE job_id = ? AND status = 'waiting'").bind(j.id).first("n")).toBe(1);
 	});
 
 	it("the web page does all of it", async () => {

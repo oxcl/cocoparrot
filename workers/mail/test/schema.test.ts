@@ -8,12 +8,12 @@ describe("schema", () => {
 	it("has no tables from the old logins", async () => {
 		const { results } = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
 		const tables = results.map((r) => r.name);
-		for (const old of ["users", "members", "api_keys", "agent_seen", "login_attempts"]) expect(tables).not.toContain(old);
-		expect(tables).toEqual(expect.arrayContaining(["accounts", "messages", "people", "person_seen", "devices"]));
+		for (const old of ["mail_users", "mail_members", "mail_api_keys", "mail_agent_seen", "mail_login_attempts"]) expect(tables).not.toContain(old);
+		expect(tables).toEqual(expect.arrayContaining(["mail_accounts", "mail_messages", "mail_people", "mail_person_seen", "mail_devices"]));
 	});
 
 	it("people and devices are keyed by the Coco Auth user", async () => {
-		expect(await columns("people")).toEqual(["id", "auth_user_id", "kind", "scopes", "accounts", "perspective", "created_at"]);
-		expect(await columns("devices")).toEqual(["session_id", "auth_user_id", "transport", "token", "preview", "created_at", "last_seen"]);
+		expect(await columns("mail_people")).toEqual(["id", "auth_user_id", "kind", "scopes", "accounts", "perspective", "created_at"]);
+		expect(await columns("mail_devices")).toEqual(["session_id", "auth_user_id", "transport", "token", "preview", "created_at", "last_seen"]);
 	});
 });

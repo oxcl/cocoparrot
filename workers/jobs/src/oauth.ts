@@ -143,7 +143,7 @@ const lock = async (code: string) => base64(await sha256(`key of ${code}`));
 /** A code that is worth `key` once, to who began this. */
 export async function makeCode(env: AppEnv, { client, redirectUri, challenge }: Asked, key: string): Promise<string> {
 	const code = randomToken(32);
-	await env.DB.prepare("INSERT INTO oauth_codes (hash, client_id, redirect_uri, challenge, key, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
+	await env.DB.prepare("INSERT INTO jobs_oauth_codes (hash, client_id, redirect_uri, challenge, key, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
 		.bind(await sha256Hex(code), client.id, redirectUri, challenge, await encryptString(await lock(code), key), now() + CODE_MS)
 		.run();
 	return code;
@@ -151,7 +151,7 @@ export async function makeCode(env: AppEnv, { client, redirectUri, challenge }: 
 
 /** Null for a code that is used, too old or somebody else's. It is gone after the first try, whatever came of it. */
 async function redeem(env: AppEnv, code: string, sent: { clientId: string; redirectUri: string | null; verifier: string }): Promise<string | null> {
-	const row = await env.DB.prepare("DELETE FROM oauth_codes WHERE hash = ? RETURNING client_id, redirect_uri, challenge, key, expires_at")
+	const row = await env.DB.prepare("DELETE FROM jobs_oauth_codes WHERE hash = ? RETURNING client_id, redirect_uri, challenge, key, expires_at")
 		.bind(await sha256Hex(code))
 		.first<{ client_id: string; redirect_uri: string; challenge: string; key: string; expires_at: number }>();
 	if (!row || row.expires_at < now() || row.client_id !== sent.clientId) return null;
@@ -161,7 +161,7 @@ async function redeem(env: AppEnv, code: string, sent: { clientId: string; redir
 }
 
 export async function forgetOldCodes(env: AppEnv, at: number): Promise<void> {
-	await env.DB.prepare("DELETE FROM oauth_codes WHERE expires_at < ?").bind(at).run();
+	await env.DB.prepare("DELETE FROM jobs_oauth_codes WHERE expires_at < ?").bind(at).run();
 }
 
 // ---------- Endpoints ----------

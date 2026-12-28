@@ -11,7 +11,7 @@ const listed = async (deviceId: string) => (await ok(t, "GET", "/devices")).devi
 const revoke = (token: string) => env.AUTH.logout(sessionIdOf(token));
 
 // Every test has its own phones: those of others would be told as well.
-afterEach(() => env.DB.prepare("DELETE FROM devices").run());
+afterEach(() => env.DB.prepare("DELETE FROM jobs_devices").run());
 
 describe("phones", () => {
 	const register = (token: string, body: object) => call(token, "POST", "/devices", { installationId: installationId(), name: "A", ...body });
@@ -24,7 +24,7 @@ describe("phones", () => {
 			const again = await ok(signIn(), "POST", "/devices", { installationId: installation, name: "B", push: { transport: "socket" } });
 			expect(again.deviceId).toBe(one.deviceId);
 			expect(await listed(one.deviceId)).toMatchObject({ name: "B", transport: "socket" });
-			expect(await env.DB.prepare("SELECT push_token FROM devices WHERE id = ?").bind(one.deviceId).first("push_token")).toBeNull();
+			expect(await env.DB.prepare("SELECT push_token FROM jobs_devices WHERE id = ?").bind(one.deviceId).first("push_token")).toBeNull();
 		});
 	});
 
@@ -218,7 +218,7 @@ describe("the socket", () => {
 
 	it("counts as hearing from the phone", async () => {
 		const p = await phone("socket");
-		await env.DB.prepare("UPDATE devices SET last_seen_at = 1").run();
+		await env.DB.prepare("UPDATE jobs_devices SET last_seen_at = 1").run();
 		expect(await say("one")).toBe(0);
 		await connect(p.token);
 		expect(await say("two")).toBe(1);

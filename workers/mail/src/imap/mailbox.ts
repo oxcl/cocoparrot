@@ -28,16 +28,16 @@ const msgId = (k: string, uv: number, uid: number) => `${k}.${uv}.${uid}`;
 const parseId = (id: string) => { const [k, uv, uid] = id.split("."); return { k, uv: Number(uv), uid: Number(uid) }; };
 
 export async function loadCfg(env: Env, id: number): Promise<ImapCfg> {
-  const r = await env.DB.prepare("SELECT imap_config FROM accounts WHERE id=?").bind(id).first<{ imap_config: string | null }>();
+  const r = await env.DB.prepare("SELECT imap_config FROM mail_accounts WHERE id=?").bind(id).first<{ imap_config: string | null }>();
   if (!r?.imap_config) throw new Error("not an IMAP account");
   return JSON.parse(await decryptString(env.TOKEN_ENC_KEY, r.imap_config));
 }
 export const sealCfg = (env: Env, cfg: ImapCfg) => encryptString(env.TOKEN_ENC_KEY, JSON.stringify(cfg));
 async function loadState(env: Env, id: number): Promise<State> {
-  const r = await env.DB.prepare("SELECT imap_state FROM accounts WHERE id=?").bind(id).first<{ imap_state: string | null }>();
+  const r = await env.DB.prepare("SELECT imap_state FROM mail_accounts WHERE id=?").bind(id).first<{ imap_state: string | null }>();
   return r?.imap_state ? JSON.parse(r.imap_state) : { folders: {}, lastList: 0, lastOther: 0, lastReconcile: 0 };
 }
-const saveState = (env: Env, id: number, s: State) => env.DB.prepare("UPDATE accounts SET imap_state=? WHERE id=?").bind(JSON.stringify(s), id).run();
+const saveState = (env: Env, id: number, s: State) => env.DB.prepare("UPDATE mail_accounts SET imap_state=? WHERE id=?").bind(JSON.stringify(s), id).run();
 
 export async function open(cfg: ImapCfg) {
   const im = await Imap.open(cfg.host, cfg.port, cfg.security);
@@ -114,7 +114,7 @@ export async function imapSync(env: Env, id: number, opts: { force?: boolean } =
       const s = await im.status(f.name);
       const uvChanged = f.uv && f.uv !== s.uidvalidity;
       if (uvChanged) { // UIDs were reset: the old rows can't be trusted
-        const r = await env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id LIKE ?").bind(id, `${k}.%`).run();
+        const r = await env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id LIKE ?").bind(id, `${k}.%`).run();
         deleted += r.meta.changes ?? 0; f.uidnext = 1;
       }
       const prev = { messages: f.messages, unseen: f.unseen };
@@ -141,20 +141,20 @@ async function reconcile(im: Imap, env: Env, id: number, k: string, f: FolderSta
   let changed = 0, deleted = 0;
   const sel = await im.select(f.name, true);
   if (!sel.exists) {
-    const r = await env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id LIKE ?").bind(id, `${k}.${f.uv}.%`).run();
+    const r = await env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id LIKE ?").bind(id, `${k}.${f.uv}.%`).run();
     return { changed, deleted: r.meta.changes ?? 0 };
   }
   const lo = Math.max(1, f.uidnext - 300);
   const server = new Map((await im.fetch(`${lo}:*`, "(UID FLAGS)", true)).map((i) => [i.uid, i.flags]));
-  const { results } = await env.DB.prepare("SELECT id, labels, unread FROM messages WHERE account_id=? AND id LIKE ?").bind(id, `${k}.${f.uv}.%`).all<{ id: string; labels: string; unread: number }>();
+  const { results } = await env.DB.prepare("SELECT id, labels, unread FROM mail_messages WHERE account_id=? AND id LIKE ?").bind(id, `${k}.${f.uv}.%`).all<{ id: string; labels: string; unread: number }>();
   const stmts: D1PreparedStatement[] = [];
   for (const r of results) {
     const uid = parseId(r.id).uid;
     if (uid < lo) continue;
     const flags = server.get(uid);
-    if (!flags) { stmts.push(env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(id, r.id)); deleted++; continue; }
+    if (!flags) { stmts.push(env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id=?").bind(id, r.id)); deleted++; continue; }
     const labels = JSON.stringify(labelsFor(f.label, flags)), unread = labels.includes('"UNREAD"') ? 1 : 0;
-    if (labels !== r.labels || unread !== r.unread) { stmts.push(env.DB.prepare("UPDATE messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(labels, unread, id, r.id)); changed++; }
+    if (labels !== r.labels || unread !== r.unread) { stmts.push(env.DB.prepare("UPDATE mail_messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(labels, unread, id, r.id)); changed++; }
   }
   for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
   return { changed, deleted };
@@ -169,7 +169,7 @@ export async function imapBackfill(env: Env, id: number, label: string, _beforeM
   let total = 0;
   try {
     for (const [k, f] of folders) {
-      const min = await env.DB.prepare("SELECT MIN(CAST(substr(id, length(?)+1) AS INTEGER)) AS m FROM messages WHERE account_id=? AND id LIKE ?").bind(`${k}.${f.uv}.`, id, `${k}.${f.uv}.%`).first<{ m: number | null }>();
+      const min = await env.DB.prepare("SELECT MIN(CAST(substr(id, length(?)+1) AS INTEGER)) AS m FROM mail_messages WHERE account_id=? AND id LIKE ?").bind(`${k}.${f.uv}.`, id, `${k}.${f.uv}.%`).first<{ m: number | null }>();
       let hi = (min?.m ?? f.uidnext) - 1;
       while (hi >= 1 && total < n) {
         const lo = Math.max(1, hi - (n - total) * 2 + 1); // UIDs can be sparse; widen until we have enough or hit UID 1
@@ -201,7 +201,7 @@ export async function imapRead(env: Env, id: number, mid: string) {
   let raw: Uint8Array, flags: string[];
   try { ({ raw, flags } = await fetchRaw(im, f.name, uid)); } finally { await im.logout(); }
   const m = parseMessage(raw), h = m.headers;
-  const row = await env.DB.prepare("SELECT thread_id FROM messages WHERE account_id=? AND id=?").bind(id, mid).first<{ thread_id: string }>();
+  const row = await env.DB.prepare("SELECT thread_id FROM mail_messages WHERE account_id=? AND id=?").bind(id, mid).first<{ thread_id: string }>();
   return {
     id: mid, threadId: row?.thread_id ?? mid, labels: labelsFor(f.label, flags),
     subject: h["subject"] ?? "", from: h["from"] ?? "", to: h["to"] ?? "", cc: h["cc"] ?? "", date: h["date"] ?? "", messageId: h["message-id"] ?? "", replyTo: h["reply-to"] ?? "", references: h["references"] ?? "",
@@ -241,7 +241,7 @@ export async function imapModify(env: Env, id: number, mid: string, add: string[
       const at = await im.move(uid, dest.name);
       const now = at && msgId(destKey, at.uidvalidity, at.uid);
       if (now) await renameMessage(env, id, mid, now);
-      else await env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(id, mid).run();
+      else await env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id=?").bind(id, mid).run();
       lastPoll.delete(id);
       await imapSync(env, id, { force: true }); // pick up the moved message under its new UID
       return now;
@@ -249,7 +249,7 @@ export async function imapModify(env: Env, id: number, mid: string, add: string[
     const it = (await im.fetch(String(uid), "(UID FLAGS)", true))[0];
     if (it) {
       const labels = JSON.stringify(labelsFor(f.label, it.flags));
-      await env.DB.prepare("UPDATE messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(labels, labels.includes('"UNREAD"') ? 1 : 0, id, mid).run();
+      await env.DB.prepare("UPDATE mail_messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(labels, labels.includes('"UNREAD"') ? 1 : 0, id, mid).run();
     }
     return mid;
   } finally { await im.logout(); }

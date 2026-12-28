@@ -16,7 +16,7 @@ type PushRow = { id: string; user_id: number; session_id: string | null; push_tr
 const COLS = "d.id, d.user_id, d.session_id, d.push_transport, d.push_token";
 
 export async function pushRows(env: AppEnv, where: string, ...binds: (string | number)[]): Promise<PushRow[]> {
-	const { results } = await env.DB.prepare(`SELECT ${COLS} FROM devices d WHERE ${where}`).bind(...binds).all<PushRow>();
+	const { results } = await env.DB.prepare(`SELECT ${COLS} FROM messenger_devices d WHERE ${where}`).bind(...binds).all<PushRow>();
 	return results;
 }
 
@@ -29,9 +29,9 @@ export async function endPushOf(env: AppEnv, d: PushRow) {
 export async function setPush(env: AppEnv, deviceId: string, push: PushRegistration) {
 	const [before] = await pushRows(env, "d.id = ?", deviceId);
 	await env.DB.batch([
-		env.DB.prepare("UPDATE devices SET push_transport = ?, push_token = ? WHERE id = ?").bind(push.transport, push.token, deviceId),
+		env.DB.prepare("UPDATE messenger_devices SET push_transport = ?, push_token = ? WHERE id = ?").bind(push.transport, push.token, deviceId),
 		// One address is one phone: two rows of the same phone (two users signed in on it, a reset) must not both get pushes.
-		env.DB.prepare("UPDATE devices SET push_transport = 'none', push_token = NULL WHERE push_transport = ? AND push_token = ? AND id <> ?").bind(
+		env.DB.prepare("UPDATE messenger_devices SET push_transport = 'none', push_token = NULL WHERE push_transport = ? AND push_token = ? AND id <> ?").bind(
 			push.transport,
 			push.token,
 			deviceId,
@@ -46,7 +46,7 @@ async function dropPush(env: AppEnv, phones: PushRow[]) {
 	const dropped = await env.DB.batch(
 		phones.map((d) =>
 			env.DB.prepare(
-				`UPDATE devices SET push_transport = 'none', push_token = NULL
+				`UPDATE messenger_devices SET push_transport = 'none', push_token = NULL
 				 WHERE id = ? AND session_id IS ? AND push_transport = ? AND push_token IS ?`,
 			).bind(d.id, d.session_id, d.push_transport, d.push_token),
 		),
@@ -75,7 +75,7 @@ export async function dropUnreadable(env: AppEnv, user: Pick<User, "id" | "kind"
 export async function pushTo(env: AppEnv, deviceIds: string[], data: Record<string, string>) {
 	if (!deviceIds.length) return;
 	const { results } = await env.DB.prepare(
-		`SELECT ${COLS}, u.auth_user_id FROM devices d JOIN users u ON u.id = d.user_id
+		`SELECT ${COLS}, u.auth_user_id FROM messenger_devices d JOIN messenger_users u ON u.id = d.user_id
 		 WHERE d.push_transport <> 'none' AND d.session_id IS NOT NULL AND d.last_seen_at > ? AND d.id IN (SELECT value FROM json_each(?))`,
 	)
 		.bind(now() - PUSH_MAX_IDLE_MS, JSON.stringify(deviceIds))

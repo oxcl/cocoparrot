@@ -40,9 +40,9 @@ function cleanGrants(grants: unknown): GrantInput[] {
 /** Replaces a user's grants, here and in what already waits for their phones. */
 async function writeGrants(env: AppEnv, user: { id: number; kind: UserKind }, grants: GrantInput[]) {
 	await env.DB.batch([
-		env.DB.prepare("DELETE FROM grants WHERE user_id = ?").bind(user.id),
+		env.DB.prepare("DELETE FROM messenger_grants WHERE user_id = ?").bind(user.id),
 		...grants.map((g) =>
-			env.DB.prepare("INSERT INTO grants (user_id, line_id, can_read, can_send, can_organize) VALUES (?, ?, ?, ?, ?)").bind(
+			env.DB.prepare("INSERT INTO messenger_grants (user_id, line_id, can_read, can_send, can_organize) VALUES (?, ?, ?, ?, ?)").bind(
 				user.id,
 				g.line,
 				g.read ? 1 : 0,
@@ -67,7 +67,7 @@ async function authUsers(env: AppEnv, ids: number[]): Promise<Map<number, Public
 type LocalRow = { id: number; auth_user_id: number | null; username: string; kind: UserKind };
 
 async function localRow(env: AppEnv, id: number) {
-	return env.DB.prepare("SELECT id, auth_user_id, username, kind FROM users WHERE id = ?").bind(id).first<LocalRow>();
+	return env.DB.prepare("SELECT id, auth_user_id, username, kind FROM messenger_users WHERE id = ?").bind(id).first<LocalRow>();
 }
 
 // ---------- Users ----------
@@ -75,7 +75,7 @@ async function localRow(env: AppEnv, id: number) {
 export async function listUsers(env: AppEnv, p: Principal) {
 	ownerOnly(p);
 	const [users, grants, devices] = await Promise.all([
-		env.DB.prepare("SELECT id, auth_user_id, username, kind, feed_since, created_at FROM users ORDER BY id").all<{
+		env.DB.prepare("SELECT id, auth_user_id, username, kind, feed_since, created_at FROM messenger_users ORDER BY id").all<{
 			id: number;
 			auth_user_id: number | null;
 			username: string;
@@ -83,14 +83,14 @@ export async function listUsers(env: AppEnv, p: Principal) {
 			feed_since: number;
 			created_at: number;
 		}>(),
-		env.DB.prepare("SELECT user_id, line_id, can_read, can_send, can_organize FROM grants").all<{
+		env.DB.prepare("SELECT user_id, line_id, can_read, can_send, can_organize FROM messenger_grants").all<{
 			user_id: number;
 			line_id: number;
 			can_read: number;
 			can_send: number;
 			can_organize: number;
 		}>(),
-		env.DB.prepare("SELECT id, user_id, name, last_seen_at FROM devices ORDER BY created_at").all<{
+		env.DB.prepare("SELECT id, user_id, name, last_seen_at FROM messenger_devices ORDER BY created_at").all<{
 			id: string;
 			user_id: number;
 			name: string;
@@ -133,10 +133,10 @@ export async function listUsers(env: AppEnv, p: Principal) {
 
 /** The local row for a Coco Auth user the owner just created or added. */
 async function localRowFor(env: AppEnv, user: PublicUser, feedSince: number): Promise<number> {
-	const linked = await env.DB.prepare("SELECT id FROM users WHERE auth_user_id = ?").bind(user.id).first<{ id: number }>();
+	const linked = await env.DB.prepare("SELECT id FROM messenger_users WHERE auth_user_id = ?").bind(user.id).first<{ id: number }>();
 	if (linked) return linked.id;
 	const insert = (username: string) =>
-		env.DB.prepare("INSERT INTO users (username, kind, feed_since, created_at, auth_user_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id")
+		env.DB.prepare("INSERT INTO messenger_users (username, kind, feed_since, created_at, auth_user_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id")
 			.bind(username, user.kind, feedSince, now(), user.id)
 			.first<{ id: number }>();
 	const row = (await insert(user.username)) ?? (await insert(`${user.username}#${user.id}`));
@@ -231,7 +231,7 @@ export async function createKey(env: AppEnv, p: Principal, input: { name?: strin
 /** Live keys: your own; the owner sees the keys of every messenger user. */
 export async function listKeys(env: AppEnv, p: Principal) {
 	const keys = check(await env.AUTH.listApiKeys(p.identity)).keys.filter((k) => k.revokedAt === null);
-	const { results } = await env.DB.prepare("SELECT id, auth_user_id, username FROM users WHERE auth_user_id IN (SELECT value FROM json_each(?))")
+	const { results } = await env.DB.prepare("SELECT id, auth_user_id, username FROM messenger_users WHERE auth_user_id IN (SELECT value FROM json_each(?))")
 		.bind(JSON.stringify([...new Set(keys.map((k) => k.userId))]))
 		.all<{ id: number; auth_user_id: number; username: string }>();
 	const local = new Map(results.map((r) => [r.auth_user_id, r]));
@@ -255,7 +255,7 @@ export async function updateLine(env: AppEnv, ctx: Waiter, p: Principal, id: num
 	ownerOnly(p);
 	const label = input.label === undefined ? undefined : input.label?.trim().slice(0, 60) || null;
 	const r = await env.DB.prepare(
-		`UPDATE lines SET label = CASE WHEN ?1 THEN ?2 ELSE label END,
+		`UPDATE messenger_lines SET label = CASE WHEN ?1 THEN ?2 ELSE label END,
 		   removed_at = CASE WHEN ?3 IS NULL THEN removed_at WHEN ?3 = 1 THEN ?4 ELSE NULL END, updated_at = ?4 WHERE id = ?5`,
 	)
 		.bind(label !== undefined ? 1 : 0, label ?? null, input.removed === undefined ? null : input.removed ? 1 : 0, now(), id)
@@ -268,11 +268,11 @@ export async function updateLine(env: AppEnv, ctx: Waiter, p: Principal, id: num
 export async function listDevices(env: AppEnv, p: Principal) {
 	const { results } = await env.DB.prepare(
 		`SELECT d.id, d.name, d.user_id, u.username, d.created_at, d.last_seen_at, d.push_transport AS push, d.session_id IS NOT NULL AS paired
-		 FROM devices d JOIN users u ON u.id = d.user_id WHERE ? = 1 OR d.user_id = ? ORDER BY d.created_at`,
+		 FROM messenger_devices d JOIN messenger_users u ON u.id = d.user_id WHERE ? = 1 OR d.user_id = ? ORDER BY d.created_at`,
 	)
 		.bind(isOwner(p) ? 1 : 0, p.user.id)
 		.all<{ id: string; name: string; user_id: number; username: string; created_at: number; last_seen_at: number; push: PushTransport; paired: number }>();
-	const { results: lines } = await env.DB.prepare("SELECT id, device_id, label, number, slot FROM lines WHERE removed_at IS NULL").all<{
+	const { results: lines } = await env.DB.prepare("SELECT id, device_id, label, number, slot FROM messenger_lines WHERE removed_at IS NULL").all<{
 		id: number;
 		device_id: string;
 		label: string | null;
@@ -309,12 +309,12 @@ export async function removeDevice(env: AppEnv, ctx: Waiter, p: Principal, id: s
 	if (phone.session_id) await env.AUTH.logout(phone.session_id);
 	const t = now();
 	await env.DB.batch([
-		env.DB.prepare("DELETE FROM devices WHERE id = ?").bind(id),
-		env.DB.prepare("UPDATE lines SET removed_at = ? WHERE device_id = ? AND removed_at IS NULL").bind(t, id),
+		env.DB.prepare("DELETE FROM messenger_devices WHERE id = ?").bind(id),
+		env.DB.prepare("UPDATE messenger_lines SET removed_at = ? WHERE device_id = ? AND removed_at IS NULL").bind(t, id),
 		// Nothing else can send these: say so instead of leaving them waiting forever.
 		env.DB.prepare(
-			`UPDATE outbox SET status = 'failed', error = 'The phone for this line was disconnected', updated_at = ?
-			 WHERE status IN ('pending', 'sending') AND line_id IN (SELECT id FROM lines WHERE device_id = ?)`,
+			`UPDATE messenger_outbox SET status = 'failed', error = 'The phone for this line was disconnected', updated_at = ?
+			 WHERE status IN ('pending', 'sending') AND line_id IN (SELECT id FROM messenger_lines WHERE device_id = ?)`,
 		).bind(t, id),
 		nothingMoreFrom(env, id),
 	]);

@@ -20,14 +20,14 @@ export interface Settings {
 
 export const settingsTarget: Target = {
 	type: "settings",
-	table: "settings",
+	table: "jobs_settings",
 	fields: { websiteUrl: plain("website_url"), mailDomain: plain("mail_domain"), guideText: plain("guide_text"), cocoWorks: flag("coco_works") },
 	stamped: false,
 	effects: (env, _, changed) => ("mailDomain" in changed ? [emailToAnswers(env)] : []),
 };
 
 export async function getSettings(env: AppEnv): Promise<Settings> {
-	const row = await env.DB.prepare("SELECT website_url AS websiteUrl, mail_domain AS mailDomain, guide_text AS guideText, coco_works AS cocoWorks FROM settings WHERE id = 1").first<Omit<Settings, "cocoWorks"> & { cocoWorks: number }>();
+	const row = await env.DB.prepare("SELECT website_url AS websiteUrl, mail_domain AS mailDomain, guide_text AS guideText, coco_works AS cocoWorks FROM jobs_settings WHERE id = 1").first<Omit<Settings, "cocoWorks"> & { cocoWorks: number }>();
 	return { ...row!, cocoWorks: row!.cocoWorks === 1 };
 }
 

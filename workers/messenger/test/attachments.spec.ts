@@ -20,10 +20,10 @@ const put = (auth: string, file: Uint8Array<ArrayBuffer>) =>
 	SELF.fetch(`${BASE}/api/v1/attachments`, { method: "POST", headers: { authorization: `Bearer ${auth}`, "content-type": "image/png" }, body: file });
 const messages = async (auth: string, line: number, key: string) => (await v1(auth, `/conversations/${line}/${key}`)).data;
 const mms = (id: number, from: string, date: number, attachments: object[], extra: object = {}) => incoming(id, from, date, { body: "Picture\nLook", attachments, ...extra });
-const data = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM attachment_data").first<{ n: number }>())!.n;
+const data = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM messenger_attachment_data").first<{ n: number }>())!.n;
 
 beforeEach(async () => {
-	await env.DB.batch([env.DB.prepare("DELETE FROM attachments"), env.DB.prepare("DELETE FROM attachment_data")]);
+	await env.DB.batch([env.DB.prepare("DELETE FROM messenger_attachments"), env.DB.prepare("DELETE FROM messenger_attachment_data")]);
 });
 
 describe("received", () => {

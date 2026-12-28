@@ -33,23 +33,23 @@ export const RESUME_FIELDS = ["name", "path", "headline", "introId", "sections",
 
 /** A path is one page. */
 async function freePath(env: AppEnv, id: string, path: string): Promise<void> {
-	const other = path && (await env.DB.prepare("SELECT name FROM resumes WHERE path = ? AND id <> ? AND deleted_at IS NULL").bind(path, id).first<{ name: string }>());
+	const other = path && (await env.DB.prepare("SELECT name FROM jobs_resumes WHERE path = ? AND id <> ? AND deleted_at IS NULL").bind(path, id).first<{ name: string }>());
 	if (other) throw new HttpError(409, `The resume ${other.name} is the page ${path} already`);
 }
 
 export const resumeTarget: Target = {
 	type: "resume",
-	table: "resumes",
+	table: "jobs_resumes",
 	fields: { name: plain("name"), path: plain("path"), headline: plain("headline"), introId: plain("intro_id"), sections: json("sections"), entries: json("entries"), skillGroups: json("skill_groups"), deleted },
 	stamped: true,
 	mayRestore: async (env, id, to) => {
-		const row = await env.DB.prepare("SELECT path FROM resumes WHERE id = ?").bind(id).first<{ path: string }>();
+		const row = await env.DB.prepare("SELECT path FROM jobs_resumes WHERE id = ?").bind(id).first<{ path: string }>();
 		if (!to.deleted) await freePath(env, id, String(to.path ?? row?.path ?? ""));
 	},
 };
 
 type Row = Record<string, string> & { general: number; intro_id: string | null; alias: string | null; updated_at: number };
-const SELECT = `SELECT resumes.*, (SELECT name FROM names WHERE resume_id = resumes.id) AS alias, ${emailOf("names.resume_id = resumes.id")} AS email FROM resumes`;
+const SELECT = `SELECT jobs_resumes.*, (SELECT name FROM jobs_names WHERE resume_id = jobs_resumes.id) AS alias, ${emailOf("jobs_names.resume_id = jobs_resumes.id")} AS email FROM jobs_resumes`;
 const toResume = (r: Row): Resume => ({
 	id: r.id,
 	general: !!r.general,
@@ -137,13 +137,13 @@ export async function addResume(env: AppEnv, caller: Caller, body: Fields, runId
 	const id = requestedId(caller, body.id);
 	const fields = { path: "", headline: "", introId: null, sections: [...SECTIONS], entries: [], skillGroups: [], ...read({ name: body.name ?? null, ...body }, await publicSource(env)) } as Omit<Resume, "id" | "general" | "alias" | "email" | "updatedAt">;
 	return once(
-		() => usedId(env, "resumes", id, () => find(env, id)),
+		() => usedId(env, "jobs_resumes", id, () => find(env, id)),
 		async () => {
 			await freePath(env, id, fields.path);
 			const at = now();
 			const { introId, sections, entries, skillGroups, ...texts } = fields;
 			const row = { id, ...texts, intro_id: introId, sections: JSON.stringify(sections), entries: JSON.stringify(entries), skill_groups: JSON.stringify(skillGroups), created_at: at, updated_at: at };
-			await add(env, caller, resumeTarget, id, insert(env, "resumes", row), { ...fields }, { summary: `Added the resume ${fields.name}`, runId });
+			await add(env, caller, resumeTarget, id, insert(env, "jobs_resumes", row), { ...fields }, { summary: `Added the resume ${fields.name}`, runId });
 			await nameFor(env, "resume_id", id);
 			return getResume(env, id);
 		},

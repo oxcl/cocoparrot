@@ -8,7 +8,7 @@ export default defineConfig(async () => ({
 		cloudflareTest({
 			wrangler: { configPath: "./wrangler.jsonc" },
 			miniflare: {
-				bindings: { TEST_MIGRATIONS: await readD1Migrations("./migrations"), SEALING_KEY: Buffer.alloc(32, 7).toString("base64") },
+				bindings: { TEST_MIGRATIONS: await readD1Migrations("../coco/migrations"), SEALING_KEY: Buffer.alloc(32, 7).toString("base64") },
 				workers: [
 					fakeAuthWorker({
 						sessionApp: "push",

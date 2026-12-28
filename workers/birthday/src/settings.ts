@@ -22,8 +22,8 @@ const toSettings = (r: Row): Settings => ({ timeZone: r.time_zone, notifyHours: 
 
 /** The user's settings, created with the defaults on their first request. */
 export async function getSettings(env: AppEnv, userId: number): Promise<Settings> {
-	await env.DB.prepare("INSERT INTO settings (user_id) VALUES (?) ON CONFLICT DO NOTHING").bind(userId).run();
-	const row = await env.DB.prepare("SELECT time_zone, notify_hours, days_before FROM settings WHERE user_id = ?").bind(userId).first<Row>();
+	await env.DB.prepare("INSERT INTO birthday_settings (user_id) VALUES (?) ON CONFLICT DO NOTHING").bind(userId).run();
+	const row = await env.DB.prepare("SELECT time_zone, notify_hours, days_before FROM birthday_settings WHERE user_id = ?").bind(userId).first<Row>();
 	return toSettings(row!);
 }
 
@@ -49,7 +49,7 @@ export async function updateSettings(env: AppEnv, userId: number, raw: unknown):
 		if (!Number.isInteger(n) || n < 0 || n > MAX_DAYS_BEFORE) throw new HttpError(400, `daysBefore must be 0–${MAX_DAYS_BEFORE}`);
 		next.daysBefore = n;
 	}
-	await env.DB.prepare("UPDATE settings SET time_zone = ?, notify_hours = ?, days_before = ? WHERE user_id = ?")
+	await env.DB.prepare("UPDATE birthday_settings SET time_zone = ?, notify_hours = ?, days_before = ? WHERE user_id = ?")
 		.bind(next.timeZone, next.notifyHours.join(","), next.daysBefore, userId)
 		.run();
 	tellCalendar(env, userId);

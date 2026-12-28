@@ -72,7 +72,7 @@ export async function collectUrls(html: string): Promise<string[]> {
 export async function prefetchHtml(env: Env, accountId: number, msgId: string, html: string, budgetMs = 20000) {
   const urls = (await collectUrls(html)).slice(0, MAX_PER_MSG);
   if (!urls.length) return;
-  const known = new Set((await env.DB.prepare("SELECT url_hash FROM msg_images WHERE account_id=? AND msg_id=?").bind(accountId, msgId).all<{ url_hash: string }>()).results.map((r) => r.url_hash));
+  const known = new Set((await env.DB.prepare("SELECT url_hash FROM mail_msg_images WHERE account_id=? AND msg_id=?").bind(accountId, msgId).all<{ url_hash: string }>()).results.map((r) => r.url_hash));
   const todo: { url: string; hash: string }[] = [];
   for (const url of urls) { const hash = await sha(url); if (!known.has(hash)) todo.push({ url, hash }); }
   const deadline = Date.now() + budgetMs;
@@ -88,7 +88,7 @@ export async function prefetchHtml(env: Env, accountId: number, msgId: string, h
         await env.IMAGES.put(key, img.bytes, { httpMetadata: { contentType: img.mime } });
         await addBytes(env, "images", img.bytes.length).catch(() => {});
       }
-      await env.DB.prepare("INSERT OR REPLACE INTO msg_images (account_id,msg_id,url_hash,r2_key,mime) VALUES (?,?,?,?,?)").bind(accountId, msgId, hash, key, "bytes" in img ? img.mime : "fail: " + img.err).run();
+      await env.DB.prepare("INSERT OR REPLACE INTO mail_msg_images (account_id,msg_id,url_hash,r2_key,mime) VALUES (?,?,?,?,?)").bind(accountId, msgId, hash, key, "bytes" in img ? img.mime : "fail: " + img.err).run();
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
@@ -96,7 +96,7 @@ export async function prefetchHtml(env: Env, accountId: number, msgId: string, h
 
 /** Sanitize for display: remote images become signed links to OUR copies; anything not prefetched is dropped. */
 export async function renderHtml(env: Env, accountId: number, msgId: string, html: string, cids: Map<string, string>): Promise<string> {
-  const rows = (await env.DB.prepare("SELECT url_hash, r2_key, mime FROM msg_images WHERE account_id=? AND msg_id=? AND r2_key IS NOT NULL").bind(accountId, msgId).all<{ url_hash: string; r2_key: string; mime: string }>()).results;
+  const rows = (await env.DB.prepare("SELECT url_hash, r2_key, mime FROM mail_msg_images WHERE account_id=? AND msg_id=? AND r2_key IS NOT NULL").bind(accountId, msgId).all<{ url_hash: string; r2_key: string; mime: string }>()).results;
   const byHash = new Map(rows.map((r) => [r.url_hash, r]));
   const hashes = new Map<string, string>();
   for (const u of await collectUrls(html)) hashes.set(u, await sha(u));
@@ -111,22 +111,22 @@ export async function renderHtml(env: Env, accountId: number, msgId: string, htm
 
 export async function queueMessages(env: Env, accountId: number, ids: string[]) {
   if (!ids.length) return;
-  const st = env.DB.prepare("INSERT OR IGNORE INTO prefetch_queue (account_id,msg_id) VALUES (?,?)");
+  const st = env.DB.prepare("INSERT OR IGNORE INTO mail_prefetch_queue (account_id,msg_id) VALUES (?,?)");
   await env.DB.batch(ids.map((id) => st.bind(accountId, id)));
 }
 
 /** Work through the queue (called right after new mail is detected, and by the 2-minute cron as a safety net). */
 export async function processQueue(env: Env, limit = 6) {
-  const { results } = await env.DB.prepare("SELECT account_id, msg_id, tries FROM prefetch_queue ORDER BY rowid LIMIT ?").bind(limit).all<{ account_id: number; msg_id: string; tries: number }>();
+  const { results } = await env.DB.prepare("SELECT account_id, msg_id, tries FROM mail_prefetch_queue ORDER BY rowid LIMIT ?").bind(limit).all<{ account_id: number; msg_id: string; tries: number }>();
   for (const q of results) {
     try {
       const m = await P.readMessage(env, q.account_id, q.msg_id);
       if (m.html) await prefetchHtml(env, q.account_id, q.msg_id, m.html);
-      await env.DB.prepare("DELETE FROM prefetch_queue WHERE account_id=? AND msg_id=?").bind(q.account_id, q.msg_id).run();
+      await env.DB.prepare("DELETE FROM mail_prefetch_queue WHERE account_id=? AND msg_id=?").bind(q.account_id, q.msg_id).run();
     } catch (e) {
       console.error("prefetch failed", q.account_id, q.msg_id, e);
-      if (q.tries >= 2) await env.DB.prepare("DELETE FROM prefetch_queue WHERE account_id=? AND msg_id=?").bind(q.account_id, q.msg_id).run();
-      else await env.DB.prepare("UPDATE prefetch_queue SET tries=tries+1 WHERE account_id=? AND msg_id=?").bind(q.account_id, q.msg_id).run();
+      if (q.tries >= 2) await env.DB.prepare("DELETE FROM mail_prefetch_queue WHERE account_id=? AND msg_id=?").bind(q.account_id, q.msg_id).run();
+      else await env.DB.prepare("UPDATE mail_prefetch_queue SET tries=tries+1 WHERE account_id=? AND msg_id=?").bind(q.account_id, q.msg_id).run();
     }
   }
 }

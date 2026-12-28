@@ -47,8 +47,8 @@ export async function settleApplications(env: AppEnv, patient = false): Promise<
 	// CROSS JOIN: from the CVs to their jobs, as most jobs in preparing have none yet.
 	const { results } = await env.DB.prepare(
 		`SELECT id, status, open, problem FROM (
-		   SELECT jobs.id, jobs.status, ${unfinished("jobs.id")} AS open, ${FILE_FRESH} AS fresh, cvs.pdf_key IS NOT NULL AS made, cvs.pdf_problem AS problem
-		   FROM cvs CROSS JOIN jobs ON jobs.id = cvs.job_id WHERE jobs.status IN ('preparing', 'ready') AND NOT (? AND cvs.pdf_problem = ?))
+		   SELECT jobs_jobs.id, jobs_jobs.status, ${unfinished("jobs_jobs.id")} AS open, ${FILE_FRESH} AS fresh, jobs_cvs.pdf_key IS NOT NULL AS made, jobs_cvs.pdf_problem AS problem
+		   FROM jobs_cvs CROSS JOIN jobs_jobs ON jobs_jobs.id = jobs_cvs.job_id WHERE jobs_jobs.status IN ('preparing', 'ready') AND NOT (? AND jobs_cvs.pdf_problem = ?))
 		 WHERE CASE status WHEN 'ready' THEN open OR NOT fresh OR NOT made ELSE (made OR NOT fresh) AND NOT open END`,
 	).bind(patient ? 1 : 0, UNFINISHED).all<Unsettled>();
 	for (const job of results) {

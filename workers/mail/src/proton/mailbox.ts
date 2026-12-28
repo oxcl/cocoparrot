@@ -43,7 +43,7 @@ export async function fetchOne(env: Env, id: number, msgId: string): Promise<boo
     await upsertRows(env, [await toRow(env, id, m)]);
     return true;
   } catch (e) {
-    if (e instanceof PmError && (e.status === 404 || e.status === 422)) { await env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(id, msgId).run(); return false; }
+    if (e instanceof PmError && (e.status === 404 || e.status === 422)) { await env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id=?").bind(id, msgId).run(); return false; }
     throw e;
   }
 }
@@ -54,7 +54,7 @@ const lastPoll = new Map<number, number>();
 export async function protonSync(env: Env, id: number, opts: { force?: boolean } = {}): Promise<{ changed: number; deleted: number }> {
   if (!opts.force && Date.now() - (lastPoll.get(id) ?? 0) < 20_000) return { changed: 0, deleted: 0 };
   lastPoll.set(id, Date.now());
-  const acc = await env.DB.prepare("SELECT event_id FROM accounts WHERE id=?").bind(id).first<{ event_id: string | null }>();
+  const acc = await env.DB.prepare("SELECT event_id FROM mail_accounts WHERE id=?").bind(id).first<{ event_id: string | null }>();
   if (!acc?.event_id) return fullSync(env, id);
 
   let eventId = acc.event_id, changed = 0, deleted = 0;
@@ -63,7 +63,7 @@ export async function protonSync(env: Env, id: number, opts: { force?: boolean }
     if (ev.Refresh & 1) { const r = await fullSync(env, id); return { changed: changed + r.changed, deleted: deleted + r.deleted }; }
     const rows: Row[] = [], refetch: string[] = [];
     for (const e of ev.Messages ?? []) {
-      if (e.Action === 0) { await env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(id, e.ID).run(); deleted++; }
+      if (e.Action === 0) { await env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id=?").bind(id, e.ID).run(); deleted++; }
       else if (e.Message?.Subject !== undefined && e.Message?.LabelIDs && e.Message?.Time) rows.push(await toRow(env, id, e.Message));
       else refetch.push(e.ID);
     }
@@ -71,7 +71,7 @@ export async function protonSync(env: Env, id: number, opts: { force?: boolean }
     for (const m of refetch) { await fetchOne(env, id, m); changed++; }
     if (ev.EventID && ev.EventID !== eventId) {
       eventId = ev.EventID;
-      await env.DB.prepare("UPDATE accounts SET event_id=? WHERE id=?").bind(eventId, id).run();
+      await env.DB.prepare("UPDATE mail_accounts SET event_id=? WHERE id=?").bind(eventId, id).run();
     }
     if (!ev.More) break;
   }
@@ -85,7 +85,7 @@ async function fullSync(env: Env, id: number, perFolder = 15) {
     const msgs = await list(env, id, f, perFolder);
     if (msgs.length) { await upsertRows(env, await Promise.all(msgs.map((m) => toRow(env, id, m)))); changed += msgs.length; }
   }
-  await env.DB.prepare("UPDATE accounts SET event_id=? WHERE id=?").bind(latest.EventID, id).run();
+  await env.DB.prepare("UPDATE mail_accounts SET event_id=? WHERE id=?").bind(latest.EventID, id).run();
   return { changed, deleted: 0 };
 }
 

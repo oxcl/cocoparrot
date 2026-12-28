@@ -22,8 +22,8 @@ const lastSaid = async () => (await turns()).at(-1)!.messages.at(-1)!.content;
 
 beforeEach(async () => {
 	await ai("/reset", {});
-	for (const table of ["work", "items", "cvs", "names", "notes", "chat"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
-	await env.DB.prepare("UPDATE settings SET guide_text = '', coco_works = 0").run();
+	for (const table of ["jobs_work", "jobs_items", "jobs_cvs", "jobs_names", "jobs_notes", "jobs_chat"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
+	await env.DB.prepare("UPDATE jobs_settings SET guide_text = '', coco_works = 0").run();
 	await ok(t, "PUT", "/profile/basics", { name: "Mika Beispiel" });
 });
 
@@ -144,7 +144,7 @@ describe("asking Coco", () => {
 		const a = await job();
 		await script(use("change_jobs", { jobs: [a.id], priority: 5 }), answer("Done."));
 		await say("Move it up");
-		await env.DB.prepare("UPDATE chat SET reply = NULL WHERE said = 'Move it up'").run();
+		await env.DB.prepare("UPDATE jobs_chat SET reply = NULL WHERE said = 'Move it up'").run();
 		await script(answer("It is up."));
 		await answerLeftBehind(e, Date.now());
 		expect((await ok(t, "GET", "/chat")).chat.at(-1).reply, "somebody is at it").toBeNull();
@@ -152,7 +152,7 @@ describe("asking Coco", () => {
 		expect((await ok(t, "GET", "/chat")).chat.at(-1)).toMatchObject({ reply: "It is up.", did: [{ jobId: a.id }] });
 		expect(told((await turns()).at(-1)!).done).toHaveLength(1);
 
-		await env.DB.prepare("UPDATE chat SET reply = NULL WHERE said = 'Move it up'").run();
+		await env.DB.prepare("UPDATE jobs_chat SET reply = NULL WHERE said = 'Move it up'").run();
 		await answerLeftBehind(e, Date.now() + 20 * 60_000);
 		expect((await ok(t, "GET", "/chat")).chat.at(-1).reply).toContain("interrupted");
 	});

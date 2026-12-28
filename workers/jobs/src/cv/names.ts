@@ -35,13 +35,13 @@ type Owner = "job_id" | "resume_id";
 /** Its name, which it gets when it is asked for the first time and keeps. */
 export async function nameFor(env: AppEnv, owner: Owner, id: string): Promise<string> {
 	for (;;) {
-		const has = await env.DB.prepare(`SELECT name FROM names WHERE ${owner} = ?`).bind(id).first<string>("name");
+		const has = await env.DB.prepare(`SELECT name FROM jobs_names WHERE ${owner} = ?`).bind(id).first<string>("name");
 		if (has) return has;
 		// Two words when every one is taken. Somebody faster with the same name or for the same owner: look again.
 		await env.DB.prepare(
-			`INSERT OR IGNORE INTO names (name, ${owner})
+			`INSERT OR IGNORE INTO jobs_names (name, ${owner})
 			 SELECT COALESCE(
-			   (SELECT ?1 || value FROM json_each(?2) WHERE ?1 || value NOT IN (SELECT name FROM names) ORDER BY RANDOM() LIMIT 1),
+			   (SELECT ?1 || value FROM json_each(?2) WHERE ?1 || value NOT IN (SELECT name FROM jobs_names) ORDER BY RANDOM() LIMIT 1),
 			   ?1 || (SELECT value FROM json_each(?2) ORDER BY RANDOM() LIMIT 1) || '-' || (SELECT value FROM json_each(?2) ORDER BY RANDOM() LIMIT 1)
 			 ), ?3`,
 		)
@@ -52,11 +52,11 @@ export async function nameFor(env: AppEnv, owner: Owner, id: string): Promise<st
 
 /** SQL: the address to show for what `owner` (a condition on `names`) says: its own, or the one in the basics. */
 export const emailOf = (owner: string): string =>
-	`COALESCE((SELECT names.name || '@' || settings.mail_domain FROM names, settings WHERE ${owner} AND settings.mail_domain <> ''), (SELECT email FROM basics WHERE id = 1))`;
+	`COALESCE((SELECT jobs_names.name || '@' || jobs_settings.mail_domain FROM jobs_names, jobs_settings WHERE ${owner} AND jobs_settings.mail_domain <> ''), (SELECT email FROM jobs_basics WHERE id = 1))`;
 
 /** Where a CV leads on the web: to its own page when the website is told the pages, else to the homepage. "" for nowhere. */
 export async function website(env: AppEnv): Promise<(path: string) => string> {
-	const row = (await env.DB.prepare("SELECT website_url AS url, EXISTS (SELECT 1 FROM website_hook) AS told FROM settings WHERE id = 1").first<{ url: string; told: number }>())!;
+	const row = (await env.DB.prepare("SELECT website_url AS url, EXISTS (SELECT 1 FROM jobs_website_hook) AS told FROM jobs_settings WHERE id = 1").first<{ url: string; told: number }>())!;
 	return (path) => (row.url && row.told && path && path !== "/" ? row.url.replace(/\/+$/, "") + path : row.url);
 }
 

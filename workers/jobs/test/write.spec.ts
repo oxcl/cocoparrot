@@ -177,14 +177,14 @@ describe("becoming ready", () => {
 			const a = await application();
 			const name = `Engineer, ${a.job.company}`;
 			said();
-			await env.DB.prepare("UPDATE settings SET told_at = NULL").run();
+			await env.DB.prepare("UPDATE jobs_settings SET told_at = NULL").run();
 			await a.complete({ cv: a.cv("1", "2"), drafts: [a.draft("1"), a.draft("2")], questions: [{ question: "Q?", why: "W" }] });
 			expect(said()).toEqual([`notice write: ${name}: 2 texts to rewrite and 1 question to answer.`]);
 			await act((await a.item("answer")).id, "dismiss");
 			await act((await a.item("rewrite", "1")).id, "drop");
 			expect(said()).toEqual([]);
 			// Told of an application a moment ago: another one is news only after a while.
-			await env.DB.prepare("UPDATE settings SET told_at = 1").run();
+			await env.DB.prepare("UPDATE jobs_settings SET told_at = 1").run();
 			await act((await a.item("rewrite", "2")).id, "rewrite", { text: "Mine" });
 			expect(said()).toEqual([`notice ready: ${name} is ready to submit.`]);
 		});
@@ -356,8 +356,8 @@ describe("before it is sent", () => {
 
 	it("submitting right after an edit sends the edit", async () => {
 		const a = await ready();
-		await env.DB.prepare("UPDATE bullets SET text = 'At the last moment' WHERE id = ?").bind(a.bullet.id).run();
-		await env.DB.prepare("INSERT INTO activity (at, actor, action, kind, target_type, target_id, summary) VALUES (1, 'owner', 'bullet.edit', 'other', 'bullet', ?, 'x')").bind(a.bullet.id).run();
+		await env.DB.prepare("UPDATE jobs_bullets SET text = 'At the last moment' WHERE id = ?").bind(a.bullet.id).run();
+		await env.DB.prepare("INSERT INTO jobs_activity (at, actor, action, kind, target_type, target_id, summary) VALUES (1, 'owner', 'bullet.edit', 'other', 'bullet', ?, 'x')").bind(a.bullet.id).run();
 		await ok(t, "POST", `/jobs/${a.job.id}/submitted`, {});
 		expect((await pdf(a.job.id)).text).toContain("At the last moment");
 	});
@@ -482,7 +482,7 @@ describe("a second round", () => {
 		await ok(t, "POST", "/jobs/status", { ids: [a.job.id], status: "found" });
 		await ok(t, "POST", "/jobs/status", { ids: [a.job.id], status: "preparing" });
 		const w = await a.claim();
-		await env.DB.prepare("UPDATE items SET state = 'open' WHERE id = ?").bind(q.id).run();
+		await env.DB.prepare("UPDATE jobs_items SET state = 'open' WHERE id = ?").bind(q.id).run();
 		await new Promise((r) => setTimeout(r, 5));
 		await act(q.id, "answer", { text: "Yes" });
 		await call(a.key, "POST", `/work/${w.id}/complete`, { claim: w.claim, letter: LETTER, cv: a.cv() });

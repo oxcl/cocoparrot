@@ -87,13 +87,13 @@ const COLS = "id, auth_user_id, username, kind, feed_since";
 export async function localUser(env: AppEnv, identity: Identity): Promise<User> {
 	const authId = identity.userId;
 	const kind: UserKind = identity.kind;
-	let row = await env.DB.prepare(`SELECT ${COLS} FROM users WHERE auth_user_id = ?`).bind(authId).first<UserRow>();
+	let row = await env.DB.prepare(`SELECT ${COLS} FROM messenger_users WHERE auth_user_id = ?`).bind(authId).first<UserRow>();
 	if (row && kind === "owner" && row.id !== OWNER_ID) row = null; // the owner always maps to the local owner row
 	if (!row && kind === "owner") {
 		// Exactly one owner in Coco Auth; make sure no other row holds that link, then claim row 1.
 		const [, claimed] = await env.DB.batch([
-			env.DB.prepare("UPDATE users SET auth_user_id = NULL WHERE auth_user_id = ? AND id <> ?").bind(authId, OWNER_ID),
-			env.DB.prepare(`UPDATE users SET auth_user_id = ?, kind = 'owner' WHERE id = ? RETURNING ${COLS}`).bind(authId, OWNER_ID),
+			env.DB.prepare("UPDATE messenger_users SET auth_user_id = NULL WHERE auth_user_id = ? AND id <> ?").bind(authId, OWNER_ID),
+			env.DB.prepare(`UPDATE messenger_users SET auth_user_id = ?, kind = 'owner' WHERE id = ? RETURNING ${COLS}`).bind(authId, OWNER_ID),
 		]);
 		row = (claimed.results[0] as UserRow | undefined) ?? null;
 	}
@@ -101,7 +101,7 @@ export async function localUser(env: AppEnv, identity: Identity): Promise<User> 
 		const t = now();
 		const insert = (username: string) =>
 			env.DB.prepare(
-				`INSERT INTO users (username, kind, feed_since, created_at, auth_user_id) VALUES (?, ?, ?, ?, ?)
+				`INSERT INTO messenger_users (username, kind, feed_since, created_at, auth_user_id) VALUES (?, ?, ?, ?, ?)
 				 ON CONFLICT DO NOTHING RETURNING ${COLS}`,
 			)
 				.bind(username, kind, t, t, authId)
@@ -109,18 +109,18 @@ export async function localUser(env: AppEnv, identity: Identity): Promise<User> 
 		// Another local row (e.g. the owner row before the owner's first request) may use the name: keep a distinct one.
 		row = (await insert(identity.username)) ?? (await insert(`${identity.username}#${authId}`));
 		// Lost a race with a parallel first request of the same user.
-		row ??= await env.DB.prepare(`SELECT ${COLS} FROM users WHERE auth_user_id = ?`).bind(authId).first<UserRow>();
+		row ??= await env.DB.prepare(`SELECT ${COLS} FROM messenger_users WHERE auth_user_id = ?`).bind(authId).first<UserRow>();
 		if (!row) throw new Error("could not create the local user");
 	}
 	if (row.kind !== kind || row.username !== identity.username) {
 		await env.DB.prepare(
-			`UPDATE users SET kind = ?1,
-			   username = CASE WHEN EXISTS (SELECT 1 FROM users o WHERE o.username = ?2 AND o.id <> ?3) THEN username ELSE ?2 END
+			`UPDATE messenger_users SET kind = ?1,
+			   username = CASE WHEN EXISTS (SELECT 1 FROM messenger_users o WHERE o.username = ?2 AND o.id <> ?3) THEN username ELSE ?2 END
 			 WHERE id = ?3`,
 		)
 			.bind(kind, identity.username, row.id)
 			.run();
-		row = (await env.DB.prepare(`SELECT ${COLS} FROM users WHERE id = ?`).bind(row.id).first<UserRow>())!;
+		row = (await env.DB.prepare(`SELECT ${COLS} FROM messenger_users WHERE id = ?`).bind(row.id).first<UserRow>())!;
 	}
 	return toUser(row, authId);
 }
@@ -132,9 +132,9 @@ export async function loadGrants(env: AppEnv, user: Pick<User, "id" | "kind">): 
 	// Stored grants, plus (for members) full access to the lines of the phones they paired themselves, whatever the
 	// owner later writes into their grants.
 	const { results } = await env.DB.prepare(
-		`SELECT line_id, can_read, can_send, can_organize FROM grants WHERE user_id = ?1
+		`SELECT line_id, can_read, can_send, can_organize FROM messenger_grants WHERE user_id = ?1
 		 UNION ALL
-		 SELECT l.id, 1, 1, 1 FROM lines l JOIN devices d ON d.id = l.device_id WHERE d.user_id = ?1 AND ?2 = 'member'`,
+		 SELECT l.id, 1, 1, 1 FROM messenger_lines l JOIN messenger_devices d ON d.id = l.device_id WHERE d.user_id = ?1 AND ?2 = 'member'`,
 	)
 		.bind(user.id, user.kind)
 		.all<{ line_id: number; can_read: number; can_send: number; can_organize: number }>();
@@ -153,7 +153,7 @@ export async function loadGrants(env: AppEnv, user: Pick<User, "id" | "kind">): 
 /** The paired phone of a Coco Auth session, if any. */
 export async function deviceOfSession(env: AppEnv, sessionId: string | undefined, userId: number) {
 	if (!sessionId) return null;
-	return env.DB.prepare("SELECT id, name, last_seen_at FROM devices WHERE session_id = ? AND user_id = ?")
+	return env.DB.prepare("SELECT id, name, last_seen_at FROM messenger_devices WHERE session_id = ? AND user_id = ?")
 		.bind(sessionId, userId)
 		.first<{ id: string; name: string; last_seen_at: number }>();
 }
@@ -170,7 +170,7 @@ export async function principalFor(env: AppEnv, ctx: Waiter, identity: Identity)
 		if (device) {
 			client = { kind: "device", id: device.id, name: device.name };
 			if (device.last_seen_at < now() - 60_000) {
-				const seen = env.DB.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(now(), device.id).run();
+				const seen = env.DB.prepare("UPDATE messenger_devices SET last_seen_at = ? WHERE id = ?").bind(now(), device.id).run();
 				// After this long it was shown as offline.
 				ctx.waitUntil(device.last_seen_at < now() - ONLINE_MS ? seen.then(() => showLinesOf(env, device.id)) : seen);
 			}

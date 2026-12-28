@@ -52,14 +52,14 @@ export async function imapConnect(env: Env, b: ConnectIn, after: (id: number) =>
   } catch (e) {
     return { status: "error" as const, message: `Could not connect to ${host}:${port}: ${String((e as Error).message).slice(0, 160)}. Gmail/Outlook/Yahoo need an app password.` };
   }
-  const ex = await env.DB.prepare("SELECT provider FROM accounts WHERE email=?").bind(email).first<{ provider: string }>();
+  const ex = await env.DB.prepare("SELECT provider FROM mail_accounts WHERE email=?").bind(email).first<{ provider: string }>();
   if (ex && ex.provider !== "imap") return { status: "error" as const, message: `${email} is already connected via ${ex.provider}. Remove it first to use IMAP instead.` };
   const enc = await sealCfg(env, cfg);
   await env.DB.prepare(
-    `INSERT INTO accounts (email, refresh_token_enc, provider, imap_config, imap_state, status, last_error) VALUES (?,?,?,?,NULL,'ok',NULL)
+    `INSERT INTO mail_accounts (email, refresh_token_enc, provider, imap_config, imap_state, status, last_error) VALUES (?,?,?,?,NULL,'ok',NULL)
      ON CONFLICT(email) DO UPDATE SET provider='imap', imap_config=excluded.imap_config, imap_state=NULL, status='ok', last_error=NULL`,
   ).bind(email, "-", "imap", enc).run();
-  const acc = await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first<{ id: number }>();
+  const acc = await env.DB.prepare("SELECT id FROM mail_accounts WHERE email=?").bind(email).first<{ id: number }>();
   ctx.waitUntil(after(acc!.id).catch((e) => console.error("post-connect setup failed (imap)", e)));
   return { status: "ok" as const, accountId: acc!.id, email };
 }

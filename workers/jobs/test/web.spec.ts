@@ -225,9 +225,9 @@ describe("Today on the web", () => {
 		const cookie = await login();
 		expect(await html(cookie, "/")).not.toContain("Everything is done");
 		expect(await follow(cookie, await post(cookie, "/control/coco/on", {}))).toContain("Turn it off");
-		await env.DB.prepare("UPDATE work SET status = 'cancelled'").run();
+		await env.DB.prepare("UPDATE jobs_work SET status = 'cancelled'").run();
 		expect(await html(cookie, "/")).toContain("Everything is done");
-		await env.DB.prepare("UPDATE settings SET rests_until = ?, rests_why = 'ai_used_up'").bind(Date.now() + 60_000).run();
+		await env.DB.prepare("UPDATE jobs_settings SET rests_until = ?, rests_why = 'ai_used_up'").bind(Date.now() + 60_000).run();
 		await job();
 		const text = await html(cookie, "/");
 		expect(text).toContain("Your AI has reached its limit for now");

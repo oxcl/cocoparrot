@@ -43,7 +43,7 @@ export async function buildPackages(opts: { body: string; mime: string; signer: 
 }
 
 export async function protonSend(env: Env, id: number, b: { to: string; cc?: string; bcc?: string; subject: string; text: string; html?: string; inReplyTo?: string; attachments?: OutAttachment[] }) {
-  const acc = await env.DB.prepare("SELECT email FROM accounts WHERE id=?").bind(id).first<{ email: string }>();
+  const acc = await env.DB.prepare("SELECT email FROM mail_accounts WHERE id=?").bind(id).first<{ email: string }>();
   const st = await loadState(env, id);
   const addrs = (await pm<{ Addresses: any[] }>(env, id, "/core/v4/addresses")).Addresses;
   const me = addrs.find((a) => a.Email.toLowerCase() === acc!.email.toLowerCase()) ?? addrs[0];

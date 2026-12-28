@@ -73,7 +73,7 @@ export function record(env: AppEnv, actor: Actor, entered: Entered | readonly En
 	}));
 	const each = ["action", "kind", "targetType", "targetId", "jobId", "runId", "summary", "before", "after"].map((name) => `value ->> '$.${name}'`).join(", ");
 	return env.DB.prepare(
-		`INSERT INTO activity (at, actor, agent_id, action, kind, target_type, target_id, job_id, run_id, summary, before, after)
+		`INSERT INTO jobs_activity (at, actor, agent_id, action, kind, target_type, target_id, job_id, run_id, summary, before, after)
 		 SELECT COALESCE(value ->> '$.at', ?), ?, ?, ${each} FROM json_each(?) ORDER BY key RETURNING ${COLUMNS}`,
 	).bind(at, actor.name, agentId(actor), JSON.stringify(rows));
 }
@@ -109,20 +109,20 @@ export function toActivity(caller: Caller, r: ActivityRow): Activity {
 }
 
 export async function activityRow(env: AppEnv, caller: Caller, id: number): Promise<ActivityRow> {
-	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM activity WHERE id = ? AND ${activityVisible(caller)}`).bind(id).first<ActivityRow>();
+	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_activity WHERE id = ? AND ${activityVisible(caller)}`).bind(id).first<ActivityRow>();
 	if (!row) throw new HttpError(404, "No such activity");
 	return row;
 }
 
 /** These rows, oldest first. */
 export async function activityOf(env: AppEnv, owner: Owner, ids: readonly number[]): Promise<Activity[]> {
-	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM activity WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id`).bind(JSON.stringify(ids)).all<ActivityRow>();
+	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_activity WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id`).bind(JSON.stringify(ids)).all<ActivityRow>();
 	return results.map((r) => toActivity(owner, r));
 }
 
 /** The newest of one job, for its page. */
 export async function jobActivity(env: AppEnv, owner: Owner, jobId: string, limit: number): Promise<Activity[]> {
-	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM activity WHERE job_id = ? ORDER BY id DESC LIMIT ?`).bind(jobId, limit).all<ActivityRow>();
+	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_activity WHERE job_id = ? ORDER BY id DESC LIMIT ?`).bind(jobId, limit).all<ActivityRow>();
 	return results.map((r) => toActivity(owner, r));
 }
 
@@ -133,7 +133,7 @@ export async function listActivity(env: AppEnv, caller: Caller, q: { filter?: st
 	if (q.before !== undefined && !/^\d{1,15}$/.test(q.before)) throw new HttpError(400, "before must be the `next` of the page before");
 	for (const id of [q.job, q.run]) if (id !== undefined && !UUID.test(id)) throw new HttpError(400, "job and run must be ids");
 	const { results } = await env.DB.prepare(
-		`SELECT ${COLUMNS} FROM activity
+		`SELECT ${COLUMNS} FROM jobs_activity
 		 WHERE ${activityVisible(caller)} AND (?1 IS NULL OR kind = ?1) AND (?2 IS NULL OR job_id = ?2) AND (?3 IS NULL OR run_id = ?3) AND (?4 IS NULL OR id < ?4)
 		 ORDER BY id DESC LIMIT ${PAGE + 1}`,
 	)

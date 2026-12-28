@@ -7,7 +7,7 @@ import { modify, send } from "../src/providers";
 const ID = 901;
 beforeAll(async () => {
 	const map = { fin: "INBOX", ftrash: "TRASH", farch: "ARCHIVE", fsent: "SENT" };
-	await env.DB.prepare("INSERT INTO accounts (id,email,refresh_token_enc,provider,tier,folder_map) VALUES (?,'me@outlook.test',?,'microsoft','normal',?)").bind(ID, await encryptString(env.TOKEN_ENC_KEY, "refresh"), JSON.stringify(map)).run();
+	await env.DB.prepare("INSERT INTO mail_accounts (id,email,refresh_token_enc,provider,tier,folder_map) VALUES (?,'me@outlook.test',?,'microsoft','normal',?)").bind(ID, await encryptString(env.TOKEN_ENC_KEY, "refresh"), JSON.stringify(map)).run();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -41,8 +41,8 @@ it("leaves no draft behind at Outlook when it fails", async () => {
 });
 
 it("keeps a moved message's row, under its new id, and says how to move it back", async () => {
-	await env.DB.prepare(`INSERT INTO messages (account_id,id,thread_id,internal_date,snippet,labels,unread,tier) VALUES (?,'old','t',1,'','["INBOX"]',0,'urgent')`).bind(ID).run();
+	await env.DB.prepare(`INSERT INTO mail_messages (account_id,id,thread_id,internal_date,snippet,labels,unread,tier) VALUES (?,'old','t',1,'','["INBOX"]',0,'urgent')`).bind(ID).run();
 	graph((method, path) => (path.endsWith("/move") ? { id: "new" } : { id: "new", conversationId: "t", parentFolderId: "ftrash", isRead: true }));
 	expect(await modify(env as any, ID, "old", ["TRASH"], ["INBOX"])).toEqual({ id: "new", add: ["INBOX"], remove: ["TRASH"] });
-	expect((await env.DB.prepare("SELECT id, labels, tier FROM messages WHERE account_id=?").bind(ID).all()).results).toEqual([{ id: "new", labels: '["TRASH"]', tier: "urgent" }]);
+	expect((await env.DB.prepare("SELECT id, labels, tier FROM mail_messages WHERE account_id=?").bind(ID).all()).results).toEqual([{ id: "new", labels: '["TRASH"]', tier: "urgent" }]);
 });

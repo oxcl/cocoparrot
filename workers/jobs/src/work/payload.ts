@@ -10,7 +10,7 @@ import { partExists } from "../visible";
 /** The material that a text of an agent uses, wherever in the profile it is. */
 export async function readMaterialIds(env: AppEnv, v: unknown, what: string): Promise<string[]> {
 	const ids = [...new Set(list(v ?? [], what, 50, uuid))];
-	const { results } = await env.DB.prepare(`SELECT id FROM material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("material")}`).bind(JSON.stringify(ids)).all<{ id: string }>();
+	const { results } = await env.DB.prepare(`SELECT id FROM jobs_material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("jobs_material")}`).bind(JSON.stringify(ids)).all<{ id: string }>();
 	const missing = ids.find((id) => !results.some((m) => m.id === id));
 	if (missing) throw new HttpError(400, `${what}: there is no material ${missing}`);
 	return ids;

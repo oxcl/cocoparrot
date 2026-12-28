@@ -31,25 +31,25 @@ const freshnessOf = (jobs: string): string => `COALESCE(unixepoch(${jobs}.posted
  * New applications for jobs below {@link WRITES_FROM} come after judging, and only while the owner has few to go through.
  */
 export async function waiting(env: AppEnv): Promise<{ id: string; kind: WorkKind; stage: number }[]> {
-	const best = (what: string) => `(SELECT MAX(${what}) FROM jobs j WHERE j.id = work.job_id OR (j.company_id = work.company_id AND j.status = 'shortlisted'))`;
+	const best = (what: string) => `(SELECT MAX(${what}) FROM jobs_jobs j WHERE j.id = jobs_work.job_id OR (j.company_id = jobs_work.company_id AND j.status = 'shortlisted'))`;
 	const { results } = await env.DB.prepare(
 		`SELECT id, kind, CASE WHEN kind = 'message' THEN 0 WHEN kind = 'write' THEN CASE WHEN begun THEN 1 WHEN priority >= ${WRITES_FROM} THEN 2 ELSE 5 END WHEN kind = 'judge' THEN 4 WHEN priority >= ${WRITES_FROM} THEN 3 ELSE 6 END AS stage
-		 FROM (SELECT work.id, work.kind, work.attempts, work.created_at, cvs.job_id IS NOT NULL AS begun, ${best(priorityOf("j"))} AS priority, ${best(freshnessOf("j"))} AS fresh
-		       FROM work LEFT JOIN cvs ON cvs.job_id = work.job_id WHERE work.status = 'waiting')
+		 FROM (SELECT jobs_work.id, jobs_work.kind, jobs_work.attempts, jobs_work.created_at, jobs_cvs.job_id IS NOT NULL AS begun, ${best(priorityOf("j"))} AS priority, ${best(freshnessOf("j"))} AS fresh
+		       FROM jobs_work LEFT JOIN jobs_cvs ON jobs_cvs.job_id = jobs_work.job_id WHERE jobs_work.status = 'waiting')
 		 WHERE kind <> 'write' OR begun OR priority >= ${WRITES_FROM}
-		   OR (SELECT COUNT(DISTINCT job_id) FROM items WHERE state = 'open' AND type IN ('rewrite', 'answer', 'submit')) + (SELECT COUNT(*) FROM work WHERE status = 'claimed' AND kind = 'write') < ${AHEAD}
+		   OR (SELECT COUNT(DISTINCT job_id) FROM jobs_items WHERE state = 'open' AND type IN ('rewrite', 'answer', 'submit')) + (SELECT COUNT(*) FROM jobs_work WHERE status = 'claimed' AND kind = 'write') < ${AHEAD}
 		 ORDER BY stage, attempts, priority DESC, fresh DESC, created_at, id`,
 	).all<{ id: string; kind: WorkKind; stage: number }>();
 	return results;
 }
 
 const heldBy = async (env: AppEnv, agent: Agent): Promise<WorkRow[]> =>
-	(await env.DB.prepare(`${SELECT_WORK} WHERE work.status = 'claimed' AND work.agent_id = ? ORDER BY work.claimed_at, work.created_at, work.id`).bind(agent.id).all<WorkRow>()).results;
+	(await env.DB.prepare(`${SELECT_WORK} WHERE jobs_work.status = 'claimed' AND jobs_work.agent_id = ? ORDER BY jobs_work.claimed_at, jobs_work.created_at, jobs_work.id`).bind(agent.id).all<WorkRow>()).results;
 
 /** Gives these pieces to the agent for a while, as far as they still wait. */
 export async function hold(env: AppEnv, agent: Agent, ids: readonly string[]): Promise<void> {
 	const at = now();
-	await env.DB.prepare(`UPDATE work SET status = 'claimed', agent_id = ?, claim = ${NEW_ID}, claimed_at = ?, expires_at = ? WHERE id IN (SELECT value FROM json_each(?)) AND status = 'waiting'`)
+	await env.DB.prepare(`UPDATE jobs_work SET status = 'claimed', agent_id = ?, claim = ${NEW_ID}, claimed_at = ?, expires_at = ? WHERE id IN (SELECT value FROM json_each(?)) AND status = 'waiting'`)
 		.bind(agent.id, at, at + CLAIM_MS, JSON.stringify(ids))
 		.run();
 }
@@ -61,34 +61,34 @@ export async function hold(env: AppEnv, agent: Agent, ids: readonly string[]): P
  * for {@link giveBack}.
  */
 export async function takeOne(env: AppEnv): Promise<WorkRow | null> {
-	const works = "SELECT 1 FROM settings WHERE coco_works = 1 AND COALESCE(rests_until, 0) <= ?";
+	const works = "SELECT 1 FROM jobs_settings WHERE coco_works = 1 AND COALESCE(rests_until, 0) <= ?";
 	if (!(await env.DB.prepare(works).bind(now()).first())) return null;
 	await expireClaims(env);
 	// Read before looking, so that what happens meanwhile is newer.
 	const { newest, idle, held } = (await env.DB.prepare(
-		`SELECT (SELECT COALESCE(MAX(id), 0) FROM activity) AS newest, (SELECT idle_as_of FROM settings WHERE id = 1) AS idle,
-		        (SELECT COUNT(*) FROM work WHERE status = 'claimed' AND agent_id = ?) AS held`,
+		`SELECT (SELECT COALESCE(MAX(id), 0) FROM jobs_activity) AS newest, (SELECT idle_as_of FROM jobs_settings WHERE id = 1) AS idle,
+		        (SELECT COUNT(*) FROM jobs_work WHERE status = 'claimed' AND agent_id = ?) AS held`,
 	).bind(COCO.id).first<{ newest: number; idle: number | null; held: number }>())!;
 	if (held >= AT_ONCE || idle === newest) return null;
 	const next = await waiting(env);
-	if (!next.length) await env.DB.prepare("UPDATE settings SET idle_as_of = ? WHERE id = 1").bind(newest).run();
+	if (!next.length) await env.DB.prepare("UPDATE jobs_settings SET idle_as_of = ? WHERE id = 1").bind(newest).run();
 	for (const { id } of next.slice(0, 2 * AT_ONCE)) {
 		const at = now();
 		const { meta } = await env.DB.prepare(
-			`UPDATE work SET status = 'claimed', agent_id = ?1, claim = ${NEW_ID}, claimed_at = ?2, expires_at = ?3
-			 WHERE id = ?4 AND status = 'waiting' AND (SELECT COUNT(*) FROM work WHERE status = 'claimed' AND agent_id = ?1) < ${AT_ONCE}`,
+			`UPDATE jobs_work SET status = 'claimed', agent_id = ?1, claim = ${NEW_ID}, claimed_at = ?2, expires_at = ?3
+			 WHERE id = ?4 AND status = 'waiting' AND (SELECT COUNT(*) FROM jobs_work WHERE status = 'claimed' AND agent_id = ?1) < ${AT_ONCE}`,
 		)
 			.bind(COCO.id, at, at + COCO_CLAIM_MS, id)
 			.run();
-		if (meta.changes) return env.DB.prepare(`${SELECT_WORK} WHERE work.id = ?`).bind(id).first<WorkRow>();
+		if (meta.changes) return env.DB.prepare(`${SELECT_WORK} WHERE jobs_work.id = ?`).bind(id).first<WorkRow>();
 	}
 	return null;
 }
 
 /** The piece waits again as if it had never been given out. */
 export const giveBack = (env: AppEnv, w: WorkRow): D1PreparedStatement[] => [
-	env.DB.prepare("UPDATE work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ?").bind(w.id, w.claim),
-	env.DB.prepare("UPDATE settings SET idle_as_of = NULL WHERE id = 1"),
+	env.DB.prepare("UPDATE jobs_work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ?").bind(w.id, w.claim),
+	env.DB.prepare("UPDATE jobs_settings SET idle_as_of = NULL WHERE id = 1"),
 ];
 
 export interface CocoAtWork {
@@ -103,7 +103,7 @@ export interface CocoAtWork {
 /** What Coco is doing, for Today; null when it doesn't work here. */
 export async function cocoAtWork(env: AppEnv): Promise<CocoAtWork | null> {
 	const at = now();
-	const row = await env.DB.prepare("SELECT coco_works, rests_until, rests_why FROM settings WHERE id = 1").first<{ coco_works: number; rests_until: number | null; rests_why: string }>();
+	const row = await env.DB.prepare("SELECT coco_works, rests_until, rests_why FROM jobs_settings WHERE id = 1").first<{ coco_works: number; rests_until: number | null; rests_why: string }>();
 	if (!env.AI || !row!.coco_works) return null;
 	const [held, next] = await Promise.all([heldBy(env, COCO), waiting(env)]);
 	const names = held.filter((w) => w.expires_at! > at).map((w) => `${DOING[w.kind]} ${w.job_id ? jobName({ title: w.job_title, company: w.company, url: w.job_url }) : w.company}`);
@@ -159,7 +159,7 @@ export async function nextWork(env: AppEnv, agent: Agent): Promise<Record<string
 /** The work as it is now. Claims that ran out have ended before it is read. */
 async function workOf(env: AppEnv, id: string): Promise<WorkRow> {
 	await expireClaims(env);
-	const row = await env.DB.prepare(`${SELECT_WORK} WHERE work.id = ?`).bind(id).first<WorkRow>();
+	const row = await env.DB.prepare(`${SELECT_WORK} WHERE jobs_work.id = ?`).bind(id).first<WorkRow>();
 	if (!row) throw new HttpError(404, "No such work. POST /work/next gives you some");
 	return row;
 }
@@ -201,7 +201,7 @@ export function completeWork(env: AppEnv, agent: Agent, id: string, { claim: sen
 		const at = now();
 		const { result, statements, after } = await KINDS[w.kind].complete(env, agent, w, body, runId, at);
 		await commitChange(env, agent, [
-			env.DB.prepare("UPDATE work SET status = 'done', result = ?, done_at = ?, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ? AND expires_at > ?").bind(JSON.stringify(result), at, id, claim, at),
+			env.DB.prepare("UPDATE jobs_work SET status = 'done', result = ?, done_at = ?, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ? AND expires_at > ?").bind(JSON.stringify(result), at, id, claim, at),
 			mustChange(env),
 			...statements,
 		]);

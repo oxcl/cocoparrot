@@ -70,8 +70,8 @@ describe("pushes", () => {
 			await settle();
 			const got = pushes.filter((x) => x.token === tb);
 			expect(got).toHaveLength(1);
-			const deviceId = (await env.DB.prepare("SELECT device_id FROM messages WHERE address_key = ?").bind(k.toLowerCase()).first<{ device_id: string }>())!.device_id;
-			const sent = await env.DB.prepare("SELECT address, body FROM messages WHERE address_key = ?").bind(k.toLowerCase()).first<{ address: string; body: string }>();
+			const deviceId = (await env.DB.prepare("SELECT device_id FROM messenger_messages WHERE address_key = ?").bind(k.toLowerCase()).first<{ device_id: string }>())!.device_id;
+			const sent = await env.DB.prepare("SELECT address, body FROM messenger_messages WHERE address_key = ?").bind(k.toLowerCase()).first<{ address: string; body: string }>();
 			expect(got[0].data).toEqual({
 				kind: "item",
 				app: "sms",
@@ -109,13 +109,13 @@ describe("pushes and Coco Auth", () => {
 			const owner = (await env.AUTH.authenticate("test-token-1"))!;
 			await env.AUTH.updateUser(owner, m1.authUserId, { disabled: true });
 			await env.AUTH.updateUser(owner, m2.authUserId, { apps: ["mail"] });
-			await env.DB.prepare("UPDATE devices SET last_seen_at = ? WHERE session_id = ?").bind(Date.now() - 31 * 86_400_000, `test-session-1.${stale.split(".")[1]}`).run();
+			await env.DB.prepare("UPDATE messenger_devices SET last_seen_at = ? WHERE session_id = ?").bind(Date.now() - 31 * 86_400_000, `test-session-1.${stale.split(".")[1]}`).run();
 			pushes.length = 0;
 			await upload(a.token, [incoming(1, unique(), Date.now() - 1000)]);
 			await settle();
 			const got = pushes.map((x) => x.token).filter((t) => [t1, t2, ts, tl].includes(t));
 			expect(got).toEqual([tl]);
-			const dropped = await env.DB.prepare("SELECT push_token FROM devices WHERE push_token IN (?, ?, ?)").bind(t1, t2, ts).all<{ push_token: string }>();
+			const dropped = await env.DB.prepare("SELECT push_token FROM messenger_devices WHERE push_token IN (?, ?, ?)").bind(t1, t2, ts).all<{ push_token: string }>();
 			expect(dropped.results.map((r) => r.push_token)).toEqual([ts]);
 		});
 	});
@@ -135,7 +135,7 @@ describe("pushes and Coco Auth", () => {
 			await upload(a.token, [incoming(1, unique(), Date.now() - 1000)]);
 			await settle();
 			expect(pushes.map((x) => x.token).filter((t) => t === tr || t === tk)).toEqual([tk]);
-			const row = await env.DB.prepare("SELECT push_token FROM devices WHERE session_id = ?").bind(`test-session-${revoked.slice("test-token-".length)}`).first<{ push_token: string | null }>();
+			const row = await env.DB.prepare("SELECT push_token FROM messenger_devices WHERE session_id = ?").bind(`test-session-${revoked.slice("test-token-".length)}`).first<{ push_token: string | null }>();
 			expect(row).toEqual({ push_token: null });
 		});
 	});
@@ -147,7 +147,7 @@ describe("pushes and Coco Auth", () => {
 			await setPush(old, { transport: "unified", token: t });
 			const r = await register(signIn(), { installationId: installationId(), name: "Phone, after reset", push: { transport: "unified", token: t } });
 			expect(r.status).toBe(200);
-			const rows = await env.DB.prepare("SELECT name FROM devices WHERE push_token = ?").bind(t).all<{ name: string }>();
+			const rows = await env.DB.prepare("SELECT name FROM messenger_devices WHERE push_token = ?").bind(t).all<{ name: string }>();
 			expect(rows.results.map((x) => x.name)).toEqual(["Phone, after reset"]);
 		});
 	});
@@ -174,7 +174,7 @@ async function connect(token: string) {
 }
 
 const deviceId = async (token: string) => (await (await device(token, "/me")).json<{ id: string }>()).id;
-const pushOf = (id: string) => env.DB.prepare("SELECT push_transport AS transport, push_token AS token FROM devices WHERE id = ?").bind(id).first();
+const pushOf = (id: string) => env.DB.prepare("SELECT push_transport AS transport, push_token AS token FROM messenger_devices WHERE id = ?").bind(id).first();
 const NONE = { transport: "none", token: null };
 
 describe("choosing how pushes arrive", () => {

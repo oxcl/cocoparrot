@@ -86,7 +86,7 @@ describe("agents", () => {
 		expect(JSON.stringify(listed)).not.toContain(r.data.key);
 		const mine = listed.agents.find((a: { id: string }) => a.id === r.data.agent.id);
 		expect(mine.lastSeenAt).toBeGreaterThan(Date.now() - 60_000);
-		const { auth_user_id } = (await env.DB.prepare("SELECT auth_user_id FROM agents WHERE id = ?").bind(mine.id).first<{ auth_user_id: number }>())!;
+		const { auth_user_id } = (await env.DB.prepare("SELECT auth_user_id FROM jobs_agents WHERE id = ?").bind(mine.id).first<{ auth_user_id: number }>())!;
 		const [user] = await env.AUTH.getUsers([auth_user_id]);
 		expect(user).toMatchObject({ kind: "agent", apps: ["jobs"] });
 		expect(user.username).toMatch(/^jobs-agent-scout-[0-9a-f]{8}$/);
@@ -129,15 +129,15 @@ describe("agents", () => {
 
 	it("are locked out by the row alone, even if the key still lived", async () => {
 		const a = await agent();
-		await env.DB.prepare("UPDATE agents SET revoked_at = 1 WHERE id = ?").bind(a.id).run();
+		await env.DB.prepare("UPDATE jobs_agents SET revoked_at = 1 WHERE id = ?").bind(a.id).run();
 		expect((await call(a.key, "GET", "/search")).status).toBe(403);
 	});
 
 	it("aren't quiet any more when seen again", async () => {
 		const a = await agent();
-		await env.DB.prepare("UPDATE agents SET last_seen_at = 5, quiet_since = 6 WHERE id = ?").bind(a.id).run();
+		await env.DB.prepare("UPDATE jobs_agents SET last_seen_at = 5, quiet_since = 6 WHERE id = ?").bind(a.id).run();
 		await ok(a.key, "GET", "/search");
-		const row = await env.DB.prepare("SELECT last_seen_at, quiet_since FROM agents WHERE id = ?").bind(a.id).first<{ last_seen_at: number; quiet_since: null }>();
+		const row = await env.DB.prepare("SELECT last_seen_at, quiet_since FROM jobs_agents WHERE id = ?").bind(a.id).first<{ last_seen_at: number; quiet_since: null }>();
 		expect(row!.quiet_since).toBeNull();
 		expect(row!.last_seen_at).toBeGreaterThan(6);
 	});

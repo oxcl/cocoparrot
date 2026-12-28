@@ -269,7 +269,7 @@ function objects(text: string): any[] {
 async function lookup(db: D1Database, keys: string[]): Promise<Map<string, TranslatedItem>> {
 	if (!keys.length) return new Map();
 	const { results } = await db
-		.prepare("UPDATE translations SET hits = hits + 1 WHERE key IN (SELECT value FROM json_each(?)) RETURNING key, text, source_lang")
+		.prepare("UPDATE ai_translations SET hits = hits + 1 WHERE key IN (SELECT value FROM json_each(?)) RETURNING key, text, source_lang")
 		.bind(JSON.stringify(keys))
 		.all<{ key: string; text: string; source_lang: string }>();
 	return new Map(results.map((r) => [r.key, { text: r.text, from: r.source_lang }]));
@@ -281,7 +281,7 @@ async function store(db: D1Database, target: string, answers: Answer[]): Promise
 	if (!answers.length) return;
 	await db
 		.prepare(
-			`INSERT INTO translations (key, target, text, source_lang, model, created_at, hits)
+			`INSERT INTO ai_translations (key, target, text, source_lang, model, created_at, hits)
 			 SELECT value->>'key', ?1, value->>'text', value->>'from', value->>'model', ?2, 0 FROM json_each(?3) WHERE true
 			 ON CONFLICT(key) DO UPDATE SET text=excluded.text, source_lang=excluded.source_lang, model=excluded.model, created_at=excluded.created_at`,
 		)

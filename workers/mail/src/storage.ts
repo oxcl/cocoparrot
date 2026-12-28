@@ -8,16 +8,16 @@ export const warnLimit = (env: Env) => Number(env.STORAGE_WARN_BYTES) || 3 * GiB
 /** Count bytes written to R2 (mail bodies, cached images). Pushes a one-time warning when the total first crosses the limit. */
 export async function addBytes(env: Env, kind: "mail" | "images", n: number) {
   if (n <= 0) return;
-  await env.DB.prepare("INSERT INTO counters (key,n) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET n=n+excluded.n").bind(kind, n).run();
+  await env.DB.prepare("INSERT INTO mail_counters (key,n) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET n=n+excluded.n").bind(kind, n).run();
   const t = await totalBytes(env);
   if (t >= warnLimit(env)) {
-    const first = await env.DB.prepare("UPDATE counters SET flag=1 WHERE key='mail' AND flag=0").run();
+    const first = await env.DB.prepare("UPDATE mail_counters SET flag=1 WHERE key='mail' AND flag=0").run();
     if (first.meta.changes) await notifyOwner(env, noticePush("mail", "storage", `Cocomail storage is ${(t / GiB).toFixed(1)} GB (warning limit ${(warnLimit(env) / GiB).toFixed(1)} GB).`)).catch(() => {});
   }
 }
 
 export async function totalBytes(env: Env): Promise<number> {
-  const r = await env.DB.prepare("SELECT SUM(n) AS t FROM counters WHERE key IN ('mail','images')").first<{ t: number | null }>();
+  const r = await env.DB.prepare("SELECT SUM(n) AS t FROM mail_counters WHERE key IN ('mail','images')").first<{ t: number | null }>();
   return r?.t ?? 0;
 }
 

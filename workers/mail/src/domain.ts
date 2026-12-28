@@ -40,14 +40,14 @@ export const opensWith = (prefix: string | null, local: string) =>
 
 export async function receive(msg: ForwardableEmailMessage, env: Env) {
   const to = msg.to.toLowerCase(), [local, domain = ""] = to.split("@");
-  const acc = await env.DB.prepare("SELECT id,catch_all,open_prefix FROM accounts WHERE provider='domain' AND email=? AND status='ok'").bind(domain)
+  const acc = await env.DB.prepare("SELECT id,catch_all,open_prefix FROM mail_accounts WHERE provider='domain' AND email=? AND status='ok'").bind(domain)
     .first<{ id: number; catch_all: number; open_prefix: string | null }>();
   if (!acc) return msg.setReject("550 unknown domain");
   if (msg.rawSize > MAX_BYTES) return msg.setReject("552 message too large");
-  let al = await env.DB.prepare("SELECT enabled,tier FROM aliases WHERE account_id=? AND address=?").bind(acc.id, to).first<{ enabled: number; tier: string | null }>();
+  let al = await env.DB.prepare("SELECT enabled,tier FROM mail_aliases WHERE account_id=? AND address=?").bind(acc.id, to).first<{ enabled: number; tier: string | null }>();
   if (!al) {
     if (!acc.catch_all && !opensWith(acc.open_prefix, local)) return msg.setReject("550 no such address");
-    await env.DB.prepare("INSERT OR IGNORE INTO aliases (account_id,address) VALUES (?,?)").bind(acc.id, to).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO mail_aliases (account_id,address) VALUES (?,?)").bind(acc.id, to).run();
     al = { enabled: 1, tier: null };
   }
   if (!al.enabled) return msg.setReject("550 address disabled");
@@ -67,8 +67,8 @@ export async function receive(msg: ForwardableEmailMessage, env: Env) {
     labels: JSON.stringify([spam ? "SPAM" : "INBOX", "UNREAD"]), unread: 1,
   }]);
   await env.DB.batch([
-    env.DB.prepare("UPDATE messages SET tier=? WHERE account_id=? AND id=?").bind(al.tier, acc.id, id),
-    env.DB.prepare("UPDATE aliases SET last_at=?, count=count+1 WHERE account_id=? AND address=?").bind(Date.now(), acc.id, to),
+    env.DB.prepare("UPDATE mail_messages SET tier=? WHERE account_id=? AND id=?").bind(al.tier, acc.id, id),
+    env.DB.prepare("UPDATE mail_aliases SET last_at=?, count=count+1 WHERE account_id=? AND address=?").bind(Date.now(), acc.id, to),
   ]);
   await announce(env, { type: "mailbox", accountId: acc.id, changed: 1, deleted: 0 });
 }
@@ -80,7 +80,7 @@ async function load(env: Env, acct: number, id: string): Promise<Uint8Array> {
 }
 
 export async function domainRead(env: Env, acct: number, id: string) {
-  const row = await env.DB.prepare("SELECT thread_id,labels FROM messages WHERE account_id=? AND id=?").bind(acct, id).first<{ thread_id: string; labels: string }>();
+  const row = await env.DB.prepare("SELECT thread_id,labels FROM mail_messages WHERE account_id=? AND id=?").bind(acct, id).first<{ thread_id: string; labels: string }>();
   if (!row) throw new Error("message not found");
   const m: ParsedMessage = parseMessage(await load(env, acct, id)), h = m.headers;
   return {
@@ -99,14 +99,14 @@ export async function domainAttachment(env: Env, acct: number, id: string, attId
 
 /** Labels live only in our DB for domain accounts. */
 export async function domainModify(env: Env, acct: number, id: string, add: string[], remove: string[]) {
-  const row = await env.DB.prepare("SELECT labels FROM messages WHERE account_id=? AND id=?").bind(acct, id).first<{ labels: string }>();
+  const row = await env.DB.prepare("SELECT labels FROM mail_messages WHERE account_id=? AND id=?").bind(acct, id).first<{ labels: string }>();
   if (!row) throw new Error("message not found");
   const set = new Set<string>(JSON.parse(row.labels));
   const place = ["INBOX", "SPAM", "TRASH"];
   for (const l of add) { if (place.includes(l)) place.forEach((x) => set.delete(x)); set.add(l); }
   for (const l of remove) set.delete(l);
   if (!place.some((x) => set.has(x)) && !add.includes("ARCHIVE") && remove.includes("INBOX")) set.add("ARCHIVE"); else if (place.some((x) => set.has(x))) set.delete("ARCHIVE");
-  await env.DB.prepare("UPDATE messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(JSON.stringify([...set]), set.has("UNREAD") ? 1 : 0, acct, id).run();
+  await env.DB.prepare("UPDATE mail_messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(JSON.stringify([...set]), set.has("UNREAD") ? 1 : 0, acct, id).run();
 }
 
 export const DOMAIN_FOLDERS: NativeFolder[] = [
@@ -116,7 +116,7 @@ export const DOMAIN_FOLDERS: NativeFolder[] = [
 
 export async function domainFolderPage(env: Env, acct: number, label: string, cursor: string | null, limit: number): Promise<FolderPage> {
   const before = cursor ? Number(cursor) : Number.MAX_SAFE_INTEGER;
-  const { results } = await env.DB.prepare("SELECT id,internal_date FROM messages WHERE account_id=? AND labels LIKE ? AND internal_date<? ORDER BY internal_date DESC LIMIT ?")
+  const { results } = await env.DB.prepare("SELECT id,internal_date FROM mail_messages WHERE account_id=? AND labels LIKE ? AND internal_date<? ORDER BY internal_date DESC LIMIT ?")
     .bind(acct, `%"${label.replace(/[^A-Z_]/g, "")}"%`, before, limit).all<{ id: string; internal_date: number }>();
   return { ids: results.map((r) => r.id), next: results.length === limit ? String(results[results.length - 1].internal_date) : null };
 }
@@ -128,7 +128,7 @@ export async function domainSend(env: Env, acc: { id: number; email: string }, b
   if (!env.EMAIL) throw new Error("sending is not configured on this server (no EMAIL binding)");
   const from = String(b.from ?? "").trim().toLowerCase();
   if (!from.endsWith("@" + acc.email) || !/^[a-z0-9][a-z0-9._+-]{0,63}@/.test(from)) throw new Error(`"from" must be an address @${acc.email}`);
-  await env.DB.prepare("INSERT OR IGNORE INTO aliases (account_id,address) VALUES (?,?)").bind(acc.id, from).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO mail_aliases (account_id,address) VALUES (?,?)").bind(acc.id, from).run();
   const all = recipients(b), [to, cc, bcc] = [all.to, all.cc, all.bcc].map((l) => l.map((a) => a.address));
   const headers: Record<string, string> = {};
   if (b.inReplyTo) { headers["In-Reply-To"] = b.inReplyTo; headers["References"] = referencesOf(b); }
@@ -146,13 +146,13 @@ export async function domainSend(env: Env, acc: { id: number; email: string }, b
   const bytes = new TextEncoder().encode(mimeOf(r.messageId));
   await env.IMAGES.put(key(acc.id, id), bytes);
   await addBytes(env, "mail", bytes.length).catch(() => {});
-  await env.DB.prepare("INSERT INTO messages (account_id,id,thread_id,internal_date,subject,from_addr,to_addr,snippet,labels,unread) VALUES (?,?,?,?,?,?,?,?,?,0)")
+  await env.DB.prepare("INSERT INTO mail_messages (account_id,id,thread_id,internal_date,subject,from_addr,to_addr,snippet,labels,unread) VALUES (?,?,?,?,?,?,?,?,?,0)")
     .bind(acc.id, id, b.threadId ?? (r.messageId ? threadOf(r.messageId) : id), now, b.subject, from, showAddresses(all.to), b.text.replace(/\s+/g, " ").slice(0, 160), JSON.stringify(["SENT"])).run();
-  await env.DB.prepare("UPDATE aliases SET last_at=? WHERE account_id=? AND address=?").bind(now, acc.id, from).run();
+  await env.DB.prepare("UPDATE mail_aliases SET last_at=? WHERE account_id=? AND address=?").bind(now, acc.id, from).run();
   await env.DB.batch([
-    env.DB.prepare("UPDATE messages SET delivery='sent' WHERE account_id=? AND id=?").bind(acc.id, id),
-    env.DB.prepare("INSERT OR REPLACE INTO outbound (account_id,id,msgid) VALUES (?,?,?)").bind(acc.id, id, normId(r.messageId ?? "")),
-    ...[...to, ...cc, ...bcc].map((rcpt) => env.DB.prepare("INSERT OR REPLACE INTO delivery (account_id,id,recipient,status,detail,ts) VALUES (?,?,?,?,?,?)").bind(acc.id, id, rcpt.toLowerCase(), "sent", "accepted by Cloudflare Email Service", now)),
+    env.DB.prepare("UPDATE mail_messages SET delivery='sent' WHERE account_id=? AND id=?").bind(acc.id, id),
+    env.DB.prepare("INSERT OR REPLACE INTO mail_outbound (account_id,id,msgid) VALUES (?,?,?)").bind(acc.id, id, normId(r.messageId ?? "")),
+    ...[...to, ...cc, ...bcc].map((rcpt) => env.DB.prepare("INSERT OR REPLACE INTO mail_delivery (account_id,id,recipient,status,detail,ts) VALUES (?,?,?,?,?,?)").bind(acc.id, id, rcpt.toLowerCase(), "sent", "accepted by Cloudflare Email Service", now)),
   ]);
   return { id, messageId: r.messageId };
 }
@@ -176,27 +176,27 @@ export async function handleDeliveryEvents(batch: MessageBatch<any>, env: Env) {
     if (!status || !recipient) { msg.ack(); continue; }
     // match: Email Service message id first (format may differ between send() and events), else sender + recipient + subject
     const mid = normId(String(pl.messageId ?? ""));
-    let row = mid ? await env.DB.prepare("SELECT account_id,id FROM outbound WHERE msgid=? OR msgid LIKE ?").bind(mid, `${mid}@%`).first<{ account_id: number; id: string }>() : null;
+    let row = mid ? await env.DB.prepare("SELECT account_id,id FROM mail_outbound WHERE msgid=? OR msgid LIKE ?").bind(mid, `${mid}@%`).first<{ account_id: number; id: string }>() : null;
     if (!row) row = await env.DB.prepare(
-      `SELECT m.account_id,m.id FROM messages m WHERE m.labels LIKE '%"SENT"%' AND m.delivery IS NOT NULL AND m.from_addr=? AND m.to_addr LIKE ? AND m.subject=? AND m.internal_date>? ORDER BY m.internal_date DESC LIMIT 1`)
+      `SELECT m.account_id,m.id FROM mail_messages m WHERE m.labels LIKE '%"SENT"%' AND m.delivery IS NOT NULL AND m.from_addr=? AND m.to_addr LIKE ? AND m.subject=? AND m.internal_date>? ORDER BY m.internal_date DESC LIMIT 1`)
       .bind(String(pl.sender ?? "").toLowerCase(), `%${recipient}%`, String(pl.subject ?? ""), Date.now() - 3 * 86400_000).first<{ account_id: number; id: string }>();
     const d = pl.delivery ?? {}, detail = [d.smtpResponse ?? d.smtpStatusCode, pl.bounce?.reason, pl.rejection?.detail, pl.complaint?.type && `complaint: ${pl.complaint.type}`, d.provider && `via ${d.provider}`].filter(Boolean).join(" · ");
-    await env.DB.prepare("INSERT INTO push_log (ts,device,event,detail) VALUES (?,?,?,?)").bind(Date.now(), null, "delivery", `${status} ${recipient} ${row ? "matched " + row.id : "NO MATCH " + mid}`.slice(0, 300)).run().catch(() => {});
+    await env.DB.prepare("INSERT INTO mail_push_log (ts,device,event,detail) VALUES (?,?,?,?)").bind(Date.now(), null, "delivery", `${status} ${recipient} ${row ? "matched " + row.id : "NO MATCH " + mid}`.slice(0, 300)).run().catch(() => {});
     if (!row) { msg.ack(); continue; }
     const ts = Date.parse(e.metadata?.eventTimestamp ?? "") || Date.now();
-    await env.DB.prepare("INSERT OR REPLACE INTO delivery (account_id,id,recipient,status,detail,ts) VALUES (?,?,?,?,?,?)").bind(row.account_id, row.id, recipient, status, detail.slice(0, 300), ts).run();
-    const all = (await env.DB.prepare("SELECT status FROM delivery WHERE account_id=? AND id=?").bind(row.account_id, row.id).all<{ status: string }>()).results.map((r) => r.status);
+    await env.DB.prepare("INSERT OR REPLACE INTO mail_delivery (account_id,id,recipient,status,detail,ts) VALUES (?,?,?,?,?,?)").bind(row.account_id, row.id, recipient, status, detail.slice(0, 300), ts).run();
+    const all = (await env.DB.prepare("SELECT status FROM mail_delivery WHERE account_id=? AND id=?").bind(row.account_id, row.id).all<{ status: string }>()).results.map((r) => r.status);
     const worst = all.reduce((a, b) => ((RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a), "sent");
     const summary = all.every((s) => s === "delivered") ? "delivered" : RANK[worst] >= 2 ? worst : all.some((s) => s === "delivered") ? "sent" : "sent";
-    await env.DB.prepare("UPDATE messages SET delivery=? WHERE account_id=? AND id=?").bind(summary, row.account_id, row.id).run();
+    await env.DB.prepare("UPDATE mail_messages SET delivery=? WHERE account_id=? AND id=?").bind(summary, row.account_id, row.id).run();
     await announce(env, { type: "mailbox", accountId: row.account_id });
     msg.ack();
   }
 }
 
 export async function deliveryInfo(env: Env, acct: number, id: string) {
-  const m = await env.DB.prepare("SELECT delivery FROM messages WHERE account_id=? AND id=?").bind(acct, id).first<{ delivery: string | null }>();
+  const m = await env.DB.prepare("SELECT delivery FROM mail_messages WHERE account_id=? AND id=?").bind(acct, id).first<{ delivery: string | null }>();
   if (!m?.delivery) return null;
-  const { results } = await env.DB.prepare("SELECT recipient AS \"to\",status,detail,ts FROM delivery WHERE account_id=? AND id=? ORDER BY recipient").bind(acct, id).all();
+  const { results } = await env.DB.prepare("SELECT recipient AS \"to\",status,detail,ts FROM mail_delivery WHERE account_id=? AND id=? ORDER BY recipient").bind(acct, id).all();
   return { status: m.delivery, recipients: results };
 }
