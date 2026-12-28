@@ -77,7 +77,7 @@ export function syncRewrites(env: AppEnv, table: keyof typeof REWRITE, which: st
 	return env.DB.prepare(
 		`UPDATE items SET state = r.state, closed_at = CASE r.state WHEN 'open' THEN NULL ELSE ? END, done_with = CASE r.state WHEN 'open' THEN NULL ELSE done_with END
 		 FROM (SELECT items.id AS item, ${REWRITE[table]} AS state FROM items JOIN ${table} ON ${table}.id = items.ref_id WHERE items.type = 'rewrite' AND ${which}) AS r
-		 WHERE items.id = r.item AND items.state <> r.state AND (r.state <> 'open' OR items.job_id IN (SELECT id FROM jobs WHERE status IN ${list(STAGES.rewrite)}))`,
+		 WHERE items.id = r.item AND items.state <> r.state AND (r.state <> 'open' OR EXISTS (SELECT 1 FROM jobs WHERE jobs.id = items.job_id AND jobs.status IN ${list(STAGES.rewrite)}))`,
 	).bind(at, ...binds);
 }
 
@@ -85,6 +85,6 @@ export function syncRewrites(env: AppEnv, table: keyof typeof REWRITE, which: st
 export function syncAnswered(env: AppEnv, materialId: string, there: boolean, at: number): D1PreparedStatement {
 	return env.DB.prepare(
 		`UPDATE items SET state = ?1, closed_at = ?2, done_with = NULL
-		 WHERE type = 'answer' AND ref_id = ?3 AND state = ?4 AND job_id IN (SELECT id FROM jobs WHERE status IN ${list(STAGES.answer)})`,
+		 WHERE type = 'answer' AND ref_id = ?3 AND state = ?4 AND EXISTS (SELECT 1 FROM jobs WHERE jobs.id = items.job_id AND jobs.status IN ${list(STAGES.answer)})`,
 	).bind(...(there ? ["done", at, materialId, "open"] : ["open", null, materialId, "done"]));
 }

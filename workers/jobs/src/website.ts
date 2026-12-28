@@ -1,5 +1,5 @@
 // The owner's website: told its pages, which are the owner's resumes and applications, whenever they changed. Nothing in the code that changes the
-// profile knows of it: every 10 minutes what is public now is compared with what the website has. docs/jobs/WEBSITE.md
+// profile knows of it: the database counts the changes (docs/jobs/DATA.md), and every 10 minutes what is public now is compared with what the website has when there was one. docs/jobs/WEBSITE.md
 import { randomToken, sha256Hex, toBytes, hex } from "@coco/worker-kit";
 import { HttpError, now, type AppEnv } from "./lib";
 import { listResumes, publicSource } from "./cv/resumes";
@@ -70,7 +70,7 @@ async function publicProfile(env: AppEnv): Promise<object | null> {
 	return { name: basics.name, location: basics.location, links: basics.links, languages: basics.languages.map(({ language, level }) => ({ language, level })), pages };
 }
 
-const read = (env: AppEnv) => env.DB.prepare("SELECT url, secret, sent_hash, sent_at, problem, current_as_of, (SELECT COALESCE(MAX(id), 0) FROM activity) AS newest FROM website_hook WHERE id = 1").first<{ url: string; secret: string; sent_hash: string | null; sent_at: number | null; problem: string | null; current_as_of: number | null; newest: number }>();
+const read = (env: AppEnv) => env.DB.prepare("SELECT url, secret, sent_hash, sent_at, problem, changed, sent_as_of FROM website_hook WHERE id = 1").first<{ url: string; secret: string; sent_hash: string | null; sent_at: number | null; problem: string | null; changed: number; sent_as_of: number }>();
 
 export async function getWebsiteHook(env: AppEnv): Promise<WebsiteHook> {
 	const row = await read(env);
@@ -82,11 +82,11 @@ export async function setWebsiteHook(env: AppEnv, body: Record<string, unknown>)
 	const to = text(body.url, "url", 2000) && url(body.url, "url");
 	if (to && !to.startsWith("https://")) throw new HttpError(400, "The address must begin with https://");
 	const change = to
-		? env.DB.prepare("INSERT INTO website_hook (id, url, secret) VALUES (1, ?1, ?2) ON CONFLICT (id) DO UPDATE SET url = ?1, sent_hash = NULL, sent_at = NULL, problem = NULL, current_as_of = NULL WHERE url <> ?1")
+		? env.DB.prepare("INSERT INTO website_hook (id, url, secret) VALUES (1, ?1, ?2) ON CONFLICT (id) DO UPDATE SET url = ?1, sent_hash = NULL, sent_at = NULL, problem = NULL, sent_as_of = 0 WHERE url <> ?1")
 				.bind(to, randomToken(32))
 		: env.DB.prepare("DELETE FROM website_hook");
-	// CVs link to their own page only while there is one: those that aren't sent are made anew.
-	await env.DB.batch([change, env.DB.prepare("UPDATE cvs SET pdf_as_of = NULL WHERE (SELECT submitted_at FROM jobs WHERE id = cvs.job_id) IS NULL")]);
+	// CVs link to their own page only while there is one: those that aren't sent are made anew (the others aren't looked at).
+	await env.DB.batch([change, env.DB.prepare("UPDATE cvs SET printed = printed + 1, touched = touched + 1")]);
 	return getWebsiteHook(env);
 }
 
@@ -112,8 +112,7 @@ async function post(to: string, secret: string, body: string): Promise<string | 
 /** Tells the website when it doesn't have what is public now; `anyway` also when it does. */
 export async function tellWebsite(env: AppEnv, anyway = false): Promise<void> {
 	const hook = await read(env);
-	// Every change writes an activity: without a newer one the website has it all.
-	if (!hook || (hook.current_as_of === hook.newest && !anyway)) return;
+	if (!hook || (hook.sent_as_of === hook.changed && !anyway)) return;
 	const profile = await publicProfile(env);
 	if (!profile) {
 		await env.DB.prepare("UPDATE website_hook SET problem = ? WHERE url = ?").bind("Your general resume is empty, and it is the main page", hook.url).run();
@@ -122,14 +121,14 @@ export async function tellWebsite(env: AppEnv, anyway = false): Promise<void> {
 	const body = JSON.stringify({ event: "profile", version: 3, profile });
 	const hash = await sha256Hex(body);
 	if (hash === hook.sent_hash && !anyway) {
-		await env.DB.prepare("UPDATE website_hook SET current_as_of = ? WHERE url = ?").bind(hook.newest, hook.url).run();
+		await env.DB.prepare("UPDATE website_hook SET sent_as_of = ? WHERE url = ?").bind(hook.changed, hook.url).run();
 		return;
 	}
 	const problem = await post(hook.url, hook.secret, body);
 	// Unless the address became another one meanwhile.
 	await (problem
 		? env.DB.prepare("UPDATE website_hook SET problem = ? WHERE url = ?").bind(problem, hook.url)
-		: env.DB.prepare("UPDATE website_hook SET problem = NULL, sent_hash = ?, sent_at = ?, current_as_of = ? WHERE url = ?").bind(hash, now(), hook.newest, hook.url)
+		: env.DB.prepare("UPDATE website_hook SET problem = NULL, sent_hash = ?, sent_at = ?, sent_as_of = ? WHERE url = ?").bind(hash, now(), hook.changed, hook.url)
 	).run();
 }
 

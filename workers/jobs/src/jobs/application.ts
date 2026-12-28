@@ -15,6 +15,7 @@ import { entryTitle } from "../profile/entry-data";
 import { allThere } from "./answers";
 import type { JobRow } from "./facts";
 import { jobName } from "./known";
+import { OPEN } from "../work/lifecycle";
 
 export interface Cv {
 	/** The name of this application (cv/names.ts), like "jh-desk". */
@@ -132,7 +133,7 @@ const gaps = (job: string): { is: string; says: string }[] => [
 	},
 	{ is: `EXISTS (SELECT 1 FROM answers WHERE answers.job_id = ${job} AND answers.author = 'ai' AND answers.deleted_at IS NULL)`, says: "it has form answers the owner hasn't accepted" },
 	{ is: `EXISTS (SELECT 1 FROM items WHERE items.job_id = ${job} AND items.type = 'answer' AND items.state = 'open')`, says: "questions are waiting for the owner's answer" },
-	{ is: `EXISTS (SELECT 1 FROM work WHERE work.job_id = ${job} AND work.kind = 'write' AND work.status IN ('waiting', 'claimed', 'failed'))`, says: "its Write work isn't done" },
+	{ is: `EXISTS (SELECT 1 FROM work WHERE work.job_id = ${job} AND work.kind = 'write' AND ${OPEN})`, says: "its Write work isn't done" },
 ];
 
 /** SQL: something is open in the application of the job with the id `job` (SQL). From the last, as the bullets of a CV take the most reads. */

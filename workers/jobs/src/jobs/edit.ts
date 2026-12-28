@@ -3,10 +3,10 @@ import { edit } from "../change";
 import { HttpError, now, type AppEnv } from "../lib";
 import type { Fields } from "../target";
 import { checkFacts, factsOf, jobRow, jobTarget, readFacts, storeFacts, type JobRow } from "./facts";
-import { SENT, type Status } from "./status";
+import { BEFORE_SENDING, SENT, type Status } from "./status";
 import { moment } from "../validation";
 import { jobName, readPriority } from "./known";
-import { getJob, FILTERS, type Job } from "./view";
+import { getJob, type Job } from "./view";
 
 
 /** When the owner says that it was sent, and when to follow up on it. Whether it was sent at all is its status. */
@@ -14,7 +14,7 @@ function readDays(caller: Caller, job: JobRow, body: Fields): Fields {
 	const sent = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
 	if (Object.keys(sent).length && !isOwner(caller)) throw new HttpError(400, "Only the owner says when the application was sent and when to follow up on it");
 	if ("submittedAt" in sent) sent.submittedAt = readSentAt(sent.submittedAt);
-	if (sent.submittedAt && [...FILTERS.active, ...FILTERS.skipped].includes(job.status as never)) throw new HttpError(409, `${jobName(job)} wasn't sent yet. Mark it submitted first`);
+	if (sent.submittedAt && [...BEFORE_SENDING, "skipped"].includes(job.status as never)) throw new HttpError(409, `${jobName(job)} wasn't sent yet. Mark it submitted first`);
 	if ("followUpAt" in sent && sent.followUpAt !== null) {
 		sent.followUpAt = moment(sent.followUpAt, "followUpAt");
 		if (!SENT.includes(job.status)) throw new HttpError(409, `${jobName(job)} is ${job.status}: there is nothing to follow up on`);
@@ -47,7 +47,7 @@ export async function updateJob(env: AppEnv, caller: Caller, id: string, body: F
 export async function setPriority(env: AppEnv, caller: Caller, id: string, v: unknown, runId: string | null): Promise<{ id: string; priority: number }> {
 	const row = await jobRow(env, id);
 	const priority = readPriority(v);
-	if (!(FILTERS.active as readonly Status[]).includes(row.status)) throw new HttpError(409, `${jobName(row)} is ${row.status}, so its priority makes no difference any more`);
+	if (!BEFORE_SENDING.includes(row.status)) throw new HttpError(409, `${jobName(row)} is ${row.status}, so its priority makes no difference any more`);
 	await edit(env, caller, jobTarget, id, { priority: row.priority }, { priority }, { summary: `Priority of ${jobName(row)}: ${row.priority ?? "none"} to ${priority}`, verb: "priority", jobId: id, runId });
 	return { id, priority };
 }

@@ -5,6 +5,7 @@ import { editing } from "../change";
 import { NEW_ID, rowsFor } from "../db";
 import type { AppEnv } from "../lib";
 import { plain, type Target } from "../target";
+import { OPEN } from "../work/lifecycle";
 
 /** What the owner may write at most. A draft is much shorter (work/message.ts). */
 export const MESSAGE_MAX = 5000;
@@ -32,7 +33,7 @@ export const UNDRAFTED = "items.type = 'message' AND items.state = 'open' AND NO
 /** The work of drafting follows from what is still to be drafted for the jobs `which` (SQL answering ids): there is some, or none. */
 export function syncMessages(env: AppEnv, which: string, binds: unknown[], at: number): D1PreparedStatement[] {
 	return [
-		env.DB.prepare(`UPDATE work SET status = 'cancelled', done_at = ? WHERE kind = 'message' AND status IN ('waiting', 'claimed', 'failed') AND job_id IN (${which}) AND NOT EXISTS (SELECT 1 FROM items WHERE items.job_id = work.job_id AND ${UNDRAFTED})`).bind(at, ...binds),
+		env.DB.prepare(`UPDATE work SET status = 'cancelled', done_at = ? WHERE kind = 'message' AND ${OPEN} AND job_id IN (${which}) AND NOT EXISTS (SELECT 1 FROM items WHERE items.job_id = work.job_id AND ${UNDRAFTED})`).bind(at, ...binds),
 		env.DB.prepare(`INSERT INTO work (id, kind, job_id, status, created_at) SELECT ${NEW_ID}, 'message', jobs.id, 'waiting', ? FROM jobs WHERE jobs.id IN (${which}) AND EXISTS (SELECT 1 FROM items WHERE items.job_id = jobs.id AND ${UNDRAFTED}) ON CONFLICT DO NOTHING`).bind(at, ...binds),
 	];
 }

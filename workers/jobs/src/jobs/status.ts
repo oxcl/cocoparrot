@@ -17,7 +17,7 @@ export const STATUSES = ["found", "skipped", "shortlisted", "preparing", "ready"
 export type Status = (typeof STATUSES)[number];
 
 /** Before the application is sent. Going back to one of these says it wasn't. */
-const BEFORE_SENDING: readonly Status[] = ["found", "shortlisted", "preparing", "ready"];
+export const BEFORE_SENDING: readonly Status[] = ["found", "shortlisted", "preparing", "ready"];
 /** What an agent may still report about an application that was sent. */
 const NEWS: readonly Status[] = ["interview", "offer", "rejected", "closed"];
 
