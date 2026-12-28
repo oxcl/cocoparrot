@@ -39,6 +39,11 @@ class PhoneInboxTest {
     assertEquals(listOf("5551111111"), ids("sent"))
   }
 
+  @Test fun aConversationSaysWhetherTheLastMessageWentOut() {
+    listOf("100" to 1, "200" to 2, "300" to 5, "400" to 4, "500" to 6).forEachIndexed { i, (who, type) -> sms(i + 1L, who, 50L - i, type = type) }
+    assertEquals(listOf("received", "sent", "failed", "sending", "sending"), inbox().list("inbox").items.map { it.status })
+  }
+
   @Test fun eachSimCardIsAView_andWhatHasNoneIsTheFirstOnes() {
     fun through(id: Long, address: String, sim: Int, read: Boolean = true) { sms += SmsMessage(id, 1, address, "m$id", id, 1, read, subId = sim) }
     through(1, "100", sim = 7)
