@@ -35,6 +35,7 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.SyncRow
 import app.coco.core.handover.HubReminders
 import app.coco.core.handover.HubSettings
+import app.coco.core.onboarding.rememberFeature
 import app.coco.core.ui.ChipChoice
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.CocoTextField
@@ -49,7 +50,7 @@ import kotlinx.coroutines.launch
 private val FIRST_GROUPS = listOf("Mine", "Birthdays", "Pills")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onCalendar: (String) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onSetUp: () -> Unit, onCalendar: (String) -> Unit) {
   val agenda = rememberAgenda()
   val repo = rememberRepo()
   val context = LocalContext.current
@@ -84,13 +85,14 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onCalendar: (Strin
       }
       ChipRow {
         SecondaryButton(onClick = { adding = true }) { Text("Add a calendar") }
-        if (signedIn) SecondaryButton(onClick = {
+        val others = rememberFeature(OtherCalendars, onSetUp) {
           note = "Reading your other calendars…"
           scope.launch { note = app.refresh() ?: "Up to date" }
-        }) { Text("Refresh now") }
+        }
+        SecondaryButton(onClick = others) { Text(if (signedIn) "Refresh now" else "Google and Outlook") }
       }
       note?.let { SettingsNote(it) }
-      SettingsNote(if (signedIn) "Google and Outlook calendars come from the accounts connected in Coco Mail." else "Google and Outlook calendars need sync.")
+      if (signedIn) SettingsNote("Google and Outlook calendars come from the accounts connected in Coco Mail.")
     }
     SettingsSection("Week starts on") {
       val starts = listOf(WeekStart.SATURDAY, WeekStart.SUNDAY, WeekStart.MONDAY)
