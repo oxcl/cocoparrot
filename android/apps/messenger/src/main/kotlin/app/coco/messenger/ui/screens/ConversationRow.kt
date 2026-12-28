@@ -2,7 +2,10 @@ package app.coco.messenger.ui.screens
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,7 +17,8 @@ import app.coco.core.ui.colors
 
 /**
  * A conversation in a list: the shared Coco row (core:ui CocoListRow) with pinned / starred marks before
- * the name, the draft in red and, when there are several, the phone line as a label.
+ * the name, the draft in red and, when there are several, the phone line as a label. [status]: whether the last message, if it is
+ * one's own, went out; one that didn't is red.
  */
 @Composable
 fun ConversationRow(
@@ -28,18 +32,27 @@ fun ConversationRow(
   pinned: Boolean = false,
   starred: Boolean = false,
   draft: Boolean = false,
+  status: String? = null,
   selected: Boolean? = null,
   onLongClick: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
+  val failed = status == "failed"
+  val error = MaterialTheme.colorScheme.error
   CocoListRow(
     title = title,
     time = formatTime(context, date),
     onClick = onClick,
     modifier = modifier,
     unread = unread,
-    snippet = if (draft) "Draft: $snippet" else snippet,
-    snippetColor = if (draft) MaterialTheme.colorScheme.error else null,
+    snippet = if (draft) "Draft: $snippet" else if (failed) "Not sent: $snippet" else snippet,
+    snippetColor = error.takeIf { draft || failed },
+    snippetLeading = when (status) {
+      "failed" -> ({ RowMark(Icons.Outlined.ErrorOutline, "Not sent", error) })
+      "sending" -> ({ RowMark(Icons.Outlined.Schedule, "Sending") })
+      "sent" -> ({ RowMark(Icons.Outlined.Check, "Sent") })
+      else -> null
+    },
     labels = listOfNotNull(line),
     leading = if (!pinned && !starred) null else {
       {

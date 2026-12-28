@@ -152,6 +152,8 @@ data class ConversationItem(
   val archived: Boolean,
   val draft: String? = null,
   val draftId: String? = null,
+  /** What became of the message in [snippet], as in [CloudMessage]. Null where nobody said: a draft, a list kept from before. */
+  val status: String? = null,
 )
 
 @Serializable data class ConversationList(val view: String, val items: List<ConversationItem>, val hasMore: Boolean, val next: Long? = null)

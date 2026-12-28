@@ -287,7 +287,7 @@ fun HomeScreen(
             snippet = when {
               view == "drafts" -> c.snippet
               c.draft != null -> c.draft
-              c.fromMe -> "You: " + (Cloud.sentTranslations.typedFor(c.snippet) ?: c.snippet)
+              c.fromMe -> (if (c.status == "failed") "" else "You: ") + (Cloud.sentTranslations.typedFor(c.snippet) ?: c.snippet)
               !registered -> c.snippet
               else -> translatedSnippet(c.snippet, "sms:${c.addressKey}", Cloud.translations, Cloud.translation) { Cloud.api(context).translate }
             },
@@ -298,6 +298,7 @@ fun HomeScreen(
             pinned = c.pinned,
             starred = c.starred,
             draft = c.draft != null,
+            status = c.status.takeIf { c.draft == null },
             selected = selection.tick(c.id),
             onLongClick = if (view == "drafts") null else toggle,
           )

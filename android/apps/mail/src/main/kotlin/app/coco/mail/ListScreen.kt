@@ -69,6 +69,7 @@ import app.coco.core.ui.AgentResults
 import app.coco.core.ui.AiSearchRow
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.CocoListRow
+import app.coco.core.ui.RowMark
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.EmptyState
 import app.coco.core.ui.ErrorBanner
@@ -444,7 +445,7 @@ fun MailRow(
                 ?: snippetAround(snippet, TextFold.highlights(snippet, words)).let { (t, r) -> highlighted(t, r, accent, mark) }
         },
         snippetMaxLines = if (ai != null) 4 else 2,
-        snippetIcon = Icons.Outlined.AutoAwesome.takeIf { ai?.written == true },
+        snippetLeading = if (ai?.written != true) null else ({ RowMark(Icons.Outlined.AutoAwesome, "Written by AI", MaterialTheme.colorScheme.primary) }),
         footer = remember(m, domain) { mailboxOf(m, domain) },
         labels = listOfNotNull(m.tier?.replaceFirstChar { it.uppercase() }),
         compact = true,

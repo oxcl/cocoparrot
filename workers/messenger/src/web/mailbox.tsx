@@ -155,7 +155,7 @@ function ConversationRow({ r, list, line, selected }: { r: Conversation; list: L
 						{r.draft}
 					</>
 				) : (
-					`${r.fromMe && !drafts ? "You: " : ""}${r.snippet}`
+					<Snippet r={r} />
 				)
 			}
 			meta={
@@ -171,9 +171,27 @@ function ConversationRow({ r, list, line, selected }: { r: Conversation; list: L
 	);
 }
 
-const Mark = ({ icon, label }: { icon: IconName; label: string }) => (
+/** The last message, and of one's own whether it went out. */
+function Snippet({ r }: { r: Conversation }) {
+	if (r.status === "failed")
+		return (
+			<span class="error">
+				<Mark icon="alert" label="Not sent" line /> Not sent: {r.snippet}
+			</span>
+		);
+	return (
+		<>
+			{r.status === "sending" && <Mark icon="clock" label="Sending" line />}
+			{r.status === "sent" && <Mark icon="check" label="Sent" line />}
+			{r.fromMe && r.status && " You: "}
+			{r.snippet}
+		</>
+	);
+}
+
+const Mark = ({ icon, label, line }: { icon: IconName; label: string; line?: boolean }) => (
 	<span title={label} role="img" aria-label={label}>
-		<Icon name={icon} filled />
+		<Icon name={icon} filled={!line} />
 	</span>
 );
 

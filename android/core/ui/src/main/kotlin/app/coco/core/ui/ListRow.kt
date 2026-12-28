@@ -68,8 +68,8 @@ fun ListSheet(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
  * row gets [selected] (true/false: a [TickBox] before [start]), otherwise it stays null.
  * [wrap] is for text the app itself writes (a date, a name): it is shown whole on as many lines as it needs; without it
  * long text such as a message is a preview, cut with "…". In a [compact] row the labels stand at the end of the
- * second line, under the time, and the dot of an unread one before its title. [snippetIcon] marks a snippet that isn't the
- * item's own text (a preview an AI wrote). [end] stands after the title in place of the [time] (a status), and [below] under
+ * second line, under the time, and the dot of an unread one before its title. [snippetLeading] is for a [RowMark]
+ * before the snippet, about that text (an AI wrote it, a message wasn't sent). [end] stands after the title in place of the [time] (a status), and [below] under
  * everything (a button for this row).
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -93,7 +93,7 @@ fun CocoListRow(
   onPress: (() -> Unit)? = null,
   wrap: Boolean = false,
   compact: Boolean = false,
-  snippetIcon: ImageVector? = null,
+  snippetLeading: (@Composable RowScope.() -> Unit)? = null,
   start: (@Composable () -> Unit)? = null,
   end: (@Composable () -> Unit)? = null,
   below: (@Composable () -> Unit)? = null,
@@ -153,7 +153,7 @@ fun CocoListRow(
                 Text(subtitle, style = bodyStyle, color = if (compact && !isUnread) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified, fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal, maxLines = lines, overflow = TextOverflow.Ellipsis)
               }
               if (snippet != null) Row {
-                if (snippetIcon != null) Icon(snippetIcon, "Written by AI", Modifier.padding(top = 3.dp, end = 6.dp).size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                if (snippetLeading != null) Row(Modifier.padding(top = 4.dp)) { snippetLeading() }
                 Text(
                   snippet,
                   style = bodyStyle,
@@ -217,10 +217,11 @@ fun CocoListRow(
   onPress: (() -> Unit)? = null,
   wrap: Boolean = false,
   compact: Boolean = false,
+  snippetLeading: (@Composable RowScope.() -> Unit)? = null,
   start: (@Composable () -> Unit)? = null,
 ) = CocoListRow(
   AnnotatedString(title), time, onClick, modifier, unread, subtitle?.let(::AnnotatedString), snippet?.let(::AnnotatedString),
-  snippetMaxLines, snippetMinLines, snippetColor, footer, labels, leading, selected, onLongClick, onPress, wrap, compact, null, start,
+  snippetMaxLines, snippetMinLines, snippetColor, footer, labels, leading, selected, onLongClick, onPress, wrap, compact, snippetLeading, start,
 )
 
 /** A star to tap: filled when [starred], an outline otherwise. */

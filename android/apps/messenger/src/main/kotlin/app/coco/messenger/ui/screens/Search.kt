@@ -44,6 +44,7 @@ import app.coco.core.search.Tier
 import app.coco.core.ui.AgentResults
 import app.coco.core.ui.AiSearchRow
 import app.coco.core.ui.CocoListRow
+import app.coco.core.ui.RowMark
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.LoadingFooter
 import app.coco.core.ui.NothingFound
@@ -224,6 +225,6 @@ private fun SearchResultRow(hit: CocoItem, words: List<String>, line: String?, o
     labels = listOfNotNull(line),
     snippet = snippet,
     snippetMaxLines = if (ai != null) 4 else 3,
-    snippetIcon = Icons.Outlined.AutoAwesome.takeIf { ai?.written == true },
+    snippetLeading = if (ai?.written != true) null else ({ RowMark(Icons.Outlined.AutoAwesome, "Written by AI", MaterialTheme.colorScheme.primary) }),
   )
 }

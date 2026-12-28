@@ -93,7 +93,7 @@ class PhoneInbox(
       val last = c.all.firstOrNull(inView)?.sms ?: return@mapNotNull null
       c to ConversationItem(
         id = conversationId(PHONE, c.key), lineId = PHONE, line = "", address = last.address, addressKey = c.key, snippet = last.body,
-        fromMe = !last.isIncoming, lastDate = last.date, unread = c.unread, starred = c.marks.starred, pinned = c.marks.pinnedAt != null,
+        fromMe = !last.isIncoming, status = statusOf(last.type), lastDate = last.date, unread = c.unread, starred = c.marks.starred, pinned = c.marks.pinnedAt != null,
         archived = c.archived, draft = typed[c.key],
       )
     }
@@ -128,6 +128,14 @@ fun draftItem(d: PhoneDraft) = ConversationItem(
   lastDate = d.updatedAt, unread = 0, starred = false, pinned = false, archived = false, draft = d.body, draftId = d.key,
 )
 
+/** What Android's [type] of a message says became of it, in the server's words. */
+private fun statusOf(type: Int) = when (type) {
+  1 -> "received"
+  2 -> "sent"
+  5 -> "failed"
+  else -> "sending"
+}
+
 /** An SMS of this phone as a chat's message; the ids are the server's ("deviceId:row"). */
 fun SmsMessage.toChatMessage(idPrefix: String, spam: Boolean = false, trashed: Boolean = false) = CloudMessage(
   id = "$idPrefix:$id",
@@ -135,12 +143,7 @@ fun SmsMessage.toChatMessage(idPrefix: String, spam: Boolean = false, trashed: B
   body = body,
   type = type,
   fromMe = !isIncoming,
-  status = when (type) {
-    1 -> "received"
-    2 -> "sent"
-    5 -> "failed"
-    else -> "sending"
-  },
+  status = statusOf(type),
   spam = spam,
   trashed = trashed,
   sender = sender,

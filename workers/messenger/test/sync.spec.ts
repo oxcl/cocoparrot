@@ -244,6 +244,21 @@ describe("uploads", () => {
 		expect(item).toMatchObject({ snippet: "in 5", unread: 6 });
 	});
 
+	it("a list says whether the last message went out", async () => {
+		const a = await phoneWithLine("Phone", 1);
+		const cookie = await login();
+		const k = unique();
+		const t0 = Date.now() - 60_000;
+		await upload(a.token, [incoming(1, k, t0)]);
+		expect(conv(await list(a.token), k).status).toBe("received");
+		const row = async () => (await (await SELF.fetch(`https://sms.test/v/inbox`, { headers: { cookie } })).text()).split('<a class="row').find((r) => r.includes(`reply ${k}`))!;
+		for (const [type, status, label] of [[4, "sending", "Sending"], [5, "failed", "Not sent"], [2, "sent", "Sent"]] as const) {
+			await upload(a.token, [{ localId: 2, subId: 1, address: k, body: `reply ${k}`, type, date: t0 + 1000, read: true }]);
+			expect(conv(await list(a.token), k)).toMatchObject({ status, fromMe: true });
+			expect(await row()).toContain(`aria-label="${label}"`);
+		}
+	});
+
 	it("keeps cloud spam/trash when the phone re-uploads the messages", async () => {
 		const a = await phoneWithLine("Phone", 1);
 		const k1 = unique();

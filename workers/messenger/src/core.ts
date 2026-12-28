@@ -161,6 +161,8 @@ export interface Conversation {
 	addressKey: string;
 	snippet: string;
 	fromMe: boolean;
+	/** What became of the message in `snippet`. A draft has none. */
+	status?: Message["status"];
 	lastDate: number;
 	unread: number;
 	starred: boolean;
@@ -282,6 +284,7 @@ export async function conversations(
 		addressKey: r.address_key,
 		snippet: r.body,
 		fromMe: r.type !== 1,
+		status: statusOf(r.type),
 		lastDate: r.date,
 		unread: r.unread,
 		starred: r.starred === 1,

@@ -153,6 +153,7 @@ code,.box{border-radius:7px}
 .row-meta>span[role]{display:flex}
 .row-meta .icon{width:1rem;height:1rem}
 .row-meta .filled{color:var(--accent)}
+.row-text .icon{width:1rem;height:1rem;vertical-align:-.15em}
 .more{padding:14px 16px}
 
 /* Search: filter chips, the pickers they open, and the agentic search */

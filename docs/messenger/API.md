@@ -98,9 +98,11 @@ Settings is a client screen, not a view.
 Response:
 ```
 { view, hasMore, next,
-  items: [{ id: "<lineId>:<addressKey>", lineId, line, address, addressKey, snippet, fromMe, lastDate,
+  items: [{ id: "<lineId>:<addressKey>", lineId, line, address, addressKey, snippet, fromMe, status, lastDate,
             unread, starred, pinned, archived, draft }] }
 ```
+`status` is that of the message in `snippet`, as in a conversation; a draft has none.
+
 A **conversation** is identified by `(lineId, addressKey)`. The same contact texting two of your SIMs makes two
 conversations. `addressKey` normalizes formatting: phone numbers keep their last 10 digits, so `+1 (555) 123-4567` and
 `5551234567` are the same conversation. Sender names like `Google` are lower-cased. A **group** (an MMS to several people) has
