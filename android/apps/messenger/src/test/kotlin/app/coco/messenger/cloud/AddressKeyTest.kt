@@ -23,4 +23,12 @@ class AddressKeyTest {
     assertEquals("12345", addressKey("12345"))
     assertEquals("google", addressKey("Google"))
   }
+
+  @Test fun aGroupIsTheSameHoweverItIsWritten() {
+    assertEquals("5551230001,5551230002", addressKey("+1 (555) 123-0002, +15551230001"))
+    assertEquals(addressKey("5551230001,5551230002"), addressKey("5551230001,5551230002,+15551230001"))
+    assertEquals("5551230001,a@bexample", addressKey("a@b.example, 5551230001"))
+    assertEquals("smith,co", addressKey("Smith, Co")) // a sender name
+    assertFalse(canReceive("5551230001,5551230002"))
+  }
 }

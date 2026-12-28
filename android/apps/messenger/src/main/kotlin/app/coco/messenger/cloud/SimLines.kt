@@ -38,6 +38,9 @@ object SimLines {
     }
   }
 
+  /** The keys of this phone's own numbers, as far as its SIMs say them: in a group's message the owner is one of the people. */
+  fun ownNumbers(context: Context): Set<String> = discover(context).mapNotNull { it.number?.let(::addressKey) }.toSet()
+
   @Volatile private var cached: Pair<String?, List<OwnLine>>? = null
 
   fun own(context: Context): List<OwnLine> {
@@ -76,9 +79,10 @@ object SimLines {
   }
 
   fun smsManager(context: Context, subId: Int?): SmsManager {
-    val base = context.getSystemService(SmsManager::class.java)
-    if (subId == null || subId < 0) return base
-    return if (Build.VERSION.SDK_INT >= 31) base.createForSubscriptionId(subId)
-    else @Suppress("DEPRECATION") SmsManager.getSmsManagerForSubscriptionId(subId)
+    val one = subId != null && subId >= 0
+    if (Build.VERSION.SDK_INT >= 31) return context.getSystemService(SmsManager::class.java).let { if (one) it.createForSubscriptionId(subId) else it }
+    // Before Android 12 it is no system service.
+    @Suppress("DEPRECATION")
+    return if (one) SmsManager.getSmsManagerForSubscriptionId(subId) else SmsManager.getDefault()
   }
 }

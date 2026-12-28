@@ -118,7 +118,7 @@ fun draftItem(d: PhoneDraft) = ConversationItem(
 fun SmsMessage.toChatMessage(idPrefix: String, spam: Boolean = false, trashed: Boolean = false) = CloudMessage(
   id = "$idPrefix:$id",
   date = date,
-  body = body,
+  body = text,
   type = type,
   fromMe = !isIncoming,
   status = when (type) {
@@ -129,4 +129,7 @@ fun SmsMessage.toChatMessage(idPrefix: String, spam: Boolean = false, trashed: B
   },
   spam = spam,
   trashed = trashed,
+  sender = sender,
+  attachments = attachments,
+  fetch = fetch,
 )

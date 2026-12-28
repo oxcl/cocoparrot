@@ -21,7 +21,7 @@ private const val TAG = "CocoCloud"
 private const val BATCH = 300
 
 internal fun SmsMessage.toUpload(context: Context) =
-  UploadMessage(id, threadId, SimLines.uploadSubId(context, subId), address, body, type, date, read)
+  UploadMessage(id, threadId, SimLines.uploadSubId(context, subId), address, sender, body, type, date, read)
 
 /**
  * Runs [block] with the authenticated client (registered phones only); maps errors to retry/failure. A server that fails
@@ -46,7 +46,7 @@ private suspend fun CoroutineWorker.withApi(serverRetries: Int = 20, block: susp
   }
 }
 
-/** Uploads all SMS with an id above the last uploaded one, in batches, then what was done with them. */
+/** Uploads all SMS and MMS with an id above the last uploaded one, in batches, then what was done with them. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork() = withApi { api, config -> uploadNew(applicationContext, api, config) }
 
@@ -55,16 +55,20 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
       val repo = SmsRepository(context)
       val stale = System.currentTimeMillis() - config.linesRegisteredAt > 24 * 3_600_000L
       if (stale || SimLines.own(context).isEmpty()) registerLines(context, api)
-      while (true) {
-        val batch = repo.messagesAfter(config.lastUploadedId, BATCH)
-        if (batch.isEmpty()) break
-        // A SIM the server doesn't know yet (swapped in): register it first so its messages get their own line.
-        if (SimLines.knowsSims(context) && batch.any { it.subId >= 0 && SimLines.own(context).none { o -> o.subId == it.subId } }) {
-          registerLines(context, api)
+      suspend fun uploadAll(next: () -> List<SmsMessage>, sent: (Long) -> Unit) {
+        while (true) {
+          val batch = next()
+          if (batch.isEmpty()) return
+          // A SIM the server doesn't know yet (swapped in): register it first so its messages get their own line.
+          if (SimLines.knowsSims(context) && batch.any { it.subId >= 0 && SimLines.own(context).none { o -> o.subId == it.subId } }) {
+            registerLines(context, api)
+          }
+          api.uploadMessages(batch.map { it.toUpload(context) })
+          sent(batch.last().id)
         }
-        api.uploadMessages(batch.map { it.toUpload(context) })
-        config.lastUploadedId = batch.last().id
       }
+      uploadAll({ repo.messagesAfter(config.lastUploadedId, BATCH) }) { config.lastUploadedId = it }
+      uploadAll({ repo.mmsAfter(config.lastUploadedMmsId, BATCH) }) { config.lastUploadedMmsId = it }
       // A phone with no SIM info gets its line on first upload; learn its id.
       if (SimLines.own(context).isEmpty()) registerLines(context, api)
       Unsent.send(context, api, phoneToo = true)

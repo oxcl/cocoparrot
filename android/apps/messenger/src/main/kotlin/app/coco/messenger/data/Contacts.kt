@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.messenger.CocoApp
 import app.coco.messenger.cloud.canReadContacts
 import app.coco.messenger.cloud.canReceive
+import app.coco.messenger.cloud.groupOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ class ContactNames(contacts: List<Pair<String, String>>) {
   private val byEnd = contacts.mapNotNull { (name, number) -> digits(number)?.let { it to name } }.groupBy { it.first.takeLast(SHORTEST) }
 
   fun of(address: String): String? {
+    groupOf(address)?.let { people -> return people.joinToString(", ") { of(it) ?: it } }
     val wanted = digits(address) ?: return null
     val close = byEnd[wanted.takeLast(SHORTEST)].orEmpty()
     return (close.firstOrNull { it.first == wanted }

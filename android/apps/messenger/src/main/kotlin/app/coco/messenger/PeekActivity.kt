@@ -1,6 +1,9 @@
 package app.coco.messenger
 
+import app.coco.messenger.data.Attachment
+import app.coco.messenger.data.Fetch
 import app.coco.messenger.data.PHONE
+import app.coco.messenger.data.contactName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,7 +48,15 @@ class PeekActivity : CocoPeekActivity() {
 }
 
 /** One bubble of the tail. */
-private data class TailMessage(val id: String, val body: String, val date: Long, val fromMe: Boolean)
+private data class TailMessage(
+  val id: String,
+  val body: String,
+  val date: Long,
+  val fromMe: Boolean,
+  val sender: String? = null,
+  val attachments: List<Attachment> = emptyList(),
+  val fetch: Fetch? = null,
+)
 
 /** How many of the last messages Peek shows. */
 private const val TAIL = 30
@@ -58,7 +69,7 @@ private fun ConversationTail(r: SmsRef, item: CocoItem) {
   fun withNotified(list: List<TailMessage>): List<TailMessage> =
     if (list.any { it.id == notified.id || (it.date == notified.date && it.body == notified.body) }) list
     else (list + notified).sortedBy { it.date }
-  fun fromCloud(t: ThreadResponse?) = t?.messages?.map { TailMessage(it.id, it.body, it.date, it.fromMe) }
+  fun fromCloud(t: ThreadResponse?) = t?.messages?.map { TailMessage(it.id, it.body, it.date, it.fromMe, it.sender, it.attachments, it.fetch) }
 
   var messages by remember(item) {
     mutableStateOf(withNotified(fromCloud(Cloud.memorySnapshot(r.line, r.addressKey)).orEmpty()))
@@ -77,6 +88,6 @@ private fun ConversationTail(r: SmsRef, item: CocoItem) {
     contentPadding = PaddingValues(12.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    items(messages.takeLast(TAIL).asReversed(), key = { it.id }) { m -> Bubble(m.body, m.date, m.fromMe) }
+    items(messages.takeLast(TAIL).asReversed(), key = { it.id }) { m -> Bubble(m.body, m.date, m.fromMe, sender = m.sender?.takeIf { !m.fromMe }?.let { contactName(it) }, attachments = m.attachments, fetch = m.fetch) }
   }
 }

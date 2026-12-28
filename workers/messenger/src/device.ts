@@ -8,7 +8,7 @@ import { markReadUpTo, notifyIncoming } from "./core";
 import { addressKey, now, type AppEnv } from "./lib";
 import { endPushOf, pushRows, setPush } from "./push";
 import { searchText } from "./search";
-import { showLines, showLinesOf, tellLine, tellUser } from "./tell";
+import { showLines, showLinesOf, tellUser } from "./tell";
 
 type Vars = { identity: Identity; p: Principal; deviceId: string };
 
@@ -17,6 +17,8 @@ export interface UploadedMessage {
 	threadId?: number | null;
 	subId?: number | null;
 	address: string;
+	/** Who wrote it, in a group. */
+	sender?: string | null;
 	body?: string | null;
 	type: number;
 	date: number;
@@ -248,7 +250,7 @@ deviceApi.post("/messages", async (c) => {
 	if (!Array.isArray(messages)) return c.json({ error: "Expected { messages: [...] }" }, 400);
 	if (messages.length > MAX_BATCH) return c.json({ error: `At most ${MAX_BATCH} messages per request` }, 413);
 	const valid = messages.filter(
-		(m) => Number.isInteger(m.localId) && typeof m.address === "string" && Number.isInteger(m.type) && m.type !== DRAFT && Number.isFinite(m.date),
+		(m) => Number.isInteger(m.localId) && typeof m.address === "string" && (m.sender == null || typeof m.sender === "string") && Number.isInteger(m.type) && m.type !== DRAFT && Number.isFinite(m.date),
 	);
 	const deviceId = c.var.deviceId;
 	const p = c.var.p;
@@ -268,12 +270,12 @@ deviceApi.post("/messages", async (c) => {
 		// messages.updated_at is when the message's spam/trash flags last changed (it drives /changes), so uploads
 		// leave it alone: 0 for a new message, untouched on re-upload.
 		const stmt = c.env.DB.prepare(
-			`INSERT INTO messages (device_id, local_id, thread_id, address, address_key, body, type, date, read, line_id, sub_id, updated_at, search)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?13)
+			`INSERT INTO messages (device_id, local_id, thread_id, address, address_key, body, type, date, read, line_id, sub_id, updated_at, search, sender)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?13, ?14)
 			 ON CONFLICT (device_id, local_id) DO UPDATE SET
 			   thread_id = excluded.thread_id, address = excluded.address, address_key = excluded.address_key,
 			   body = excluded.body, type = excluded.type, date = excluded.date, read = excluded.read,
-			   line_id = excluded.line_id, sub_id = excluded.sub_id, search = excluded.search,
+			   line_id = excluded.line_id, sub_id = excluded.sub_id, search = excluded.search, sender = excluded.sender,
 			   deleted = CASE WHEN messages.date <> excluded.date THEN 0 ELSE messages.deleted END,
 			   spam = CASE WHEN messages.date <> excluded.date THEN 0 ELSE messages.spam END,
 			   updated_at = CASE WHEN messages.date <> excluded.date AND (messages.deleted = 1 OR messages.spam = 1) THEN ?12 ELSE messages.updated_at END`,
@@ -286,7 +288,7 @@ deviceApi.post("/messages", async (c) => {
 		}
 		await c.env.DB.batch([
 			...rows.map((m) =>
-				stmt.bind(deviceId, m.localId, m.threadId ?? null, m.address, m.key, m.body ?? "", m.type, m.date, m.read ? 1 : 0, m.lineId, m.subId ?? null, t, searchText(m.body ?? "", m.address, m.key)),
+				stmt.bind(deviceId, m.localId, m.threadId ?? null, m.address, m.key, m.body ?? "", m.type, m.date, m.read ? 1 : 0, m.lineId, m.subId ?? null, t, searchText(m.body ?? "", m.address, m.key), m.sender ?? null),
 			),
 			...[...moves].map((s) => {
 				const [from, to, key] = JSON.parse(s) as [number, number, string];
@@ -350,46 +352,12 @@ deviceApi.post("/messages", async (c) => {
 					c.env,
 					lineId,
 					deviceId,
-					list.map((m) => ({ localId: m.localId, address: m.address, body: m.body ?? "", date: m.date })),
+					list.map((m) => ({ localId: m.localId, address: m.address, sender: m.sender ?? null, body: m.body ?? "", date: m.date })),
 				).catch((err) => console.error("notify failed", err)),
 			);
 		}
 	}
 	return c.json({ accepted: valid.length, rejected: messages.length - valid.length });
-});
-
-/** Actions taken on the phone on its own messages (notification buttons). */
-deviceApi.post("/messages/action", async (c) => {
-	const body = await c.req.json<{ localIds?: number[]; action?: string }>().catch(() => null);
-	const ids = (body?.localIds ?? []).filter((id) => Number.isInteger(id));
-	const action = body?.action ?? "";
-	if (!["read", "delete", "spam"].includes(action) || ids.length === 0 || ids.length > MAX_BATCH) {
-		return c.json({ error: "Expected { localIds: number[], action: 'read' | 'delete' | 'spam' }" }, 400);
-	}
-	const deviceId = c.var.deviceId;
-	const { results } = await c.env.DB.prepare(
-		"SELECT local_id, line_id, address_key, date FROM messages WHERE device_id = ? AND local_id IN (SELECT value FROM json_each(?))",
-	)
-		.bind(deviceId, JSON.stringify(ids))
-		.all<{ local_id: number; line_id: number; address_key: string; date: number }>();
-	if (action === "read") {
-		// Remember the phone has reported these as read, so a later re-upload of them isn't taken as a new read.
-		await c.env.DB.prepare("UPDATE messages SET read = 1 WHERE device_id = ? AND local_id IN (SELECT value FROM json_each(?))")
-			.bind(deviceId, JSON.stringify(ids))
-			.run();
-		let moved = false;
-		for (const m of results) {
-			if (await markReadUpTo(c.env, c.var.p.user.id, c.var.p.user.feedSince, m.line_id, m.address_key, m.date)) moved = true;
-		}
-		if (moved) c.executionCtx.waitUntil(tellUser(c.env, c.var.p.user.id, deviceId));
-		return c.json({ ok: true });
-	}
-	const column = action === "delete" ? "deleted" : "spam";
-	const stmt = c.env.DB.prepare(`UPDATE messages SET ${column} = 1, updated_at = ? WHERE device_id = ? AND local_id = ?`);
-	const t = now();
-	await c.env.DB.batch(ids.map((id) => stmt.bind(t, deviceId, id)));
-	for (const lineId of new Set(results.map((m) => m.line_id))) c.executionCtx.waitUntil(tellLine(c.env, lineId, deviceId));
-	return c.json({ ok: true });
 });
 
 // ---------- Outbox ----------

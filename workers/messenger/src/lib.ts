@@ -21,6 +21,17 @@ export function now(): number {
  * Alphanumeric sender ids ("Google") are lower-cased.
  */
 export function addressKey(address: string): string {
+	const people = groupOf(address);
+	return people ? [...new Set(people.map(oneKey))].sort().join(",") : oneKey(address);
+}
+
+/** The people of a group conversation, whose address is theirs with commas between; null for one person or a sender name. */
+export function groupOf(address: string): string[] | null {
+	const people = address.split(",").map((a) => a.trim());
+	return people.length > 1 && people.every((a) => canReceive(a) || /^\S+@\S+$/.test(a)) ? people : null;
+}
+
+function oneKey(address: string): string {
 	const compact = address.replace(/[\s\-().]/g, "");
 	if (/^\+?\d+$/.test(compact)) {
 		const digits = compact.replace(/\D/g, "");
@@ -29,8 +40,8 @@ export function addressKey(address: string): string {
 	return compact.toLowerCase();
 }
 
-/** Whether SMS can go to `address`: a number, not a sender name such as "Google". */
-export const canReceive = (address: string): boolean => /\d/.test(address) && !/\p{L}/u.test(address);
+/** Whether SMS can go to `address`: a number, not a sender name such as "Google", nor a group (that takes MMS). */
+export const canReceive = (address: string): boolean => /\d/.test(address) && !/[\p{L},]/u.test(address);
 
 /** The part of the execution context we use (Hono's and the Workers runtime's types differ slightly). */
 export interface Waiter {

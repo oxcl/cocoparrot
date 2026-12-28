@@ -38,7 +38,7 @@ import kotlinx.serialization.json.put
 const val SMS_APP = "sms"
 
 /**
- * Messenger's part of the shared notifications (core:push): every new SMS, whether it arrived on this phone or on
+ * Messenger's part of the shared notifications (core:push): every new SMS or MMS, whether it arrived on this phone or on
  * another one (pushed by the server), is a [CocoItem] and goes through [notify]: one chat-style notification per
  * conversation (tag = the conversation id), with the shared buttons and Peek.
  */
@@ -102,7 +102,9 @@ object MessengerItems {
   /** With the contact's name for its number, which stays in `data`. */
   private fun named(context: Context, item: CocoItem): CocoItem {
     val name = Contacts.nameOf(context, SmsRef.of(context, item).address)
-    return item.copy(who = name, title = name)
+    // In a group: who wrote.
+    val who = item.dataString("sender")?.let { "${Contacts.nameOf(context, it)} (group)" } ?: name
+    return item.copy(who = who, title = name)
   }
 
   /** An SMS of this phone, as the same item the server pushes for one that arrived on another phone. */
@@ -127,6 +129,7 @@ object MessengerItems {
         put("lineId", lineId)
         put("addressKey", key)
         put("address", msg.address)
+        msg.sender?.let { put("sender", it) }
         put("localId", msg.id)
         put("subId", msg.subId)
         if (deviceId != null) put("deviceId", deviceId)

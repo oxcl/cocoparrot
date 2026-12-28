@@ -12,11 +12,14 @@ import android.provider.Telephony.Sms
 import android.util.Log
 import app.coco.messenger.cloud.CloudConfig
 import app.coco.messenger.cloud.addressKey
+import app.coco.messenger.cloud.groupOf
+import app.coco.messenger.mms.MmsStore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 
+/** An SMS or MMS of this phone. An MMS has a negative [id] (MmsStore). */
 data class SmsMessage(
   val id: Long,
   val threadId: Long,
@@ -27,19 +30,27 @@ data class SmsMessage(
   val read: Boolean,
   /** SIM subscription the message went through; -1 if unknown. */
   val subId: Int = -1,
+  /** Of a group's message: who wrote it. [address] is the whole group. */
+  val sender: String? = null,
+  val attachments: List<Attachment> = emptyList(),
+  /** An MMS that isn't downloaded. */
+  val fetch: Fetch? = null,
+  /** What was written; [body] also says what else is in it. */
+  val text: String = body,
 ) {
   val isIncoming get() = type == Sms.MESSAGE_TYPE_INBOX
 }
 
-/** Reads and writes the system SMS database (only the default SMS app may write). */
+/** Reads and writes the system SMS and MMS databases (only the default SMS app may write). */
 class SmsRepository(context: Context) {
   private val app = context.applicationContext
   private val resolver = app.contentResolver
+  private val mms = MmsStore(app)
 
   private val projection = arrayOf(Sms._ID, Sms.THREAD_ID, Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.TYPE, Sms.READ, Sms.SUBSCRIPTION_ID)
   private val basicProjection = projection.copyOfRange(0, 7)
 
-  /** Emits once immediately and again whenever the SMS database changes. */
+  /** Emits once immediately and again whenever one of the databases changes. */
   fun changes(): Flow<Unit> = callbackFlow {
     val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
       override fun onChange(selfChange: Boolean) {
@@ -47,35 +58,44 @@ class SmsRepository(context: Context) {
       }
     }
     resolver.registerContentObserver(Uri.parse("content://sms"), true, observer)
+    resolver.registerContentObserver(Uri.parse("content://mms"), true, observer)
     trySend(Unit)
     awaitClose { resolver.unregisterContentObserver(observer) }
   }.conflate()
 
-  fun messagesByIds(ids: Collection<Long>): List<SmsMessage> =
-    if (ids.isEmpty()) emptyList() else query("${Sms._ID} IN (${ids.joinToString(",")})", null, null)
+  fun messagesByIds(ids: Collection<Long>): List<SmsMessage> {
+    val (ofMms, ofSms) = ids.partition { it < 0 }
+    return (if (ofSms.isEmpty()) emptyList() else query("${Sms._ID} IN (${ofSms.joinToString(",")})", null, null)) + mms.byIds(ofMms)
+  }
 
-  /** Messages with a row id greater than [afterId], oldest first (used for cloud sync). */
+  /** SMS with a row id greater than [afterId], oldest first (used for cloud sync). */
   fun messagesAfter(afterId: Long, limit: Int): List<SmsMessage> =
     query("${Sms._ID} > ?", arrayOf(afterId.toString()), "${Sms._ID} ASC LIMIT $limit")
+
+  /** The same for MMS, whose ids go down. */
+  fun mmsAfter(afterId: Long, limit: Int): List<SmsMessage> = mms.after(afterId, limit)
 
   fun message(id: Long): SmsMessage? = messagesByIds(listOf(id)).firstOrNull()
 
   /** The newest [limit] messages whose address normalizes to [key] (see cloud addressKey), oldest first. */
   fun messagesForKey(key: String, limit: Int = 300): List<SmsMessage> {
+    val ofMms = mms.all().filter { addressKey(it.address) == key }
+    if (groupOf(key) != null) return ofMms.take(limit).reversed()
     val numeric = key.all { it.isDigit() }
     val (selection, arg) =
       if (numeric) "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${Sms.ADDRESS}, ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') LIKE ?" to "%${key.takeLast(7)}"
       else "LOWER(REPLACE(${Sms.ADDRESS}, ' ', '')) = ?" to key
-    return query(selection, arrayOf(arg), "${Sms.DATE} DESC LIMIT $limit")
-      .filter { addressKey(it.address) == key }
-      .reversed()
+    val ofSms = query(selection, arrayOf(arg), "${Sms.DATE} DESC LIMIT $limit").filter { addressKey(it.address) == key }
+    return newestFirst(ofSms, ofMms).take(limit).reversed()
   }
 
-  /** Every SMS, newest first. */
-  fun all(): List<SmsMessage> = query(null, null, "${Sms.DATE} DESC")
+  /** Every message, newest first. */
+  fun all(): List<SmsMessage> = newestFirst(query(null, null, "${Sms.DATE} DESC"), mms.all())
+
+  private fun newestFirst(a: List<SmsMessage>, b: List<SmsMessage>) = if (b.isEmpty()) a else (a + b).sortedByDescending { it.date }
 
   fun unreadIncoming(): List<SmsMessage> =
-    query("${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX} AND ${Sms.READ} = 0", null, null)
+    query("${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX} AND ${Sms.READ} = 0", null, null) + mms.unreadIncoming()
 
   fun insertIncoming(address: String, body: String, sentAt: Long, subscriptionId: Int): Long {
     val values = ContentValues().apply {
@@ -111,26 +131,31 @@ class SmsRepository(context: Context) {
   /** Marks the given messages read; returns the ids that changed. */
   fun markRead(ids: Collection<Long>): List<Long> {
     val unread = messagesByIds(ids).filter { !it.read }.map { it.id }
-    if (unread.isNotEmpty()) {
+    val (ofMms, ofSms) = unread.partition { it < 0 }
+    mms.setRead(ofMms, true)
+    if (ofSms.isNotEmpty()) {
       val values = ContentValues().apply {
         put(Sms.READ, 1)
         put(Sms.SEEN, 1)
       }
-      resolver.update(Sms.CONTENT_URI, values, "${Sms._ID} IN (${unread.joinToString(",")})", null)
+      resolver.update(Sms.CONTENT_URI, values, "${Sms._ID} IN (${ofSms.joinToString(",")})", null)
     }
     return unread
   }
 
   fun markUnread(id: Long) {
-    resolver.update(uri(id), ContentValues().apply { put(Sms.READ, 0) }, null, null)
+    if (id < 0) mms.setRead(listOf(id), false)
+    else resolver.update(uri(id), ContentValues().apply { put(Sms.READ, 0) }, null, null)
   }
 
   fun delete(id: Long) {
-    resolver.delete(uri(id), null, null)
+    if (id < 0) mms.delete(id) else resolver.delete(uri(id), null, null)
     PhoneState.get(app).forget(id)
-    // SMS row ids aren't AUTOINCREMENT: the next SMS can reuse this id, so make sure it gets uploaded.
+    // Row ids aren't AUTOINCREMENT: the next message can reuse this one, so make sure it gets uploaded.
     val config = CloudConfig(app)
-    if (config.lastUploadedId >= id) config.lastUploadedId = id - 1
+    if (id < 0) {
+      if (config.lastUploadedMmsId <= id) config.lastUploadedMmsId = id + 1
+    } else if (config.lastUploadedId >= id) config.lastUploadedId = id - 1
   }
 
   private fun uri(id: Long) = ContentUris.withAppendedId(Sms.CONTENT_URI, id)

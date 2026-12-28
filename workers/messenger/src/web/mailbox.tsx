@@ -20,7 +20,7 @@ import { Hono, type Context } from "hono";
 import type { Child } from "hono/jsx";
 import type { View } from "../core";
 import { ApiError, conversations, listLines, saveDraft, send, setConversationFlag, setState, thread, views, type Conversation } from "../core";
-import { canReceive } from "../lib";
+import { canReceive, groupOf } from "../lib";
 import { aiValues, pageOf, runAiSearch, streamOf } from "./ai";
 import { AppPage, requireLogin, type WebEnv } from "./layout";
 import { convHref, convPath, listHref, listParams, listRef, query, timeZone, wire, type ListRef } from "./list";
@@ -247,6 +247,7 @@ function Conversation({ t, list, line }: { t: Awaited<ReturnType<typeof thread>>
 					{t.messages.length === 0 && t.pending.length === 0 && <p class="empty">No messages.</p>}
 					{t.messages.map((m) => (
 						<div class={`msg ${m.fromMe ? "out" : "in"}${m.status === "failed" ? " failed" : ""}`}>
+							{m.sender && !m.fromMe && <div class="muted small">{m.sender}</div>}
 							<div dir="auto">{m.body}</div>
 							<footer class={m.status === "failed" ? "error" : undefined}>
 								{m.status === "failed" && "Not sent · "}
@@ -265,7 +266,9 @@ function Conversation({ t, list, line }: { t: Awaited<ReturnType<typeof thread>>
 				</div>
 			</div>
 			{!canReceive(conv.address) ? (
-				<p class="composer muted">{conv.address} is a sender name, not a phone number, so it can't get replies.</p>
+				<p class="composer muted">
+					{groupOf(conv.address) ? "You can read this group, but not answer it yet." : `${conv.address} is a sender name, not a phone number, so it can't get replies.`}
+				</p>
 			) : conv.canSend ? (
 				<form method="post" action={`/send${back}`} class="composer">
 					<input type="hidden" name="line" value={String(conv.lineId)} />

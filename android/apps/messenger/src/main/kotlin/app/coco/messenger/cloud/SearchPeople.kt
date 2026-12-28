@@ -36,7 +36,7 @@ suspend fun phoneContacts(context: Context): List<SearchPerson> = withContext(Di
 suspend fun contactSuggestions(context: Context, text: String, limit: Int = 50): List<FilterContact> {
   val contacts = phoneContacts(context).flatMap { p -> p.addresses.map { FilterContact(p.name, it) } }
   val known = contacts.mapNotNull { ItemText.phoneDigits(it.value) }.toSet()
-  val senders = withContext(Dispatchers.IO) { CocoStore.get(context).senders(SMS_APP) } + PhoneSmsIndex.senders(context)
+  val senders = (withContext(Dispatchers.IO) { CocoStore.get(context).senders(SMS_APP) } + PhoneSmsIndex.senders(context)).filter { groupOf(it) == null }
   val others = senders.asSequence().filter { ItemText.phoneDigits(it)?.let { d -> d !in known } ?: true }.map { FilterContact(it, it) }
   val wanted = TextFold.normalize(text)
   val digits = text.filter { it.isDigit() }

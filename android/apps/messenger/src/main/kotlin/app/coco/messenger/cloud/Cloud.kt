@@ -436,8 +436,8 @@ object Cloud {
     )
     val byId = LinkedHashMap<String, CloudMessage>()
     base.messages.forEach { byId[it.id] = it }
-    // Local rows are fresher for status (sending -> sent), cloud rows know spam.
-    local.forEach { l -> byId[l.id] = byId[l.id]?.let { c -> c.copy(type = l.type, status = l.status) } ?: l }
+    // Local rows are fresher for status (sending -> sent) and have the pictures, cloud rows know spam.
+    local.forEach { l -> byId[l.id] = byId[l.id]?.let { c -> c.copy(type = l.type, status = l.status, body = l.body, sender = l.sender, attachments = l.attachments, fetch = l.fetch) } ?: l }
     val oldest = base.messages.firstOrNull()?.date ?: Long.MIN_VALUE
     val merged = byId.values.filter { cloud == null || it.date >= oldest || !base.hasMore }.sortedBy { it.date }
     return base.copy(messages = merged)

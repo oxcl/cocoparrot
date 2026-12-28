@@ -76,6 +76,8 @@ export type MessageRow = {
 	line_id: number;
 	address: string;
 	address_key: string;
+	/** Who wrote it, in a group. */
+	sender: string | null;
 	body: string;
 	type: number;
 	date: number;
@@ -99,6 +101,7 @@ export function messageItem(r: MessageRow, lineName: string, unread: boolean): C
 			lineId: r.line_id,
 			addressKey: r.address_key,
 			address: r.address,
+			...(r.sender !== null && { sender: r.sender }),
 			body: r.body,
 			deviceId: r.device_id,
 			localId: r.local_id,
@@ -142,7 +145,7 @@ async function searchPages(c: Context<Env>, queries: CocoQuery[], { cursor, limi
 			binds.push(date, date, deviceId, deviceId, localId);
 		}
 		return env.DB.prepare(
-			`SELECT m.device_id, m.local_id, m.line_id, m.address, m.address_key, m.body, m.type, m.date, ${unreadExpr(p)} AS unread
+			`SELECT m.device_id, m.local_id, m.line_id, m.address, m.address_key, m.sender, m.body, m.type, m.date, ${unreadExpr(p)} AS unread
 			 FROM messages m WHERE ${cond}
 			 ORDER BY m.date DESC, m.device_id DESC, m.local_id DESC LIMIT ?`,
 		).bind(...binds, limit + 1);
@@ -177,12 +180,12 @@ async function readAround(item: CocoItem, { c, tz }: { c: Context<Env>; tz: stri
 	// Messages of the same instant are ordered like search results: by device and local id.
 	const side = (cmp: "<" | ">", order: "ASC" | "DESC") =>
 		c.env.DB.prepare(
-			`SELECT m.body, m.type, m.date FROM messages m WHERE m.line_id = ? AND m.address_key = ? AND m.deleted = 0 AND m.spam = 0
+			`SELECT m.body, m.sender, m.type, m.date FROM messages m WHERE m.line_id = ? AND m.address_key = ? AND m.deleted = 0 AND m.spam = 0
 			 AND (m.date, m.device_id, m.local_id) ${cmp} (?, ?, ?)
 			 ORDER BY m.date ${order}, m.device_id ${order}, m.local_id ${order} LIMIT ?`,
 		).bind(lineId, key, item.date, item.data.deviceId, item.data.localId, AROUND);
-	const [older, newer] = (await c.env.DB.batch<{ body: string; type: number; date: number }>([side("<", "DESC"), side(">", "ASC")])).map((r) => r.results);
+	const [older, newer] = (await c.env.DB.batch<{ body: string; sender: string | null; type: number; date: number }>([side("<", "DESC"), side(">", "ASC")])).map((r) => r.results);
 	const when = new Intl.DateTimeFormat("en-CA", { timeZone: tz, dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
-	const line = (m: { body: string; type: number; date: number }) => `${when.format(m.date)} ${m.type === 1 ? "them" : "me"}: ${m.body}`;
+	const line = (m: { body: string; sender: string | null; type: number; date: number }) => `${when.format(m.date)} ${m.type === 1 ? (m.sender ?? "them") : "me"}: ${m.body}`;
 	return { before: older!.reverse().map(line), after: newer!.map(line) };
 }

@@ -16,7 +16,7 @@ npm run deploy -w @coco/messenger-worker   # coco-auth must be deployed first (s
 ```
 
 Device API (Coco Auth access token of the phone's sign-in session, see `API.md`): `/api/device/register`, `/messages`,
-`/messages/action`, `/outbox`, `/push`, `/push/socket`. Data lives in D1 (`workers/messenger/migrations/`); apply with
+`/outbox`, `/push`, `/push/socket`. Data lives in D1 (`workers/messenger/migrations/`); apply with
 `npx wrangler d1 migrations apply coco-messenger --remote` in `workers/messenger`.
 
 After adding bindings to `wrangler.jsonc` run `npm run cf-typegen -w @coco/messenger-worker`. It has no secrets. Full deploy:
@@ -54,7 +54,12 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
   notification (Android shows at most 3 action buttons).
 - **Send from web**: messages written on the web are queued; the phone picks them up at once when it has push
   (Google's or its own connection), otherwise every ~15 minutes / when the app opens.
-- MMS isn't supported yet.
+- **MMS** (`mms/`): pictures, other files and group messages are received, not sent yet. The network only sends a notice; it is
+  kept as a message at once (`MmsStore.keepNotice`), Android downloads the rest, and it is tried again for two days or when the
+  person taps Download. They live in Android's MMS database and have negative ids. A group is a conversation of its own, whose
+  address is its people with commas between. Pictures stay on the phone: the server and other devices get the text and "Picture".
+  To test it on an emulator: `adb root`, turn MMS on (`cmd phone cc set-value enabledMMS true`) and call `injectSmsPduForSubscriber`
+  of the `isms` service with a class 1 WAP push whose location is a server on `10.0.2.2` (the emulator drops binary SMS from its console).
 
 ## Web app
 

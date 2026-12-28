@@ -21,7 +21,7 @@ describe("pushes", () => {
 			await settle();
 			pushes.length = 0;
 
-			await device(a.token, "/messages/action", { method: "POST", body: JSON.stringify({ localIds: [1], action: "read" }) });
+			await v1(a.token, `/conversations/${a.lineId}/${k}/state`, { method: "POST", body: { read: true, until: Date.now() - 3_550_000 } });
 			await settle();
 			const mine = pushes.filter((x) => [ta, tb, tm].includes(x.token));
 			expect(mine).toEqual([{ token: tb, data: { kind: "sync", app: "sms" } }]);

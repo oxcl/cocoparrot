@@ -156,7 +156,7 @@ describe("per-user state", () => {
 		expect(conv((await v1(cookie, "/conversations")).data, k).unread).toBe(1);
 
 		// The owner reads it on the phone: the owner's web session sees it read too.
-		await device(phone.token, "/messages/action", { method: "POST", body: JSON.stringify({ localIds: [1], action: "read" }) });
+		await upload(phone.token, [{ localId: 1, subId: 1, address: k, body: "hi there", type: 1, date: Date.now(), read: true }]);
 		expect(conv((await v1(cookie, "/conversations")).data, k).unread).toBe(0);
 
 		// And can mark it unread again from the web, which the phone sees in /changes.

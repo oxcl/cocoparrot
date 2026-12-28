@@ -117,7 +117,7 @@ class CloudApiTest {
       }
     }
     val api = CloudApi("https://api.test", FakeAuth(), engine)
-    api.uploadMessages(listOf(UploadMessage(5, 1, 2, "+1555", "yo", 1, 1000, false)))
+    api.uploadMessages(listOf(UploadMessage(5, 1, 2, "+1555", null, "yo", 1, 1000, false)))
     assertEquals(listOf(OutboxItem("o1", "+1555", "hi", lineId = 3, subId = 2)), api.claimOutbox())
   }
 

@@ -53,13 +53,12 @@ describe("live updates", () => {
 		let draft = "";
 		const changes: Record<string, () => Promise<unknown>> = {
 			"a new message": () => upload(phone, [incoming(1, "+15550001111", now)]),
-			"read on the phone": () => fromPhone("/messages/action", { localIds: [1], action: "read" }),
+			"read on the phone": () => upload(phone, [incoming(1, "+15550001111", now, { read: true })]),
 			"a sent one": () => upload(phone, [incoming(2, "+15550001111", now + 1, { type: 2, read: true })]),
 			starred: () => post(`${conv}/state`, { starred: true }),
 			spam: () => post(`${conv}/spam`, { spam: true }),
 			trash: () => post(`${conv}/trash`, { trashed: true }),
 			"one message": async () => post("/messages/action", { ids: [`${(await (await device(phone, "/me")).json<{ id: string }>()).id}:1`], action: "restore" }),
-			"spam on the phone": () => fromPhone("/messages/action", { localIds: [1], action: "spam" }),
 			"a draft": async () => (draft = (await v1(owner, "/drafts", { method: "PUT", body: { line: lineId, to: key, body: "Hi" } })).data.id),
 			"a deleted draft": () => v1(owner, `/drafts/${draft}`, { method: "DELETE" }),
 			"a cleared draft": () => v1(owner, "/drafts", { method: "PUT", body: { line: lineId, to: key, body: "" } }),

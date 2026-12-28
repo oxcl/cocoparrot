@@ -1,5 +1,7 @@
 package app.coco.messenger.cloud
 
+import app.coco.messenger.data.Attachment
+import app.coco.messenger.data.Fetch
 import app.coco.core.model.SidebarLine
 import app.coco.core.model.SidebarResponse
 import app.coco.core.push.PushRegistration
@@ -9,7 +11,16 @@ import kotlinx.serialization.Serializable
  * Same normalization as the backend (workers/messenger/src/lib.ts addressKey), so "+1 (555) 123-4567"
  * and "5551234567" are the same conversation.
  */
-fun addressKey(address: String): String {
+fun addressKey(address: String): String =
+  groupOf(address)?.map(::oneKey)?.distinct()?.sorted()?.joinToString(",") ?: oneKey(address)
+
+/** The people of a group conversation, whose address is theirs with commas between; null for one person or a sender name. */
+fun groupOf(address: String): List<String>? =
+  if (',' !in address) null else address.split(',').map { it.trim() }.takeIf { people -> people.all { canReceive(it) || MAIL.matches(it) } }
+
+private val MAIL = Regex("\\S+@\\S+")
+
+private fun oneKey(address: String): String {
   // Same characters as JavaScript's \s (which includes Unicode spaces such as NBSP) plus - ( ) .
   val compact = address.replace(Regex("[\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF\\-().]"), "")
   if (Regex("^\\+?\\d+$").matches(compact)) {
@@ -19,8 +30,8 @@ fun addressKey(address: String): String {
   return compact.lowercase()
 }
 
-/** Whether SMS can go to [address]: a number, not a sender name such as "Google". */
-fun canReceive(address: String): Boolean = address.any { it.isDigit() } && address.none { it.isLetter() }
+/** Whether SMS can go to [address]: a number, not a sender name such as "Google", nor a group (that takes MMS). */
+fun canReceive(address: String): Boolean = address.any { it.isDigit() } && address.none { it.isLetter() || it == ',' }
 
 fun conversationId(lineId: Int, addressKey: String) = "$lineId:$addressKey"
 
@@ -61,6 +72,7 @@ data class UploadMessage(
   val threadId: Long?,
   val subId: Int?,
   val address: String,
+  val sender: String?,
   val body: String,
   val type: Int,
   val date: Long,
@@ -147,6 +159,11 @@ data class CloudMessage(
   val status: String,
   val spam: Boolean,
   val trashed: Boolean,
+  /** Who wrote it, in a group. */
+  val sender: String? = null,
+  /** Only for an MMS of this phone, never from the server. */
+  val attachments: List<Attachment> = emptyList(),
+  val fetch: Fetch? = null,
 )
 
 @Serializable data class PendingSend(val id: String, val body: String, val status: String, val error: String? = null, val createdAt: Long)

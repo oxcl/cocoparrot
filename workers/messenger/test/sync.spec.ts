@@ -30,7 +30,7 @@ describe("same user, several clients", () => {
 		const c0 = (await v1(b.token, "/changes?since=0")).data.cursor;
 
 		// Read on phone A up to the 2nd message.
-		await device(a.token, "/messages/action", { method: "POST", body: JSON.stringify({ localIds: [2], action: "read" }) });
+		await upload(a.token, [incoming(2, k, t0 + 1000, { read: true })]);
 		const ch = (await v1(b.token, `/changes?since=${c0}`)).data;
 		const s = ch.states.find((x: any) => x.addressKey === k);
 		expect(s).toMatchObject({ lineId: a.lineId, readUntil: t0 + 1000 });
@@ -49,17 +49,6 @@ describe("same user, several clients", () => {
 		// ...including the newest message, which the server already knew was read on the phone.
 		await upload(a.token, [incoming(3, k, t0 + 2000, { read: true })]);
 		expect(conv(await list(cookie), k).unread).toBe(1);
-	});
-
-	it("a read reported through /messages/action is not reported again by a later re-upload", async () => {
-		const a = await phoneWithLine("Phone A", 1);
-		const k = unique();
-		const t0 = Date.now() - 60_000;
-		await upload(a.token, [incoming(1, k, t0)]);
-		await device(a.token, "/messages/action", { method: "POST", body: JSON.stringify({ localIds: [1], action: "read" }) });
-		await state(a.token, a.lineId, k, { read: false });
-		await upload(a.token, [incoming(1, k, t0, { read: true })]);
-		expect(conv(await list(a.token), k).unread).toBe(1);
 	});
 
 	it("re-uploading an old sent message doesn't undo 'mark unread'", async () => {
@@ -711,12 +700,40 @@ describe("trash and spam round trips", () => {
 		expect(conv(await list(a.token, "inbox"), k)).toMatchObject({ snippet: "in 1" });
 		await v1(a.token, "/messages/action", { method: "POST", body: { ids: [newest], action: "unspam" } });
 		expect(conv(await list(a.token, "inbox"), k)).toMatchObject({ snippet: "in 2", unread: 2 });
+	});
+});
 
-		// Deleted on the phone itself, restored from the web.
-		await device(a.token, "/messages/action", { method: "POST", body: JSON.stringify({ localIds: [1, 2], action: "delete" }) });
-		expect(conv(await list(a.token, "inbox"), k)).toBeUndefined();
-		await v1(a.token, `${path}/trash`, { method: "POST", body: { trashed: false } });
-		expect(conv(await list(a.token, "inbox"), k)).toBeTruthy();
+describe("MMS", () => {
+	it("keeps a group as one conversation, however its people are written, and says who wrote what", async () => {
+		const a = await phoneWithLine("Phone", 1);
+		const [one, two] = ["5552000001", "5552000002"];
+		const key = `${one},${two}`;
+		const t0 = Date.now() - 60_000;
+		await upload(a.token, [
+			incoming(-1, `+1 (555) 200-0001, +1${two}`, t0, { sender: `+1${one}`, body: "Picture" }),
+			incoming(-2, `${two}, ${one}`, t0 + 1000, { sender: two }),
+			incoming(-3, `+1${one}`, t0 + 2000),
+		]);
+		expect(conv(await list(a.token), key)).toMatchObject({ unread: 2 });
+		expect(conv(await list(a.token), one)).toMatchObject({ unread: 1 });
+		const { data: t } = await threadOf(a.token, a.lineId, key);
+		expect(t.messages.map((m: any) => m.sender)).toEqual([`+1${one}`, two]);
+		expect((await threadOf(a.token, a.lineId, one)).data.messages[0]).not.toHaveProperty("sender");
+		const send = await v1(a.token, "/send", { method: "POST", body: { line: a.lineId, to: t.conversation.address, body: "Hi" } });
+		expect(send).toMatchObject({ status: 400, data: { error: expect.stringContaining("Groups") } });
+		const trash = await v1(a.token, "/messages/action", { method: "POST", body: { ids: [t.messages[1].id], action: "trash" } });
+		expect(trash.data).toEqual({ changed: 1 });
+	});
+
+	it("moves a message to its group once it is downloaded", async () => {
+		const a = await phoneWithLine("Phone", 1);
+		const key = "5552000003,5552000004";
+		const t0 = Date.now() - 60_000;
+		await upload(a.token, [incoming(-1, "+15552000003", t0, { body: "Not downloaded yet" })]);
+		await upload(a.token, [incoming(-1, "+15552000003, +15552000004", t0, { sender: "+15552000003", body: "Picture" })]);
+		const now = await list(a.token);
+		expect(conv(now, "5552000003")).toBeUndefined();
+		expect(conv(now, key)).toMatchObject({ snippet: "Picture", unread: 1 });
 	});
 });
 

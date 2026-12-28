@@ -103,18 +103,20 @@ Response:
 ```
 A **conversation** is identified by `(lineId, addressKey)`. The same contact texting two of your SIMs makes two
 conversations. `addressKey` normalizes formatting: phone numbers keep their last 10 digits, so `+1 (555) 123-4567` and
-`5551234567` are the same conversation. Sender names like `Google` are lower-cased.
+`5551234567` are the same conversation. Sender names like `Google` are lower-cased. A **group** (an MMS to several people) has
+their numbers with commas between as its `address` and, sorted, as its `addressKey`; it can be read, not answered yet (`400`).
 
 ### `GET /conversations/:lineId/:addressKey?before=MS&limit=N&view=trash`
 ```
 { conversation: { id, lineId, line, lineOnline, canSend, canOrganize, address, addressKey, unread, readUntil,
                   starred, pinned, archived, draft },
-  messages: [{ id, date, body, type, fromMe, status: "received"|"sent"|"sending"|"failed", spam, trashed }],
+  messages: [{ id, date, body, sender?, type, fromMe, status: "received"|"sent"|"sending"|"failed", spam, trashed }],
   pending:  [{ id, body, status: "pending"|"sending"|"failed", error, createdAt }],   // queued sends not yet on the phone
   hasMore }
 ```
 Messages are oldest first, up to `limit` (≤ 500, default 100). Page backwards with `before=<date of the first message>`.
 **Reading does not mark anything read.** Call `state` with `{read: true}`. A message `id` is `"<deviceId>:<localId>"`.
+An MMS has a negative `localId`; its pictures stay on the phone, and its `body` says so ("Picture"). `sender` is who wrote it, in a group.
 
 ### `GET /lines`
 Lines you can read: `{ lines: [{ id, name, number, carrier, slot, subId, deviceId, deviceName, online, lastSeenAt, perms }] }`.
@@ -285,7 +287,7 @@ transport isn't `socket` (register it first), `426` when it isn't an upgrade.
 
 ## 6. Planned
 - Webhooks / a live event stream for agents, instead of polling `/changes`.
-- An agent-perspective `GET /conversations?view=inbox&unread=1` shortcut, and MMS.
+- An agent-perspective `GET /conversations?view=inbox&unread=1` shortcut, and sending MMS.
 
 ## Phone-only endpoints (`/api/device`, Coco Auth access token)
 
@@ -313,6 +315,5 @@ not a `ck_` key: `403 session_required`).
 
 `POST /register`, `GET /me`, `PUT /push {transport, token?}` →
 `{ok, pushTransports}`, `GET /push/socket` (WebSocket, §5), `POST /lines {lines:[{subId, slot, number, carrier}]}`,
-`POST /messages {messages:[{localId, subId, threadId, address, body, type, date, read}]}` (idempotent upsert, ≤ 500),
-`POST /messages/action {localIds, action: read|delete|spam}`, `GET /outbox` (claims items for this phone's lines,
+`POST /messages {messages:[{localId, subId, threadId, address, sender?, body, type, date, read}]}` (idempotent upsert, ≤ 500), `GET /outbox` (claims items for this phone's lines,
 each with `subId`), `POST /outbox/:id {status: sent|failed, error?}`, `POST /crash {report}`.

@@ -1,6 +1,6 @@
 import { can, OWNER_ID, permsFor, readableClause, type Perms, type Principal } from "./auth";
 import { HttpError } from "@coco/worker-kit";
-import { addressKey, now, ONLINE_MS, type AppEnv, type Waiter } from "./lib";
+import { addressKey, groupOf, now, ONLINE_MS, type AppEnv, type Waiter } from "./lib";
 import { group, itemPush, dateRange, parse, sidebar, syncPush, view as sidebarView, type SidebarView } from "@coco/items";
 import { pushTo } from "./push";
 import { ITEM_APP, messageItem, queryCondition } from "./search";
@@ -298,6 +298,8 @@ export interface Message {
 	id: string;
 	date: number;
 	body: string;
+	/** Who wrote it, in a group. */
+	sender?: string;
 	type: number;
 	fromMe: boolean;
 	status: "received" | "sent" | "sending" | "failed";
@@ -326,10 +328,10 @@ export async function thread(
 ) {
 	const line = await lineOrThrow(env, p, lineId);
 	const limit = Math.min(Math.max(opts.limit || 100, 1), 500);
-	type Row = { device_id: string; local_id: number; date: number; body: string; type: number; spam: number; deleted: number; address: string };
+	type Row = { device_id: string; local_id: number; date: number; body: string; type: number; spam: number; deleted: number; address: string; sender: string | null };
 	const page = (cond: string, bind: number, lim: number) =>
 		env.DB.prepare(
-			`SELECT device_id, local_id, date, body, type, spam, deleted, address FROM messages
+			`SELECT device_id, local_id, date, body, type, spam, deleted, address, sender FROM messages
 			 WHERE line_id = ? AND address_key = ? AND deleted = ? AND ${cond} ORDER BY date DESC, local_id DESC LIMIT ?`,
 		)
 			.bind(lineId, key, opts.trash ? 1 : 0, bind, lim)
@@ -374,6 +376,7 @@ export async function thread(
 			id: `${m.device_id}:${m.local_id}`,
 			date: m.date,
 			body: m.body,
+			...(m.sender !== null && { sender: m.sender }),
 			type: m.type,
 			fromMe: m.type !== 1,
 			status: statusOf(m.type),
@@ -526,7 +529,7 @@ export async function messageAction(
 	action: "spam" | "unspam" | "trash" | "restore",
 ) {
 	const keys = ids
-		.map((id) => id.match(/^([^:]+):(\d+)$/))
+		.map((id) => id.match(/^([^:]+):(-?\d+)$/))
 		.filter((m): m is RegExpMatchArray => !!m)
 		.map((m) => ({ device: m[1], local: Number(m[2]) }));
 	if (keys.length === 0 || keys.length > 500) throw new ApiError(400, "Expected 1–500 message ids");
@@ -568,6 +571,7 @@ export async function send(
 	const body = input.body?.trim();
 	if (!to || !body) throw new ApiError(400, "Expected { line, to, body }");
 	if (body.length > 5000) throw new ApiError(413, "Message too long");
+	if (groupOf(to)) throw new ApiError(400, "Groups can be read, but not answered yet");
 	const key = addressKey(to);
 	const lines = (await listLines(env, p)).filter((l) => l.perms.send);
 	let lineId = input.line;
@@ -794,7 +798,7 @@ export async function notifyIncoming(
 	env: AppEnv,
 	lineId: number,
 	fromDevice: string,
-	messages: { localId: number; address: string; body: string; date: number }[],
+	messages: { localId: number; address: string; sender: string | null; body: string; date: number }[],
 ) {
 	if (!messages.length) return;
 	const phones = await phonesThatCanRead(env, lineId, fromDevice);
@@ -804,7 +808,7 @@ export async function notifyIncoming(
 		.first<{ label: string | null; number: string | null; slot: number | null }>();
 	for (const m of messages.slice(-5)) {
 		const item = messageItem(
-			{ device_id: fromDevice, local_id: m.localId, line_id: lineId, address: m.address, address_key: addressKey(m.address), body: m.body, type: 1, date: m.date },
+			{ device_id: fromDevice, local_id: m.localId, line_id: lineId, address: m.address, address_key: addressKey(m.address), sender: m.sender, body: m.body, type: 1, date: m.date },
 			line ? lineName(line) : "",
 			true,
 		);

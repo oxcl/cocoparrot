@@ -70,9 +70,9 @@
             </intent-filter>
         </receiver>
 
-        <!-- Incoming MMS: required for the SMS role; MMS isn't supported yet. -->
+        <!-- The notice of an incoming MMS (only delivered to the default SMS app). -->
         <receiver
-            android:name=".sms.MmsDeliverReceiver"
+            android:name=".mms.MmsDeliverReceiver"
             android:exported="true"
             android:permission="android.permission.BROADCAST_WAP_PUSH">
             <intent-filter>
@@ -80,6 +80,19 @@
                 <data android:mimeType="application/vnd.wap.mms-message" />
             </intent-filter>
         </receiver>
+
+        <receiver android:name=".mms.MmsDownloadedReceiver" android:exported="false" />
+
+        <!-- Android's MMS service writes what it downloads into a file of ours; a viewer reads one attachment. -->
+        <provider
+            android:name=".mms.MmsFiles"
+            android:authorities="${applicationId}.mms"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/mms_files" />
+        </provider>
 
         <!-- "Respond via message" from the phone app's incoming-call screen. -->
         <service
