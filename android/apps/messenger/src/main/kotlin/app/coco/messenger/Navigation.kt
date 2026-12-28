@@ -27,6 +27,14 @@ import app.coco.messenger.ui.screens.ConversationView
 import app.coco.messenger.ui.screens.HomeScreen
 import app.coco.messenger.ui.screens.SettingsScreen
 
+/**
+ * Closes [page], if it is the one on top. While it slides away it can still be tapped: a second time must not take the page
+ * below with it, nor the last one, without which NavDisplay crashes.
+ */
+internal fun <T> MutableList<T>.close(page: T) {
+  if (size > 1 && last() == page) removeAt(lastIndex)
+}
+
 @Composable
 fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: () -> Unit) {
   val backStack = rememberNavBackStack(Conversations)
@@ -48,14 +56,13 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
     }
   }
 
-  val back: () -> Unit = { backStack.removeLastOrNull() }
   val openHit: (CocoItem) -> Unit = { hit ->
     val r = SmsRef.of(context, hit)
     backStack.add(Chat(r.lineId, r.addressKey, r.address))
   }
   NavDisplay(
     backStack = backStack,
-    onBack = back,
+    onBack = { backStack.close(backStack.last()) },
     entryProvider = entryProvider {
       entry<Conversations> {
         HomeScreen(
@@ -80,7 +87,7 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
         // Without an account there are no lines: one left open from before is this phone's chat with that contact.
         ConversationView(
           if (registered) key.lineId else PHONE, key.addressKey, key.address,
-          onClose = back, onSettings = { backStack.add(Settings) }, onSetUp = { backStack.add(SetUp) }, trash = key.trash,
+          onClose = { backStack.close(key) }, onSettings = { backStack.add(Settings) }, onSetUp = { backStack.add(SetUp) }, trash = key.trash,
         )
       }
       entry<NewMessage> { key ->
@@ -88,19 +95,19 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
           initialAddress = key.address,
           initialBody = key.body,
           initialLine = key.lineId,
-          onBack = back,
+          onBack = { backStack.close(key) },
           onSent = { lineId, addressKey, address ->
-            backStack.removeLastOrNull()
+            backStack.close(key)
             backStack.add(Chat(lineId, addressKey, address))
           },
         )
       }
-      entry<SetUp> { SetUpPage(onboarding, onClose = back) }
-      entry<AddPhone> { AddPhoneScreen(onBack = back) }
-      entry<Settings> { SettingsScreen(onBack = back, onAccount = { backStack.add(Account) }) }
+      entry<SetUp> { SetUpPage(onboarding, onClose = { backStack.close(SetUp) }) }
+      entry<AddPhone> { AddPhoneScreen(onBack = { backStack.close(AddPhone) }) }
+      entry<Settings> { SettingsScreen(onBack = { backStack.close(Settings) }, onAccount = { backStack.add(Account) }) }
       entry<Account> {
         AccountPage(
-          onboarding, onBack = back, what = KEPT_HERE,
+          onboarding, onBack = { backStack.close(Account) }, what = KEPT_HERE,
           onSignOut = { remove -> Cloud.disconnect(context, remove) },
           unsent = { Cloud.changes.value.isNotEmpty() },
         )
