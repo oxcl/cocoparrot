@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 
 private const val CLOUDFLARE = "cloudflare"
 private const val CHATGPT = "chatgpt"
+private const val LLM = "llm"
 private const val OWN = "own"
 private const val OFF = "off"
 private const val BY_HAND = "by hand"
@@ -113,7 +114,7 @@ private fun AiChoicePage(sync: CloudSync, part: AiPart, onBack: (() -> Unit)?, o
   // Where a name of its own stands for the address.
   fun isRouter(choice: AiChoice.Own) = part == AiPart.Decide && choice.isOpenRouter
   var picked by rememberSaveable(part) {
-    mutableStateOf(when (now) { null -> if (part == AiPart.Search) CHATGPT else CLOUDFLARE; AiChoice.Cloudflare -> CLOUDFLARE; AiChoice.ChatGpt -> CHATGPT; AiChoice.Off -> OFF; is AiChoice.Own -> if (isRouter(now)) OPENROUTER else OWN; AiChoice.ByHand -> BY_HAND; AiChoice.Exa -> EXA; AiChoice.TinyFish -> TINYFISH })
+    mutableStateOf(when (now) { null -> if (part == AiPart.Search) CHATGPT else CLOUDFLARE; AiChoice.Cloudflare -> CLOUDFLARE; AiChoice.ChatGpt -> CHATGPT; AiChoice.Llm -> LLM; AiChoice.Off -> OFF; is AiChoice.Own -> if (isRouter(now)) OPENROUTER else OWN; AiChoice.ByHand -> BY_HAND; AiChoice.Exa -> EXA; AiChoice.TinyFish -> TINYFISH })
   }
   var url by rememberSaveable(part) { mutableStateOf(own?.takeUnless(::isRouter)?.url.orEmpty()) }
   var model by rememberSaveable(part) { mutableStateOf(own?.takeUnless(::isRouter)?.model.orEmpty()) }
@@ -158,6 +159,11 @@ private fun AiChoicePage(sync: CloudSync, part: AiPart, onBack: (() -> Unit)?, o
       },
       selected = picked == OWN, onClick = { if (picked == OPENROUTER) key = ""; picked = OWN },
     )
+    val writer = state.ai?.text
+    if (part == AiPart.Decide && writer != AiChoice.Off) ChoiceCard(
+      "Your AI for reading and writing", (if (writer != null) "${writer.title} answers here too. " else "It answers here too. ") + "Slower than a decision model, and it uses more of your plan.",
+      selected = picked == LLM, onClick = { picked = LLM },
+    )
     ChoiceCard(part.none, "You can turn it on later, here in Coco Hub.", selected = picked == OFF, onClick = { picked = OFF })
     val engine = when (picked) { EXA -> AiChoice.Exa; TINYFISH -> AiChoice.TinyFish; else -> null }
     // The key that is there is for that address, or that search engine, only.
@@ -192,7 +198,7 @@ private fun AiChoicePage(sync: CloudSync, part: AiPart, onBack: (() -> Unit)?, o
           else -> {
             sent = true
             chatGpt.stop() // its last error, too
-            sync.setAi(part, when (picked) { CLOUDFLARE -> AiChoice.Cloudflare; CHATGPT -> AiChoice.ChatGpt; OFF -> AiChoice.Off; OPENROUTER -> AiChoice.Own(AiChoice.OPENROUTER, routed); BY_HAND -> AiChoice.ByHand; else -> engine ?: AiChoice.Own(url, model) }, if ((picked == OWN || picked == OPENROUTER || engine != null) && !keeps) key else null)
+            sync.setAi(part, when (picked) { CLOUDFLARE -> AiChoice.Cloudflare; CHATGPT -> AiChoice.ChatGpt; LLM -> AiChoice.Llm; OFF -> AiChoice.Off; OPENROUTER -> AiChoice.Own(AiChoice.OPENROUTER, routed); BY_HAND -> AiChoice.ByHand; else -> engine ?: AiChoice.Own(url, model) }, if ((picked == OWN || picked == OPENROUTER || engine != null) && !keeps) key else null)
           }
         }
       },

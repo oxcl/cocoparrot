@@ -325,7 +325,12 @@ For decisions, `decidesOf` in `decide.ts` goes by `DECIDE_URL`: `cloudflare` is 
 tokens beyond the free share, some 300 tokens a text), `off`, or an address with `DECIDE_MODEL` and the secret `DECIDE_KEY`. OpenRouter
 (`https://openrouter.ai/api/v1`, Jev is `typesafe/jev-1.16`) and an address that ends in `/systemone` (TypeSafe itself) are asked in the
 format "System One", as Workers AI is; any other address as OpenAI's `/decisions`. Not set, it is Cloudflare unless `AI_URL` is `off`.
-A ChatGPT plan can't be used for it: OpenAI answers decisions only for an API key.
+A ChatGPT plan has no decision model: OpenAI answers `/decisions` only for an API key.
+
+`llm`, also when nothing is set and there is no Workers AI: the language model that answers in text does it (`llm-decide.ts`), a ChatGPT plan
+too. It is made to call a tool with a percentage per question. If it can't or answers something unusable it is asked twice more in
+words, 15 s in all, and the JSON is found in whatever it wrote: Markdown, sentences, thoughts, trailing commas. An answer that isn't
+complete doesn't count.
 
 **ChatGPT** (`chatgpt.ts`): `chatgpt.com/backend-api`, the way OpenAI's Codex uses a plan: `/codex/responses` (always streamed, model
 `gpt-6-luna`, for `work` `gpt-6.2-sol` where the plan has it, no token limit and no temperature, both are refused) and `/transcribe`. Neither is a public API: OpenAI may change

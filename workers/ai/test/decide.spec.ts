@@ -11,8 +11,9 @@ const systemOne = { state: "You won!", questions: { spam: { type: "noul", instru
 
 describe("decisions", () => {
 	it("are Cloudflare's until somebody else is chosen or AI is off", () => {
-		expect(decidesOf({})).toBe("cloudflare");
-		expect(decidesOf({ AI_URL: "chatgpt" })).toBe("cloudflare");
+		const AI = { run: vi.fn() } as never;
+		expect(decidesOf({ AI })).toBe("cloudflare");
+		expect(decidesOf({ AI, AI_URL: "chatgpt" })).toBe("cloudflare");
 		expect(decidesOf({ AI_URL: "off" })).toBe("off");
 		expect(decidesOf({ AI_URL: "off", DECIDE_URL: "cloudflare" })).toBe("cloudflare");
 		expect(decidesOf({ DECIDE_URL: "off" })).toBe("off");

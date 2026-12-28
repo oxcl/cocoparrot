@@ -53,6 +53,9 @@ sealed interface AiChoice {
   /** Workers AI, on the person's Cloudflare account. */
   data object Cloudflare : AiChoice
 
+  /** The language model of [AiPart.Text]. Only for deciding. */
+  data object Llm : AiChoice
+
   /** The person's ChatGPT plan, as Codex uses it. */
   data object ChatGpt : AiChoice
 
@@ -78,6 +81,7 @@ sealed interface AiChoice {
     get() = when (this) {
       Off -> "Off"
       Cloudflare -> "Cloudflare's AI"
+      Llm -> "The AI for reading and writing"
       ChatGpt -> "ChatGPT"
       is Own -> if (isOpenRouter) "OpenRouter" else host
       Exa -> "Exa"
@@ -108,7 +112,11 @@ data class AiSetting(val text: AiChoice? = null, val ownVoice: AiChoice? = null,
 
   /** As the server sees it (decide.ts): Cloudflare unless there is to be no AI. */
   val decide: AiChoice?
-    get() = ownDecide ?: text?.let { if (it == AiChoice.Off) it else AiChoice.Cloudflare }
+    get() = when (ownDecide) {
+      null -> text?.let { if (it == AiChoice.Off) it else AiChoice.Cloudflare }
+      AiChoice.Llm -> if (text == AiChoice.Off) AiChoice.Off else AiChoice.Llm
+      else -> ownDecide
+    }
 
   operator fun get(part: AiPart) = when (part) {
     AiPart.Text -> text

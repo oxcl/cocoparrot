@@ -31,6 +31,9 @@ export const MAX_DECIDE_CHARS = AI_LIMITS.maxDecideChars;
 export const MAX_QUESTIONS = AI_LIMITS.maxQuestions;
 /** Somebody waits for a notification meanwhile. */
 export const DECIDE_TIMEOUT_MS = 6_000;
+/** A language model in its place: all tries together, and how many. */
+export const LLM_DECIDE_MS = 15_000;
+export const LLM_DECIDE_TRIES = 3;
 
 export const MAX_STEP_CHARS = AI_LIMITS.maxStepChars;
 export const MAX_STEP_TOOLS = AI_LIMITS.maxStepTools;

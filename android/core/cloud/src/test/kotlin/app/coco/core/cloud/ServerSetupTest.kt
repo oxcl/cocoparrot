@@ -180,6 +180,17 @@ class ServerSetupTest {
     assertTrue("""{"type":"inherit","name":"AI_KEY"}""" in cloudflare.settings.getValue("coco-ai"))
   }
 
+  @Test fun theLanguageModelDecides_whenItIsChosen_andThereIsOne() = runTest {
+    for (w in listOf("auth", "push")) workers["coco-$w"] = made(w, 2)
+    workers["coco-ai"] = made("ai", 2)
+    assertEquals(AiChoice.Cloudflare, setup().ai().decide)
+    setup().setAi("push", AiPart.Decide, AiChoice.Llm, null) {}
+    assertTrue(""""name":"DECIDE_URL","text":"llm"""" in cloudflare.settings.getValue("coco-ai"))
+    workers["coco-ai"] = made("ai", 2).dropLast(1) + """,{"type":"plain_text","name":"DECIDE_URL","text":"llm"}]"""
+    assertEquals(AiChoice.Llm, setup().ai().decide)
+    assertEquals(AiChoice.Off, setup().ai().with(AiPart.Text, AiChoice.Off).decide)
+  }
+
   @Test fun searchGoesWithChatGpt_orHasAKeyOfItsOwn() = runTest {
     for (w in listOf("auth", "push")) workers["coco-$w"] = made(w, 2)
     fun ai(vararg vars: Pair<String, String?>) {

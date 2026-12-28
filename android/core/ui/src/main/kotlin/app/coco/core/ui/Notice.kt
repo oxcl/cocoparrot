@@ -17,13 +17,14 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Something the person should know, on a pale card with the button that settles it: in the accent's tint, or in a [tone]
- * when it warns (amber) or says that something is wrong (red).
+ * when it warns (amber) or says that something is wrong (red). [points] are a list with bullets under the [text].
  */
 @Composable
 fun NoticeCard(
   title: String,
   modifier: Modifier = Modifier,
   text: String? = null,
+  points: List<String> = emptyList(),
   tone: Tone? = null,
   icon: ImageVector? = null,
   action: String? = null,
@@ -37,6 +38,12 @@ fun NoticeCard(
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium)
+        points.forEach {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("•", style = MaterialTheme.typography.bodyMedium)
+            Text(it, style = MaterialTheme.typography.bodyMedium)
+          }
+        }
         if (action != null) SecondaryButton(onAction, Modifier.padding(top = 8.dp)) { Text(action) }
       }
     }

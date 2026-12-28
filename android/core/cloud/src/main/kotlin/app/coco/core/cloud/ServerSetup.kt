@@ -125,6 +125,7 @@ class ServerSetup(
       OFF -> AiChoice.Off
       CLOUDFLARE -> AiChoice.Cloudflare
       CHATGPT -> AiChoice.ChatGpt
+      LLM -> AiChoice.Llm
       EXA -> AiChoice.Exa
       TINYFISH -> AiChoice.TinyFish
       else -> AiChoice.Own(url, vars[part.model].orEmpty())
@@ -147,6 +148,7 @@ class ServerSetup(
       AiChoice.Off -> listOf(text(part.url, OFF))
       AiChoice.Cloudflare -> listOf(text(part.url, CLOUDFLARE))
       AiChoice.ChatGpt -> listOf(text(part.url, CHATGPT))
+      AiChoice.Llm -> listOf(text(part.url, LLM))
       AiChoice.Exa -> listOf(text(part.url, EXA))
       AiChoice.TinyFish -> listOf(text(part.url, TINYFISH))
       AiChoice.ByHand -> emptyList()
@@ -406,6 +408,7 @@ class ServerSetup(
     const val OFF = "off"
     const val CLOUDFLARE = "cloudflare"
     const val CHATGPT = "chatgpt"
+    const val LLM = "llm"
     const val EXA = "exa"
     const val TINYFISH = "tinyfish"
     /** A key of OpenCode Go that somebody put on the server. */

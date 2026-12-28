@@ -96,13 +96,14 @@ fun messengerOnboarding(context: Context) = Onboarding(
  * What to do when the phone holds back an app that didn't come from its own store. From Android 13 on that is "restricted settings";
  * some makers have switches of their own besides. Null where nothing is known to be in the way.
  */
-private fun blockedNote(maker: String = Build.MANUFACTURER, sdk: Int = Build.VERSION.SDK_INT): String? {
-  val restricted = "tap ⋮ at the top and choose “Allow restricted settings”"
-  return when (maker.lowercase()) {
-    "xiaomi", "redmi", "poco" -> "On Xiaomi, Redmi and POCO phones: open app info, " + (if (sdk >= 33) "$restricted if it is there. Then " else "") + "allow everything about SMS under “App permissions” and “Other permissions”."
-    "oppo", "realme", "oneplus", "vivo", "iqoo", "huawei", "honor" -> "If nothing happens, open app info" + (if (sdk >= 33) ", $restricted if it is there," else "") + " and allow SMS under “Permissions”."
-    else -> if (sdk >= 33) "If Android says that the setting is restricted, open app info, $restricted." else null
+private fun unblocking(maker: String = Build.MANUFACTURER, sdk: Int = Build.VERSION.SDK_INT): List<String>? {
+  val steps = when (maker.lowercase()) {
+    "xiaomi", "redmi", "poco" -> listOf("Under “App permissions”, allow SMS", "Under “Other permissions”, allow everything about SMS")
+    "oppo", "realme", "oneplus", "vivo", "iqoo", "huawei", "honor" -> listOf("Under “Permissions”, allow SMS")
+    else -> emptyList()
   }
+  if (steps.isEmpty() && sdk < 33) return null
+  return listOf("Open app info") + listOfNotNull("Tap ⋮ at the top, then “Allow restricted settings”, if it is there".takeIf { sdk >= 33 }) + steps
 }
 
 @Composable
@@ -110,7 +111,7 @@ private fun DefaultSmsScreen(onNext: () -> Unit) {
   val context = LocalContext.current
   val question = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (ForSmsApp.granted(context)) onNext() }
   PromptScreen("Make Coco your SMS app", "To receive and send texts, Coco needs to be your default SMS app.") {
-    blockedNote()?.let { NoticeCard("Your phone may block this", text = it, icon = Icons.Outlined.Info) }
+    unblocking()?.let { NoticeCard("If your phone blocks this", points = it, icon = Icons.Outlined.Info) }
     PrimaryButton({ question.launch(ForSmsApp.page!!(context)) }, Modifier.fillMaxWidth()) { Text("Set as default SMS app") }
     SecondaryButton({ context.startActivity(appSettings(context)) }, Modifier.fillMaxWidth()) { Text("Open app info") }
   }
