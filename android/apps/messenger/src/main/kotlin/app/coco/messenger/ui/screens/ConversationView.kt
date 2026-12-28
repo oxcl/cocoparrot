@@ -99,6 +99,7 @@ import app.coco.messenger.cloud.hasLines
 import app.coco.messenger.cloud.CloudMessage
 import app.coco.messenger.cloud.StateRequest
 import app.coco.messenger.cloud.canReceive
+import app.coco.messenger.cloud.groupOf
 import app.coco.messenger.cloud.withoutResent
 import app.coco.messenger.data.contactName
 import app.coco.messenger.notify.MessengerItems
@@ -228,7 +229,7 @@ fun ConversationView(
   val views by Cloud.sidebar.sidebar.collectAsStateWithLifecycle()
   // Which of the own lines it is on, for someone with more than one; that its phone is offline, for everyone.
   val ownLine = conv?.let { listOfNotNull(it.line.takeIf { views?.hasLines == true }, "phone offline".takeIf { _ -> !it.lineOnline }).joinToString(" · ") }
-  val subtitle = listOfNotNull(number.takeIf { it != title }, ownLine?.ifEmpty { null }).joinToString("\n")
+  val subtitle = listOfNotNull((groupOf(number)?.joinToString(", ") ?: number).takeIf { it != title }, ownLine?.ifEmpty { null }).joinToString("\n")
   val messages = current?.messages.orEmpty()
   // Chrome-style translation of what the other side wrote (core:ai): the bar asks, the bubbles show the answer.
   val received = remember(messages) { messages.filter { !it.fromMe && it.text.isNotBlank() }.map { it.text } }

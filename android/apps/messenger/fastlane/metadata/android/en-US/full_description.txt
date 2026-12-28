@@ -1,0 +1,31 @@
+Coco Messenger replaces your phone's SMS app. It works right after installing, without an account, ads or tracking. Your texts stay in Android's own message database.
+
+<b>Messages</b>
+<ul>
+<li>SMS and MMS: pictures, and group conversations you can answer</li>
+<li>See at a glance whether a message is being sent, was sent or failed, and send a failed one again</li>
+<li>Star, pin and archive conversations; report spam to keep it out of the inbox</li>
+<li>Search by words, contact or date</li>
+<li>Drafts are kept until you finish them</li>
+<li>Emoji with search and skin tones</li>
+<li>Reply from the notification</li>
+<li>Shows which SIM card a message belongs to, for phones with two</li>
+<li>Light and dark</li>
+</ul>
+
+<b>Your own server, if you want one</b>
+Sync is optional and off until you set it up. The app can put a small server on your own Cloudflare account, using the companion app Coco Hub. Then you can:
+<ul>
+<li>read and send texts in the browser, through your phone</li>
+<li>see the texts of several phones in one inbox</li>
+<li>have messages translated, by the AI you choose</li>
+</ul>
+With sync on, your messages are stored on that server, and what is translated goes to the AI you chose. The developer runs no server for you and receives none of your messages. Cloudflare is a commercial service with a free plan; its server software is not free software.
+
+<b>Permissions</b>
+To receive and send texts, it has to be your default SMS app. Contacts are used to show names instead of numbers, and names never leave the phone. The Phone permission tells your SIM cards apart.
+
+<b>Good to know</b>
+MMS depends on your carrier. RCS chats are not supported: Android gives other apps no access to them.
+
+Free software under the GNU GPL v3.
