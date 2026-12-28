@@ -8,6 +8,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
 import android.util.Log
 import app.coco.messenger.cloud.CloudConfig
@@ -36,6 +37,8 @@ data class SmsMessage(
   val attachments: List<Attachment> = emptyList(),
   /** An MMS that isn't downloaded. */
   val fetch: Fetch? = null,
+  /** The other phone has it, as far as its network said so. */
+  val delivered: Boolean = false,
 ) {
   val isIncoming get() = type == Sms.MESSAGE_TYPE_INBOX
 }
@@ -46,7 +49,7 @@ class SmsRepository(context: Context) {
   private val resolver = app.contentResolver
   private val mms = MmsStore(app)
 
-  private val projection = arrayOf(Sms._ID, Sms.THREAD_ID, Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.TYPE, Sms.READ, Sms.SUBSCRIPTION_ID)
+  private val projection = arrayOf(Sms._ID, Sms.THREAD_ID, Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.TYPE, Sms.READ, Sms.SUBSCRIPTION_ID, Sms.STATUS)
   private val basicProjection = projection.copyOfRange(0, 7)
 
   /** Emits once immediately and again whenever one of the databases changes. */
@@ -137,6 +140,11 @@ class SmsRepository(context: Context) {
     resolver.update(uri(id), ContentValues().apply { put(Sms.TYPE, type) }, null, null)
   }
 
+  /** What the network said about the way to the other phone. */
+  fun setDelivery(id: Long, status: Int) {
+    resolver.update(uri(id), ContentValues().apply { put(Sms.STATUS, status) }, null, null)
+  }
+
   /** Marks the given messages read; returns the ids that changed. */
   fun markRead(ids: Collection<Long>): List<Long> {
     val unread = messagesByIds(ids).filter { !it.read }.map { it.id }
@@ -163,9 +171,11 @@ class SmsRepository(context: Context) {
     // Row ids aren't AUTOINCREMENT: the next message can reuse this one, so make sure it gets uploaded.
     val config = CloudConfig(app)
     if (id < 0) {
-      if (config.lastUploadedMmsId <= id) config.lastUploadedMmsId = id + 1
-    } else if (config.lastUploadedId >= id) config.lastUploadedId = id - 1
+      if (config.lastUploadedMmsId <= id) config.lastUploadedMmsId = maxOf(config.lastUploadedMmsId, -highestId(Mms.CONTENT_URI))
+    } else if (config.lastUploadedId >= id) config.lastUploadedId = minOf(config.lastUploadedId, highestId(Sms.CONTENT_URI))
   }
+
+  private fun highestId(of: Uri): Long = resolver.query(of, arrayOf(Sms._ID), null, null, "${Sms._ID} DESC LIMIT 1")?.use { if (it.moveToFirst()) it.getLong(0) else 0 } ?: 0
 
   private fun uri(id: Long) = ContentUris.withAppendedId(Sms.CONTENT_URI, id)
 
@@ -198,6 +208,7 @@ class SmsRepository(context: Context) {
         type = getInt(5),
         read = getInt(6) != 0,
         subId = if (columnCount > 7 && !isNull(7)) getInt(7) else -1,
+        delivered = columnCount > 8 && !isNull(8) && getInt(8) == Sms.STATUS_COMPLETE,
       )
     }
     return out

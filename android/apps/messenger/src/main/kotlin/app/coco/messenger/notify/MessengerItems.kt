@@ -1,11 +1,20 @@
 package app.coco.messenger.notify
 
+import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.widget.Toast
 import android.content.Intent
+import androidx.compose.ui.graphics.toArgb
+import app.coco.core.common.OneTimeCode
+import app.coco.core.common.copyToClipboard
+import app.coco.core.items.text
+import app.coco.core.ui.Accents
+import app.coco.core.ui.Looks
 import app.coco.core.ai.PushTranslation
 import app.coco.core.ai.replyText
 import app.coco.core.items.CocoItem
@@ -31,6 +40,9 @@ import app.coco.messenger.cloud.canAnswer
 import app.coco.messenger.cloud.conversationId
 import app.coco.messenger.data.Contacts
 import app.coco.messenger.data.PHONE
+import app.coco.messenger.data.PhoneState
+import app.coco.messenger.data.PrefsStore
+import app.coco.messenger.data.Reminder
 import app.coco.messenger.data.SmsMessage
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
@@ -60,9 +72,11 @@ object MessengerItems {
         smallIcon = R.drawable.ic_stat_message,
         actions = MessengerItemActions,
         peek = PeekActivity::class.java,
-        color = MessengerBrand.notificationColor,
+        color = (Accents.choices[Looks.current.value.accent] ?: MessengerBrand.accent).light.toArgb(),
         conversation = true,
         canReply = { canAnswer(it.dataString("address") ?: it.who) },
+        channelOf = { c, item -> ownChannel(c, SmsRef.of(c, item).addressKey) },
+        copyCode = { PrefsStore.current.value.copyButton },
       ),
     )
     CocoNotifier.channel(context, CHANNEL_SYNC, context.getString(R.string.channel_sync), NotificationManager.IMPORTANCE_MIN)
@@ -74,9 +88,10 @@ object MessengerItems {
    */
   fun notify(context: Context, sms: CocoItem) {
     val item = named(context, sms)
-    CocoNotifier.show(context, item)
-    Cloud.notifyChanged()
     val ref = SmsRef.of(context, item)
+    if (PhoneState.get(context).looks.value[ref.addressKey]?.isMuted() != true) CocoNotifier.show(context, item)
+    if (PrefsStore.current.value.copyCodes) OneTimeCode.find(item.text)?.let { copyToClipboard(context, it) }
+    Cloud.notifyChanged()
     // An "always translate" rule for this contact or language: the notification is replaced by its translation.
     if (Cloud.registered.value) {
       PushFollowUp.launch(context) {
@@ -91,6 +106,42 @@ object MessengerItems {
       }
     }
   }
+
+  /** The message the person wanted to be told of again, as if it came now. */
+  fun remind(context: Context, r: Reminder) = CocoNotifier.show(
+    context,
+    CocoItem(
+      app = SMS_APP, id = "reminder:${r.key}:${r.date}", container = if (r.line == PHONE) "" else "${r.line}", thread = conversationId(r.line, r.key), date = System.currentTimeMillis(),
+      title = "Reminder: ${Contacts.nameOf(context, r.address)}", who = "Reminder: ${Contacts.nameOf(context, r.address)}", snippet = r.body, unread = true,
+      data = buildJsonObject {
+        put("lineId", r.line)
+        put("addressKey", r.key)
+        put("address", r.address)
+      },
+    ),
+  )
+
+  // ---------- Sound and vibration of one chat ----------
+
+  private fun channelId(key: String) = "chat:$key"
+
+  /** The channel of a chat with a sound of its own, null for one that sounds as every other. */
+  fun ownChannel(context: Context, key: String): String? = context.getSystemService(NotificationManager::class.java).getNotificationChannel(channelId(key))?.id
+
+  /** Android keeps the sound and the vibration of notifications, so it has the page to choose them on. */
+  fun chooseSound(context: Context, key: String, name: String) {
+    if (ownChannel(context, key) == null) {
+      val manager = context.getSystemService(NotificationManager::class.java)
+      manager.createNotificationChannelGroup(NotificationChannelGroup("chats", "Chats"))
+      manager.createNotificationChannel(NotificationChannel(channelId(key), name, NotificationManager.IMPORTANCE_HIGH).apply { group = "chats" })
+    }
+    context.startActivity(
+      Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, channelId(key))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+  }
+
+  fun usualSound(context: Context, key: String) = context.getSystemService(NotificationManager::class.java).deleteNotificationChannel(channelId(key))
 
   /** The conversation (its contact) that is on screen, if any. */
   @Volatile var onScreen: String? = null
@@ -192,7 +243,7 @@ object MessengerItemActions : ItemActions {
         // Remembered in the chat ("Remember my choice"): the reply goes out translated as well.
         val body = if (!Cloud.registered.value) typed
         else replyText(typed, Cloud.api(context).translate, Cloud.translation, Cloud.sentTranslations, "sms:${r.addressKey}")
-        if (r.local) Cloud.sendHere(context, r.address, body, emptyList(), r.subId)
+        if (r.local || Cloud.isOwn(context, r.line)) Cloud.sendHere(context, r.address, body, emptyList(), SimLines.subIdFor(context, r.line)?.takeIf { it >= 0 } ?: Cloud.answerSim(context, r.line, r.addressKey, wroteTo = r.subId.takeIf { it >= 0 }))
         else Cloud.sendLater(context, r.lineId, r.address, body)
         // Replying reads the whole conversation (the server does the same for a send through it).
         Cloud.setState(context, r.line, r.addressKey, StateRequest(read = true))

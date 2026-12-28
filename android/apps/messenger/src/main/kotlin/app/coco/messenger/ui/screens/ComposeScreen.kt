@@ -2,7 +2,6 @@ package app.coco.messenger.ui.screens
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,11 +22,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Contacts
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
@@ -38,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.items.FilterContact
 import app.coco.core.onboarding.rememberAccess
+import app.coco.core.ui.ChipRow
+import app.coco.core.ui.ChoiceChip
 import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoTheme
@@ -70,11 +68,16 @@ import app.coco.messenger.cloud.addressKey
 import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.cloud.contactSuggestions
 import app.coco.messenger.data.PHONE
+import app.coco.messenger.data.PrefsStore
 import app.coco.messenger.data.contactName
 import app.coco.messenger.sms.Scheduled
 import app.coco.messenger.ui.ForContacts
+import app.coco.messenger.ui.ForSims
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+/** A SIM card, or a line of the account, a message can go from. */
+private data class From(val id: Int, val name: String, val number: String? = null)
 
 private fun Line.label() = "$name · $deviceName" + if (online) "" else " (offline)"
 
@@ -100,20 +103,29 @@ fun ComposeScreen(
   var people by rememberSaveable { mutableStateOf(initialAddress.split(',').map { it.trim() }.filter { it.isNotEmpty() }) }
   var typed by rememberSaveable { mutableStateOf("") }
   var body by rememberSaveable { mutableStateOf(initialBody) }
-  var lineId by rememberSaveable { mutableIntStateOf(initialLine) }
+  val prefs by PrefsStore.current.collectAsStateWithLifecycle()
+  // Where it can go from: the lines of the account, or this phone's SIM cards. Picked, or suggested; with more than one and neither, it is asked.
+  var sims by remember { mutableStateOf(SimLines.discover(context)) }
+  val from = if (registered) lines.map { From(it.id, it.label()) } else sims.map { From(it.subId, it.title(), it.number) }
+  var picked by rememberSaveable(registered) { mutableStateOf(initialLine.takeIf { registered && it >= 0 }) }
+  var suggested by remember(registered) { mutableStateOf<Int?>(null) }
+  val chosen = (picked ?: suggested)?.takeIf { id -> from.any { it.id == id } } ?: from.singleOrNull()?.id
+  val lineId = if (registered) chosen ?: -1 else PHONE
+  val sim = chosen.takeIf { !registered }
+  var askingFrom by rememberSaveable { mutableStateOf(false) }
+  var sendAt by rememberSaveable { mutableStateOf<Long?>(null) }
+  var goOn by rememberSaveable { mutableStateOf(false) }
   var busy by rememberSaveable { mutableStateOf(false) }
   var gone by rememberSaveable { mutableStateOf(false) }
   val pictures = rememberPickedPictures()
   val toField = remember { FocusRequester() }
 
   LaunchedEffect(registered) { if (registered) runCatching { Cloud.refreshLines(context) } }
-  // Default: this phone's own first SIM, else any online line.
-  LaunchedEffect(lines, registered) {
-    if (!registered) lineId = PHONE
-    else if (lines.none { it.id == lineId }) {
-      lineId = lines.firstOrNull { SimLines.subIdFor(context, it.id) != null }?.id
-        ?: lines.firstOrNull { it.online }?.id ?: lines.firstOrNull()?.id ?: -1
-    }
+  LaunchedEffect(people, registered, lines, sims) {
+    val key = addressKey(people.joinToString(", "))
+    suggested = if (!registered) Cloud.newSim(context, key)
+    else Cloud.lists.value.values.flatMap { it.items }.firstOrNull { it.addressKey == key && lines.any { l -> l.id == it.lineId } }?.lineId
+      ?: PrefsStore.current.value.newSim?.let { SimLines.lineFor(context, it) }
   }
   LaunchedEffect(Unit) { if (people.isEmpty()) toField.requestFocus() }
 
@@ -146,6 +158,11 @@ fun ComposeScreen(
       toField.requestFocus()
       return
     }
+    if (chosen == null && from.size > 1) {
+      askingFrom = true
+      sendAt = at
+      return
+    }
     if (registered && lines.none { it.id == lineId }) {
       Toast.makeText(context, "You can't send from any line yet", Toast.LENGTH_LONG).show()
       return
@@ -154,7 +171,7 @@ fun ComposeScreen(
     val address = people.joinToString(", ")
     scope.launch {
       runCatching {
-        if (at == null) Cloud.send(context, lineId, address, body.trim(), pictures.uris) else Scheduled.add(context, lineId, address, body.trim(), pictures.uris, at)
+        if (at == null) Scheduled.sendNow(context, lineId, address, body.trim(), pictures.uris, sim) else Scheduled.add(context, lineId, address, body.trim(), pictures.uris, at, sim)
       }.onSuccess {
         gone = true
         if (at != null && initialBody.isNotBlank()) Cloud.saveDraft(context, lineId, address, "")
@@ -169,20 +186,36 @@ fun ComposeScreen(
   var choosingTime by rememberSaveable { mutableStateOf(false) }
   if (choosingTime) SendLater(onPick = { choosingTime = false; send(it) }, onDismiss = { choosingTime = false })
 
+  if (askingFrom) BottomSheet("Send from", onClose = { askingFrom = false }) {
+    from.forEach { f -> SimRow(f.name, f.number, chosen = false) { picked = f.id; askingFrom = false; goOn = true } }
+  }
+  // Once what was picked is in place.
+  LaunchedEffect(goOn) {
+    if (goOn) {
+      goOn = false
+      send(sendAt)
+    }
+  }
+
   Scaffold(topBar = { CocoTopBar("New message", onBack = leave) }) { padding ->
     Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
       Recipients(people, { people = people - it }, typed, { new ->
         // A comma ends a number, as it does in an address book.
         if (new.endsWith(',') && canReceive(new.dropLast(1))) add(new.dropLast(1).trim()) else typed = new
       }, onDone = { if (canReceive(typed)) add(typed.trim()) }, toField)
-      if (registered && lines.size > 1) FromLine(lines, lineId) { lineId = it }
+      if (from.size > 1) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Text("From", Modifier.padding(top = 14.dp, end = 12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ChipRow(Modifier.weight(1f)) { from.forEach { f -> ChoiceChip(f.name, f.id == chosen, { picked = f.id }) } }
+      }
+      val showSims = rememberAccess(ForSims) { sims = SimLines.discover(context) }
+      if (!registered && !ForSims.granted(context) && SimLines.slots(context) > 1) SheetRow(Icons.Outlined.SimCard, "Choose the SIM card", onClick = showSims)
       HorizontalDivider(color = CocoTheme.colors.divider)
       Box(Modifier.weight(1f).fillMaxWidth()) {
         if (people.isEmpty() || typed.isNotBlank()) People(typed, chosen = people, onPick = ::add)
         else Before(lineId, people.joinToString(", "))
       }
       MessageComposer(
-        body, { body = it }, "Message", onSend = { send() }, emoji = true, onHoldSend = { choosingTime = true },
+        body, { body = it }, "Message", onSend = { send() }, emoji = true, onHoldSend = { choosingTime = true }, enterSends = prefs.enterSends,
         onAttach = pictures.pick,
         attached = if (pictures.uris.isEmpty()) null else ({ PickedRow(pictures, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) }),
       )
@@ -213,17 +246,6 @@ private fun Recipients(people: List<String>, onRemove: (String) -> Unit, typed: 
         },
       )
     }
-  }
-}
-
-@Composable
-private fun FromLine(lines: List<Line>, chosen: Int, onChoose: (Int) -> Unit) {
-  var open by remember { mutableStateOf(false) }
-  Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Choose the SIM card") { open = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text("From", Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(lines.firstOrNull { it.id == chosen }?.label().orEmpty(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge)
-    Icon(Icons.Outlined.ArrowDropDown, null)
-    DropdownMenu(open, { open = false }) { lines.forEach { l -> DropdownMenuItem({ Text(l.label()) }, { open = false; onChoose(l.id) }) } }
   }
 }
 

@@ -20,6 +20,8 @@ class CocoNotifierTest {
     val inTitle = mail.copy(title = "Your sign-in code: 482 193", snippet = "")
     val inText = mail.copy(snippet = "Use 739204 as your verification code")
     for (item in listOf(inTitle, inText)) assertEquals(listOf(ItemAction.CopyCode, ItemAction.MarkRead, ItemAction.Peek), CocoNotifier.buttons(item))
+    // Where the person doesn't want it, it is a message as any other.
+    assertEquals(listOf(ItemAction.Reply, ItemAction.MarkRead, ItemAction.Peek), CocoNotifier.buttons(inText, copyCode = false))
   }
 
   @Test fun anUpdate_changesOnlyTheMessageItIsAbout() {

@@ -89,7 +89,7 @@ Settings is a client screen, not a view.
 - `line:<id>`: one line. Pinned conversations come first.
 - `sent`: conversations by their last message *you* sent.
 - `drafts`: your drafts.
-- `spam`, `trash`.
+- `spam`, `trash`. What has been in the trash for 30 days is deleted for good.
 
 `q` keeps conversations with a matching message, with the same query syntax, folding and `tz` as `GET /search` (below).
 `limit` is at most 200 (default 50). To page, pass the response's `next` as
@@ -194,7 +194,8 @@ Unread state is a per-user watermark (`readUntil`), Telegram-style. A conversati
 messages newer than your mark.
 
 Deleting moves a conversation to Trash and deletes it from the phone's SMS store. The cloud keeps a copy, so
-**restore** brings it back in every client except the phone's own SMS database.
+**restore** brings it back in every client except the phone's own SMS database. After 30 days in the trash it is deleted
+there too, with its files.
 
 ### Send
 ```

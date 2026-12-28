@@ -2,7 +2,6 @@ package app.coco.core.ui
 
 import android.os.Build
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -16,6 +15,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -33,7 +34,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.map
+import androidx.core.view.WindowCompat
 
 /**
  * One colour in its strengths: as text on light and on dark, and as what fills a button: [ink] on light, with near-white text,
@@ -50,6 +51,19 @@ object Accents {
   val Blue = Accent(Color(0xFF35606A), Color(0xFF7DAEA3), Color(0xFF7DAEA3), Color(0xFF3A766E))
 
   val all = mapOf("orange" to Orange, "red" to Red, "green" to Green, "blue" to Blue)
+
+  /** What a person can choose from, for an app or a contact, under names that are kept. Only the phone has the ones no app has of its own. */
+  val choices = linkedMapOf(
+    "red" to Red,
+    "orange" to Orange,
+    "gold" to Accent(Color(0xFF75570A), Color(0xFFD8A657), Color(0xFFD8A657), Color(0xFF856413)),
+    "green" to Green,
+    "teal" to Blue,
+    "blue" to Accent(Color(0xFF38578F), Color(0xFF92B0E3), Color(0xFF8AA9DE), Color(0xFF46669F)),
+    "purple" to Accent(Color(0xFF6B4796), Color(0xFFC3A4E8), Color(0xFFB998E0), Color(0xFF7A55A6)),
+    "pink" to Accent(Color(0xFF99315F), Color(0xFFEE9BBD), Color(0xFFE58CB0), Color(0xFFAE4272)),
+    "grey" to Accent(Color(0xFF605C54), Color(0xFFC4BEB2), Color(0xFFC4BEB2), Color(0xFF625D54)),
+  )
 }
 
 /**
@@ -115,7 +129,15 @@ val DarkNeutrals = CocoNeutrals(
   onErrorTint = Color(0xFFFADAD4),
 )
 
-internal fun neutrals(dark: Boolean): CocoNeutrals = if (dark) DarkNeutrals else LightNeutrals
+/** The dark colours on pure black, for a screen that then uses no light: the one exception to "never pure black", by the person's choice. */
+val BlackNeutrals = DarkNeutrals.copy(
+  page = Color.Black,
+  card = Color(0xFF161514),
+  muted = Color(0xFF23211F),
+  divider = Color(0xFF262421),
+)
+
+internal fun neutrals(dark: Boolean, black: Boolean = false): CocoNeutrals = if (!dark) LightNeutrals else if (black) BlackNeutrals else DarkNeutrals
 
 /** The colours Material has no role for. */
 @Immutable
@@ -147,8 +169,8 @@ private val MineInk = Color(0xFFF7F4EC)
 private fun mix(a: Color, b: Color, share: Float) =
   Color(a.red * share + b.red * (1 - share), a.green * share + b.green * (1 - share), a.blue * share + b.blue * (1 - share))
 
-internal fun colorsOf(brand: CocoBrand, dark: Boolean): CocoColors {
-  val n = neutrals(dark)
+internal fun colorsOf(brand: CocoBrand, dark: Boolean, black: Boolean = false): CocoColors {
+  val n = neutrals(dark, black)
   return CocoColors(
     dark, n.card, lerp(n.card, n.muted, if (dark) 0.5f else 0.2f), if (dark) n.muted else n.card, n.divider, n.avatar, n.onAvatar,
     fill = if (dark) brand.accent.fill else brand.accent.ink, onFill = if (dark) n.page else n.card, quiet = n.muted,
@@ -222,14 +244,36 @@ val CocoShapes = Shapes(
   extraLarge = RoundedCornerShape(26.dp),
 )
 
-/** The theme of every Coco screen: [brand]'s accent on the shared colours, type and shapes. */
+/** The theme of every Coco screen: [brand]'s accent, or the one the person chose ([Looks]), on the shared colours, type and shapes. */
 @Composable
-fun CocoTheme(brand: CocoBrand, darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-  val scheme = remember(brand, darkTheme) { cocoColorScheme(brand, darkTheme) }
-  val colors = remember(brand, darkTheme) { colorsOf(brand, darkTheme) }
+fun CocoTheme(brand: CocoBrand, content: @Composable () -> Unit) {
+  val look by Looks.current.collectAsState()
+  val dark = isDark(look)
   // The page goes on under the system's buttons, without the white strip Android would lay behind them.
   val window = LocalActivity.current?.window
-  if (window != null && Build.VERSION.SDK_INT >= 29) SideEffect { window.isNavigationBarContrastEnforced = false }
+  if (window != null) SideEffect {
+    if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+    // The system's own signs over the page stay readable when the app isn't as light or dark as the phone.
+    if (look.theme != ThemeChoice.Phone) WindowCompat.getInsetsController(window, window.decorView).run {
+      isAppearanceLightStatusBars = !dark
+      isAppearanceLightNavigationBars = !dark
+    }
+  }
+  val chosen = remember(brand, look.accent) { Accents.choices[look.accent]?.let { brand.copy(accent = it) } ?: brand }
+  Colored(chosen, dark, look.black, content)
+}
+
+/** A part of an app in a colour of its own: the chat with somebody who has one. Without [accent] it is as everything around it. */
+@Composable
+fun WithAccent(accent: Accent?, content: @Composable () -> Unit) {
+  if (accent == null) return content()
+  Colored(CocoTheme.brand.copy(accent = accent), CocoTheme.colors.dark, Looks.current.collectAsState().value.black, content)
+}
+
+@Composable
+private fun Colored(brand: CocoBrand, dark: Boolean, black: Boolean, content: @Composable () -> Unit) {
+  val scheme = remember(brand, dark, black) { cocoColorScheme(brand, dark, black) }
+  val colors = remember(brand, dark, black) { colorsOf(brand, dark, black) }
   CompositionLocalProvider(LocalBrand provides brand, LocalColors provides colors) {
     MaterialTheme(
       colorScheme = scheme,
@@ -254,8 +298,8 @@ fun contrast(a: Color, b: Color): Float {
  * (`primary`), a pale tint of it on selected things (`primaryContainer`, `secondaryContainer`), and nothing of Material's own
  * colours, so a plain Material component already looks like Coco.
  */
-fun cocoColorScheme(brand: CocoBrand, dark: Boolean): ColorScheme {
-  val n = neutrals(dark)
+fun cocoColorScheme(brand: CocoBrand, dark: Boolean, black: Boolean = false): ColorScheme {
+  val n = neutrals(dark, black)
   val accent = if (dark) brand.accent.dark else brand.accent.light
   val on = onAccent(accent)
   val tint = lerp(if (dark) n.page else n.card, accent, 0.14f)

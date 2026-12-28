@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import app.coco.core.items.CocoItem
 import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoPeekActivity
+import app.coco.core.ui.LockGate
+import app.coco.messenger.ui.screens.ChatLooks
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.ThreadResponse
 import app.coco.messenger.cloud.canAnswer
@@ -43,7 +46,8 @@ class PeekActivity : CocoPeekActivity() {
   override fun ColumnScope.Body(item: CocoItem) {
     val context = LocalContext.current
     val ref = remember(item) { SmsRef.of(context, item) }
-    ConversationTail(ref, item)
+    val looks by Cloud.looks.collectAsStateWithLifecycle()
+    LockGate(small = true) { ChatLooks(looks[ref.addressKey]) { ConversationTail(ref, item) } }
   }
 }
 

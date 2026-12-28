@@ -26,18 +26,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** The search field: a pill with a thin border. At the top it clears the status bar; at the bottom ([atBottom]) it does not. */
 @Composable
-fun SearchBarFrame(modifier: Modifier = Modifier, atBottom: Boolean = false, content: @Composable RowScope.() -> Unit) {
+fun SearchBarFrame(modifier: Modifier = Modifier, atBottom: Boolean = false, side: Dp = 12.dp, content: @Composable RowScope.() -> Unit) {
   Surface(
     shape = CircleShape,
     color = CocoTheme.colors.card,
     border = BorderStroke(1.dp, CocoTheme.colors.divider),
     modifier = modifier
       .then(if (atBottom) Modifier else Modifier.statusBarsPadding())
-      .padding(horizontal = 12.dp, vertical = 8.dp)
+      .padding(horizontal = side, vertical = 8.dp)
       .fillMaxWidth()
       .heightIn(min = 52.dp),
   ) {
@@ -60,11 +61,12 @@ fun SearchInputBar(
   onClear: () -> Unit = { onQueryChange("") },
   focusRequester: FocusRequester? = null,
   atBottom: Boolean = false,
+  side: Dp = 12.dp,
   trailing: @Composable () -> Unit = {},
 ) {
   // Speech comes as sentences; a search has no use for the full stop.
   val dictation = rememberDictation(query) { onQueryChange(it.trimEnd('.', '!', '?', '؟', '。', '।', '։', ' ')) }
-  SearchBarFrame(modifier, atBottom) {
+  SearchBarFrame(modifier, atBottom, side) {
     if (dictation?.waves == true) {
       VoiceWave(dictation)
       return@SearchBarFrame

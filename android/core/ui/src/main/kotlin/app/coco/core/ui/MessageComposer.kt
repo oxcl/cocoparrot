@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -58,6 +59,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -65,6 +72,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -78,6 +86,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * With [onAttach] it has a button to add something; what was added is shown in [attached], above the text, and can be sent
  * without any. With [emoji] a smiley opens [EmojiPanel] in the keyboard's place: for a bar at the very bottom of the
  * screen, in something with `imePadding()`. Holding Send does [onHoldSend]: sending it later ([SendLaterSheet]).
+ * With [enterSends] the keyboard's Enter key sends; on a real keyboard Shift+Enter still begins a new line.
  */
 @Composable
 fun MessageComposer(
@@ -90,6 +99,7 @@ fun MessageComposer(
   onAttach: (() -> Unit)? = null,
   attached: (@Composable () -> Unit)? = null,
   onHoldSend: (() -> Unit)? = null,
+  enterSends: Boolean = false,
 ) {
   val dictation = rememberDictation(value, onValueChange)
   // The field with its cursor. A text that comes from elsewhere (a draft, what was said) has it at the end.
@@ -106,6 +116,11 @@ fun MessageComposer(
   val focus = remember { FocusRequester() }
   val panel = if (emoji) rememberEmojiPlace(focus) else null
   val sendable = value.isNotBlank() || attached != null
+  fun enter() {
+    if (!sendable) return
+    dictation?.cancel()
+    onSend()
+  }
   // Speaking that began with the round button also ends there: Send doesn't take its place under the finger.
   var roundMicrophone by remember { mutableStateOf(!sendable) }
   if (dictation?.hearing == null) roundMicrophone = !sendable
@@ -132,9 +147,14 @@ fun MessageComposer(
             onValueChange = ::edit,
             textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (enterSends) ImeAction.Send else ImeAction.Default),
+            keyboardActions = KeyboardActions(onSend = { enter() }),
             maxLines = 6,
-            modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (it.isFocused) panel?.writing() },
+            modifier = Modifier.weight(1f).onPreviewKeyEvent { e ->
+              val sends = enterSends && (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed
+              if (sends && e.type == KeyEventType.KeyDown) enter()
+              sends
+            }.focusRequester(focus).onFocusChanged { if (it.isFocused) panel?.writing() },
             decorationBox = { field ->
               Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (panel == null) 18.dp else 2.dp, end = if (onAttach == null) 18.dp else 0.dp, top = 12.dp, bottom = 12.dp),

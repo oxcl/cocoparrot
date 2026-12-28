@@ -50,6 +50,10 @@ class ItemApp(
   val category: String = NotificationCompat.CATEGORY_MESSAGE,
   /** What a tap on a notice opens; without it, the app as it was. */
   val openNotice: ((Context) -> Intent)? = null,
+  /** A channel of the thread's own, with its sound and vibration, where the person made one; null: the app's. */
+  val channelOf: (Context, CocoItem) -> String? = { _, _ -> null },
+  /** Whether a one-time code gets its button. */
+  val copyCode: () -> Boolean = { true },
 )
 
 /**
@@ -97,10 +101,10 @@ object CocoNotifier {
   /**
    * The buttons of [item]'s notification. Android shows three at most: Reply, Mark read, Peek; when the text carries a
    * one-time code, Copy code takes Reply's place (nobody answers a code; Peek still has every action).
-   * Without [canReply] there is no Reply.
+   * Without [canReply] there is no Reply, and without [copyCode] a text with a code is like any other.
    */
-  fun buttons(item: CocoItem, canReply: Boolean = true): List<ItemAction> =
-    if (OneTimeCode.find(item.text) != null) listOf(ItemAction.CopyCode, ItemAction.MarkRead, ItemAction.Peek)
+  fun buttons(item: CocoItem, canReply: Boolean = true, copyCode: Boolean = true): List<ItemAction> =
+    if (copyCode && OneTimeCode.find(item.text) != null) listOf(ItemAction.CopyCode, ItemAction.MarkRead, ItemAction.Peek)
     else listOfNotNull(ItemAction.Reply.takeIf { canReply }, ItemAction.MarkRead, ItemAction.Peek)
 
   /**
@@ -152,7 +156,7 @@ object CocoNotifier {
       context, requestCode(tag, "open"),
       app.actions.openIntent(context, item).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), pendingIntentFlags(mutable = false),
     )
-    val builder = NotificationCompat.Builder(context, app.channel)
+    val builder = NotificationCompat.Builder(context, app.channelOf(context, item) ?: app.channel)
       .setSmallIcon(app.smallIcon)
       .apply { if (app.color != 0) setColor(app.color) }
       .setContentTitle(title)
@@ -169,7 +173,7 @@ object CocoNotifier {
       .setStyle(style(context, app, item, title, error, update, earlier))
       .addExtras(Bundle().apply { putString(EXTRA_ITEM, ItemJson.encode(item)); putBoolean(EXTRA_FAILED, error != null) })
     val code = OneTimeCode.find(item.text)
-    buttons(item, app.canReply(item)).forEach { builder.addAction(button(context, app, item, it, code)) }
+    buttons(item, app.canReply(item), app.copyCode()).forEach { builder.addAction(button(context, app, item, it, code)) }
     @Suppress("MissingPermission") // checked by canPost
     NotificationManagerCompat.from(context).notify(tag, NOTIFICATION_ID, builder.build())
   }

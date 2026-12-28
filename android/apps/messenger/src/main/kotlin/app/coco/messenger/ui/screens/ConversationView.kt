@@ -31,12 +31,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.NotificationAdd
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Translate
@@ -54,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +67,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -81,6 +87,7 @@ import app.coco.core.onboarding.rememberFeature
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.MessageComposer
+import app.coco.core.ui.PinchForSize
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SelectionAction
 import app.coco.core.ui.SelectionBar
@@ -92,6 +99,7 @@ import app.coco.core.ui.rememberListSelection
 import app.coco.messenger.CocoApp
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudMessage
+import app.coco.messenger.cloud.SimLines
 import app.coco.messenger.cloud.StateRequest
 import app.coco.messenger.cloud.addressKey as keyOf
 import app.coco.messenger.cloud.canAnswer
@@ -101,8 +109,12 @@ import app.coco.messenger.cloud.hasLines
 import app.coco.messenger.cloud.with
 import app.coco.messenger.cloud.withoutResent
 import app.coco.messenger.data.Attachment
+import app.coco.messenger.data.ChatLook
+import app.coco.messenger.data.BubbleShape
 import app.coco.messenger.data.Fetch
 import app.coco.messenger.data.PHONE
+import app.coco.messenger.data.Reminder
+import app.coco.messenger.data.PrefsStore
 import app.coco.messenger.data.ScheduledText
 import app.coco.messenger.data.contactName
 import app.coco.messenger.mms.MmsDownload
@@ -132,6 +144,21 @@ fun ConversationView(
   onSetUp: () -> Unit,
   trash: Boolean = false,
 ) {
+  val looks by Cloud.looks.collectAsStateWithLifecycle()
+  ChatLooks(looks[addressKey]) { Conversation(lineId, addressKey, address, looks[addressKey] ?: ChatLook(), onClose, onSettings, onSetUp, trash) }
+}
+
+@Composable
+private fun Conversation(
+  lineId: Int,
+  addressKey: String,
+  address: String,
+  look: ChatLook,
+  onClose: () -> Unit,
+  onSettings: () -> Unit,
+  onSetUp: () -> Unit,
+  trash: Boolean,
+) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val appScope = (context.applicationContext as CocoApp).scope
@@ -150,6 +177,9 @@ fun ConversationView(
   var leaving by remember(lineId, addressKey) { mutableStateOf(false) }
   val registered by Cloud.registered.collectAsStateWithLifecycle()
   val changes by Cloud.changes.collectAsStateWithLifecycle()
+  val prefs by PrefsStore.current.collectAsStateWithLifecycle()
+  val allReminders by Cloud.reminders.collectAsStateWithLifecycle()
+  val reminders = remember(allReminders, addressKey) { allReminders.filter { it.key == addressKey }.associateBy { it.date } }
 
   /** Throws when it failed. */
   suspend fun load() {
@@ -277,7 +307,7 @@ fun ConversationView(
     val sending = pictures.uris
     pictures.uris = emptyList()
     scope.launch {
-      runCatching { if (at == null) Cloud.send(context, lineId, number, body, sending) else Scheduled.add(context, lineId, number, body, sending, at) }
+      runCatching { if (at == null) Scheduled.sendNow(context, lineId, number, body, sending) else Scheduled.add(context, lineId, number, body, sending, at) }
         .onSuccess { if (at == null) loadedDraft = "" } // sending cleared the draft on the server
         .onFailure {
           Log.w("ConversationView", "Couldn't send", it)
@@ -286,6 +316,14 @@ fun ConversationView(
           Toast.makeText(context, "Couldn't send: ${it.message}", Toast.LENGTH_LONG).show()
         }
     }
+  }
+
+  /** Takes back a text that hasn't gone out yet, into the field. */
+  fun undo(s: ScheduledText) = scope.launch {
+    val back = Scheduled.takeBack(context, s) ?: return@launch
+    val typed = Cloud.sentTranslations.typedFor(s.body) ?: s.body
+    text = listOf(typed, text).filter { it.isNotBlank() }.joinToString("\n")
+    pictures.uris = back + pictures.uris
   }
 
   fun send(at: Long? = null) {
@@ -297,6 +335,18 @@ fun ConversationView(
 
   if (translation != null) SendDialog(translation) { if (pictures.uris.isEmpty() && canReceive(number)) smsNote(it) else null }
 
+  var sheet by rememberSaveable { mutableStateOf<ChatPage?>(null) }
+  sheet?.let { ChatSheet(lineId, addressKey, number, title, it, onClose = { sheet = null }, onBlocked = onClose) }
+  var reminding by remember { mutableStateOf<CloudMessage?>(null) }
+  reminding?.let { m -> RemindSheet(Reminder(addressKey, m.date, lineId, number, shown(m), 0), reminders[m.date]) { reminding = null } }
+  // With two SIM cards the field says which one an answer goes from.
+  val sim by produceState<String?>(null, messages.lastOrNull()?.id, look.sim, prefs.answerSim) {
+    if (lineId == PHONE) value = withContext(Dispatchers.IO) {
+      val sims = SimLines.discover(context)
+      if (sims.size < 2) null else Cloud.answerSim(context, lineId, addressKey).let { id -> sims.firstOrNull { it.subId == id } }?.title()
+    }
+  }
+
   val body: @Composable (Modifier) -> Unit = { modifier ->
     Column(modifier) {
       if (!trash) {
@@ -304,7 +354,7 @@ fun ConversationView(
         if (translation != null) TranslateBar(translation, what = "conversation", contact = title, onSettings = onSettings, onTranslate = translate)
         else OfferTranslation(received, contact, translate)
       }
-      Box(Modifier.weight(1f).fillMaxWidth()) {
+      PinchForSize(prefs.textSize, PrefsStore.TEXT_SIZES, PrefsStore::showTextSize, onDone = { PrefsStore.change { it } }, Modifier.weight(1f).fillMaxWidth()) {
       if (error != null && thread == null) {
         Text("Can't load this conversation: $error", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
       }
@@ -315,7 +365,7 @@ fun ConversationView(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        items(scheduled.asReversed(), key = { "s${it.id}" }) { s -> ScheduledBubble(s, onOpen = if (selecting) null else ({ opened = s })) }
+        items(scheduled.asReversed(), key = { "s${it.id}" }) { s -> if (Scheduled.isSoon(s)) SoonBubble(s, onUndo = { undo(s) }) else ScheduledBubble(s, onOpen = if (selecting) null else ({ opened = s })) }
         items(pending.asReversed(), key = { "p" + it.id }) { p ->
           val typed = Cloud.sentTranslations.typedFor(p.body)
           Bubble(typed ?: p.body, p.createdAt, fromMe = true, sent = p.body.takeIf { typed != null }, state = p.status.takeIf { it == "failed" } ?: "sending",
@@ -325,7 +375,7 @@ fun ConversationView(
             onResend = if (canResend && p.status == "failed" && p.attachments.isEmpty()) ({ resend(p.body) }) else null)
         }
         items(messages.asReversed(), key = { it.id }) { m ->
-          Bubble(shown(m), m.date, m.fromMe, sent = m.text.takeIf { m.fromMe && it != shown(m) }, state = m.status, note = "Not sent".takeIf { m.status == "failed" },
+          Bubble(shown(m), m.date, m.fromMe, sent = m.text.takeIf { m.fromMe && it != shown(m) }, state = m.status, note = if (m.status == "failed") "Not sent" else reminders[m.date]?.let { "Reminder ${formatTime(context, it.at)}" },
             links = !selecting,
             sender = m.sender?.takeIf { !m.fromMe }?.let { contactName(it) },
             attachments = m.attachments,
@@ -346,8 +396,9 @@ fun ConversationView(
         Text("You can read this line but not send from it.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else {
         MessageComposer(
-          text, { text = it }, if (conv?.lineOnline == false) "Message (sends when that phone is back)" else "Message",
+          text, { text = it }, if (conv?.lineOnline == false) "Message (sends when that phone is back)" else sim?.let { "Message from $it" } ?: "Message",
           onSend = { send() },
+          enterSends = prefs.enterSends,
           onHoldSend = { choosingTime = true },
           emoji = true,
           onAttach = pictures.pick,
@@ -370,6 +421,8 @@ fun ConversationView(
         title,
         onBack = onClose,
         subtitle = subtitle,
+        onTitle = if (trash) null else ({ sheet = ChatPage.All }),
+        titleAction = "Colour, sound and more",
         actions = {
           CallButton(number)
           StarButton(conv?.starred == true, starAction)
@@ -383,6 +436,7 @@ fun ConversationView(
               item(if (conv?.pinned == true) "Unpin" else "Pin", pinAction)
               item(if (conv?.archived == true) "Move to inbox" else "Archive", archiveAction)
               item("Mark unread", unreadAction)
+              item(if (look.isMuted()) "Muted" else "Mute") { sheet = ChatPage.Mute }
             }
             if (conv?.canOrganize != false) {
               if (!trash) item(if (messages.any { it.spam }) "Not spam" else "Report spam", spamAction)
@@ -404,6 +458,10 @@ fun ConversationView(
               selection.clear()
             },
             selection.allAction(messages.map { it.id }),
+            if (trash) null else SelectionAction("Remind me", Icons.Outlined.NotificationAdd, enabled = chosen.size == 1) {
+              reminding = chosen.single()
+              selection.clear()
+            },
             translation?.let { t ->
               SelectionAction("Retranslate", Icons.Outlined.Translate, rare = true, enabled = chosen.any { !it.fromMe && it.text.isNotBlank() }) {
                 t.retranslate(chosen.filter { !it.fromMe && it.text.isNotBlank() }.map { it.text })
@@ -414,7 +472,12 @@ fun ConversationView(
         )
       }
     },
-  ) { padding -> body(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) }
+  ) { padding ->
+    // Behind the text field too, and it stays as it is when the keyboard comes.
+    OnBackground(look.background ?: prefs.background, Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+      body(Modifier.padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding).fillMaxSize().imePadding())
+    }
+  }
 }
 
 /** The translate bar on a phone without a server: it asks the same, and [onTranslate] introduces what it takes. */
@@ -459,7 +522,7 @@ fun CallButton(number: String) {
 fun NoReplies(name: String) =
   Text(
     "$name is a sender name, not a phone number, so it can't get replies.",
-    Modifier.padding(16.dp),
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(16.dp),
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
 
@@ -467,13 +530,14 @@ fun NoReplies(name: String) =
 fun smsNote(text: String): String? = SmsMessage.calculateLength(text, false)[0].takeIf { it > 1 }?.let { "Goes out as $it SMS" }
 
 /**
- * What became of a message of one's own, by its time: a clock while it waits, a tick once it went out. [state] is in the server's words, or
+ * What became of a message of one's own, by its time: a clock while it waits, a tick once it went out, two once it is on the other phone. [state] is in the server's words, or
  * "scheduled".
  */
 @Composable
 private fun StateMark(state: String, tint: Color) {
   val (icon, says) = when (state) {
     "sent" -> Icons.Outlined.Check to "Sent"
+    "delivered" -> Icons.Outlined.DoneAll to "Delivered"
     "failed" -> Icons.Outlined.ErrorOutline to "Not sent"
     "scheduled" -> Icons.Outlined.Schedule to "Scheduled"
     else -> Icons.Outlined.Schedule to "Sending"
@@ -483,7 +547,7 @@ private fun StateMark(state: String, tint: Color) {
 
 /**
  * One message: theirs on a quiet grey at the left, yours on the accent at the right, one that couldn't be sent outlined in the
- * error colour, with a button to send it again ([onResend]). In a group [sender] stands above. An MMS that isn't here yet says so ([fetch]), with [onDownload]. [links] can be opened and copied. [sent] is what really went out, when [body] is what was typed before translating. [state] is what became of one's own ([StateMark]), [note] says more about it. In selection mode [selected] is true or false (a tick circle at the row's start), otherwise null.
+ * error colour, with a button to send it again ([onResend]). One that waits [undoIn] more seconds can be taken back ([onUndo]). In a group [sender] stands above. An MMS that isn't here yet says so ([fetch]), with [onDownload]. [links] can be opened and copied. [sent] is what really went out, when [body] is what was typed before translating. [state] is what became of one's own ([StateMark]), [note] says more about it. In selection mode [selected] is true or false (a tick circle at the row's start), otherwise null.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -501,16 +565,25 @@ fun Bubble(
   fetch: Fetch? = null,
   onDownload: (() -> Unit)? = null,
   onResend: (() -> Unit)? = null,
+  undoIn: Int? = null,
+  onUndo: () -> Unit = {},
   selected: Boolean? = null,
   onClick: (() -> Unit)? = null,
   onLongClick: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val scheme = MaterialTheme.colorScheme
-  val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromMe) 18.dp else 6.dp, bottomEnd = if (fromMe) 6.dp else 18.dp)
+  val prefs by PrefsStore.current.collectAsStateWithLifecycle()
+  val shape = when (prefs.bubbles) {
+    BubbleShape.Round -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromMe) 18.dp else 6.dp, bottomEnd = if (fromMe) 6.dp else 18.dp)
+    BubbleShape.Even -> RoundedCornerShape(20.dp)
+    BubbleShape.Square -> RoundedCornerShape(5.dp)
+  }
+  val density = LocalDensity.current
+  val textSize = remember(density, prefs.textSize) { Density(density.density, density.fontScale * prefs.textSize) }
   val failed = state == "failed"
   val mine = fromMe && !failed
-  val fill = if (mine) CocoTheme.colors.mine else CocoTheme.colors.quiet
+  val fill = if (mine) CocoTheme.colors.mine else if (LocalOnBackground.current) CocoTheme.colors.card else CocoTheme.colors.quiet
   val ink = if (mine) CocoTheme.colors.onMine else scheme.onSurface
   val faint = if (mine) CocoTheme.colors.onMine else scheme.onSurfaceVariant
   val edge = when {
@@ -525,7 +598,7 @@ fun Bubble(
   Row(row, verticalAlignment = Alignment.CenterVertically) {
     if (selected != null) TickBox(selected, Modifier.padding(start = 4.dp, end = 10.dp))
     Box(Modifier.weight(1f), contentAlignment = if (fromMe) Alignment.CenterEnd else Alignment.CenterStart) {
-      CompositionLocalProvider(LocalContentColor provides ink) { Column(Modifier.widthIn(max = 310.dp).background(fill, shape).border(1.dp, edge, shape).padding(horizontal = 14.dp, vertical = 9.dp)) {
+      CompositionLocalProvider(LocalContentColor provides ink, LocalDensity provides textSize) { Column(Modifier.widthIn(max = 310.dp * maxOf(1f, prefs.textSize)).background(fill, shape).border(1.dp, edge, shape).padding(horizontal = 14.dp, vertical = 9.dp)) {
         if (sender != null) Text(sender, color = faint, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 3.dp))
         attachments.forEach { a -> Box(Modifier.padding(bottom = 6.dp)) { AttachmentView(a, onClick, onLongClick) } }
         if (fetch != null) Text(fetch.text, color = faint)
@@ -538,6 +611,7 @@ fun Bubble(
         }
         if (onDownload != null) SecondaryButton(onClick = onDownload, modifier = Modifier.padding(top = 6.dp), icon = Icons.Outlined.Download) { Text("Download") }
         if (onResend != null) SecondaryButton(onClick = onResend, modifier = Modifier.padding(top = 6.dp).align(Alignment.End), icon = Icons.Outlined.Refresh) { Text("Send again") }
+        if (undoIn != null) SecondaryButton(onClick = onUndo, modifier = Modifier.padding(top = 6.dp).align(Alignment.End), icon = Icons.AutoMirrored.Outlined.Undo) { Text("Undo ($undoIn)") }
       } }
     }
   }
