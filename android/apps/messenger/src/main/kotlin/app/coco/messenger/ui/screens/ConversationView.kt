@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -331,6 +332,7 @@ fun ConversationView(
             val typed = text.trim()
             if (translation != null && typed.isNotEmpty()) translation.send(typed) { deliver(typed, it) } else deliver(typed, typed)
           },
+          emoji = true,
           onAttach = if (ownSim) pictures.pick else null,
           attached = if (pictures.uris.isEmpty()) null else ({ PickedRow(pictures, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) }),
         )
@@ -395,7 +397,7 @@ fun ConversationView(
         )
       }
     },
-  ) { padding -> body(Modifier.padding(padding).fillMaxSize().imePadding()) }
+  ) { padding -> body(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) }
 }
 
 /** The translate bar on a phone without a server: it asks the same, and [onTranslate] introduces what it takes. */

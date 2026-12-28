@@ -98,7 +98,13 @@ class MicrophoneTest {
     compose.onNodeWithContentDescription("Speak").performClick()
     compose.onNodeWithContentDescription("Send").performClick()
     compose.runOnIdle { assertNull(mic.hearing); assertEquals("", text); assertEquals(1, sent) }
-    compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+    // Nothing to send: the round button is the microphone, and stays it while the first words come.
+    compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+    compose.onNodeWithContentDescription("Speak").performClick()
+    compose.runOnIdle { mic.say("Hello") }
+    compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+    compose.onNodeWithContentDescription("Stop listening").performClick()
+    compose.onNodeWithContentDescription("Send").assertExists()
   }
 
   @Test fun aSearchIsSpokenAfreshAndWithoutTheFullStop() {
