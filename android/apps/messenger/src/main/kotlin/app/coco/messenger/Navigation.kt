@@ -16,6 +16,8 @@ import app.coco.core.items.CocoItem
 import app.coco.core.onboarding.AccountPage
 import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.SetUpPage
+import app.coco.core.ui.close
+import app.coco.core.ui.closeAll
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.data.PHONE
 import app.coco.messenger.data.SmsRepository
@@ -26,14 +28,6 @@ import app.coco.messenger.ui.screens.ComposeScreen
 import app.coco.messenger.ui.screens.ConversationView
 import app.coco.messenger.ui.screens.HomeScreen
 import app.coco.messenger.ui.screens.SettingsScreen
-
-/**
- * Closes [page], if it is the one on top. While it slides away it can still be tapped: a second time must not take the page
- * below with it, nor the last one, without which NavDisplay crashes.
- */
-internal fun <T> MutableList<T>.close(page: T) {
-  if (size > 1 && last() == page) removeAt(lastIndex)
-}
 
 @Composable
 fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: () -> Unit) {
@@ -50,7 +44,7 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
   // Deep links from notifications / other apps.
   LaunchedEffect(request) {
     if (request != null) {
-      while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+      backStack.closeAll()
       backStack.add(request)
       onRequestHandled()
     }

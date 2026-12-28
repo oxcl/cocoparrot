@@ -21,6 +21,7 @@ import app.coco.core.auth.EndedSession
 import app.coco.core.onboarding.AccountPage
 import app.coco.core.onboarding.SetUpPage
 import app.coco.core.onboarding.rememberFeature
+import app.coco.core.ui.close
 import app.coco.jobs.data.Added
 import app.coco.jobs.ui.ActivityScreen
 import app.coco.jobs.ui.AddJobScreen
@@ -183,7 +184,8 @@ import kotlinx.serialization.Serializable
 fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
   val backStack = rememberNavBackStack(Home)
   var tab by rememberSaveable { mutableIntStateOf(TODAY) }
-  val back: () -> Unit = { backStack.removeLastOrNull() }
+  // The way back from [page].
+  fun close(page: NavKey): () -> Unit = { backStack.close(page) }
   val go: (NavKey) -> Unit = { backStack.add(it) }
   val data = LocalData.current
   val app = LocalContext.current.applicationContext
@@ -214,7 +216,7 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
   CompositionLocalProvider(LocalUndo provides undo) {
     NavDisplay(
       backStack = backStack,
-      onBack = back,
+      onBack = { backStack.close(backStack.last()) },
       entryProvider = entryProvider {
         entry<Home> {
           // Here, above both, so that what was touched without a server goes on once there is one.
@@ -222,58 +224,58 @@ fun MainNavigation(toToday: Flow<Unit>, ended: EndedSession? = null) {
           val assistants = rememberFeature(FindingJobs, onSetUp = { go(SetUp) }) { go(OpenAgents) }
           if (phone != null) PhoneHome(phone, tab, { tab = it }, ended, ask, assistants, go) else HomeScreen(tab, { tab = it }, ask, go)
         }
-        entry<ShowToday> { TodayTab(go, back, rememberFeature(AskingCoco, onSetUp = { go(SetUp) }) { go(OpenChat) }) }
-        entry<OpenChat> { ChatScreen(go, back) }
-        entry<SetUp> { SetUpPage(JobsOnboarding, onClose = back) }
+        entry<ShowToday> { TodayTab(go, close(it), rememberFeature(AskingCoco, onSetUp = { go(SetUp) }) { go(OpenChat) }) }
+        entry<OpenChat> { ChatScreen(go, close(it)) }
+        entry<SetUp> { SetUpPage(JobsOnboarding, onClose = close(it)) }
         entry<OpenTask> { key ->
           // Only while it is the page in front: what is done on another page moves on when one comes back to it.
-          TaskScreen(key.itemId, key.briefed, go, back) { next, briefed -> if (backStack.last() == key) backStack[backStack.lastIndex] = OpenTask(next, briefed) }
+          TaskScreen(key.itemId, key.briefed, go, close(key)) { next, briefed -> if (backStack.last() == key) backStack[backStack.lastIndex] = OpenTask(next, briefed) }
         }
-        entry<EditBasics> { BasicsScreen(back) }
-        entry<EditIntro> { IntroScreen(it.introId, back) }
-        entry<EditSkills> { SkillsScreen(it.groupId, back) }
-        entry<OpenResume> { ResumeScreen(it.resumeId, go, back) }
-        entry<EditResume> { key -> ResumeFormScreen(key.resumeId, onBack = back, onAdded = { id -> back(); go(OpenResume(id)) }, onDeleted = { back(); back() }) }
-        entry<EditResumeEntry> { ResumeEntryScreen(it.resumeId, it.entryId, back) }
-        entry<EditResumeSkills> { ResumeSkillsScreen(it.resumeId, back) }
-        entry<OpenEntry> { EntryScreen(it.entryId, go, back) }
+        entry<EditBasics> { BasicsScreen(close(it)) }
+        entry<EditIntro> { IntroScreen(it.introId, close(it)) }
+        entry<EditSkills> { SkillsScreen(it.groupId, close(it)) }
+        entry<OpenResume> { ResumeScreen(it.resumeId, go, close(it)) }
+        entry<EditResume> { key -> ResumeFormScreen(key.resumeId, onBack = close(key), onAdded = { id -> backStack.close(key); go(OpenResume(id)) }, onDeleted = { backStack.close(key); backStack.close(OpenResume(key.resumeId!!)) }) }
+        entry<EditResumeEntry> { ResumeEntryScreen(it.resumeId, it.entryId, close(it)) }
+        entry<EditResumeSkills> { ResumeSkillsScreen(it.resumeId, close(it)) }
+        entry<OpenEntry> { EntryScreen(it.entryId, go, close(it)) }
         entry<EditEntry> { key ->
-          EntryFormScreen(key.type, key.entryId, onBack = back, onAdded = { id -> back(); go(OpenEntry(id)) })
+          EntryFormScreen(key.type, key.entryId, onBack = close(key), onAdded = { id -> backStack.close(key); go(OpenEntry(id)) })
         }
-        entry<EditMaterial> { MaterialScreen(it.entryId, it.materialId, back) }
-        entry<EditBullet> { BulletScreen(it.entryId, it.bulletId, back) }
-        entry<OpenJob> { JobScreen(it.jobId, go, back) }
-        entry<EditJob> { JobFormScreen(it.jobId, back) }
-        entry<OpenPosting> { PostingScreen(it.jobId, back) }
-        entry<EditNote> { if (!assisted || it.noteId == null) OwnNoteScreen(it.jobId, it.noteId, back) else NoteScreen(it.jobId, it.noteId, back) }
-        entry<EditContact> { ContactScreen(it.jobId, it.contactId, back) }
+        entry<EditMaterial> { MaterialScreen(it.entryId, it.materialId, close(it)) }
+        entry<EditBullet> { BulletScreen(it.entryId, it.bulletId, close(it)) }
+        entry<OpenJob> { JobScreen(it.jobId, go, close(it)) }
+        entry<EditJob> { JobFormScreen(it.jobId, close(it)) }
+        entry<OpenPosting> { PostingScreen(it.jobId, close(it)) }
+        entry<EditNote> { if (!assisted || it.noteId == null) OwnNoteScreen(it.jobId, it.noteId, close(it)) else NoteScreen(it.jobId, it.noteId, close(it)) }
+        entry<EditContact> { ContactScreen(it.jobId, it.contactId, close(it)) }
         entry<AddJob> {
           val added = { it: Added ->
             val page = OpenJob(it.saved.job.id)
-            back()
+            backStack.close(AddJob)
             go(page)
             if (it.saved.duplicate) undo.tell("This job was here already")
             else undo.offer(if (assisted) "Added. An agent judges it next" else "Added", it.change, undone = { backStack.remove(page) })
           }
-          if (assisted) AddJobScreen(back, added) else TrackJobScreen(back, added)
+          if (assisted) AddJobScreen(close(AddJob), added) else TrackJobScreen(close(AddJob), added)
         }
-        entry<OpenHistory> { HistoryScreen(go, back) }
-        entry<OpenActivity> { ActivityScreen(it.id, go, back) }
-        entry<OpenRun> { RunScreen(it.runId, go, back) }
-        entry<OpenSearch> { SearchScreen(go, back) }
-        entry<EditSearch> { SearchWizardScreen(it.searchId, back) }
-        entry<OpenSearchLists> { SearchListsScreen(go, back) }
-        entry<EditSearchList> { SearchListScreen(it.field, back) }
-        entry<OpenAgents> { AgentsScreen(go, back) }
-        entry<EditAgent> { AgentScreen(it.agentId, go, back) }
-        entry<OpenGuide> { GuideScreen(it.agentId, back) }
-        entry<OpenConnect> { ConnectScreen(back) }
-        entry<OpenWebsiteHook> { WebsiteHookScreen(back) }
-        entry<OpenSettings> { SettingsScreen(go, back) }
-        entry<EditSetting> { SettingFieldScreen(it.field, back) }
-        entry<SignInAgain> { SignInAgainScreen(back) }
+        entry<OpenHistory> { HistoryScreen(go, close(it)) }
+        entry<OpenActivity> { ActivityScreen(it.id, go, close(it)) }
+        entry<OpenRun> { RunScreen(it.runId, go, close(it)) }
+        entry<OpenSearch> { SearchScreen(go, close(it)) }
+        entry<EditSearch> { SearchWizardScreen(it.searchId, close(it)) }
+        entry<OpenSearchLists> { SearchListsScreen(go, close(it)) }
+        entry<EditSearchList> { SearchListScreen(it.field, close(it)) }
+        entry<OpenAgents> { AgentsScreen(go, close(it)) }
+        entry<EditAgent> { AgentScreen(it.agentId, go, close(it)) }
+        entry<OpenGuide> { GuideScreen(it.agentId, close(it)) }
+        entry<OpenConnect> { ConnectScreen(close(it)) }
+        entry<OpenWebsiteHook> { WebsiteHookScreen(close(it)) }
+        entry<OpenSettings> { SettingsScreen(go, close(it)) }
+        entry<EditSetting> { SettingFieldScreen(it.field, close(it)) }
+        entry<SignInAgain> { SignInAgainScreen(close(it)) }
         entry<OpenAccount> {
-          AccountPage(JobsOnboarding, onBack = back, onSignOut = { JobsApp.of(app).signOut() }, unsent = { JobsApp.of(app).unsent() })
+          AccountPage(JobsOnboarding, onBack = close(OpenAccount), onSignOut = { JobsApp.of(app).signOut() }, unsent = { JobsApp.of(app).unsent() })
         }
       },
     )

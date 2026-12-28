@@ -1,9 +1,9 @@
-package app.coco.messenger
+package app.coco.core.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class NavigationTest {
+class PagesTest {
   @Test fun aPageClosesOnce_andNeverTheOneBelow() {
     val pages = mutableListOf("inbox", "settings", "account")
     repeat(2) { pages.close("account") } // a double tap on its back arrow

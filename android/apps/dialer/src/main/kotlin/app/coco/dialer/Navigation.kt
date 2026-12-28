@@ -16,6 +16,8 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.CloudSync
 import app.coco.core.onboarding.AccountPage
 import app.coco.core.onboarding.rememberAccess
+import app.coco.core.ui.close
+import app.coco.core.ui.closeAll
 import app.coco.dialer.call.dial
 import app.coco.dialer.call.dialVoicemail
 import app.coco.dialer.call.isEmergency
@@ -63,7 +65,6 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, call: ((Str
   val backStack = rememberNavBackStack(Home)
   var tab by rememberSaveable { mutableIntStateOf(KEYPAD) }
   var typed by rememberSaveable { mutableStateOf("") }
-  val back: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
   val place: (String) -> Unit = {
     (call ?: { number -> dial(context, number) })(it)
     typed = ""
@@ -81,7 +82,7 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, call: ((Str
 
   LaunchedEffect(wanted) {
     if (wanted == null) return@LaunchedEffect
-    while (backStack.size > 1) backStack.removeLastOrNull()
+    backStack.closeAll()
     when (wanted) {
       // Only typed in: calling is the person's tap.
       is Wanted.Number -> {
@@ -114,13 +115,13 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, call: ((Str
   )
   NavDisplay(
     backStack = backStack,
-    onBack = back,
+    onBack = { backStack.close(backStack.last()) },
     entryProvider = entryProvider {
       entry<Home> { HomeScreen(tab, { tab = it }, typed, { typed = if (sendSecretCode(context, it)) "" else it }, paths) }
-      entry<PersonPage> { key -> PersonScreen(key.id, onEdit = { backStack.add(EditPage(key.id)) }, onCall = phone, onBack = back) }
+      entry<PersonPage> { key -> PersonScreen(key.id, onEdit = { backStack.add(EditPage(key.id)) }, onCall = phone, onBack = { backStack.close(key) }) }
       entry<EditPage> { key ->
-        EditPersonScreen(key.id, key.start, onBack = back, onSaved = { id ->
-          back()
+        EditPersonScreen(key.id, key.start, onBack = { backStack.close(key) }, onSaved = { id ->
+          backStack.close(key)
           // A new one is shown; an old one is where it was edited from, or was chosen for a number.
           if (id != null && backStack.lastOrNull() != PersonPage(id)) {
             typed = ""
@@ -129,14 +130,14 @@ fun MainNavigation(wanted: Wanted? = null, onShown: () -> Unit = {}, call: ((Str
         })
       }
       entry<ChoosePage> { key ->
-        ChooseScreen(onBack = back, onChosen = {
-          back()
+        ChooseScreen(onBack = { backStack.close(key) }, onChosen = {
+          backStack.close(key)
           backStack.add(EditPage(it.id, key.start))
         })
       }
       entry<Account> {
         // The contacts are the phone's: signing out leaves them there, without a question.
-        AccountPage(DialerOnboarding, onBack = back, onSignOut = {
+        AccountPage(DialerOnboarding, onBack = { backStack.close(Account) }, onSignOut = {
           CocoAuth.account.signOut()
           CloudSync.shared.forget()
         })

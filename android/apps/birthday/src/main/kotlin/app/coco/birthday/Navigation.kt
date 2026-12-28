@@ -11,6 +11,7 @@ import app.coco.birthday.ui.HomeScreen
 import app.coco.birthday.ui.LocalData
 import app.coco.birthday.ui.PersonScreen
 import app.coco.core.onboarding.AccountPage
+import app.coco.core.ui.close
 import kotlinx.serialization.Serializable
 
 /** The tabs. */
@@ -28,10 +29,9 @@ import kotlinx.serialization.Serializable
 fun MainNavigation() {
   val backStack = rememberNavBackStack(Home)
   val data = LocalData.current
-  val back: () -> Unit = { backStack.removeLastOrNull() }
   NavDisplay(
     backStack = backStack,
-    onBack = back,
+    onBack = { backStack.close(backStack.last()) },
     entryProvider = entryProvider {
       entry<Home> {
         HomeScreen(
@@ -41,10 +41,10 @@ fun MainNavigation() {
         )
       }
       entry<Account> {
-        AccountPage(BirthdayOnboarding, onBack = back, onSignOut = data.signOut, what = "birthdays", unsent = data.birthdays::unsent)
+        AccountPage(BirthdayOnboarding, onBack = { backStack.close(Account) }, onSignOut = data.signOut, what = "birthdays", unsent = data.birthdays::unsent)
       }
-      entry<Person> { key -> PersonScreen(key.personId, onEdit = { backStack.add(EditPerson(key.personId)) }, onBack = back) }
-      entry<EditPerson> { key -> EditPersonScreen(key.personId, key.starred, onBack = back) }
+      entry<Person> { key -> PersonScreen(key.personId, onEdit = { backStack.add(EditPerson(key.personId)) }, onBack = { backStack.close(key) }) }
+      entry<EditPerson> { key -> EditPersonScreen(key.personId, key.starred, onBack = { backStack.close(key) }) }
     },
   )
 }
