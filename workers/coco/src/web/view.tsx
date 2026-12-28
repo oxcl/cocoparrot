@@ -11,7 +11,7 @@ export type Web = Hono<CloudEnv>;
 export type Ctx = Context<CloudEnv>;
 
 export const APP = "cloud";
-export const ui = webUi({ name: "Coco Cloud", accent: ACCENTS.blue, mark: "cloud", favicon: "/favicon.png", icon: "/icon.png" });
+export const ui = webUi({ name: "Coco Cloud", accent: ACCENTS.green, mark: "cloud", favicon: "/favicon.png", icon: "/icon.png" });
 
 const frameOf = (c: Ctx): Frame => ({
 	sections: [
