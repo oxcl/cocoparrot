@@ -21,6 +21,20 @@ describe("typos", () => {
 		for (const [wrong, right] of [["Wrote tests", "Engineered tests"], ["to 2", "to 3"], ["**5", "5"], ["not there", "nor there"], ["t", "s"], ["cut", ""], ["est", "ist"], ["Wrote tests for", "Wrote extensive tests for"]]) expect(fix(wrong, right), wrong).toBe(text);
 	});
 
+	it("are put right when a word was misheard, which is further off", () => {
+		const text = "Built to fetch with coating agent on cloud flair workers";
+		expect(withFixes(text, [["to fetch", "tunfetch"], ["coating agent", "a coding agent"], ["cloud flair", "Cloudflare"]].map(([wrong, right]) => ({ wrong, right })))).toBe("Built tunfetch with a coding agent on Cloudflare workers");
+	});
+
+	it("are looked for with what was meant beside them", async () => {
+		const a = await application();
+		await a.complete({ cv: a.cv("x"), drafts: [a.draft("x")] });
+		await script(says());
+		await act((await a.item("rewrite")).id, "rewrite", { text: "Wrote it" });
+		const steps = (await (await ai("/steps")).json()) as { messages: { content: string }[] }[];
+		expect(JSON.parse(steps.at(-1)!.messages[1].content)).toEqual({ text: "Wrote it", about: "Engineer, Acme GmbH", instead: "Draft x" });
+	});
+
 	it("are put right in a rewrite", async () => {
 		const a = await application();
 		await a.complete({ cv: a.cv("x"), drafts: [a.draft("x")] });

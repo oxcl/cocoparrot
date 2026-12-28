@@ -174,7 +174,7 @@ class TodayScreensTest : ScreenTest() {
     today(TO_SUBMIT)
     open(TO_SUBMIT)
     waitFor("Maps for hikers")
-    listOf("31 January 2027", "Open on jobs.example.org", "Download the PDF", "Open the PDF", "Share the PDF").forEach { rule.onNode(hasText(it, substring = true)).performScrollTo() }
+    listOf("31 January 2027", "Open on jobs.example.org", "Download the PDF", "Open the PDF", "Share the PDF", "Expected pay (required)", "it may ask for more").forEach { rule.onNode(hasText(it, substring = true)).performScrollTo() }
     fun copied() = context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text
     press("Copy")
     assertEquals("I walk a lot.", copied())

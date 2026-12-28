@@ -318,6 +318,9 @@ data class Cv(
 @Serializable
 data class Detail(val name: String, val text: String)
 
+/** A question of the application form that nobody answered. */
+@Serializable data class FormQuestion(val question: String, val required: Boolean = false)
+
 /** An answer to a question of the application form. */
 @Serializable
 data class FormAnswer(
@@ -419,6 +422,10 @@ data class ItemData(
   /** submit: the cover letter; "" for none. */
   val letter: String = "",
   val answers: List<FormAnswer> = emptyList(),
+  /** submit: what the form asks besides, for the owner to answer there. */
+  val left: List<FormQuestion> = emptyList(),
+  /** submit: somebody read the form. Otherwise it may ask for more. */
+  val formSeen: Boolean = true,
   val deadline: String? = null,
   val contact: Contact? = null,
   /** message: where to write to them, a web or mail address; "" while nobody knows one. */

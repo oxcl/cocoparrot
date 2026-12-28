@@ -2,6 +2,7 @@
 // form's questions. docs/jobs/API.md "Writing rules".
 import { must, rowsFor } from "../db";
 import { isOwner, type Caller } from "../caller";
+import { fieldFor, formOf, questionsIn, type FormField } from "./form";
 import { emailOf, website } from "../cv/names";
 import { FILE_FRESH, makeFile } from "../cv/file";
 import { skillsOf, type Section } from "../cv/selection";
@@ -72,13 +73,18 @@ export interface ToSend {
 	letter: string;
 	pdf: Cv["pdf"];
 	photoMissing: boolean;
+	/** In the order of the form. */
 	answers: { question: string; text: string }[];
+	/** What the form asks besides, which nobody answered. */
+	left: FormField[];
+	/** Somebody saw the form; otherwise it may ask for more. */
+	formSeen: boolean;
 }
 
 /** What there is to send for each of these jobs, by the job's id. */
 export async function toSend(env: AppEnv, jobIds: readonly string[]): Promise<Map<string, ToSend>> {
 	if (!jobIds.length) return new Map();
-	const [{ name, phone, location, links, photo }, cvs, answers] = await Promise.all([
+	const [{ name, phone, location, links, photo }, cvs, answers, forms] = await Promise.all([
 		getBasics(env),
 		rowsFor<{ job_id: string; hash: string | null; pdf_size: number; email: string; letter: string; photo: number }>(
 			env,
@@ -86,9 +92,14 @@ export async function toSend(env: AppEnv, jobIds: readonly string[]): Promise<Ma
 			jobIds,
 		),
 		rowsFor<{ job_id: string; question: string; text: string }>(env, "SELECT job_id, question, text FROM answers WHERE deleted_at IS NULL AND job_id IN (SELECT value FROM json_each(?)) ORDER BY position, id", jobIds),
+		rowsFor<{ id: string; form: string | null }>(env, "SELECT id, form FROM jobs WHERE id IN (SELECT value FROM json_each(?))", jobIds),
 	]);
 	return new Map(
 		jobIds.map((id) => {
+			const form = formOf(forms.find((f) => f.id === id)?.form ?? null);
+			const place = (question: string) => (form && fieldFor(form, question) ? form.indexOf(fieldFor(form, question)!) : Infinity);
+			const given = answers.filter((a) => a.job_id === id);
+			const places = given.map((a) => place(a.question));
 			const cv = cvs.find((c) => c.job_id === id);
 			const details = [{ name: "Name", text: name }, { name: "Email", text: cv?.email ?? "" }, { name: "Phone", text: phone }, { name: "Location", text: location }, ...links.map((l) => ({ name: l.label || "Link", text: l.url }))];
 			return [
@@ -98,7 +109,9 @@ export async function toSend(env: AppEnv, jobIds: readonly string[]): Promise<Ma
 					letter: cv?.letter ? signed(cv.letter, name) : "",
 					pdf: cv?.hash ? { hash: cv.hash, size: cv.pdf_size } : null,
 					photoMissing: !!cv?.photo && !photo,
-					answers: answers.filter((a) => a.job_id === id).map(({ question, text }) => ({ question, text })),
+					answers: given.map(({ question, text }, i) => ({ question, text, at: places[i] })).sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map(({ question, text }) => ({ question, text })),
+					left: questionsIn(form ?? []).filter((f) => !places.includes(form!.indexOf(f))),
+					formSeen: form !== null,
 				},
 			];
 		}),

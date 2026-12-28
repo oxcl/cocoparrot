@@ -270,6 +270,17 @@ lets go of each once it was answered; what is refused stays on the phone, and th
 - a saved one starts work as an added one does;
 - a job with the same address that is here already stays as it is; what the phone had goes onto it as notes.
 
+### The form
+
+`form` is what the application form asks for: `[{ question, required, options, max }]`, every field in its order and words. The agent that finds a
+job opens its form and sends it along; `"unknown"` says that it couldn't see it (stored as `''`, read as `null`), `[]` that there is none.
+`PUT /jobs/:id/form { form }` (right `search`) adds it to a job that is there already. While jobs that can still be applied to
+have none and nobody looked, the guide of searching agents begins their run with them, the best 25 at a time.
+
+Write answers the form's questions (`src/jobs/form.ts`): a choice is one of its options and a text no longer than its `max`, or the result is
+refused. A form that comes after the application was written, and asks for more than the usual details, has it written anew. The `submit`
+item has the `answers` in the order of the form, `left` (what nobody answered, for the owner) and `formSeen`.
+
 ## Work
 
 One agent does everything, and needn't know what there is to do: it asks `POST /work/next`, does what it gets, hands it in and asks
@@ -346,7 +357,7 @@ done. A changed note isn't read again, and notes by agents are never instruction
 3. Every draft cites existing material of the same entry or general material. No source: refused.
 4. A draft becomes a Rewrite item. The PDF only ever holds bullets with author `owner`. The rewrite must differ from the draft by more than
    spaces. Typos in what the owner writes (a rewrite, a bullet) are put right as it is saved, and nothing else in it:
-   Coco AI names them, and `src/profile/proofread.ts` takes only what is as small as a typo. Without the AI it is kept as typed.
+   Coco AI names them, and `src/profile/proofread.ts` takes only what is as small as a typo or sounds alike: the AI is told that the text was dictated, and gets the name of what it is about and the draft it replaces. Without the AI it is kept as typed.
 5. A question the material doesn't answer becomes an Answer item. The answer becomes new material of the entry it is about, or general: Coco AI decides which (`src/profile/filing.ts`), never the owner. When the AI can't say within 10 seconds, it is the entry the question named, or general.
    Its text is the question, an empty line and the answer. When a job's Answer items are all closed and at least one was
    answered since the last Write work was claimed, new Write work is made with them. The same question (however it is

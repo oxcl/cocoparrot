@@ -135,7 +135,7 @@ export async function addBullet(env: AppEnv, caller: Caller, body: Fields, runId
 	const entry = await getEntry(env, caller, uuid(body.entryId, "entryId"));
 	const words = readText(body.text);
 	const fields = {
-		text: isOwner(caller) ? await proofread(env, words) : words,
+		text: isOwner(caller) ? await proofread(env, words, { about: entryTitle(entry.type, entry.data) }) : words,
 		author: isOwner(caller) ? "owner" : "ai",
 		sources: await readSources(env, caller, entry.id, body.sources),
 		skills: readSkills(body.skills),
@@ -158,12 +158,18 @@ export async function addBullet(env: AppEnv, caller: Caller, body: Fields, runId
 	);
 }
 
+/** The name of what a bullet is about. */
+export async function bulletAbout(env: AppEnv, caller: Caller, b: Bullet): Promise<string> {
+	const { type, data } = await getEntry(env, caller, b.entryId);
+	return entryTitle(type, data);
+}
+
 export async function updateBullet(env: AppEnv, caller: Caller, id: string, body: Fields, runId: string | null): Promise<Bullet> {
 	const b = await getMine(env, caller, id);
 	const to: Fields = {};
 	if (body.text !== undefined) {
 		const words = readText(body.text);
-		to.text = isOwner(caller) && !sameWords(b.text, words) ? await proofread(env, words, b.text) : words;
+		to.text = isOwner(caller) && !sameWords(b.text, words) ? await proofread(env, words, { about: await bulletAbout(env, caller, b), instead: b.text }, b.text) : words;
 	}
 	if (body.skills !== undefined) to.skills = readSkills(body.skills);
 	if (body.angle !== undefined) to.angle = readAngle(body.angle);

@@ -7,7 +7,7 @@ import type { ItemType } from "../items";
 import { answerTarget, droppingAnswer, settling, type Answer } from "../jobs/answers";
 import { MESSAGE_MAX, syncMessages, wording } from "../jobs/messages";
 import { HttpError, now, type AppEnv } from "../lib";
-import { dropping, getBullet, rewriting } from "../profile/bullets";
+import { bulletAbout, dropping, getBullet, rewriting } from "../profile/bullets";
 import { answering } from "../profile/material";
 import { FOLLOW_UP_MS } from "../jobs/status";
 import { proofread } from "../profile/proofread";
@@ -56,7 +56,8 @@ export const ACTIONS = {
 		async run(doing) {
 			const { env, owner, item, body, at } = doing;
 			const { bullet, answer } = await textOf(doing);
-			const words = typeof body.text === "string" ? await proofread(env, body.text) : (body.text ?? "");
+			const around = async () => (bullet ? { about: await bulletAbout(env, owner, bullet), instead: bullet.text } : { about: answer!.question, instead: answer!.text });
+			const words = typeof body.text === "string" ? await proofread(env, body.text, await around()) : (body.text ?? "");
 			if (bullet) return rewriting(env, owner, bullet, words, item.job_id, at);
 			return settling(env, owner, answer, words, item.job_id!, at);
 		},

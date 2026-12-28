@@ -3,6 +3,7 @@ import { Act, Actions, Area, Avatar, Away, Button, Card, Copyable, Facts, FileLi
 import type { Child } from "hono/jsx";
 import type { Contact } from "../companies";
 import type { Material } from "../profile/material";
+import type { FormField } from "../jobs/form";
 import type { Item } from "../today/read";
 import { bothDates } from "./dates";
 import { MaterialText, When } from "./pieces";
@@ -152,7 +153,7 @@ function Answer({ item }: { item: Item }) {
 }
 
 function Submit({ item }: { item: Item }) {
-	const d = item.data as { url: string | null; details: { name: string; text: string }[]; pdf: object | null; letter: string; answers: { question: string; text: string }[]; deadline: string | null };
+	const d = item.data as { url: string | null; details: { name: string; text: string }[]; pdf: object | null; letter: string; answers: { question: string; text: string }[]; left: FormField[]; formSeen: boolean; deadline: string | null };
 	const id = item.job!.id;
 	return (
 		<>
@@ -163,6 +164,20 @@ function Submit({ item }: { item: Item }) {
 			{d.letter && <Letter text={d.letter} />}
 			{d.answers.length > 0 && <h3>Answers for the form</h3>}
 			<FormAnswers answers={d.answers} />
+			{d.left.length > 0 && (
+				<>
+					<h3>Yours to answer in the form</h3>
+					<ul>
+						{d.left.map((f) => (
+							<li>
+								{f.question}
+								<span class="muted">{f.required ? " (required)" : " (optional)"}</span>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
+			{!d.formSeen && <p class="muted">Nobody has read this form yet, so it may ask for more.</p>}
 			<Actions>
 				{isWebAddress(d.url) && (
 					<Button href={d.url} away icon="away">

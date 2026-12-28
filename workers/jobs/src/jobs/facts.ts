@@ -6,9 +6,11 @@ import { HttpError, now, type AppEnv } from "../lib";
 import { plain, type Field, type Fields, type Target } from "../target";
 import { date, requiredText, text, url } from "../validation";
 import { restoreDeleted } from "./deleting";
+import { formOf, questionsIn, readForm } from "./form";
 import { ESSENTIAL, jobName, NEEDS_DETAILS } from "./known";
 import { storePosting } from "./posting";
 import { restoreStatus, type Status } from "./status";
+import { rewriteApplications } from "../work/lifecycle";
 
 const isUnknown = (v: unknown) => typeof v === "string" && v.trim().toLowerCase() === "unknown";
 
@@ -30,6 +32,7 @@ const READ = {
 	postedOn: day,
 	url: (v: unknown, what: string) => (v === null ? null : url(v, what)),
 	posting: essential(100_000),
+	form: readForm,
 };
 export type Fact = keyof typeof READ;
 export const FACTS = Object.keys(READ) as Fact[];
@@ -61,6 +64,8 @@ export interface JobRow {
 	location: string;
 	source: string;
 	posting_hash: string | null;
+	/** form.ts */
+	form: string | null;
 	posted_on: string | null;
 	salary: string;
 	language: string;
@@ -88,7 +93,7 @@ const INTERVIEWED = `(jobs.submitted_at IS NOT NULL AND (jobs.status IN ('interv
 	WHERE a.job_id = jobs.id AND a.target_type = 'job' AND a.undone_at IS NULL AND a.after ->> '$.status' IN ('interview', 'offer'))))`;
 
 const select = (jobs: string) => `
-	SELECT jobs.id, jobs.url, jobs.company_id, COALESCE(companies.name, '') AS company, companies.researched_at, jobs.title, jobs.location, jobs.source, jobs.posting_hash, jobs.posted_on,
+	SELECT jobs.id, jobs.url, jobs.company_id, COALESCE(companies.name, '') AS company, companies.researched_at, jobs.title, jobs.location, jobs.source, jobs.posting_hash, jobs.form, jobs.posted_on,
 	       jobs.salary, jobs.language, jobs.visa, jobs.deadline, ${NEEDS_DETAILS} AS needs_details, jobs.status, jobs.status_reason, jobs.verdict, jobs.verdict_line, jobs.reasons, jobs.priority,
 	       jobs.found_by, jobs.run_id, jobs.created_at, jobs.submitted_at, jobs.follow_up_at, ${INTERVIEWED} AS interviewed
 	FROM ${jobs} LEFT JOIN companies ON companies.id = jobs.company_id`;
@@ -116,6 +121,7 @@ export const factsOf = (r: JobRow): Record<Fact, string | null> => ({
 	postedOn: r.posted_on,
 	url: r.url,
 	posting: r.posting_hash,
+	form: r.form,
 });
 
 /** The company of a job by its name; the row of the company is there before. */
@@ -140,6 +146,7 @@ export const jobTarget: Target = {
 		postedOn: plain("posted_on"),
 		url: plain("url"),
 		posting: plain("posting_hash"),
+		form: plain("form"),
 		priority: plain("priority"),
 		submittedAt: plain("submitted_at"),
 		followUpAt: plain("follow_up_at"),
@@ -151,6 +158,8 @@ export const jobTarget: Target = {
 		...("url" in changed ? [env.DB.prepare("UPDATE jobs SET url_key = ? WHERE id = ?").bind(changed.url ? urlKey(String(changed.url)) : null, id), mustChange(env)] : []),
 		// The file that was sent is known by that moment (application.ts freezeFiles).
 		...(changed.submittedAt ? [env.DB.prepare("UPDATE cvs SET sent = json_set(sent, '$.at', ?) WHERE job_id = ? AND sent IS NOT NULL").bind(changed.submittedAt, id)] : []),
+		// An application that is there already doesn't answer it.
+		...(questionsIn(formOf((changed.form ?? null) as string | null) ?? []).length ? rewriteApplications(env, JSON.stringify([id]), now()) : []),
 		// Another day to follow up: what Today asks now is over.
 		...("followUpAt" in changed ? [closeFollowUps(env, JSON.stringify([id]), now())] : []),
 		...("company" in changed ? [must(env, "(SELECT status FROM jobs WHERE id = ?) <> 'shortlisted'", id)] : []),

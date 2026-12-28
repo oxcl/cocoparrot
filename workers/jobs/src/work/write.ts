@@ -13,6 +13,7 @@ import { must } from "../db";
 import { ANSWER_MAX, ANSWERABLE, WELL_FOUNDED } from "../jobs/answers";
 import { getCv, signed } from "../jobs/application";
 import { jobRow } from "../jobs/facts";
+import { checkAnswer, fieldFor, formOf } from "../jobs/form";
 import { jobName } from "../jobs/known";
 import { openItems, syncRewrites } from "../items";
 import { HttpError, newId, type AppEnv } from "../lib";
@@ -173,19 +174,27 @@ async function emailFor(env: AppEnv, jobId: string): Promise<string> {
 }
 
 async function readAnswers(env: AppEnv, jobId: string, v: unknown) {
+	const form = formOf((await jobRow(env, jobId)).form) ?? [];
 	const basics = { ...(await getBasics(env)), email: await emailFor(env, jobId) };
 	const answers = list(v ?? [], "answers", 50, (item, what) => {
 		const a = object(item, what, ["question", "basics", "text", "sources"]);
-		const question = requiredText(a.question, `${what}.question`, 1000);
+		const asked = requiredText(a.question, `${what}.question`, 1000);
+		const field = fieldFor(form, asked);
+		const question = field?.question ?? asked;
+		const text = a.text === undefined ? null : requiredText(a.text, `${what}.text`, ANSWER_MAX);
+		if (field && text !== null) checkAnswer(field, text, `${what}.text`);
 		if (a.basics === undefined) {
 			const sources = [...new Set(list(a.sources ?? [], `${what}.sources`, 50, uuid))];
 			if (!sources.length) throw new HttpError(400, `${what}.sources is missing: name the material this answer is based on, or send { question, basics } to copy a field of the basics`);
-			return { what, question, author: "ai", text: requiredText(a.text, `${what}.text`, ANSWER_MAX), basics: null, sources };
+			return { what, question, author: "ai", text: text ?? requiredText(a.text, `${what}.text`, ANSWER_MAX), basics: null, sources };
 		}
-		if (a.text !== undefined || a.sources !== undefined) throw new HttpError(400, `${what}: send either basics or text with sources, not both`);
-		const field = oneOf(a.basics, `${what}.basics`, ANSWERABLE);
-		if (!basics[field]) throw new HttpError(400, `${what}.basics: the owner hasn't filled in ${field}. Ask it as a question instead`);
-		return { what, question, author: "basics", text: basics[field], basics: field, sources: [] };
+		if (a.sources !== undefined) throw new HttpError(400, `${what}: send either basics or sources, not both`);
+		const from = oneOf(a.basics, `${what}.basics`, ANSWERABLE);
+		if (!basics[from]) throw new HttpError(400, `${what}.basics: the owner hasn't filled in ${from}. Ask it as a question instead`);
+		// Said in the words of the form ("No" for a visa), it isn't a copy any more, and the owner looks at it.
+		if (text !== null) return { what, question, author: "ai", text, basics: null, sources: [] };
+		if (field) checkAnswer(field, basics[from], `${what}.basics`);
+		return { what, question, author: "basics", text: basics[from], basics: from, sources: [] };
 	});
 	const ids = JSON.stringify(answers.flatMap((a) => a.sources));
 	const { results } = await env.DB.prepare(`SELECT id FROM material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("material")}`).bind(ids).all<{ id: string }>();
@@ -235,12 +244,12 @@ async function tellWhatToWrite(env: AppEnv, jobId: string, name: string): Promis
 export const write: Kind = {
 	about: "Put together the CV for a job that fits from what the profile holds, and write the cover letter and the answers to the application form.",
 	gives:
-		"in the piece job (with posting and notes), email (the address of the owner for this application: use it, not the one in basics, wherever one is needed), research, contacts, and from earlier rounds for this job, else null or empty: previousCv (then start from that), previousAnswers, asked (what the owner was asked, with the answer or null); beside it profile (entries with material and bullets, basics, general material), resumes (the owner's own, the general one first: your starting point), ownAnswers (form answers the owner wrote for any job, with their sources) and rules (what the owner said holds for all applications, or \"\")",
+		"in the piece job (with posting, notes and form: what the application form asks for, or null when nobody saw it), email (the address of the owner for this application: use it, not the one in basics, wherever one is needed), research, contacts, and from earlier rounds for this job, else null or empty: previousCv (then start from that), previousAnswers, asked (what the owner was asked, with the answer or null); beside it profile (entries with material and bullets, basics, general material), resumes (the owner's own, the general one first: your starting point), ownAnswers (form answers the owner wrote for any job, with their sources) and rules (what the owner said holds for all applications, or \"\")",
 	fields: {
 		cv: `{ headline? (the title under the owner's name, like Backend Developer), introId? (one of basics.intros), entries: [{ id, bullets: [id of a bullet, or key of a draft], coursework? (names of an education's, left out: all) }], skillGroups? ([{ id, items: [ids of skills] }] of basics.skillGroups), sections? (their order, of ${SECTIONS.join(", ")}), photo? (true: with the owner's photo; left out: without) }, everything in the order it appears. Without headline, skillGroups or sections they are as on the general resume`,
 		drafts: `list of new bullets, as many as the job needs: { key (your own name for it, used in cv), entryId, text, sources: [ids of material], skills?, angle? }`,
-		answers: `the form's questions you can answer: { question, basics: ${ANSWERABLE.join(", ")} } to copy a field, or { question, text, sources: [ids of material] }. They replace what agents answered before; what the owner wrote stays`,
-		letter: "the cover letter, always: { text, sources: [ids of material it uses], max (the most characters the form takes, when the rules, the owner's notes on this job or the posting say so for this job or the site it is on; else 0) }. It replaces the one before. The characters are counted, and one that is longer than max is refused",
+		answers: `the form's questions you can answer: { question, basics: ${ANSWERABLE.join(", ")} } to copy a field, the same with text to say that field in the words of the form, or { question, text, sources: [ids of material] }. They replace what agents answered before; what the owner wrote stays`,
+		letter: "the cover letter, always: { text, sources: [ids of material it uses], max (the most characters the form takes, when job.form, the rules, the owner's notes on this job or the posting say so for this job or the site it is on; else 0) }. It replaces the one before. The characters are counted, and one that is longer than max is refused",
 		questions: "what the material doesn't answer: { question, why, entryId? }. The owner is asked",
 	},
 	example: {
@@ -267,7 +276,9 @@ export const write: Kind = {
 		"The photo goes on a CV only when the owner's rules or notes want it there. basics.photo is \"\" while there is none: ask for it all the same, it is put on once there is one.",
 		"What the material doesn't say is a question, never an invention. Don't ask again what is in asked, not in other words either.",
 		"Every question costs the owner time: ask only what would make this application clearly better, and at most three. Never ask about visa, relocation, start date, notice period, salary or years of experience: the owner sees to those.",
-		"Answers are only for questions the posting itself puts to applicants. Most postings have none: then the list is empty.",
+		"answers has one for every question in job.form, the optional ones too when the material says something to them, in the order of the form and with question copied word for word. Leave out what the owner has beside the form anyway: name, email, phone, links, CV and cover letter. Where the form has options, the text is one of them exactly; where it has max, the text has no more characters than that. Answer what is asked, first and in the first person, as concretely as the letter; one or two sentences are enough unless the form asks for more.",
+		"What only the owner can say in a form is left out of answers and of questions: pay, notice, gender, origin, disability, consent, where they heard of the job. They see it as theirs to fill in. A question on the right to work, a visa or where they live is answered from basics when it is there. A required question about their work that the material doesn't answer goes into questions.",
+		"When job.form is null, answers are only for questions the posting itself puts to applicants. Most have none: then the list is empty.",
 		"Write in English, unless the posting or the owner's rules want another language.",
 	],
 

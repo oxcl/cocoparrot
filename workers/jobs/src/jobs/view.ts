@@ -9,6 +9,7 @@ import { jobItems, type Item } from "../today/read";
 import { getAnswers, type Answer } from "./answers";
 import { getCv, photoMissing, type Cv } from "./application";
 import { SELECT_JOB, type JobRow } from "./facts";
+import { formOf, type FormField } from "./form";
 import { NO_PRIORITY, priorityOf } from "./known";
 import { listNotes, type Note } from "./notes";
 import { listPeople } from "./people";
@@ -65,6 +66,8 @@ export interface Job extends JobSummary {
 	visa: string;
 	deadline: string | null;
 	posting: string;
+	/** What the application form asks for; null when nobody saw it. */
+	form: FormField[] | null;
 	reasons: string[];
 	foundBy: string;
 	run: { id: string; purpose: string } | null;
@@ -142,6 +145,7 @@ export async function getJob(env: AppEnv, caller: Caller, r: JobRow): Promise<Jo
 		visa: r.visa,
 		deadline: r.deadline,
 		posting,
+		form: formOf(r.form),
 		reasons: JSON.parse(r.reasons),
 		foundBy: r.found_by,
 		run,

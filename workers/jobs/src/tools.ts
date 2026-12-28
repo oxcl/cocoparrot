@@ -26,6 +26,7 @@ const TYPES: Record<string, Schema> = {
 	...Object.fromEntries(["looked", "found", "priority"].map((name) => [name, whole])),
 	...Object.fromEntries(["sponsor", "enabled", "onCv"].map((name) => [name, yesNo])),
 	pay: { type: ["object", "null"] },
+	form: { type: ["array", "string"], items: { type: "object", properties: { question: { type: "string" }, required: yesNo, options: texts, max: whole }, required: ["question"] } },
 	entryId: { type: ["string", "null"] },
 	introId: { type: ["string", "null"] },
 };

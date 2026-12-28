@@ -68,6 +68,7 @@ export async function saveJob(env: AppEnv, caller: Caller, body: Fields, runId: 
 			location: stored.location,
 			source,
 			posting_hash: stored.posting ?? null,
+			form: stored.form ?? null,
 			posted_on: stored.postedOn ?? null,
 			salary: stored.salary ?? "",
 			language: stored.language ?? "",

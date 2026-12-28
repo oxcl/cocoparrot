@@ -1,5 +1,6 @@
 import { HttpError, type AppEnv } from "../lib";
 import type { JobRow } from "../jobs/facts";
+import { formOf } from "../jobs/form";
 import { ESSENTIAL } from "../jobs/known";
 import { listNotes } from "../jobs/notes";
 import { readPosting } from "../jobs/posting";
@@ -40,6 +41,7 @@ export async function jobForWork(env: AppEnv, job: JobRow) {
 		reasons: JSON.parse(job.reasons) as string[],
 		missing: missingIn(job),
 		posting,
+		form: formOf(job.form),
 		notes,
 	};
 }

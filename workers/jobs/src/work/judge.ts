@@ -20,7 +20,7 @@ const GOES = { apply: "shortlisted", skip: "skipped" } as const satisfies Record
 type Verdict = keyof typeof GOES;
 const VERDICTS = Object.keys(GOES) as Verdict[];
 
-const DETAILS = FACTS.filter((name) => name !== "url");
+const DETAILS = FACTS.filter((name) => name !== "url" && name !== "form");
 
 /** The facts it adds: only what isn't known yet, so nothing the owner or another agent wrote is lost. */
 function readDetails(job: JobRow, v: unknown, verdict: string): Fields {

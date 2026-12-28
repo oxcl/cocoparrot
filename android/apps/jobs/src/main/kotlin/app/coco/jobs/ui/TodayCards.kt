@@ -266,6 +266,10 @@ private fun ColumnScope.Submitting(item: TodayItem) {
   if (item.data.letter.isNotBlank()) Inset("Cover letter") { LetterToCopy(item.data.letter) }
   if (item.data.answers.isNotEmpty()) Text("Answers for the form", style = MaterialTheme.typography.titleSmall)
   item.data.answers.forEach { AnswerToCopy(it) }
+  if (item.data.left.isNotEmpty()) Inset("Yours to answer in the form") {
+    item.data.left.forEach { Text("${it.question} (${if (it.required) "required" else "optional"})") }
+  }
+  if (!item.data.formSeen) Hint("Nobody has read this form yet, so it may ask for more.")
   PrimaryButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text("I submitted it") }
   if (asking) SubmittedDialog(jobAndCompany(job), { asking = false }) {
     asking = false

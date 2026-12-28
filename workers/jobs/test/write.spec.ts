@@ -88,7 +88,7 @@ describe("a result of Write", () => {
 		expect(await no({ answers: [{ question: "Q", text: "A", sources: [lost.id] }] })).toContain(`there is no material ${lost.id}`);
 		expect(await no({ answers: [{ question: "Q", basics: "phone" }] })).toContain("hasn't filled in phone");
 		expect(await no({ answers: [{ question: "Q", basics: "intros" }] })).toContain("must be one of: name, email");
-		expect(await no({ answers: [{ question: "Q", basics: "email", text: "x" }] })).toContain("not both");
+		expect(await no({ answers: [{ question: "Q", basics: "email", sources: [] }] })).toContain("not both");
 		// Only what is on CVs, and only what the owner wrote or this job was drafted.
 		expect(await no({ cv: { entries: [{ id: off.id, bullets: [] }] } })).toBe(`cv.entries[0].id: the owner keeps the entry ${off.id} off CVs. Leave it out`);
 		expect(await no({ cv: { entries: [{ id: gone.id, bullets: [] }] } })).toBe(`cv.entries[0].id: there is no entry ${gone.id}`);

@@ -6,6 +6,7 @@ import { cvFile } from "./application";
 import { deleteJobs } from "./deleting";
 import { readSentAt, setPriority, updateJob } from "./edit";
 import { FACTS, jobRow, type JobRow } from "./facts";
+import { FORM_MEANS } from "./form";
 import { deleteNote, updateNote } from "./notes";
 import { addPerson, deletePerson, PERSON_FIELDS, updatePerson } from "./people";
 import { MOVE_FIELDS, moveJob } from "./move";
@@ -40,8 +41,9 @@ export const jobRoutes: Route[] = [
 		access: ["search"],
 		tool: "save_job",
 		guide:
-			"Saves a job. Always send url, company, title, location, source (where you found it) and posting (the full text of the ad, not a summary). postedOn and deadline are dates like 2026-09-30. What you don't know is the word unknown, never a guess. Answers { job, duplicate }: duplicate true means that it was there already and nothing was added",
+			"Saves a job. Always send url, company, title, location, source (where you found it) and posting (the full text of the ad, not a summary). postedOn and deadline are dates like 2026-09-30. What you don't know is the word unknown, never a guess. Open the application form too and always send what it asks for as form, so that the answers can be prepared. Answers { job, duplicate }: duplicate true means that it was there already and nothing was added",
 		takes: SAVE_FIELDS,
+		alsoTakes: { form: FORM_MEANS },
 		ownerTakes: ["id"],
 		handle: async (c) => {
 			const { body, runId } = await readWrite(c);
@@ -68,6 +70,21 @@ export const jobRoutes: Route[] = [
 		handle: async (c) => {
 			const { body, runId } = await readWrite(c);
 			return c.json(await updateJob(c.env, c.var.caller, idOf(c), body, runId));
+		},
+	},
+	{
+		method: "PUT",
+		path: "/jobs/:id/form",
+		access: ["search"],
+		tool: "save_form",
+		guide: "Saves what the application form of a job asks for, for a job that is there already without it. Its answers are then prepared",
+		takes: ["form"],
+		alsoTakes: { form: FORM_MEANS },
+		handle: async (c) => {
+			const { body, runId } = await readWrite(c);
+			if (body.form === undefined || body.form === null) throw new HttpError(400, "form is missing: the list of its fields, or the word unknown");
+			await updateJob(c.env, c.var.caller, idOf(c), { form: body.form }, runId);
+			return c.json(toSummary(await jobRow(c.env, idOf(c))));
 		},
 	},
 	{

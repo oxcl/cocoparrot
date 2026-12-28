@@ -3,6 +3,8 @@
 // comes with the work itself. A new agent gets the guide with its key, in its briefing.
 import type { AgentInfo } from "./agents";
 import { effectiveRights, isOwner, RIGHTS, type Agent, type Caller, type Right } from "./caller";
+import { FORM_MEANS } from "./jobs/form";
+import { priorityOf } from "./jobs/known";
 import { HttpError, type AppEnv } from "./lib";
 import { mayCall, type Route } from "./router";
 import { activeSearch, type Search } from "./search";
@@ -64,6 +66,26 @@ function lookingFor({ searches, ...lists }: Search): string {
 	return ["## What the owner is looking for", ...parts, ...forAll].join("\n\n");
 }
 
+/** How many jobs an agent is asked for at once: as many as it can open in one run beside its search. */
+const FORMS_AT_ONCE = 25;
+
+/** What agents have to know about application forms, with the jobs whose form nobody looked at yet, the best first. */
+async function forms(env: AppEnv): Promise<string> {
+	const which = "FROM jobs WHERE deleted_at IS NULL AND form IS NULL AND url IS NOT NULL AND status IN ('found', 'shortlisted', 'preparing', 'ready')";
+	const { results } = await env.DB.prepare(`SELECT id, title, url, COUNT(*) OVER () AS n ${which} ORDER BY ${priorityOf()} DESC, created_at DESC LIMIT ${FORMS_AT_ONCE}`).all<{ id: string; title: string; url: string; n: number }>();
+	const parts = [
+		"## The application form",
+		`Every job goes with what its application form asks for, as \`form\`: ${FORM_MEANS}. The answers are written from it before the owner opens the form, so a field you leave out is one they have to answer on the spot. Only read the form: never fill it in or send it.`,
+	];
+	if (results.length) {
+		parts.push(
+			`### Forms that are missing\n\nThese ${results.length} jobs were saved without their form${results[0].n > results.length ? ` (${results[0].n} in all; you get the others once these are done)` : ""}. Do this first, before you look for new jobs: open the form of each and save it with \`PUT /jobs/:id/form\`. When you can't see one, save the word unknown, so that nobody is asked again.`,
+			bullets(results.map((j) => `${j.id}: ${j.title || "a job"}, ${j.url}`)),
+		);
+	}
+	return parts.join("\n\n");
+}
+
 /** `base`: the address of the API; null for who works through the tools of the MCP server. */
 async function guideFor(env: AppEnv, agent: Agent, routes: readonly Route[], base: string | null): Promise<string> {
 	const [search, settings] = await Promise.all([activeSearch(env), getSettings(env)]);
@@ -80,6 +102,7 @@ async function guideFor(env: AppEnv, agent: Agent, routes: readonly Route[], bas
 			base === null ? "Send its id as `runId` with every other tool that takes one." : "Send its id as `runId` in the body of every other write; a DELETE takes it as `?runId=`.",
 			"List every job you looked at and didn't save under skipped, with the reason.",
 		])}`,
+		agent.rights.has("search") && (await forms(env)),
 		agent.rights.has("search") && lookingFor(search),
 		base !== null && `## Endpoints\n\n${endpoints(agent, routes)}`,
 		`## Errors\n\nAn error is ${base === null ? "a text that begins with its number and says what is wrong and how to fix it" : '`{ "error": "what is wrong and how to fix it" }`'}.\n\n${bullets([
