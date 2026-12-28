@@ -4,9 +4,9 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 
 /**
- * `coco.android.application`: an app in apps/. Sets SDK levels, versionCode from the VERSION_CODE environment variable
- * (release.sh passes one that grows by the minute, so every build installs as an update over the one before), the shared test
- * key android/debug.keystore, and an R8-shrunk release build. release.sh signs what it publishes with the release key instead.
+ * `coco.android.application`: an app in apps/. Sets SDK levels, the version ([versionCodeOf]), the shared test key
+ * android/debug.keystore for debug builds, and an R8-shrunk release build without a signature: release.sh signs it, and F-Droid
+ * compares its own build with that.
  */
 class CocoAndroidApplicationPlugin : Plugin<Project> {
   override fun apply(target: Project): Unit = with(target) {
@@ -16,7 +16,7 @@ class CocoAndroidApplicationPlugin : Plugin<Project> {
       configureAndroidCommon(this)
       defaultConfig {
         targetSdk = Coco.TARGET_SDK
-        val code = providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull() ?: 1
+        val code = versionCodeOf(this@with).get()
         versionCode = code
         versionName = "0.1.$code"
       }
@@ -37,7 +37,6 @@ class CocoAndroidApplicationPlugin : Plugin<Project> {
         isMinifyEnabled = true
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        signingConfig = signingConfigs.getByName("debug")
       }
     }
   }

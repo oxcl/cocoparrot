@@ -4,11 +4,14 @@
 #                                own last release (all of them the first time)
 #   ./release.sh build <app>     builds one app's release APKs, checks them and signs them into out/<app>/
 #   ./release.sh publish <dir>   publishes each <dir>/<app>/ as the GitHub release tagged <app>, then moves the tag here
+# and one for the session that owns an app, before it pushes a version for everybody (README, "Versions"):
+#   ./release.sh version <app>   writes the next version into apps/<app>/VERSION. CI then also publishes that build as the release
+#                                <app>-v<number>, which never changes: F-Droid builds that tag and compares.
 # One release per app, tagged <app> and moved to each new build, so its link always gives the newest APK:
 #   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (Coco Hub: coco.apk, which can use Google's push, and coco-foss.apk
 # without Google's code). Signed with the key every Coco app shares (README, "Keystores").
 # build needs ANDROID_HOME, VERSION_CODE, COCO_KEYSTORE and COCO_KEYSTORE_PASSWORD (files);
-# publish needs GH_TOKEN and VERSION_CODE.
+# publish needs GH_TOKEN.
 set -euo pipefail
 cd "$(dirname "$0")"
 KEY=4852d9ae1b8f36ff1a64a5ad986943795e817783b5774a0606bb930f61e04ad1 # SHA-256 of the shared key's certificate
@@ -38,13 +41,14 @@ plan() {
 }
 
 # Signs APK $2 of app $1 and checks it. An app that had its own key once brings that key's approval of this one (its
-# lineage), without which Android would refuse the update; `v3` is the first signature that can carry it.
+# lineage), without which Android would refuse the update; `v3` is the first signature that can carry it. Nothing else in the file may change
+# (alignment-preserved): F-Droid puts this signature on its own build.
 sign() {
   local apksigner lineage=()
   apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
   [ ! -f "signing/$1.lineage" ] || lineage=(--lineage "signing/$1.lineage")
   "$apksigner" sign --ks "$COCO_KEYSTORE" --ks-pass "file:$COCO_KEYSTORE_PASSWORD" "${lineage[@]}" --min-sdk-version 28 --rotation-min-sdk-version 28 \
-    --v1-signing-enabled false --v2-signing-enabled false --v4-signing-enabled false "$2"
+    --v1-signing-enabled false --v2-signing-enabled false --v4-signing-enabled false --alignment-preserved true "$2"
   "$apksigner" verify --min-sdk-version 28 --print-certs "$2" | grep -c "certificate SHA-256 digest: $KEY" > /dev/null ||
     { echo "$2 isn't signed with the shared key." >&2; exit 1; }
 }
@@ -54,8 +58,26 @@ lacks() {
   if [ "$(unzip -p "$1" | sed 's/login\.cocoparrot\.com//g' | grep -acF "$2")" != 0 ]; then echo "$2 is in $1" >&2; exit 1; fi
 }
 
+# The number of the version of app $1 for everybody that isn't published yet, if there is one.
+pending() {
+  local code status=0
+  [ -f "apps/$1/VERSION" ] || return 0
+  code=$(sed -nE 's/^0\.1\.([0-9]+)$/\1/p' "apps/$1/VERSION")
+  [ -n "$code" ] || { echo "apps/$1/VERSION isn't like 0.1.974211" >&2; return 1; }
+  git ls-remote --exit-code origin "refs/tags/$1-v$code" > /dev/null || status=$?
+  case $status in 0) ;; 2) echo "$code" ;; *) return 1 ;; esac
+}
+
+version() {
+  [ -d "apps/$1" ] || { echo "No app $1 in apps/" >&2; exit 1; }
+  # Minutes, as in the workflow: above every build made so far, and below those to come.
+  echo "0.1.$(( $(date +%s) / 60 - 29000000 ))" | tee "apps/$1/VERSION"
+}
+
 build() {
-  local app=$1 dir=out/$1 name
+  local app=$1 dir=out/$1 name everybody
+  everybody=$(pending "$app")
+  export VERSION_CODE=${everybody:-$VERSION_CODE}
   name=$(apk "$app")
   ./gradlew ":apps:$app:assembleRelease"
   rm -rf "$dir" && mkdir -p "$dir"
@@ -71,16 +93,23 @@ build() {
     if [ "$apk" != "$dir/coco.apk" ]; then lacks "$apk" com/google/firebase; lacks "$apk" com/google/android/gms; fi
   done
   for apk in "$dir"/*.apk; do sign "$app" "$apk"; done
+  echo "$VERSION_CODE" > "$dir/version"
+  [ -z "$everybody" ] || touch "$dir/everybody"
 }
 
 publish() {
-  local sha repo app title
+  local sha repo app title version
   sha=$(git rev-parse HEAD)
   repo=${GITHUB_REPOSITORY:-oxcl/cocoparrot}
   for dir in "$1"/*/; do
     app=$(basename "$dir")
-    title="Coco ${app^} 0.1.$VERSION_CODE"
-    [ "$app" != coco ] || title="Coco Hub 0.1.$VERSION_CODE"
+    version=$(cat "$dir/version")
+    title="Coco ${app^} 0.1.$version"
+    [ "$app" != coco ] || title="Coco Hub 0.1.$version"
+    # Before the one that moves: when this fails, the next run makes both again.
+    if [ -f "$dir/everybody" ]; then
+      gh release create "$app-v$version" "$dir"*.apk --target "$sha" --latest=false --title "$title" --notes "Built from $sha. This version stays as it is."
+    fi
     if gh release view "$app" > /dev/null 2>&1; then
       gh release upload "$app" "$dir"*.apk --clobber
       # What isn't built any more would stay at its last version.
@@ -99,7 +128,8 @@ publish() {
 
 case ${1:-} in
   plan) shift; plan "$@" ;;
+  version) version "$2" ;;
   build) build "$2" ;;
   publish) publish "$2" ;;
-  *) echo "Use: $0 plan [app…] | build <app> | publish <dir>" >&2; exit 1 ;;
+  *) echo "Use: $0 plan [app…] | version <app> | build <app> | publish <dir>" >&2; exit 1 ;;
 esac

@@ -165,4 +165,5 @@ second one, with Google's push.
 | AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |
 | Voice to text (`core:voice`, `apps/dictation`, `/transcribe`) | done; Coco Dictation not yet tried on a real phone |
 | One build | done |
-| Reproducible, F-Droid | last |
+| Reproducible builds, a version for everybody (android/README.md, "Versions") | done |
+| F-Droid | the store pages (each app's session), then a merge request to fdroiddata per app, which the owner sends |

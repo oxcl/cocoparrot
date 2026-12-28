@@ -29,8 +29,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "coco-android"
 
-// Shared code: every app depends on these.
-include(":core:common", ":core:model", ":core:items", ":core:store", ":core:search", ":core:network", ":core:auth", ":core:ui", ":core:push", ":core:push-fcm", ":core:push-socket", ":core:push-unified", ":core:calendar", ":core:ai", ":core:alarm", ":core:handover", ":core:cloud", ":core:update", ":core:onboarding", ":core:voice")
-
-// Apps. A new app is one more line here (see README.md "Adding an app").
-include(":apps:mail", ":apps:messenger", ":apps:birthday", ":apps:pills", ":apps:calendar", ":apps:jobs", ":apps:dialer", ":apps:coco", ":apps:dictation")
+// Every module in core/ (shared code) and apps/. By what is there: F-Droid builds an app without the ones it may not have (fdroid/recipe.py).
+for (group in listOf("core", "apps")) {
+  file(group).listFiles().orEmpty().filter { File(it, "build.gradle.kts").exists() }.sorted().forEach { include(":$group:${it.name}") }
+}

@@ -39,7 +39,7 @@ class CocoServerPlugin : Plugin<Project> {
     val bundle = tasks.register<BundleServerTask>("bundleServer") {
       root.set(repo)
       workers.set(servers)
-      version.set(providers.environmentVariable("VERSION_CODE").orElse("1"))
+      version.set(versionCodeOf(project).map(Int::toString))
       sources.from(repo.file("package-lock.json"), repo.file("scripts/bundle-server.mjs"))
       sources.from(
         servers.map { all ->

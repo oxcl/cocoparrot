@@ -78,6 +78,8 @@ Read these before changing anything in this repository. They apply to the whole 
   wait for the run (`gh api repos/{owner}/{repo}/actions/runs`), fix it if it fails, and end your message to the owner
   with the link it printed: `https://github.com/oxcl/cocoparrot/releases/download/<app>/coco-<app>.apk`, which always
   gives the newest build.
+- **A version for F-Droid** is made on purpose, by the app's session: `android/release.sh version <app>` and a changelog before the
+  push (`android/README.md`, "Versions"). The same sources must always give the same APK, byte for byte.
 - **Keep CI fast.** Independent work runs on machines side by side; each caches the installed npm packages, Gradle's
   build cache, the Android SDK parts and Robolectric's jars, and Gradle runs the modules in parallel. Don't add a step
   that throws those away, builds what didn't change, or makes one machine wait for work it doesn't need.

@@ -3,6 +3,7 @@ import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalog
 import org.gradle.api.artifacts.VersionCatalogsExtension
+import org.gradle.api.provider.Provider
 import org.gradle.kotlin.dsl.getByType
 
 /** Settings every Coco Android module shares: SDK levels, Java 17 bytecode, unit-test defaults. */
@@ -34,3 +35,11 @@ internal fun Project.configureAndroidCommon(android: CommonExtension) {
   dependencies.add("testImplementation", libs.findLibrary("junit").get())
   dependencies.add("testImplementation", libs.findLibrary("kotlinx-coroutines-test").get())
 }
+
+/**
+ * The version of an app: what release.sh gives a build of `main` (VERSION_CODE), else the last one meant for everybody, in the app's VERSION
+ * file ("0.1.974211"), so that F-Droid gets the same from the sources; 1 before the first (README, "Versions").
+ */
+internal fun versionCodeOf(app: Project): Provider<Int> = app.providers.environmentVariable("VERSION_CODE")
+  .orElse(app.providers.fileContents(app.layout.projectDirectory.file("VERSION")).asText.map { it.trim().removePrefix("0.1.") })
+  .map(String::toInt).orElse(1)

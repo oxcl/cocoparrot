@@ -74,8 +74,7 @@ export ANDROID_HOME=/path/to/sdk          # or sdk.dir in local.properties
 ./gradlew :core:auth:testDebugUnitTest                      # one module's tests
 ```
 
-Release APKs: `apps/<app>/build/outputs/apk/release/<app>-release.apk` (R8-shrunk, signed with the shared debug
-key unless `release.sh` signs them). Every app is one build, for GitHub and F-Droid: no Google code, and no servers (the app
+Release APKs: `apps/<app>/build/outputs/apk/release/<app>-release-unsigned.apk` (R8-shrunk; `release.sh` signs them). Every app is one build, for GitHub and F-Droid: no Google code, and no servers (the app
 sets them up or they are entered at sign-in). Only Coco Hub has two flavors, `full` with Google push and `foss` without Google code
 (`assembleFullDebug`, `testFossDebugUnitTest`…; `testDebugUnitTest` runs both). `release.sh` checks all of this in the APKs.
 The core modules ship consumer R8 rules (`core/*/consumer-rules.pro`) for kotlinx.serialization, Ktor and
@@ -98,7 +97,7 @@ listens to apps with Coco's signature.
 
 Example: Coco Docs.
 
-1. `settings.gradle.kts`: add `":apps:docs"` to the `include(...)` of apps.
+1. A folder `apps/docs`: `settings.gradle.kts` takes every module that is there.
 2. `apps/docs/build.gradle.kts`:
    ```kotlin
    plugins {
@@ -157,7 +156,15 @@ Example: Coco Docs.
   beside the owner's builds.
 - `signing/<app>.lineage`: the apps that once had a key of their own carry its approval of the shared one, so installed
   copies update in place. They are not secret and never change. A new app has none.
-- `debug.keystore` (password `android`) is the shared key of debug builds and of release builds made without
-  `release.sh` (by anyone but CI). It is not a secret. Such a build can't be installed over a published one.
-- **Version code** comes from the `VERSION_CODE` environment variable: `release.sh` passes a number that
-  grows by one a minute, so a later build installs over an earlier one whoever made it; it is 1 otherwise.
+- `debug.keystore` (password `android`) is the shared key of debug builds. It is not a secret. Such a build can't be installed over a
+  published one.
+- **Versions.** `0.1.<code>`, and the code is the time in minutes, so a later build installs over an earlier one.
+  - **Every push** to `main` releases the apps it changed, with the time as the version (`VERSION_CODE`), at the release `<app>`, which is
+    replaced each time: the owner's links.
+  - **A version for everybody** (F-Droid): right before a push, `./release.sh version <app>` writes the next one into `apps/<app>/VERSION`, and
+    `apps/<app>/fastlane/metadata/android/en-US/changelogs/<code>.txt` says what is new (500 characters at most). CI publishes that build at the
+    release `<app>-v<code>` too, which never changes or goes away. The app's session does this when there is something worth it, not with every push.
+    A build without `VERSION_CODE` has the version in that file.
+- **F-Droid** builds the tag `<app>-v<code>` itself and compares it with ours byte for byte; only then it ships ours, with the key by which
+  the Coco apps know each other. So the same sources must always give the same APK: no time, path, or order of files in it. Its recipe for an
+  app comes from `fdroid/recipe.py <app>`, once; new versions it finds by the tags. The store page is `apps/<app>/fastlane/`.
