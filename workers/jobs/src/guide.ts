@@ -66,7 +66,7 @@ function lookingFor({ searches, ...lists }: Search): string {
 	return ["## What the owner is looking for", ...parts, ...forAll].join("\n\n");
 }
 
-/** How many jobs an agent is asked for at once: as many as it can open in one run beside its search. */
+/** How many jobs an agent is asked for at once: few enough to keep the guide short. */
 const FORMS_AT_ONCE = 25;
 
 /** What agents have to know about application forms, with the jobs whose form nobody looked at yet, the best first. */
@@ -79,7 +79,7 @@ async function forms(env: AppEnv): Promise<string> {
 	];
 	if (results.length) {
 		parts.push(
-			`### Forms that are missing\n\nThese ${results.length} jobs were saved without their form${results[0].n > results.length ? ` (${results[0].n} in all; you get the others once these are done)` : ""}. Do this first, before you look for new jobs: open the form of each and save it with \`PUT /jobs/:id/form\`. When you can't see one, save the word unknown, so that nobody is asked again.`,
+			`### Forms that are missing\n\nThese ${results.length} jobs were saved without their form${results[0].n > results.length ? ` (${results[0].n} in all: when these are done, read the guide again for the next ones, until none is left)` : ""}. Do this first, before you look for new jobs: open the form of each and save it with \`PUT /jobs/:id/form\`. When you can't see one, save the word unknown, so that nobody is asked again.`,
 			bullets(results.map((j) => `${j.id}: ${j.title || "a job"}, ${j.url}`)),
 		);
 	}
