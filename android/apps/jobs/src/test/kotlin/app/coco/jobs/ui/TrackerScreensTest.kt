@@ -61,6 +61,21 @@ class TrackerScreensTest : ScreenTest() {
     assertNull(newJob.state.value)
   }
 
+  @Test fun whatCocoCouldDoIsIntroducedOnlyWhenItIsTouched() {
+    add(Job("a", "Gardener", "Parks"))
+    start()
+    act("Ask Coco")
+    waitFor("Ask anything about your jobs")
+    act("Not now")
+    click("Jobs")
+    click("Gardener")
+    act("Have Coco prepare this")
+    waitFor("Let Coco write your application")
+    act("Not now")
+    waitFor("I applied")
+    assertEquals(FOUND, job("a").status)
+  }
+
   @Test fun aSharedPageFillsTheFormIn() {
     newJob.start("https://example.com/jobs/7", "Baker at Bread")
     start()

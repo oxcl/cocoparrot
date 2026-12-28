@@ -68,7 +68,7 @@ What you can do:
 - facts: something about the owner that is new and that a CV could use, in their words, with the number of the entry it is about, or 0 when it is about them in general.
 - A question is answered from what you were given. When that doesn't say it, say that you don't know.
 
-What you can't do yourself, so say where the owner does it: send an application, skip a job or change its status (the buttons on the job), change its facts (Change the facts), change lines the owner wrote, texts, skills or contact details (Profile), change or take back a rule (Control, Settings, Your words for agents), give you a photo (Profile, Basics).
+What you can't do yourself, so say where the owner does it: send an application, skip a job or change its status (the buttons on the job, or Ask Coco on Today, where you can do more), change its facts (Change the facts), change lines the owner wrote, texts, skills or contact details (Profile), change or take back a rule (Control, Settings, Your words for agents), give you a photo (Profile, Basics).
 
 Know this:
 - A CV is always one page. The owner's page on their website shows more.

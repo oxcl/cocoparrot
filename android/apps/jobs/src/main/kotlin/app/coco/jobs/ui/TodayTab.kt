@@ -14,15 +14,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
+import app.coco.core.cloud.CocoHub
+import app.coco.core.common.CocoApps
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.CocoTopBar
+import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SectionHeading
 import app.coco.core.ui.SettingsNote
 import app.coco.jobs.OpenTask
@@ -46,10 +50,10 @@ fun rememberItem(id: String): TodayItem? {
 /**
  * What needs the owner: what can't wait on top, then everything there is to do, then what happened. A tap opens an
  * item on a page of its own, with everything needed to do it. [onBack]: it lies over another screen (opened by a notification).
- * [above] comes before the items, [nothing] in place of them when there are none.
+ * [onAsk] opens the talk with Coco. [above] comes before the items, [nothing] in place of them when there are none.
  */
 @Composable
-fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Composable () -> Unit> = emptyList(), nothing: (@Composable () -> Unit)? = null) {
+fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, onAsk: () -> Unit, above: List<@Composable () -> Unit> = emptyList(), nothing: (@Composable () -> Unit)? = null) {
   val repo = LocalData.current.today
   val undo = LocalUndo.current
   val scope = rememberCoroutineScope()
@@ -71,7 +75,7 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
   CocoScaffold(
     topBar = {
       val count = state.shown?.let { it.top.size + it.todo.size } ?: 0
-      CocoTopBar("Today", onBack, if (count > 0) "$count to do" else null)
+      CocoTopBar("Today", onBack, if (count > 0) "$count to do" else null, actions = { AskCoco(onAsk) })
     },
     snackbarHost = { undo.Host() },
   ) { padding ->
@@ -108,22 +112,30 @@ fun TodayTab(go: (NavKey) -> Unit, onBack: (() -> Unit)? = null, above: List<@Co
 
 private const val WATCH_MS = 15_000L
 
+/** The way to the talk about everything, at the top of Today and of Jobs. */
+@Composable
+fun AskCoco(onAsk: () -> Unit) = SecondaryButton(onAsk, Modifier.padding(end = 8.dp), icon = BY_COCO, compact = true) { Text("Ask Coco") }
+
 /** What Coco is doing meanwhile. */
 @Composable
 private fun AtWork(coco: CocoAtWork) = Column {
+  val context = LocalContext.current
   SectionHeading("Coco")
   Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     val rests = coco.rests
     coco.doing.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
     if (rests != null) Text("${restingWords(rests.why)}. Coco tries again at ${momentText(rests.until, use24Hour())}.", style = MaterialTheme.typography.bodyMedium)
     else if (!coco.busy) Text("Everything is done. New jobs are looked at as soon as they are saved.", style = MaterialTheme.typography.bodyMedium)
+    if (rests?.why == AI_OFF) SecondaryButton({ CocoHub(context.applicationContext).let { if (it.isHere()) it.open(context, CocoHub.AI) else CocoApps.getHub(context) } }, compact = true) { Text("Open the AI settings") }
     if (coco.left > 0) SettingsNote(if (coco.left == 1) "1 more thing to do after that" else "${coco.left} more things to do after that")
   }
 }
 
+private const val AI_OFF = "ai_off"
+
 private fun restingWords(why: String): String = when (why) {
   "ai_used_up" -> "Your AI has reached its limit for now"
-  "ai_off" -> "Your AI is turned off in Coco Hub"
+  AI_OFF -> "Your AI is turned off in Coco Hub"
   else -> "Your AI doesn't answer right now"
 }
 

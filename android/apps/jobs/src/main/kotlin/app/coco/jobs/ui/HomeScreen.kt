@@ -38,9 +38,9 @@ const val TODAY = 0
 internal const val JOBS = 1
 private const val PROFILE = 2
 
-/** The four tabs of a server, [tab] shown. A selection in a list puts its actions where the tabs are. */
+/** The four tabs of a server, [tab] shown. [onAsk] opens the talk with Coco. A selection in a list puts its actions where the tabs are. */
 @Composable
-fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
+fun HomeScreen(tab: Int, onTab: (Int) -> Unit, onAsk: () -> Unit, go: (NavKey) -> Unit) {
   val data = LocalServer.current
   val profile by data.profile.profile.collectAsStateWithLifecycle()
   val assisted = assisted()
@@ -74,8 +74,8 @@ fun HomeScreen(tab: Int, onTab: (Int) -> Unit, go: (NavKey) -> Unit) {
   TabbedHome(tabs(assisted), tab, onTab, actions) { shown ->
     when (shown) {
       // Only once there is something to remind of.
-      TODAY -> TodayTab(go, above = listOfNotNull(if (!assisted && rings) ({ HubBanner() }) else null))
-      JOBS -> JobsTab(selection, go)
+      TODAY -> TodayTab(go, onAsk = onAsk, above = listOfNotNull(if (!assisted && rings) ({ HubBanner() }) else null))
+      JOBS -> JobsTab(selection, go, onAsk)
       PROFILE -> ProfileTab(selection, go)
       else -> if (assisted) ControlTab(go) else SettingsScreen(go, onBack = null)
     }

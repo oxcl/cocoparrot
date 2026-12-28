@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,19 +50,19 @@ fun LazyListScope.talk(job: Job, sending: String?, onOpen: (Note) -> Unit) {
   if (sending != null || job.notes.any { it.waiting }) item(key = "reading") { Hint("Coco is reading it…", Modifier.padding(horizontal = 4.dp)) }
 }
 
+/** One message, with what there is to say [about] it below. Without [onClick] its text can be selected. */
 @Composable
-private fun Bubble(text: String, mine: Boolean, about: String, onClick: () -> Unit = {}) = Column(
+fun Bubble(text: String, mine: Boolean, about: String, onClick: (() -> Unit)? = null) = Column(
   Modifier.fillMaxWidth().padding(start = if (mine) 40.dp else 0.dp, end = if (mine) 0.dp else 40.dp),
   horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
   verticalArrangement = Arrangement.spacedBy(2.dp),
 ) {
-  Surface(
-    onClick,
-    Modifier.widthIn(max = 480.dp),
-    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 6.dp, bottomEnd = if (mine) 6.dp else 18.dp),
-    color = if (mine) CocoTheme.colors.mine else CocoTheme.colors.quiet,
-    contentColor = if (mine) CocoTheme.colors.onMine else MaterialTheme.colorScheme.onSurface,
-  ) { Text(text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) }
+  val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 6.dp, bottomEnd = if (mine) 6.dp else 18.dp)
+  val color = if (mine) CocoTheme.colors.mine else CocoTheme.colors.quiet
+  val onColor = if (mine) CocoTheme.colors.onMine else MaterialTheme.colorScheme.onSurface
+  val words = @Composable { Text(text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) }
+  if (onClick != null) Surface(onClick, Modifier.widthIn(max = 480.dp), shape = shape, color = color, contentColor = onColor, content = words)
+  else Surface(Modifier.widthIn(max = 480.dp), shape, color, onColor) { SelectionContainer(content = words) }
   Text(about, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

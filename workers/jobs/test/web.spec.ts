@@ -109,7 +109,7 @@ describe("web pages", () => {
 	it("all open", async () => {
 		const cookie = await login();
 		const a = await application(2);
-		const pages = ["/", "/jobs", "/jobs?filter=collected", "/jobs?filter=skipped", "/jobs?filter=closed", "/jobs?q=engineer", "/jobs/new", `/jobs/${a.job.id}`, `/jobs/${a.job.id}/edit`, `/jobs/${a.job.id}/status`, "/profile", "/profile/basics", "/profile/intros/new", `/profile/entries/${a.entry.id}`, `/profile/entries/${a.entry.id}/edit`, `/profile/material/${a.material.id}`, `/profile/bullets/${a.bullet.id}`, "/control", "/control/search", "/control/search/new", "/control/search/lists", "/control/agents", "/control/agents/new", "/control/guide", "/control/settings"];
+		const pages = ["/", "/chat", "/jobs", "/jobs?filter=collected", "/jobs?filter=skipped", "/jobs?filter=closed", "/jobs?q=engineer", "/jobs/new", `/jobs/${a.job.id}`, `/jobs/${a.job.id}/edit`, `/jobs/${a.job.id}/status`, "/profile", "/profile/basics", "/profile/intros/new", `/profile/entries/${a.entry.id}`, `/profile/entries/${a.entry.id}/edit`, `/profile/material/${a.material.id}`, `/profile/bullets/${a.bullet.id}`, "/control", "/control/search", "/control/search/new", "/control/search/lists", "/control/agents", "/control/agents/new", "/control/guide", "/control/settings"];
 		for (const type of ["job", "volunteer", "project", "education", "writing"]) pages.push(`/profile/entries/new?type=${type}`);
 		for (const filter of ["all", "runs", "found", "skipped", "emails", "errors"]) pages.push(`/control/activity?filter=${filter}`);
 		for (const path of pages) await html(cookie, path);

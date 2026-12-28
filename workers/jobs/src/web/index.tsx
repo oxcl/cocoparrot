@@ -15,6 +15,7 @@ import { APP, HttpError } from "../lib";
 import { DOCUMENT_MAX } from "../profile/documents";
 import { activityPages } from "./activity";
 import { agentPages } from "./agents";
+import { chatPages } from "./chat";
 import { connectPages } from "./connect";
 import { controlPages } from "./control";
 import { searchPages } from "./search";
@@ -65,7 +66,7 @@ web.use("*", async (c, next) => {
 	if (c.req.method !== "GET" && c.res.status < 400) await settleAfterChange(c.env);
 });
 
-for (const pages of [todayPages, jobListPages, jobPages, profilePages, resumePages, entryPages, activityPages, agentPages, connectPages, controlPages, searchPages]) pages(web);
+for (const pages of [todayPages, chatPages, jobListPages, jobPages, profilePages, resumePages, entryPages, activityPages, agentPages, connectPages, controlPages, searchPages]) pages(web);
 
 function problem(c: Ctx, status: ContentfulStatusCode, message: string): Promise<Response> {
 	const typed = c.get("typed");

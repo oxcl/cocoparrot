@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import app.coco.core.onboarding.rememberFeature
 import app.coco.core.ui.ActionBar
 import app.coco.core.ui.CocoAvatar
 import app.coco.core.ui.FactGroup
@@ -50,6 +52,7 @@ import app.coco.jobs.OpenActivity
 import app.coco.jobs.OpenEntry
 import app.coco.jobs.OpenPosting
 import app.coco.jobs.OpenRun
+import app.coco.jobs.SetUp
 import app.coco.jobs.data.Activity
 import app.coco.jobs.data.BY_BASICS
 import app.coco.jobs.data.BY_OWNER
@@ -66,6 +69,8 @@ import app.coco.jobs.data.SKIPPED
 import app.coco.jobs.data.ServerData
 import app.coco.jobs.data.failure
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 const val PDF = "application/pdf"
 
@@ -89,7 +94,9 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   val undo = LocalUndo.current
   val jobs by data.jobs.details.collectAsStateWithLifecycle()
   val job = jobs[jobId]
-  val error = rememberLoading(jobId) { data.jobs.refreshJob(jobId) }
+  // Just signed in, the server may not have it yet.
+  val moving by LocalToServer.current.left.collectAsStateWithLifecycle()
+  val error = rememberLoading(jobId to moving?.left) { data.jobs.refreshJob(jobId) }
   var part by rememberSaveable { mutableStateOf(JobPart.Job) }
   var skipping by remember { mutableStateOf(false) }
   var choosing by remember { mutableStateOf(false) }
@@ -103,6 +110,16 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
   val said = job?.notes.orEmpty().size
   // The newest of what was said is at the end.
   LaunchedEffect(part, said, sending) { if (part == JobPart.Talk) list.scrollToItem(said + ABOVE) }
+
+  val scope = rememberCoroutineScope()
+  val prepare = rememberFeature(Preparing, onSetUp = { go(SetUp) }) {
+    val server = data as? ServerData ?: return@rememberFeature
+    scope.launch {
+      val failed = failure { server.control.saveSettings(buildJsonObject { put("cocoWorks", true) }) }
+      if (failed == null) failure { server.today.refresh() }
+      undo.tell(failed?.let { "Not started: $it" } ?: "Coco starts within a minute, with this and your other saved jobs. You can turn it off in Settings", problem = failed != null)
+    }
+  }
 
   fun set(status: String, reason: String = "", done: String = jobStatus(status).label) = undo.setStatus(data.jobs, listOf(jobId), status, reason, done)
 
@@ -126,6 +143,7 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
       return@ListScreen
     }
     item { Head(job, onStatus = { choosing = true }, onEdit = { go(EditJob(jobId)) }) }
+    if (!assisted && trackerStatus(job.status).id == FOUND) item { SecondaryButton(prepare, Modifier.fillMaxWidth(), icon = BY_COCO) { Text("Have Coco prepare this") } }
     val parts = JobPart.entries.filter { assisted || it == JobPart.Job || it == JobPart.Resume && job.cv != null }
     if (parts.size > 1) item { PartTabs(parts.map { it to it.label }, part) { part = it } }
     if (part == JobPart.Resume && part in parts) return@ListScreen resume(job, go)

@@ -13,7 +13,8 @@ const MANAGE_INCLUDES: readonly Right[] = ["search"];
 
 export interface Owner {
 	kind: "owner";
-	name: "owner";
+	/** `Coco` when it does what the owner just told it ({@link onTheirWord}). */
+	name: "owner" | "Coco";
 	userId: number;
 	username: string;
 	sessionId: string;
@@ -22,6 +23,8 @@ export interface Owner {
 	identity: Identity;
 	/** The undoable activity rows this request wrote, oldest first: the X-Activity header. */
 	changes: number[];
+	/** All the rows, when somebody wants to know them. */
+	wrote?: number[];
 }
 
 export interface Agent {
@@ -35,6 +38,21 @@ export type Caller = Owner | Agent;
 
 /** Coco itself, who answers the owner (jobs/talk.ts): an agent without a key, so nobody can call as it. */
 export const COCO: Agent = { kind: "agent", id: "coco", name: "Coco", rights: new Set() };
+
+/** Coco doing what the owner just said in the chat (chat/tools.ts): it may what they may, and history says that it was Coco. */
+export const onTheirWord = (): Owner & { wrote: number[] } => ({
+	kind: "owner",
+	name: COCO.name as "Coco",
+	userId: 0,
+	username: "",
+	sessionId: "",
+	clientName: "",
+	get identity(): never {
+		throw new Error("Coco has no sign-in of its own");
+	},
+	changes: [],
+	wrote: [],
+});
 
 /** What time brings about (cron.ts) is nobody's doing. */
 export const SYSTEM = { kind: "system", name: "system" } as const;

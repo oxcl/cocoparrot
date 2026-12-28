@@ -1,6 +1,7 @@
 import { now, type AppEnv } from "./lib";
 import { settleApplications } from "./jobs/settle";
 import { movePostings } from "./jobs/posting";
+import { answerLeftBehind } from "./chat/chat";
 import { hearLeftBehind } from "./jobs/talk";
 import { forgetOldCodes } from "./oauth";
 import { followUps, quietAgents } from "./today/timers";
@@ -31,6 +32,7 @@ export async function runTasks(env: AppEnv, at = now()): Promise<void> {
 export async function everyMinute(env: AppEnv, at: number): Promise<void> {
 	await Promise.all([
 		hearLeftBehind(env).catch((err) => console.error("notes not heard", String(err))),
+		answerLeftBehind(env).catch((err) => console.error("chat not answered", String(err))),
 		workOn(env).catch((err) => console.error("work not done", String(err))),
 		new Date(at).getUTCMinutes() % 10 === 0 && runTasks(env, at),
 	]);

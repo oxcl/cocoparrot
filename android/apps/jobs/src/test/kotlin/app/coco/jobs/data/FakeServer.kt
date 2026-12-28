@@ -66,6 +66,10 @@ class FakeServer {
   /** What Coco answers to a message on a job. */
   var cocoSays: String? = null
 
+  /** The talk with Coco, and what it answers to the next messages. */
+  var chat = emptyList<Exchange>()
+  var answers: (NewMessage) -> Exchange = { Exchange(it.id, it.text, "All right.", createdAt = 1_766_300_000_000) }
+
   /** Runs while a change is on its way. */
   var onChange: () -> Unit = {}
 
@@ -144,7 +148,10 @@ class FakeServer {
           """{"ok":true}"""
         }
       }
+      path == "chat" && req.method == HttpMethod.Get -> CocoJson.encodeToString(Chat.serializer(), Chat(chat))
+      path == "chat" -> answers(CocoJson.decodeFromString(NewMessage.serializer(), body)).also { chat = chat.filter { x -> x.id != it.id } + it }.let { CocoJson.encodeToString(Exchange.serializer(), it) }
       path.startsWith("activity/") -> {
+        chat = chat.map { x -> x.copy(did = x.did.map { if (it.id == path.split('/')[1].toLong()) it.copy(canUndo = false, undoneAt = 1_766_300_100_000) else it }) }
         undone += path.split('/')[1].toLong()
         """{"activity":99}"""
       }

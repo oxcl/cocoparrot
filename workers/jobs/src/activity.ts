@@ -81,7 +81,10 @@ export function record(env: AppEnv, actor: Actor, entered: Entered | readonly En
 /** Runs the batch of a change, its {@link record} included, and tells the owner's request which rows it can undo. */
 export async function commitChange(env: AppEnv, actor: Actor, statements: D1PreparedStatement[]): Promise<ActivityRow[]> {
 	const written = (await commit(env, statements)).flatMap((r) => r.results as unknown as ActivityRow[]).filter((r) => r.target_type !== undefined && r.summary !== undefined);
-	if (actor.kind === "owner") actor.changes.push(...written.filter(undoable).map((r) => r.id));
+	if (actor.kind === "owner") {
+		actor.changes.push(...written.filter(undoable).map((r) => r.id));
+		actor.wrote?.push(...written.map((r) => r.id));
+	}
 	return written;
 }
 
@@ -109,6 +112,12 @@ export async function activityRow(env: AppEnv, caller: Caller, id: number): Prom
 	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM activity WHERE id = ? AND ${activityVisible(caller)}`).bind(id).first<ActivityRow>();
 	if (!row) throw new HttpError(404, "No such activity");
 	return row;
+}
+
+/** These rows, oldest first. */
+export async function activityOf(env: AppEnv, owner: Owner, ids: readonly number[]): Promise<Activity[]> {
+	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM activity WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id`).bind(JSON.stringify(ids)).all<ActivityRow>();
+	return results.map((r) => toActivity(owner, r));
 }
 
 /** The newest of one job, for its page. */

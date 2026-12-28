@@ -69,7 +69,7 @@ private const val TYPING_PAUSE_MS = 250L
 
 /** Every job, by how far it is. A long-press selects; what can be done with the selection is where the tabs were. */
 @Composable
-fun JobsTab(selection: ListSelection, go: (NavKey) -> Unit) {
+fun JobsTab(selection: ListSelection, go: (NavKey) -> Unit, onAsk: () -> Unit) {
   val repo = LocalData.current.jobs
   val phone = phoneAlone()
   val assisted = assisted()
@@ -118,7 +118,7 @@ fun JobsTab(selection: ListSelection, go: (NavKey) -> Unit) {
             focusRequester = focus,
           )
         }
-        else -> CocoTopBar("Jobs", actions = { IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Search") } })
+        else -> CocoTopBar("Jobs", actions = { AskCoco(onAsk); IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Search") } })
       }
     },
     snackbarHost = { undo.Host() },

@@ -4,6 +4,7 @@ import { jsonErrorHandler } from "@coco/worker-kit";
 import { Hono } from "hono";
 import { createAgent } from "./agents";
 import { identifyCaller, type Owner } from "./caller";
+import { chatRoutes } from "./chat/routes";
 import { controlRoutes } from "./control";
 import { resumeRoutes } from "./cv/routes";
 import { briefing, getGuide } from "./guide";
@@ -42,7 +43,7 @@ const newAgentRoute: Route = {
 const connectRoute: Route = { method: "GET", path: "/connect", access: "owner", handle: (c) => c.json(connecting(c.req.url)) };
 
 /** Every endpoint there is, with who may call it. docs/jobs/API.md */
-export const ROUTES: readonly Route[] = [guideRoute, newAgentRoute, connectRoute, ...workRoutes, ...jobRoutes, ...todayRoutes, ...profileRoutes, ...resumeRoutes, ...controlRoutes];
+export const ROUTES: readonly Route[] = [guideRoute, newAgentRoute, connectRoute, ...workRoutes, ...jobRoutes, ...todayRoutes, ...chatRoutes, ...profileRoutes, ...resumeRoutes, ...controlRoutes];
 
 /** The API: the phone and the web app use it as the owner, agents with their keys. */
 export const api = new Hono<ApiEnv>();
