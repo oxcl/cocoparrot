@@ -400,7 +400,8 @@ private fun LineField(value: String, onChange: (String) -> Unit, name: String, m
     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
     keyboardOptions = keyboard,
     decorationBox = { field ->
-        Box {
+        // As wide as the line, not as the text: what is written right to left starts at the right.
+        Box(propagateMinConstraints = true) {
             if (value.isEmpty() && hint != null) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             field()
         }

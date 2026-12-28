@@ -52,7 +52,10 @@ class TodayScreensTest : ScreenTest() {
   }
 
   /** It may have been scrolled to where the tabs float over it, so it is clicked and not touched. */
-  private fun press(text: String) = rule.onNodeWithText(text).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+  private fun press(text: String) {
+    rule.waitUntil(PATIENCE) { rule.onAllNodes(hasText(text)).fetchSemanticsNodes().size == 1 } // the last page may still be leaving
+    rule.onNodeWithText(text).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+  }
   private fun gone(text: String) = rule.waitUntil(PATIENCE) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty() }
   /** Opens its page from the list. */
   private fun open(item: TodayItem) {

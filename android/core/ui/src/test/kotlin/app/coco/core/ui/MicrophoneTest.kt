@@ -1,5 +1,10 @@
 package app.coco.core.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
@@ -55,17 +60,42 @@ class MicrophoneTest {
   }
 
   @Test fun theWholeBarBecomesTheVoice() {
+    text = ""
     val mic = FakeMicrophone(Hearing.Recording)
     composer(mic)
     compose.onNodeWithContentDescription("Speak").performClick()
     compose.onNodeWithContentDescription("Listening").assertExists()
-    compose.onNodeWithText("Dear Ann,").assertDoesNotExist()
+    compose.onNode(hasSetTextAction()).assertDoesNotExist()
     compose.onNodeWithContentDescription("Send").assertDoesNotExist()
     compose.onNodeWithContentDescription("Write it down").performClick()
     compose.onNodeWithContentDescription("Writing it down").assertExists()
-    compose.runOnIdle { mic.say("how are you?"); mic.cancel() }
-    compose.onNodeWithText("Dear Ann, how are you?").assertExists()
+    compose.runOnIdle { mic.say("How are you?"); mic.cancel() }
+    compose.onNodeWithText("How are you?").assertExists()
+    compose.onNodeWithContentDescription("Send").assertExists()
     assertEquals(0, sent)
+  }
+
+  @Test fun theMicrophoneIsSendWhileThereIsText() {
+    text = ""
+    composer(FakeMicrophone(Hearing.Live))
+    compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+    compose.onNode(hasSetTextAction()).performTextInput("Hi")
+    compose.onNodeWithContentDescription("Speak").assertDoesNotExist()
+    compose.onNodeWithContentDescription("Send").performClick()
+    compose.runOnIdle { assertEquals(1, sent) }
+    compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+    compose.onNodeWithContentDescription("Speak").assertExists()
+  }
+
+  /** What is written right to left starts at the right end of the bar. */
+  @Test fun aTextIsAsWideAsTheBar() {
+    text = "سلام"
+    composer(FakeMicrophone(Hearing.Live))
+    val field = compose.onNode(hasSetTextAction())
+    val laidOut = mutableListOf<TextLayoutResult>()
+    field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(laidOut) }
+    val padding = with(compose.density) { 36.dp.toPx() }
+    assertEquals(field.fetchSemanticsNode().size.width - padding, laidOut.single().size.width.toFloat(), 3f)
   }
 
   @Test fun whatIsAttachedGoesWithoutText() {
@@ -81,30 +111,29 @@ class MicrophoneTest {
     assertEquals(1, sent)
   }
 
-  @Test fun aCancelledRecordingLeavesTheText() {
+  @Test fun aCancelledRecordingLeavesNothing() {
+    text = ""
     composer(FakeMicrophone(Hearing.Recording))
     compose.onNodeWithContentDescription("Speak").performClick()
     compose.onNodeWithContentDescription("Cancel the recording").performClick()
-    compose.onNodeWithText("Dear Ann,").assertExists()
+    compose.onNodeWithContentDescription("Speak").assertExists()
+    compose.runOnIdle { assertEquals("", text) }
   }
 
-  @Test fun liveWordsAppearInTheFieldUntilSomethingIsTypedOrSent() {
+  @Test fun liveWordsAppearInTheFieldUntilSomethingIsTyped() {
+    text = ""
     val mic = FakeMicrophone(Hearing.Live)
     composer(mic)
-    compose.onNodeWithContentDescription("Speak").performClick()
-    compose.runOnIdle { mic.say("how") }
-    compose.runOnIdle { mic.say("how are") }
-    compose.onNodeWithText("Dear Ann, how are").performTextInput("!")
-    compose.runOnIdle { assertNull(mic.hearing) }
-    compose.onNodeWithContentDescription("Speak").performClick()
-    compose.onNodeWithContentDescription("Send").performClick()
-    compose.runOnIdle { assertNull(mic.hearing); assertEquals("", text); assertEquals(1, sent) }
-    // Nothing to send: the round button is the microphone, and stays it while the first words come.
-    compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+    // The round button stays the microphone while the words come.
     compose.onNodeWithContentDescription("Speak").performClick()
     compose.runOnIdle { mic.say("Hello") }
     compose.onNodeWithContentDescription("Send").assertDoesNotExist()
     compose.onNodeWithContentDescription("Stop listening").performClick()
+    compose.onNodeWithContentDescription("Send").performClick()
+    compose.onNodeWithContentDescription("Speak").performClick()
+    compose.runOnIdle { mic.say("How are") }
+    compose.onNodeWithText("How are").performTextInput("!")
+    compose.runOnIdle { assertNull(mic.hearing); assertEquals(1, sent) }
     compose.onNodeWithContentDescription("Send").assertExists()
   }
 
