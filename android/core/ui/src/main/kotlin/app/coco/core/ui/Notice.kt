@@ -24,10 +24,10 @@ fun NoticeCard(
   title: String,
   modifier: Modifier = Modifier,
   text: String? = null,
-  points: List<String> = emptyList(),
   tone: Tone? = null,
   icon: ImageVector? = null,
   action: String? = null,
+  points: List<String> = emptyList(),
   onAction: () -> Unit = {},
 ) {
   val scheme = MaterialTheme.colorScheme
