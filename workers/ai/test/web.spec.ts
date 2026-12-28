@@ -47,7 +47,7 @@ describe("search", () => {
 
 	it("tells a wrong key, and a used-up one, and logs neither key nor query", async () => {
 		sites["https://api.exa.ai/search"] = () => new Response("no", { status: 401 });
-		expect(await search(exa, { userId: 1, query: "secret words" })).toMatchObject({ error: "ai_unavailable", message: expect.stringContaining("Coco Hub") });
+		expect(await search(exa, { userId: 1, query: "secret words" })).toMatchObject({ error: "ai_unavailable", message: expect.stringContaining("Coco Cloud") });
 		sites["https://api.exa.ai/search"] = () => new Response("no", { status: 402 });
 		expect(await search(exa, { userId: 1, query: "secret words" })).toMatchObject({ error: "ai_used_up", status: 429 });
 		expect(errorSpy.mock.calls).toEqual([["llm provider failed", "exa search", "key"], ["llm provider failed", "exa search", "limit"]]);

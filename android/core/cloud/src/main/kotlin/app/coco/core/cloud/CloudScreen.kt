@@ -23,7 +23,7 @@ import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudQueue
-import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.ToggleOn
@@ -99,8 +99,8 @@ fun CloudRow(account: CocoAccount, onOpen: () -> Unit) {
 const val CLOUD = "Coco Cloud"
 
 /**
- * Coco Cloud: what the app gains by it ([gains]), and turning it on, all on one page. With Coco Hub signed in on this phone that is one
- * touch, "Continue as …"; without the Hub a sheet says what it is for ([HubSheet]; [getHub]: at once). Or one signs in to a server one
+ * Coco Cloud: what the app gains by it ([gains]), and turning it on, all on one page. With the app Coco Cloud signed in on this phone that is one
+ * touch, "Continue as …"; without Coco Cloud a sheet says what it is for ([GetCloudSheet]; [getCloud]: at once). Or one signs in to a server one
  * has. [onDone] is called once signed in; [afterSignIn] is the app's own part of signing in. [onSkip] where it is offered, not asked
  * for. [note]: what to know before setting up this app's server.
  */
@@ -115,7 +115,7 @@ fun CloudScreen(
   onSkip: (() -> Unit)? = null,
   afterSignIn: suspend (AuthUser) -> Unit = {},
   note: String? = null,
-  getHub: Boolean = false,
+  getCloud: Boolean = false,
 ) {
   val state by sync.state.collectAsStateWithLifecycle()
   val signedIn by account.state.collectAsStateWithLifecycle()
@@ -133,13 +133,13 @@ fun CloudScreen(
   if (state.busy || byHand != null) return FormScaffold(CLOUD, onBack) {
     if (byHand == null || state.busy) Working(state.step!!) else TakeOver(byHand, state.error, sync::takeOver, sync::dismiss)
   }
-  var hubSheet by rememberSaveable { mutableStateOf(getHub && !coco.isHere) }
-  if (hubSheet && !coco.isHere) HubSheet { hubSheet = false }
+  var getSheet by rememberSaveable { mutableStateOf(getCloud && !coco.isHere) }
+  if (getSheet && !coco.isHere) GetCloudSheet { getSheet = false }
   FormScaffold(CLOUD, onBack, bottomBar = {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       (state.error ?: coco.error)?.let { SettingsNote(it, error = true, modifier = Modifier.padding(bottom = 8.dp)) }
-      PrimaryButton(if (coco.isHere) coco.ask else ({ hubSheet = true }), Modifier.fillMaxWidth()) { Text(coco.name?.let { "Continue as $it" } ?: "Turn on $CLOUD", textAlign = TextAlign.Center) }
-      if (coco.name != null) SettingsNote("That is who you are in Coco Hub on this phone.", modifier = Modifier.padding(top = 6.dp))
+      PrimaryButton(if (coco.isHere) coco.ask else ({ getSheet = true }), Modifier.fillMaxWidth()) { Text(coco.name?.let { "Continue as $it" } ?: "Turn on $CLOUD", textAlign = TextAlign.Center) }
+      if (coco.name != null) SettingsNote("That is who you are in Coco Cloud on this phone.", modifier = Modifier.padding(top = 6.dp))
       if (signedIn !is AccountState.SignedIn) TextButton({ sync.dismiss(); haveOne = true }) { Text("I have a server already") }
       if (onSkip != null) TextButton(onSkip) { Text("Not now") }
     }
@@ -166,17 +166,17 @@ private fun GainRow(gain: Gain, tone: Tone) = Row(horizontalArrangement = Arrang
   }
 }
 
-private val HUB_GAINS = listOf(
+private val CLOUD_GAINS = listOf(
   Gain(Icons.Outlined.CloudQueue, "Your cloud", "Sign in once, and it sets up every app"),
   Gain(Icons.Outlined.AutoAwesome, "AI", "Translation, search and voice"),
   Gain(Icons.Outlined.NotificationsActive, "Push", "Notifications arrive at once"),
   Gain(Icons.Outlined.Alarm, "Reminders", "They ring on time"),
 )
 
-/** What Coco Hub is for, over the page that needs it, and the way to get it. Whoever shows it takes it away once the Hub is there. */
+/** What Coco Cloud is for, over the page that needs it, and the way to get it. Whoever shows it takes it away once Coco Cloud is there. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HubSheet(onDismiss: () -> Unit) {
+fun GetCloudSheet(onDismiss: () -> Unit) {
   val context = LocalContext.current
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     Column(
@@ -184,11 +184,11 @@ fun HubSheet(onDismiss: () -> Unit) {
       verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Box(Modifier.size(72.dp).background(CocoTheme.colors.fill, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
-        Icon(Icons.Outlined.Hub, null, Modifier.size(38.dp), tint = CocoTheme.colors.onFill)
+        Icon(Icons.Outlined.Cloud, null, Modifier.size(38.dp), tint = CocoTheme.colors.onFill)
       }
-      Text("First, get Coco Hub", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+      Text("First, get Coco Cloud", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
       Text("One small app that all Coco apps share.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-      HUB_GAINS.chunked(2).forEachIndexed { r, two ->
+      CLOUD_GAINS.chunked(2).forEachIndexed { r, two ->
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           two.forEachIndexed { i, g ->
             val (fill, ink) = Tones.all[(r * 2 + i + 2) % Tones.all.size].colors()
@@ -200,7 +200,7 @@ fun HubSheet(onDismiss: () -> Unit) {
           }
         }
       }
-      PrimaryButton({ CocoApps.getHub(context) }, Modifier.padding(top = 8.dp).fillMaxWidth()) { Text("Install Coco Hub") }
+      PrimaryButton({ CocoApps.getCloud(context) }, Modifier.padding(top = 8.dp).fillMaxWidth()) { Text("Install Coco Cloud") }
       SecondaryButton(onDismiss, Modifier.fillMaxWidth()) { Text("Not now") }
     }
   }
@@ -240,19 +240,19 @@ class CocoLink internal constructor(val isHere: Boolean, val name: String?, val 
 @Composable
 fun rememberCoco(onAccess: (CloudAccess) -> Unit): CocoLink {
   val context = LocalContext.current
-  val hub = remember { CocoHub(context.applicationContext) }
+  val cloudApp = remember { CocoCloud(context.applicationContext) }
   val scope = rememberCoroutineScope()
   val now by rememberUpdatedState(onAccess)
-  var here by remember { mutableStateOf(hub.isHere()) }
+  var here by remember { mutableStateOf(cloudApp.isHere()) }
   var there by rememberSaveable { mutableStateOf(false) } // the person was sent to Coco
   var name by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
   LifecycleResumeEffect(Unit) {
-    here = hub.isHere()
-    scope.launch { name = hub.name() }
+    here = cloudApp.isHere()
+    scope.launch { name = cloudApp.name() }
     if (there) scope.launch {
       try {
-        hub.access()?.let { there = false; now(it) }
+        cloudApp.access()?.let { there = false; now(it) }
       } catch (_: IOException) {
         error = NO_ANSWER
       }
@@ -263,10 +263,10 @@ fun rememberCoco(onAccess: (CloudAccess) -> Unit): CocoLink {
     error = null
     scope.launch {
       try {
-        val access = hub.ask()
+        val access = cloudApp.ask()
         if (access != null) return@launch now(access)
         there = true
-        hub.open(context)
+        cloudApp.open(context)
       } catch (_: IOException) {
         error = NO_ANSWER
       }
@@ -274,14 +274,14 @@ fun rememberCoco(onAccess: (CloudAccess) -> Unit): CocoLink {
   }
 }
 
-private const val NO_ANSWER = "Coco Hub didn't answer. Open it once, then try again."
+private const val NO_ANSWER = "Coco Cloud didn't answer. Open it once, then try again."
 
 /** [text] when Coco is here, else the way to get it. */
 @Composable
 fun CocoButton(coco: CocoLink, text: String) {
-  var hubSheet by rememberSaveable { mutableStateOf(false) }
-  if (hubSheet && !coco.isHere) HubSheet { hubSheet = false }
-  PrimaryButton(if (coco.isHere) coco.ask else ({ hubSheet = true }), Modifier.fillMaxWidth()) { Text(if (coco.isHere) text else "Install Coco Hub") }
+  var getSheet by rememberSaveable { mutableStateOf(false) }
+  if (getSheet && !coco.isHere) GetCloudSheet { getSheet = false }
+  PrimaryButton(if (coco.isHere) coco.ask else ({ getSheet = true }), Modifier.fillMaxWidth()) { Text(if (coco.isHere) text else "Install Coco Cloud") }
 }
 
 /** For CocoAccountScreen's `ownServer`: null when the app didn't set up the server itself. */
@@ -296,9 +296,9 @@ fun ownServer(sync: CloudSync?): (@Composable ColumnScope.() -> Unit)? {
     when {
       state.busy -> SettingsNote("${state.step}…")
       state.locked -> {
-        SettingsNote("Coco Hub doesn't let the app in to Cloudflare, so it can't bring your server up to date. Everything else goes on.")
+        SettingsNote("Coco Cloud doesn't let the app in to Cloudflare, so it can't bring your server up to date. Everything else goes on.")
         coco.error?.let { SettingsNote(it, error = true) }
-        CocoButton(coco, "Open Coco Hub")
+        CocoButton(coco, "Open Coco Cloud")
       }
       state.outdated -> {
         SettingsNote("Your server is older than this app.")

@@ -8,7 +8,7 @@
 #   ./release.sh version <app>   writes the next version into apps/<app>/VERSION. CI then also publishes that build as the release
 #                                <app>-v<number>, which never changes: F-Droid builds that tag and compares.
 # One release per app, tagged <app> and moved to each new build, so its link always gives the newest APK:
-#   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (Coco Hub: coco.apk, which can use Google's push, and coco-foss.apk
+#   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (Coco Cloud: coco-cloud.apk, which can use Google's push, and coco-cloud-foss.apk
 # without Google's code). Signed with the key every Coco app shares (README, "Keystores").
 # build needs ANDROID_HOME, VERSION_CODE, COCO_KEYSTORE and COCO_KEYSTORE_PASSWORD (files);
 # publish needs GH_TOKEN.
@@ -16,9 +16,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 KEY=4852d9ae1b8f36ff1a64a5ad986943795e817783b5774a0606bb930f61e04ad1 # SHA-256 of the shared key's certificate
 
-# What app $1's APKs are called, and the folder of the server it carries. Coco is the app of that name itself.
-apk() { if [ "$1" = coco ]; then echo coco; else echo "coco-$1"; fi; }
-server() { if [ "$1" = coco ]; then echo push; else echo "$1"; fi; }
+# The folder of the server app $1 carries.
+server() { if [ "$1" = cloud ]; then echo push; else echo "$1"; fi; }
 
 # Whether app $1 changed since its last release: its own folder, anything every app is built from, or the server it carries.
 changed() {
@@ -78,7 +77,7 @@ build() {
   local app=$1 dir=out/$1 name everybody
   everybody=$(pending "$app")
   export VERSION_CODE=${everybody:-$VERSION_CODE}
-  name=$(apk "$app")
+  name=coco-$app
   ./gradlew ":apps:$app:assembleRelease"
   rm -rf "$dir" && mkdir -p "$dir"
   if [ -d "apps/$app/build/outputs/apk/foss" ]; then
@@ -87,10 +86,10 @@ build() {
   else
     cp "apps/$app/build/outputs/apk/release/"*.apk "$dir/$name.apk"
   fi
-  # No servers of ours: the page that leads back from Cloudflare (workers/login) is the one address. Google's code is only in the Hub.
+  # No servers of ours: the page that leads back from Cloudflare (workers/login) is the one address. Google's code is only in Coco Cloud.
   for apk in "$dir"/*.apk; do
     lacks "$apk" cocoparrot.com
-    if [ "$apk" != "$dir/coco.apk" ]; then lacks "$apk" com/google/firebase; lacks "$apk" com/google/android/gms; fi
+    if [ "$apk" != "$dir/coco-cloud.apk" ]; then lacks "$apk" com/google/firebase; lacks "$apk" com/google/android/gms; fi
   done
   for apk in "$dir"/*.apk; do sign "$app" "$apk"; done
   echo "$VERSION_CODE" > "$dir/version"
@@ -105,7 +104,6 @@ publish() {
     app=$(basename "$dir")
     version=$(cat "$dir/version")
     title="Coco ${app^} 0.1.$version"
-    [ "$app" != coco ] || title="Coco Hub 0.1.$version"
     # Before the one that moves: when this fails, the next run makes both again.
     if [ -f "$dir/everybody" ]; then
       gh release create "$app-v$version" "$dir"*.apk --target "$sha" --latest=false --title "$title" --notes "Built from $sha. This version stays as it is."
@@ -122,7 +120,7 @@ publish() {
     fi
     # Last: the tag says what was released, so a release that failed is made again by the next run.
     git tag -f "$app" "$sha" && git push -f origin "refs/tags/$app"
-    echo "Released: https://github.com/$repo/releases/download/$app/$(apk "$app").apk"
+    echo "Released: https://github.com/$repo/releases/download/$app/coco-$app.apk"
   done
 }
 

@@ -14,7 +14,7 @@ const app = new Hono<Vars>();
 app.use("*", cocoSecureHeaders());
 app.use("*", noStore());
 
-app.get("/", (c) => c.text("Coco Hub. Phones and servers talk here; there is nothing to see."));
+app.get("/", (c) => c.text("Coco Cloud. Phones and servers talk here; there is nothing to see."));
 app.get("/health", (c) => c.json({ status: "ok", env: c.env.APP_ENV, time: new Date().toISOString() }));
 
 /** From other servers. docs/push/API.md */

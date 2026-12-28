@@ -4,7 +4,7 @@ plugins {
 
 android { namespace = "app.coco.core.push.fcm" }
 
-// The only module with Google code. Only Coco Hub has it, in its `full` build.
+// The only module with Google code. Only Coco Cloud has it, in its `full` build.
 dependencies {
   implementation(project(":core:push"))
   implementation(platform(libs.firebase.bom))

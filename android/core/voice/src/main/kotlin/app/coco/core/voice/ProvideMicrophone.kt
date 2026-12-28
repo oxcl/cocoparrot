@@ -78,7 +78,7 @@ private fun Problem(problem: VoiceProblem, onOpen: () -> Unit, onDismiss: () -> 
       if (problem.offline) Text("There is no connection to your server right now.")
       Text(
         if (problem.phone) "Coco Dictation can write down what you say on this phone itself. Get your language in it first."
-        else "Coco Dictation writes down what you say on this phone itself, also without internet." + if (problem.offline) "" else " Your server can do it too, once voice to text is on in Coco Hub.",
+        else "Coco Dictation writes down what you say on this phone itself, also without internet." + if (problem.offline) "" else " Your server can do it too, once voice to text is on in Coco Cloud.",
       )
     }
     is VoiceProblem.NotWritten -> FormDialog("That wasn't written down", "Try again", onConfirm = problem.again, onDismiss = onDismiss, dismiss = "Forget it") {

@@ -82,6 +82,6 @@ export interface Route {
 	once?: boolean;
 }
 
-/** Registers a phone reached through another app on it, such as Coco Hub. */
+/** Registers a phone reached through another app on it, such as Coco Cloud. */
 export const registerUnified = (token: string, address: string, body: { installationId: string; name?: string; timeZone?: string }) =>
 	v1(token, "/devices", { body: { ...body, push: { transport: "unified", token: address } } });

@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
 import java.time.ZoneId
 import java.util.TimeZone
 
-/** What Coco Hub gets to ring, looked at as it does: what is due at a time, and what comes next. */
+/** What Coco Cloud gets to ring, looked at as it does: what is due at a time, and what comes next. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class EventRemindersTest {
@@ -130,7 +130,7 @@ class EventRemindersTest {
     assertEquals(0, titles("15:30").size)
   }
 
-  /** Snoozed past its end it still rings, so the Hub has to have it. */
+  /** Snoozed past its end it still rings, so Coco Cloud has to have it. */
   @Test fun whatIsOverStaysForADay_unlessItIsDeletedOrMoved() {
     receive(listOf(ten.copy(alerts = listOf(Alert(0, AlarmStyle.ALARM)))), event("m", "2026-12-24T15:00", "2026-12-24T15:05"), event("n", "2026-12-24T15:00", "2026-12-24T15:05"))
     assertEquals(0, titles("15:06").size)
@@ -192,7 +192,7 @@ class EventRemindersTest {
     receive(listOf(ten, google.copy(alerts = listOf(Alert(10)))), meeting, copy)
     val first = shown("14:50").single()
     runBlocking { repo.deleteEvent("m") }
-    // So the Hub knows that it was dismissed.
+    // So Coco Cloud knows that it was dismissed.
     assertEquals(first.id to first.times, shown("14:52").single().let { it.id to it.times })
   }
 

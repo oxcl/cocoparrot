@@ -44,7 +44,7 @@ export interface LlmEnv extends ChatGptEnv {
 	/** Workers AI. */
 	AI?: Pick<Ai, "run">;
 	/**
-	 * The person's own choice, set by Coco Hub: "cloudflare"; "chatgpt", their plan, with the secret CHATGPT_LOGIN; the address of a
+	 * The person's own choice, set by Coco Cloud: "cloudflare"; "chatgpt", their plan, with the secret CHATGPT_LOGIN; the address of a
 	 * service that speaks OpenAI's protocol ("https://openrouter.ai/api/v1"), with AI_MODEL and the secret AI_KEY; or "off". Empty:
 	 * OpenCode if there is a key for it, else Workers AI. For voice there are VOICE_URL, VOICE_MODEL and VOICE_KEY (transcribe.ts).
 	 */
@@ -94,9 +94,9 @@ export interface ChatOptions<T> extends CallOptions {
 
 /** What the person can do something about. */
 const SAID: Record<string, string> = {
-	signed_out: "ChatGPT ended the sign-in. Sign in again in Coco Hub, under AI.",
+	signed_out: "ChatGPT ended the sign-in. Sign in again in Coco Cloud, under AI.",
 	limit: "What your AI plan allows is used up for now",
-	key: "The key for web search isn't accepted. Put in another in Coco Hub, under AI.",
+	key: "The key for web search isn't accepted. Put in another in Coco Cloud, under AI.",
 };
 
 /** The provider failed. The message is for the person; the provider's bodies and the key are never put into it. */

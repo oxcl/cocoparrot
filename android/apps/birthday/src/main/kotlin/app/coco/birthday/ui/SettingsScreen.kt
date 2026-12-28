@@ -13,7 +13,7 @@ import app.coco.birthday.BirthdayBrand
 import app.coco.birthday.BuildConfig
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.CloudRow
-import app.coco.core.handover.HubBanner
+import app.coco.core.handover.CloudBanner
 import app.coco.core.ui.ChipRow
 import app.coco.core.ui.ChoiceChip
 import app.coco.core.ui.MenuField
@@ -27,7 +27,7 @@ import app.coco.core.update.AboutSection
 @Composable
 fun SettingsScreen(onAccount: () -> Unit) {
   SettingsScaffold(onBack = null, snackbarHost = { LocalMessages.current.Host() }) {
-    HubBanner()
+    CloudBanner()
     ReminderSettings()
     ContactSettings()
     CloudRow(CocoAuth.account, onOpen = onAccount)
@@ -39,13 +39,13 @@ fun SettingsScreen(onAccount: () -> Unit) {
 private const val MAX_HOURS = 5
 private val DAYS_AHEAD = listOf(0, 1, 2, 3, 5, 7, 10, 14, 21, 28)
 
-/** When Coco Hub reminds. */
+/** When Coco Cloud reminds. */
 @Composable
 fun ReminderSettings() {
   val birthdays = LocalData.current.birthdays
   val times by birthdays.times.collectAsStateWithLifecycle()
   SettingsSection("Reminders") {
-    SettingsNote("Coco Hub reminds you: of everyone on the day, of starred people some days ahead too.")
+    SettingsNote("Coco Cloud reminds you: of everyone on the day, of starred people some days ahead too.")
     Text("Remind me at", style = MaterialTheme.typography.labelLarge)
     Hours(times.notifyHours) { birthdays.setTimes(times.copy(notifyHours = it)) }
     SettingsNote("Up to $MAX_HOURS hours. At each one you are reminded again.")

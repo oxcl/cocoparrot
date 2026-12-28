@@ -20,7 +20,7 @@ interface CloudVoice {
 
 /**
  * The product server's voice route (docs/ai/API.md; each product mounts it behind its own sign-in): messenger `v1/transcribe`, mail
- * `api/transcribe`, the others `transcribe`. What answers it is set in Coco Hub.
+ * `api/transcribe`, the others `transcribe`. What answers it is set in Coco Cloud.
  */
 class VoiceClient(private val http: HttpClient, private val path: String) : CloudVoice {
   @Serializable private data class Status(val on: Boolean)

@@ -25,7 +25,7 @@ const DONE: Record<string, string> = {
 	disabled: "User disabled",
 };
 /** How a phone gets its pushes. */
-const PUSH: Record<PushTransport, string> = { unified: "Through Coco Hub", socket: "Always connected", none: "Checks now and then" };
+const PUSH: Record<PushTransport, string> = { unified: "Through Coco Cloud", socket: "Always connected", none: "Checks now and then" };
 
 const done = (c: Context<WebEnv>, what: string) => c.redirect(`/settings?done=${what}`);
 

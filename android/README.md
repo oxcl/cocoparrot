@@ -22,7 +22,7 @@ android/
 │   ├── alarm/     app.coco.core.alarm    alarms: notification, nag or full screen, snooze, ringing again
 │   ├── push/        app.coco.core.push         how notifications arrive (transports), dispatch, notification helpers
 │   ├── push-fcm/    app.coco.core.push.fcm     transport: Google push. The only module with Google code
-│   ├── push-unified/ app.coco.core.push.unified transport: another app receives (Coco Hub, ntfy…)
+│   ├── push-unified/ app.coco.core.push.unified transport: another app receives (Coco Cloud, ntfy…)
 │   ├── onboarding/  app.coco.core.onboarding   the first start of every app (docs/OPEN.md §5)
 │   ├── voice/       app.coco.core.voice        the microphone of every shared field, and the way to Coco Dictation
 │   └── push-socket/ app.coco.core.push.socket  transport: the app's own, always open connection
@@ -47,7 +47,7 @@ Toolchain: AGP 9.5 (built-in Kotlin), Kotlin 2.5, Gradle 9.9, compile/target SDK
 | `core:model` | Server-defined sidebar (`SidebarResponse`, groups, views, lines, tiers), lenient serializers | Anything one app alone sends |
 | `core:items` | `CocoItem`, `SearchResponse`, `ItemAction`, `TextFold` (folding, highlights), `CocoQuery` (query syntax), `ItemText` + `CocoQuery.matches` (what an item is matched on, on the phone) | Android UI, network |
 | `core:calendar` | `Cal` (convert, leap years, month lengths, `nextOccurrence`, month names, `reanchor`), `Calendar`, `CalDate` | nothing |
-| `core:handover` | What an app needs to have its reminders rung by Coco Hub (`docs/SHARED.md` §12): `HubReminders`, `ReminderSource`, `ReminderAppProvider`, `HubBanner`, the calls between the two apps (`AppLink`), and `AlarmRule` with `AlarmStylePicker` and `AlarmNumberFields` (snooze, repeats) | The ringing itself (`core:alarm`) |
+| `core:handover` | What an app needs to have its reminders rung by Coco Cloud (`docs/SHARED.md` §12): `CloudReminders`, `ReminderSource`, `ReminderAppProvider`, `CloudBanner`, the calls between the two apps (`AppLink`), and `AlarmRule` with `AlarmStylePicker` and `AlarmNumberFields` (snooze, repeats) | The ringing itself (`core:alarm`) |
 | `core:cloud` | Setting up and updating Coco Auth and an app's worker on the person's own Cloudflare account (`ServerSetup`, docs/OPEN.md) from the bundles `scripts/bundle-server.mjs` makes, and signing its owner in; `CloudSync`, `CloudRow` and `CloudScreen` are what an app uses | Screens |
 | `core:update` | Looking on GitHub once a day for a newer build (`NewVersionDialog`, `AboutSection`); not when a store installed the app | Screens |
 | `core:alarm` | `CocoAlarms` (what rings, the one exact alarm, channels, receivers, snooze and dismiss), `AlarmPlanner`, `AlarmSource` (what an app provides), `SqlAlarmStates`, `CocoAlarmActivity`, `AskAlarmPermissions`, `AlarmBanner`, `AlarmSetupActivity`, `AlarmSettingsSection`; its manifest brings the permissions, receivers and activities. Only Calendar has it | What is due, how it is shown and what its buttons do: that is the app's `AlarmSource` |
@@ -75,7 +75,7 @@ export ANDROID_HOME=/path/to/sdk          # or sdk.dir in local.properties
 ```
 
 Release APKs: `apps/<app>/build/outputs/apk/release/<app>-release-unsigned.apk` (R8-shrunk; `release.sh` signs them). Every app is one build, for GitHub and F-Droid: no Google code, and no servers (the app
-sets them up or they are entered at sign-in). Only Coco Hub has two flavors, `full` with Google push and `foss` without Google code
+sets them up or they are entered at sign-in). Only Coco Cloud has two flavors, `full` with Google push and `foss` without Google code
 (`assembleFullDebug`, `testFossDebugUnitTest`…; `testDebugUnitTest` runs both). `release.sh` checks all of this in the APKs.
 The core modules ship consumer R8 rules (`core/*/consumer-rules.pro`) for kotlinx.serialization, Ktor and
 OkHttp, so an app's `proguard-rules.pro` stays nearly empty.
@@ -140,7 +140,7 @@ Example: Coco Docs.
 - **Coco Auth.** Every app signs in with the same Coco account at the person's own Coco Auth (entered
   in the "Server" row of the sign-in screen; https only, plain http to `localhost`/`10.0.2.2` in debug builds only). Tokens
   are AES-256-GCM encrypted with an Android Keystore key and excluded from backups and device transfer.
-- **Firebase.** Only Coco Hub uses it, with a project the person brings while it runs (docs/push/API.md). No build holds any settings.
+- **Firebase.** Only Coco Cloud uses it, with a project the person brings while it runs (docs/push/API.md). No build holds any settings.
 - **A new way to deliver notifications**: a module `core/push-<name>` with one
   `PushTransport` (its `id`, texts, `registration()` = the address to tell the server, `start`/`stop`, and
   `CocoPush.dispatch` for each message), and one sender with the same id in `packages/push`. The setup screen, settings,

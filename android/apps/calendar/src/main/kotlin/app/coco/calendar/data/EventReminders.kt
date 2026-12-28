@@ -17,7 +17,7 @@ import app.coco.core.handover.Begins
 import app.coco.core.handover.ReminderSource
 
 /**
- * What Coco Hub on this phone rings for Calendar (docs/calendar/API.md "Which alerts an event has"): the alerts of the next weeks.
+ * What Coco Cloud on this phone rings for Calendar (docs/calendar/API.md "Which alerts an event has"): the alerts of the next weeks.
  * [onDone]: a reminder was done there (sync it).
  */
 class EventReminders(private val context: Context, repo: () -> CalendarRepository, private val onDone: () -> Unit = {}) : ReminderSource {
@@ -72,7 +72,7 @@ class EventReminders(private val context: Context, repo: () -> CalendarRepositor
     private const val HOUR = 60 * MINUTE
     private const val DAY = 24 * HOUR
 
-    /** The Hub asks for a new list every day; this long it does without, should the phone not let this app start. */
+    /** Coco Cloud asks for a new list every day; this long it does without, should the phone not let this app start. */
     private const val AHEAD = 60 * DAY
 
     /** What is over can still be snoozed, so it stays on the list. */

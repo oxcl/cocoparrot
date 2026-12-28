@@ -15,8 +15,8 @@ test user, test database, throw-away certificate.
    For Mail and Messenger also run `workers/ai` with its fake model, so that translation works without the provider:
    [`docs/ai/API.md`](ai/API.md), "Local development".
 3. **Test user**: `curl -X POST localhost:8787/v1/setup -H 'Content-Type: application/json' -d '{"setupToken":"<SETUP_TOKEN from .dev.vars>","username":"tester","password":"<any long passphrase>"}'`.
-4. **Run the app** (a debug build, which accepts `http://localhost`; Coco Hub's are in
-   `apps/coco/build/outputs/apk/{full,foss}/debug/`) with `--permissions grant` after the image's name, so that
+4. **Run the app** (a debug build, which accepts `http://localhost`; Coco Cloud's are in
+   `apps/cloud/build/outputs/apk/{full,foss}/debug/`) with `--permissions grant` after the image's name, so that
    notifications show in `docker logs sim`. On the sign-in screen, which starts with the form for the server, enter `http://localhost:8787` for the Coco account and `http://localhost:8788` for the
    app, tap **Use this server** (it asks both for `/health`), then sign in as `tester`.
    The debug build isn't shrunk. Before shipping a library with native code, also run a shrunk debug build (temporarily

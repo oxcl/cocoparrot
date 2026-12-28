@@ -12,8 +12,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.CloudRow
-import app.coco.core.handover.HubReminders
-import app.coco.core.handover.HubSettings
+import app.coco.core.handover.CloudReminders
+import app.coco.core.handover.ReminderSettings
 import app.coco.core.onboarding.notificationPermission
 import app.coco.core.onboarding.rememberAccess
 import app.coco.core.push.CocoPush
@@ -44,7 +44,7 @@ fun testText(r: TestPushResult): String {
 @Composable
 fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
   SettingsScaffold(onBack = null) {
-    SettingsSection("Reminders") { HubSettings("Coco Hub rings your reminders. It has the test alarm and what your phone must allow.") }
+    SettingsSection("Reminders") { ReminderSettings("Coco Cloud rings your reminders. It has the test alarm and what your phone must allow.") }
     if (account is AccountState.SignedIn) SyncSettings()
     CloudRow(CocoAuth.account, onOpen = onAccount)
     AboutSection(PillsBrand.appName, BuildConfig.VERSION_NAME)
@@ -78,7 +78,7 @@ private fun SyncSettings() {
     SecondaryButton(onClick = {
       syncNote = "Syncing…"
       scope.launch {
-        syncNote = runCatching { app.sync.sync(); HubReminders.publish(); "Synced" }.getOrElse { it.message ?: "Couldn't reach the server" }
+        syncNote = runCatching { app.sync.sync(); CloudReminders.publish(); "Synced" }.getOrElse { it.message ?: "Couldn't reach the server" }
       }
     }) { Text("Sync now") }
     syncNote?.let { SettingsNote(it) }

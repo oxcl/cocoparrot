@@ -10,7 +10,7 @@ import java.time.ZoneId
 /** What the two sides of [AppLink] write and read. */
 val LinkJson = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
-/** Something an app wants to be reminded of, at each of its [times]. The app owns it: Coco Hub only rings, and says which button was tapped. */
+/** Something an app wants to be reminded of, at each of its [times]. The app owns it: Coco Cloud only rings, and says which button was tapped. */
 @Serializable
 data class AppReminder(
   /** Unique in the app. With a time's `dueAt` it names one ring for good. */
@@ -108,17 +108,17 @@ data class Begins(val at: Long, val allDay: Boolean = false, val waits: Boolean 
 /** [button] was tapped [at] this time, for the reminder [id] that was due at [dueAt]. */
 @Serializable data class AppAnswer(val id: String, val dueAt: Long, val button: String, val at: Long)
 
-/** App → Hub, [AppLink.EXCHANGE]: everything the app wants rung from now on, in place of what it said before. */
+/** App → Coco Cloud, [AppLink.EXCHANGE]: everything the app wants rung from now on, in place of what it said before. */
 @Serializable data class Exchange(
   /** The time zone the times were worked out in. */
   val zone: String,
   val reminders: List<AppReminder>,
-  /** The answers of the last [Exchanged] that the app has now written down: the Hub forgets them. */
+  /** The answers of the last [Exchanged] that the app has now written down: Coco Cloud forgets them. */
   val received: List<AppAnswer> = emptyList(),
 )
 
-/** Hub → app: [answers] the app hasn't confirmed yet, oldest first. [ready]: the phone allows the Hub all that these reminders need. */
+/** Coco Cloud → app: [answers] the app hasn't confirmed yet, oldest first. [ready]: the phone allows Coco Cloud all that these reminders need. */
 @Serializable data class Exchanged(val answers: List<AppAnswer>, val ready: Boolean)
 
-/** App → Hub, [AppLink.SNOOZE]: the app's own Snooze button. */
+/** App → Coco Cloud, [AppLink.SNOOZE]: the app's own Snooze button. */
 @Serializable data class Snooze(val id: String, val dueAt: Long)

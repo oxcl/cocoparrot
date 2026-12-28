@@ -27,7 +27,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import java.io.IOException
 
-/** The person's Cloudflare account, where the app looks after the server. How it gets in is only Coco's to know ([CocoHub]). */
+/** The person's Cloudflare account, where the app looks after the server. How it gets in is only Coco's to know ([CocoCloud]). */
 @Serializable
 data class CloudAccess(
   val accountId: String,
@@ -163,7 +163,7 @@ class CloudSync internal constructor(
     }
   }
 
-  /** Back from Coco Hub, where AI may have been chosen. */
+  /** Back from Coco Cloud, where AI may have been chosen. */
   fun lookAgain() {
     val access = _state.value.access ?: return
     scope.launch {
@@ -246,7 +246,7 @@ class CloudSync internal constructor(
 
   private fun describe(e: Exception): String = when {
     e is SetupException -> e.message!!
-    e is CloudflareException && (e.status == 401 || e.code == 10000) -> "Cloudflare says the app may not do this. Sign in to Cloudflare again in Coco Hub and allow everything it asks for."
+    e is CloudflareException && (e.status == 401 || e.code == 10000) -> "Cloudflare says the app may not do this. Sign in to Cloudflare again in Coco Cloud and allow everything it asks for."
     e is CloudflareException -> "Cloudflare refused: ${e.message}"
     e is IOException -> "No connection. Nothing is lost: try again and it goes on where it stopped."
     else -> e.message ?: e.toString()
@@ -262,7 +262,7 @@ class CloudSync internal constructor(
     val shared: CloudSync get() = instance ?: error("CloudSync.init wasn't called in Application.onCreate")
 
     /** In Application.onCreate, after CocoAuth.init. [worker] is the one coco.server packed. [token] is Coco's own only in Coco. */
-    fun init(context: Context, account: CocoAccount, worker: String, token: suspend () -> String = CocoHub(context.applicationContext)::token): CloudSync {
+    fun init(context: Context, account: CocoAccount, worker: String, token: suspend () -> String = CocoCloud(context.applicationContext)::token): CloudSync {
       instance?.let { return it }
       val engine: HttpClientEngine = CocoHttp.engine()
       val store = SealedStore(SharedPreferencesStore(context, "coco_cloud"), KeystoreTokenCipher())

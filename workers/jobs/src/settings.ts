@@ -44,7 +44,7 @@ export async function updateSettings(env: AppEnv, caller: Caller, body: Fields):
 	if (body.guideText !== undefined) to.guideText = text(body.guideText, "guideText", 20_000);
 	if (body.cocoWorks !== undefined) {
 		to.cocoWorks = yesNo(body.cocoWorks, "cocoWorks");
-		if (to.cocoWorks && !env.AI) throw new HttpError(409, "This server has no Coco AI. Set up an AI in Coco Hub first");
+		if (to.cocoWorks && !env.AI) throw new HttpError(409, "This server has no Coco AI. Set up an AI in Coco Cloud first");
 	}
 	await edit(env, caller, settingsTarget, "1", { ...(await getSettings(env)) }, to, { summary: "Changed the settings" });
 	return getSettings(env);

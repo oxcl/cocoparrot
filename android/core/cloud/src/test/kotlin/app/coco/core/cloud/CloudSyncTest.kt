@@ -218,7 +218,7 @@ class CloudSyncTest {
     }
   }
 
-  @Test fun whatWasChosenInCocoHub_isSeenWithoutARestart() = runTest {
+  @Test fun whatWasChosenInCocoCloud_isSeenWithoutARestart() = runTest {
     val sync = sync()
     sync.connect(mine)
     done()

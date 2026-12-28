@@ -1,5 +1,5 @@
 // The person's own ChatGPT plan, called the way OpenAI's Codex calls it: the login and keeping it fresh, and one model turn over the
-// Responses API. Coco Hub signs in and gives this worker the login as the secret CHATGPT_LOGIN (android/core/cloud, ChatGpt.kt).
+// Responses API. Coco Cloud signs in and gives this worker the login as the secret CHATGPT_LOGIN (android/core/cloud, ChatGpt.kt).
 import { DurableObject } from "cloudflare:workers";
 import { decryptString, encryptString, sha256 } from "@coco/worker-kit/crypto";
 import { base64 } from "@coco/worker-kit/encoding";

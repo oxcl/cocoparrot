@@ -13,10 +13,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-/** Calls between Coco Hub and the apps it rings for, on this phone and without a connection. The bodies are JSON (Contract.kt). */
+/** Calls between Coco Cloud and the apps it rings for, on this phone and without a connection. The bodies are JSON (Contract.kt). */
 object AppLink {
-  /** Coco Hub's provider, which takes reminders. */
-  const val HUB = "app.coco.action.RING"
+  /** Coco Cloud's provider, which takes reminders. */
+  const val CLOUD = "app.coco.action.RING"
 
   /** The provider of an app that has reminders. */
   const val APP = "app.coco.action.REMINDER_APP"

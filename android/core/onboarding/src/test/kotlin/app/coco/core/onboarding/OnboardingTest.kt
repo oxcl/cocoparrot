@@ -144,7 +144,7 @@ class OnboardingTest {
     CocoPush.init(app, object : PushHandler {
       override fun onItem(context: Context, item: CocoItem) = Unit
       override fun onRegistrationChanged(context: Context) = Unit
-    }, listOf(Way("unified", "Coco Hub"), Way("socket", "Always connected")), kv = MemoryKeyValueStore(), found = emptyList())
+    }, listOf(Way("unified", "Coco Cloud"), Way("socket", "Always connected")), kv = MemoryKeyValueStore(), found = emptyList())
     var done = false
     compose.setContent { CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { NotificationsStep("Why", { done = true }) { receives } } }
     compose.waitForIdle()
@@ -165,11 +165,11 @@ class OnboardingTest {
     assertFalse(done())
   }
 
-  private fun showCloud(onboarding: Onboarding, getHub: Boolean = false) {
+  private fun showCloud(onboarding: Onboarding, getCloud: Boolean = false) {
     CocoAuth.init(compose.activity.application, CocoAuthConfig(app = "test", appName = "Test", debug = false))
     CloudSync.init(compose.activity.application, CocoAuth.account, "test")
     compose.setContent {
-      CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { CloudOf(onboarding, CloudSync.shared, onBack = null, onDone = {}, onSkip = {}, getHub = getHub) }
+      CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { CloudOf(onboarding, CloudSync.shared, onBack = null, onDone = {}, onSkip = {}, getCloud = getCloud) }
     }
   }
 
@@ -177,14 +177,14 @@ class OnboardingTest {
     showCloud(Onboarding("Test", emptyList(), syncs = "your cakes", ai = "bakes", serverNote = "The server bakes."))
     for (text in listOf("Your cakes on your other phones and in the browser", "It bakes", "A server you own, free on Cloudflare", "The server bakes.")) compose.onNodeWithText(text).assertExists()
     compose.onNodeWithText("Not now").assertIsDisplayed()
-    compose.onNodeWithText("Install Coco Hub").assertDoesNotExist()
+    compose.onNodeWithText("Install Coco Cloud").assertDoesNotExist()
     compose.onNodeWithText("Turn on Coco Cloud").performClick()
-    compose.onNodeWithText("Install Coco Hub").assertExists()
+    compose.onNodeWithText("Install Coco Cloud").assertExists()
   }
 
-  @Test fun whoWasToldThatTheHubIsMissing_seesAtOnceWhatItIs() {
-    showCloud(Onboarding("Test", emptyList(), syncs = "your cakes"), getHub = true)
-    compose.onNodeWithText("Install Coco Hub").assertExists()
+  @Test fun whoWasToldThatCocoCloudIsMissing_seesAtOnceWhatItIs() {
+    showCloud(Onboarding("Test", emptyList(), syncs = "your cakes"), getCloud = true)
+    compose.onNodeWithText("Install Coco Cloud").assertExists()
   }
 
   @Test fun files_sayWhatTheyCost_beforeTheyAreTurnedOn() {

@@ -1,5 +1,5 @@
 // Yes or no: decision models answer questions about something with a probability, fast and for next to nothing. The person chooses in
-// Coco Hub who does it, apart from who answers in text (llm.ts); without a choice it is
+// Coco Cloud who does it, apart from who answers in text (llm.ts); without a choice it is
 // the one on their own Cloudflare account. Where there is none, the language model does it (llm-decide.ts).
 import type { AiError, DecideRequest, DecideResult, Question } from "@coco/ai-sdk";
 import { ProviderError, refused } from "./call";

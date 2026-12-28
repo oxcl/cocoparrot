@@ -21,7 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
-import app.coco.core.cloud.CocoHub
+import app.coco.core.cloud.CocoCloud
 import app.coco.core.common.CocoApps
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
@@ -126,7 +126,7 @@ private fun AtWork(coco: CocoAtWork) = Column {
     coco.doing.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
     if (rests != null) Text("${restingWords(rests.why)}. Coco tries again at ${momentText(rests.until, use24Hour())}.", style = MaterialTheme.typography.bodyMedium)
     else if (!coco.busy) Text("Everything is done. New jobs are looked at as soon as they are saved.", style = MaterialTheme.typography.bodyMedium)
-    if (rests?.why == AI_OFF) SecondaryButton({ CocoHub(context.applicationContext).let { if (it.isHere()) it.open(context, CocoHub.AI) else CocoApps.getHub(context) } }, compact = true) { Text("Open the AI settings") }
+    if (rests?.why == AI_OFF) SecondaryButton({ CocoCloud(context.applicationContext).let { if (it.isHere()) it.open(context, CocoCloud.AI) else CocoApps.getCloud(context) } }, compact = true) { Text("Open the AI settings") }
     if (coco.left > 0) SettingsNote(if (coco.left == 1) "1 more thing to do after that" else "${coco.left} more things to do after that")
   }
 }
@@ -135,7 +135,7 @@ private const val AI_OFF = "ai_off"
 
 private fun restingWords(why: String): String = when (why) {
   "ai_used_up" -> "Your AI has reached its limit for now"
-  AI_OFF -> "Your AI is turned off in Coco Hub"
+  AI_OFF -> "Your AI is turned off in Coco Cloud"
   else -> "Your AI doesn't answer right now"
 }
 

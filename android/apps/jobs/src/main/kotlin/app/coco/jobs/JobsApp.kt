@@ -9,7 +9,7 @@ import app.coco.core.cloud.CloudSync
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.KeyValueStore
 import app.coco.core.common.SharedPreferencesStore
-import app.coco.core.handover.HubReminders
+import app.coco.core.handover.CloudReminders
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.ItemApp
@@ -50,13 +50,13 @@ class JobsApp : Application() {
   /** Small private storage of the app (this phone's id on the server). */
   val kv: KeyValueStore by lazy { SharedPreferencesStore(this, "jobs") }
 
-  val api: JobsApi by lazy { JobsApi(serverUrl = { CocoAuth.account.servers.serverUrl }, auth = CocoAuth.account, onDays = { HubReminders.requestPublish() }) }
+  val api: JobsApi by lazy { JobsApi(serverUrl = { CocoAuth.account.servers.serverUrl }, auth = CocoAuth.account, onDays = { CloudReminders.requestPublish() }) }
 
   /** What was last seen of the server, readable offline, and changing it. */
   val data: ServerData by lazy { ServerData(SeenStore(CocoStore.get(this)), scope) { api } }
 
   /** The jobs of somebody without a server. */
-  val tracker: Tracker by lazy { Tracker({ TrackerDb.open(this) }, onChange = { HubReminders.requestPublish() }) }
+  val tracker: Tracker by lazy { Tracker({ TrackerDb.open(this) }, onChange = { CloudReminders.requestPublish() }) }
   val phone: PhoneData by lazy { PhoneData(tracker, scope) }
   val newJob: NewJobDraft by lazy { NewJobDraft(kv) }
   val drafts: Drafts by lazy { Drafts(File(noBackupFilesDir, "drafts")) }
@@ -110,7 +110,7 @@ class JobsApp : Application() {
       ),
       safeMode = safeMode,
     )
-    HubReminders.install(this, TrackerReminders(::due))
+    CloudReminders.install(this, TrackerReminders(::due))
     RegisterWorker.schedule(this)
     scope.launch {
       account.state.collect {
@@ -122,19 +122,19 @@ class JobsApp : Application() {
           Registration.clear(this@JobsApp)
           File(cacheDir, DOCUMENTS_DIR).deleteRecursively()
           CocoPush.signedOut(this@JobsApp)
-          HubReminders.requestPublish()
+          CloudReminders.requestPublish()
         }
         if (it is AccountState.SignedIn) {
           // Every start (and every sign-in): the server hears of this phone, and the app what the server can do.
           runCatching { Registration.register(this@JobsApp) }
           moveToServer()
-          HubReminders.requestPublish()
+          CloudReminders.requestPublish()
         }
       }
     }
   }
 
-  /** What Coco Hub rings for: the jobs on this phone (with a server, those it didn't take) and those on the server. */
+  /** What Coco Cloud rings for: the jobs on this phone (with a server, those it didn't take) and those on the server. */
   private suspend fun due(): List<DueJob> {
     val here = tracker.everything().mapNotNull { it.due() }
     if (!CocoAuth.account.isSignedIn) return here

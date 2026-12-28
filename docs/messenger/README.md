@@ -23,7 +23,7 @@ After adding bindings to `wrangler.jsonc` run `npm run cf-typegen -w @coco/messe
 [`docs/DEPLOY.md`](../DEPLOY.md); on a Cloudflare account of your own: the same page, "Your own server".
 
 Push has two ways to a phone ([`API.md`](API.md) §5, [`packages/push`](../../packages/push)): the phone's own WebSocket,
-held by one `PushHub` Durable Object per phone, and Coco Hub or another UnifiedPush app.
+held by one `PushHub` Durable Object per phone, and Coco Cloud or another UnifiedPush app.
 
 ## Android (`android/apps/messenger`)
 
@@ -37,7 +37,7 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
   through another phone's line; what is missed while the phone is off goes out when it is on again. One that couldn't be sent waits under Scheduled.
 - **Your own server**: the app sets it up on your Cloudflare account ([`OPEN.md`](../OPEN.md) §2). For one deployed by hand,
   "I have a server already" takes its addresses ([`DEPLOY.md`](../DEPLOY.md), "Your own server").
-- **How notifications arrive**: asked once Coco Cloud is on, changeable under Settings, account. Coco Hub, **Always connected** (the app's own WebSocket, with a permanent notification) or **Check
+- **How notifications arrive**: asked once Coco Cloud is on, changeable under Settings, account. Coco Cloud, **Always connected** (the app's own WebSocket, with a permanent notification) or **Check
   now and then** (about every 15 minutes, nothing stays running).
 
 - **First start** (`ui/FirstStart.kt`, the shared `core:onboarding`): slides, becoming the phone's SMS app (needed to receive SMS),

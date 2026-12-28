@@ -29,7 +29,7 @@ import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.CloudScreen
 import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.CocoHub
+import app.coco.core.cloud.CocoCloud
 import app.coco.core.cloud.Gain
 import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.push.CocoPush
@@ -63,7 +63,7 @@ class OwnStep(val id: String, val needed: (Context) -> Boolean, val content: @Co
  *
  * [syncs] is what a server would keep ("your birthdays"), null for an app without one; [gains] what the person gets by it, in the
  * app's own words; [afterSignIn] the app's own part of
- * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing; it is set in Coco Hub.
+ * signing in. [ai] is what AI does in this app ("translates messages"), null when it does nothing; it is set in Coco Cloud.
  * [serverNote] is for an app whose server is more than sync: what to know before setting one up.
  * [files] is what a server that keeps files is for besides ("your documents"), with what that costs: turned on afterwards, by
  * those who want it. Null when the app has none, or its server always keeps them.
@@ -197,9 +197,9 @@ private fun Steps(onboarding: Onboarding, onDone: () -> Unit) {
   }
 }
 
-/** How notifications arrive. Nothing is asked when Coco Hub receives already: then it does so for this app too. */
+/** How notifications arrive. Nothing is asked when Coco Cloud receives already: then it does so for this app too. */
 @Composable
-internal fun NotificationsStep(text: String, onDone: () -> Unit, receives: suspend (Context) -> Boolean = ::hubReceives) {
+internal fun NotificationsStep(text: String, onDone: () -> Unit, receives: suspend (Context) -> Boolean = ::cloudReceives) {
   val context = LocalContext.current
   var ask by rememberSaveable { mutableStateOf(false) }
   LaunchedEffect(Unit) {
@@ -212,13 +212,13 @@ internal fun NotificationsStep(text: String, onDone: () -> Unit, receives: suspe
   if (ask) NotificationSetupScreen(text, onDone) else Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
 }
 
-/** Having let this app in to Cloudflare, the Hub gets a server of its own, if it hasn't one yet. */
-private suspend fun hubReceives(context: Context) = CloudSync.sharedOrNull?.state?.value?.access != null || CocoHub(context).receives()
+/** Having let this app in to Cloudflare, Coco Cloud gets a server of its own, if it hasn't one yet. */
+private suspend fun cloudReceives(context: Context) = CloudSync.sharedOrNull?.state?.value?.access != null || CocoCloud(context).receives()
 
 /** [CloudScreen] in the words of this app. */
 @Composable
-internal fun CloudOf(onboarding: Onboarding, sync: CloudSync, onBack: (() -> Unit)?, onDone: () -> Unit, onSkip: (() -> Unit)? = null, getHub: Boolean = false) = CloudScreen(
-  CocoAuth.account, onboarding.appName, onboarding.gains, sync, onDone, onBack, onSkip, onboarding.afterSignIn, onboarding.serverNote, getHub,
+internal fun CloudOf(onboarding: Onboarding, sync: CloudSync, onBack: (() -> Unit)?, onDone: () -> Unit, onSkip: (() -> Unit)? = null, getCloud: Boolean = false) = CloudScreen(
+  CocoAuth.account, onboarding.appName, onboarding.gains, sync, onDone, onBack, onSkip, onboarding.afterSignIn, onboarding.serverNote, getCloud,
 )
 
 /** Whether this app was started before. An app that was updated to its first version with this page has been. */

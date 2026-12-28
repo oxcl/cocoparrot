@@ -21,7 +21,7 @@ import app.coco.core.common.CrashReporter
 import app.coco.core.common.InstallationId
 import app.coco.core.common.KeyValueStore
 import app.coco.core.common.SharedPreferencesStore
-import app.coco.core.handover.HubReminders
+import app.coco.core.handover.CloudReminders
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.ItemApp
@@ -118,7 +118,7 @@ class CalendarApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
-    HubReminders.install(this, EventReminders(this, { repo }, onDone = { SyncWorker.request(this) }))
+    CloudReminders.install(this, EventReminders(this, { repo }, onDone = { SyncWorker.request(this) }))
     // Notices from the server (the test notification) use core:push's notifier.
     CocoNotifier.install(
       this,
@@ -152,16 +152,16 @@ class CalendarApp : Application() {
         }
       }
     }
-    // Whatever changes the data (an edit, a sync) can change what rings and when: Coco Hub hears it. And sync what is new.
+    // Whatever changes the data (an edit, a sync) can change what rings and when: Coco Cloud hears it. And sync what is new.
     scope.launch {
       repo.state.debounce(300).collect {
-        HubReminders.publish()
+        CloudReminders.publish()
         if (account.isSignedIn && repo.hasUnsent()) SyncWorker.request(this@CalendarApp)
       }
     }
   }
 
-  /** The ways of the app itself; Coco Hub is a module (core:push-unified). */
+  /** The ways of the app itself; Coco Cloud is a module (core:push-unified). */
   private fun pushTransports(account: CocoAccount) = listOf(
     SocketTransport(
       appName = CalendarBrand.appName,

@@ -14,7 +14,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * What Coco Hub on this phone rings for Birthday. [elsewhere]: Calendar gets the dates through the servers, as events
+ * What Coco Cloud on this phone rings for Birthday. [elsewhere]: Calendar gets the dates through the servers, as events
  * of its own (the same account in both apps), so that nothing is rung from here.
  */
 class DateReminders(birthdays: () -> Birthdays, private val elsewhere: suspend () -> Boolean) : ReminderSource {

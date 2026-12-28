@@ -128,18 +128,18 @@ and the server have (at first start, and in Settings); an app with only one uses
 
 | id | How | Phone | Server |
 |---|---|---|---|
-| `fcm` | Google push | `core:push-fcm`, only in Coco Hub's `full` build | only Coco Hub's (`workers/push`), with the person's own Firebase service account |
+| `fcm` | Google push | `core:push-fcm`, only in Coco Cloud's `full` build | only Coco Cloud's (`workers/push`), with the person's own Firebase service account |
 | `socket` | the app keeps its own WebSocket open, in a foreground service | `core:push-socket` | always there |
-| `unified` | another app receives for this one: Coco Hub, or any UnifiedPush distributor (ntfy…). The message is sealed for the app | `core:push-unified` | always there; `token` is `{"endpoint","p256dh","auth"}` as JSON |
+| `unified` | another app receives for this one: Coco Cloud, or any UnifiedPush distributor (ntfy…). The message is sealed for the app | `core:push-unified` | always there; `token` is `{"endpoint","p256dh","auth"}` as JSON |
 | `none` | nothing; the app checks now and then (Messenger, Pills) or when it is opened (Jobs) | `NoPush` | nothing |
 
-Messenger, Mail, Jobs, Pills and Calendar have the last three; Birthday and Dialer have no push. Coco Hub itself has `fcm`
+Messenger, Mail, Jobs, Pills and Calendar have the last three; Birthday and Dialer have no push. Coco Cloud itself has `fcm`
 and `socket` ([`docs/push/API.md`](push/API.md)).
 
 - *Telling the server*: the body of `PUT /api/device/push` is `{ transport, token? }`. Messenger also takes it as `push` when
   the phone registers (`POST /api/device/register`); Mail has no register call and also takes `preview`; Jobs has one route
   for both, `POST /api/devices`, and its socket is `/api/push/socket`. All answer `pushTransports`, what this server can do: `["socket", "unified"]`.
-  Anything else is a `400`, and the previous one stays. Coco Hub's server answers `fcm` without a Firebase key with `409 push_unsupported`.
+  Anything else is a `400`, and the previous one stays. Coco Cloud's server answers `fcm` without a Firebase key with `409 push_unsupported`.
 - *Changing*: the phone keeps listening on the old transport until the server has accepted the new one, so nothing falls
   between.
 - *Checking* (`none`, mail): `GET /api/device/new?since=<ms>` returns the pushes the phone would have got (docs/mail/API.md §6b).
@@ -260,7 +260,7 @@ actions at the bottom (`core:ui`, `Selection.kt`). How selecting behaves in ever
 
 ## 11. Alarms
 
-`core:alarm` is the one reminder engine of the phone, and only Coco Hub runs it: it rings what the
+`core:alarm` is the one reminder engine of the phone, and only Coco Cloud runs it: it rings what the
 other apps hand it (§12). It works without a connection or an account: the apps say what is due, the engine decides when it rings.
 
 - **Styles**: `notification` (once), `nag` (posted again every `nagEveryMin`, at most `nagMax` more times), `alarm` (the
@@ -269,8 +269,8 @@ other apps hand it (§12). It works without a connection or an account: the apps
   thing comes due, how one is shown (title, text, colour, icon) and its buttons (those of the app it rings for, or Dismiss).
   Snooze is the engine's own, and a thing snoozed past its end still rings when the snooze is over.
 - **It is posted in the name of the app it is for** (`Poster`, from Android 13): the phone shows that app's icon and name, and the person turns it off in
-  that app's settings. The app needs the notification permission for it (`ForReminders`, `core:onboarding`). Android asks for the app's leave: `HubReminders` gives it with every `publish` and makes the two channels
-  (`HubMayPost`). Where that isn't so (an app not updated yet, its notifications or the channel turned off) the Hub posts it as itself, with that
+  that app's settings. The app needs the notification permission for it (`ForReminders`, `core:onboarding`). Android asks for the app's leave: `CloudReminders` gives it with every `publish` and makes the two channels
+  (`CloudMayPost`). Where that isn't so (an app not updated yet, its notifications or the channel turned off) Coco Cloud posts it as itself, with that
   app's status bar icon, its own icon and its name (`RungFor`): a reminder never gets lost over its looks. An app names its status bar icon (a white shape) in its manifest:
   `<meta-data android:name="app.coco.notification_icon" android:resource="@drawable/…" />` on `<application>`.
 - **A loud alarm makes its own noise** (`AlarmSound`: the phone's alarm sound at the alarm volume, and vibration, for ten
@@ -279,10 +279,10 @@ other apps hand it (§12). It works without a connection or an account: the apps
   (`CocoAlarms.tryOut`) goes the same way as a real one.
 - **What the phone must allow** is one list (`AlarmNeed`): notifications, exact alarms, no battery limits, over the lock screen and
   other apps, the alarm volume, and Xiaomi's own switches (Autostart, "No restrictions", opening from the background).
-  `AlarmSetupActivity` goes through what is missing. It opens from the Hub's first start, from the red
+  `AlarmSetupActivity` goes through what is missing. It opens from Coco Cloud's first start, from the red
   `AlarmBanner` and from its page (`AlarmSettingsSection`), which also says when the phone woke the app too late (`WakeLog`).
 - **A push as a second alarm clock**: phones drop the alarms of an app they put to sleep. `AlarmApp.onNext` gives the time of the
-  next alarm; the Hub sends it to its server when it has one, which pushes at that time (`PUT /wake`, docs/push/API.md).
+  next alarm; Coco Cloud sends it to its server when it has one, which pushes at that time (`PUT /wake`, docs/push/API.md).
 - **The engine does** the planning (`AlarmPlanner`, pure), the state of this phone (`AlarmStates`: rings, snoozed until,
   dismissed; kept in the app's own database, never synced), the notification channels, the single exact alarm for the next
   thing to happen, the buttons' receiver, the full-screen `CocoAlarmActivity`, rescheduling after a restart, a time change
@@ -291,26 +291,26 @@ other apps hand it (§12). It works without a connection or an account: the apps
 
 ## 12. Reminders of other apps
 
-An app that wants to remind the person of something has no alarms of its own: Coco Hub on the same phone rings for it
+An app that wants to remind the person of something has no alarms of its own: Coco Cloud on the same phone rings for it
 (Calendar, Pills, Birthday and Jobs do this). One app rings, so the phone's settings have to be right for one app only. Module: `core:handover`.
 
 - **On the phone, without a connection**: the two apps call each other's `ContentProvider` (`AppLink`). Both check that the other
   is signed with the same key (`CocoApps.isOurs`), as signing in with another app's account does.
-- **The app owns its reminders.** `HubReminders.publish()` sends the whole list (`AppReminder`: what it says, its rule, its own
-  buttons and all its times for some weeks) in place of the last one. The Hub keeps it, so it rings whether or not the app runs.
-- **Answers wait until they are received.** The Hub notes the button and the time, takes that time off its list and calls the app. The
-  app gets the answers with every `publish` and confirms them with the next; until then the Hub keeps them. This matters on
+- **The app owns its reminders.** `CloudReminders.publish()` sends the whole list (`AppReminder`: what it says, its rule, its own
+  buttons and all its times for some weeks) in place of the last one. Coco Cloud keeps it, so it rings whether or not the app runs.
+- **Answers wait until they are received.** Coco Cloud notes the button and the time, takes that time off its list and calls the app. The
+  app gets the answers with every `publish` and confirms them with the next; until then Coco Cloud keeps them. This matters on
   phones that don't let one app start another (Xiaomi without Autostart).
-- `Restart` is for "N hours after the last one": the Hub moves the later times by itself, so that nothing rings too
+- `Restart` is for "N hours after the last one": Coco Cloud moves the later times by itself, so that nothing rings too
   early before the app has sent its new list.
-- **The Hub asks for a new list** (`news`) when the time zone changed, the list is over a day old or an answer still waits.
-- `HubBanner` is what the app shows while the Hub is missing, doesn't answer or lacks a permission. While it is missing and there is something
-  to ring, a notification says so too, once a day and right after an update of the app (`HubMissing`).
+- **Coco Cloud asks for a new list** (`news`) when the time zone changed, the list is over a day old or an answer still waits.
+- `CloudBanner` is what the app shows while Coco Cloud is missing, doesn't answer or lacks a permission. While it is missing and there is something
+  to ring, a notification says so too, once a day and right after an update of the app (`CloudMissing`).
 - Coco Birthday's dates reach Calendar through the servers, as events with alerts (`birthdaysChanged`, docs/birthday/API.md), when both
   apps are signed in with the same account (`PhoneApps.state`, `core:auth`). Calendar then hands them over, to look like Birthday's (`looksLike`). Otherwise Birthday does.
 - What the engine shows changes with time: `begins` puts "In 10 minutes" in front of the text as it is when it rings. `link` opens a page of
   the app, a button's `link` anything (Join), `thing` ties alerts for one thing together, so that Done on one silences all.
-- An app needs: `HubReminders.install` with a `ReminderSource`, `ForReminders` among its permissions (§11), `ReminderAppProvider` in its manifest, `publish()` after changes,
+- An app needs: `CloudReminders.install` with a `ReminderSource`, `ForReminders` among its permissions (§11), `ReminderAppProvider` in its manifest, `publish()` after changes,
   and its notification icon in the manifest (§11).
 
 ## 13. Live updates

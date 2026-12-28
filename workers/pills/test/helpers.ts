@@ -47,7 +47,7 @@ export async function phone(userId: number, push?: Push, timeZone?: string) {
 	return { token, installation, deviceId: r.data.deviceId as string };
 }
 
-/** A phone reached through another app on it, such as Coco Hub ({@link capturePushes}). */
+/** A phone reached through another app on it, such as Coco Cloud ({@link capturePushes}). */
 export async function unifiedPhone(userId = OWNER) {
 	const address = pushToken();
 	return { ...(await phone(userId, { transport: "unified", token: address })), address };

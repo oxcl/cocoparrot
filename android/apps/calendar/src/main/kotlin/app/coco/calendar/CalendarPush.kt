@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 /**
  * Push from the calendar server (docs/calendar/API.md): `kind=sync` says something changed elsewhere (sync now, so
  * the alerts here are right); `kind=notice` (the test notification) is shown as it is. The reminders themselves
- * are on the phone, and Coco Hub rings them: the server sends no items.
+ * are on the phone, and Coco Cloud rings them: the server sends no items.
  */
 object CalendarPush : PushHandler {
   override fun onItem(context: Context, item: CocoItem) = Unit
