@@ -66,7 +66,7 @@ const TOKENS = 600_000;
 const JOBS_MAX = 10;
 
 const SORRY: Record<AgentError, string> = {
-	ai_off: "I can't answer: your AI is turned off. Turn it on in Coco Hub, then write to me again.",
+	ai_off: "I can't answer: your AI is turned off. Turn it on in Coco Cloud, then write to me again.",
 	ai_used_up: "I can't answer now: your AI has reached its limit. Write to me again later.",
 	ai_unavailable: "I can't answer now: your AI doesn't respond. Write to me again in a moment.",
 	ai_timeout: "This took too long, so I stopped. Try it with fewer things at once.",
@@ -126,7 +126,7 @@ export async function getChat(env: AppEnv, owner: Owner): Promise<Exchange[]> {
 
 /** The owner says something, and Coco answers before this returns. The same message again is answered with what became of it. */
 export async function ask(env: AppEnv, owner: Owner, body: Fields): Promise<{ value: Exchange; created: boolean }> {
-	if (!env.AI) throw new HttpError(409, "This server has no Coco AI. Set up an AI in Coco Hub first");
+	if (!env.AI) throw new HttpError(409, "This server has no Coco AI. Set up an AI in Coco Cloud first");
 	const id = requestedId(owner, body.id);
 	const at = now();
 	const { meta } = await insert(env, "jobs_chat", { id, said: requiredText(body.text, "text", TEXT_MAX), busy_until: at + BUSY_MS, created_at: at }).run();

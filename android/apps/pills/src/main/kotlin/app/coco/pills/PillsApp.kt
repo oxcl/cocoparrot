@@ -19,7 +19,7 @@ import app.coco.core.push.ItemApp
 import app.coco.core.push.NoItemActions
 import app.coco.core.push.NoPush
 import app.coco.core.push.socket.SocketTransport
-import app.coco.core.handover.HubReminders
+import app.coco.core.handover.CloudReminders
 import app.coco.pills.data.KeepUpWorker
 import app.coco.pills.data.LocalDb
 import app.coco.pills.data.Owner
@@ -79,7 +79,7 @@ class PillsApp : Application() {
       ),
     )
     CloudSync.init(this, account, APP_ID).check()
-    HubReminders.install(this, PillReminders { repo })
+    CloudReminders.install(this, PillReminders { repo })
     // Notices from the server (the test notification) use core:push's notifier.
     CocoNotifier.install(
       this,
@@ -111,10 +111,10 @@ class PillsApp : Application() {
         }
       }
     }
-    // Whatever changes the data (a tap here or in the Hub, a sync, a refill) can change what rings and when: tell the Hub, and sync what is new.
+    // Whatever changes the data (a tap here or in Coco Cloud, a sync, a refill) can change what rings and when: tell Coco Cloud, and sync what is new.
     scope.launch {
       repo.state.drop(0).debounce(300).collect {
-        HubReminders.publish()
+        CloudReminders.publish()
         if (account.isSignedIn && !repo.dirty(1).isEmpty) SyncWorker.request(this@PillsApp)
       }
     }
@@ -153,7 +153,7 @@ class PillsApp : Application() {
     SyncWorker.request(this)
   }
 
-  /** The ways of the app itself; Coco Hub is a module (core:push-unified). */
+  /** The ways of the app itself; Coco Cloud is a module (core:push-unified). */
   private fun pushTransports(account: CocoAccount) = listOf(
     SocketTransport(
       appName = PillsBrand.appName,

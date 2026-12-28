@@ -8,14 +8,14 @@ import { HttpError, type AppEnv } from "../lib";
 import { jobItems, type Item } from "../today/read";
 import { getAnswers, type Answer } from "./answers";
 import { getCv, photoMissing, type Cv } from "./application";
-import { SELECT_JOB, type JobRow } from "./facts";
+import { INTERVIEWED, SELECT_JOB, selectJobBy, type JobRow } from "./facts";
 import { formOf, type FormField } from "./form";
 import { NO_PRIORITY, priorityOf } from "./known";
 import { listNotes, type Note } from "./notes";
 import { listPeople } from "./people";
 import { readPosting } from "./posting";
-import { STATUSES, type Status } from "./status";
-import { AHEAD, WRITES_FROM } from "../work/lifecycle";
+import type { Status } from "./status";
+import { AHEAD, OPEN, WRITES_FROM } from "../work/lifecycle";
 
 export interface JobSummary {
 	id: string;
@@ -85,9 +85,9 @@ export interface Job extends JobSummary {
 
 export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 	if (["found", "shortlisted", "preparing"].includes(r.status) && !(await isAssisted(env))) return "Apply, then press “I applied”.";
-	const work = await env.DB.prepare("SELECT status FROM jobs_work WHERE status IN ('waiting', 'claimed', 'failed') AND (job_id = ? OR company_id = ?)").bind(r.id, r.status === "shortlisted" ? r.company_id : null).first<string>("status");
+	const work = await env.DB.prepare(`SELECT status FROM jobs_work WHERE ${OPEN} AND job_id = ? UNION ALL SELECT status FROM jobs_work WHERE ${OPEN} AND company_id = ?`).bind(r.id, r.status === "shortlisted" ? r.company_id : null).first<string>("status");
 	if (work === "failed") {
-		const asks = await env.DB.prepare("SELECT 1 FROM jobs_items JOIN jobs_work ON jobs_work.id = jobs_items.ref_id WHERE jobs_items.type = 'failed' AND jobs_items.state = 'open' AND (jobs_work.job_id = ? OR jobs_work.company_id = ?)").bind(r.id, r.company_id).first();
+		const asks = await env.DB.prepare("SELECT 1 FROM jobs_items CROSS JOIN jobs_work ON jobs_work.id = jobs_items.ref_id WHERE jobs_items.type = 'failed' AND jobs_items.state = 'open' AND (jobs_work.job_id = ? OR jobs_work.company_id = ?)").bind(r.id, r.company_id).first();
 		return `This failed 3 times. ${asks ? "Start it again in Today." : "Skip the job and bring it back to start again."}`;
 	}
 	const coco = (await whoWorks(env)) === "coco";
@@ -99,7 +99,7 @@ export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 		case "preparing": {
 			if (work === "claimed") return "Its application is being written.";
 			if (work) {
-				if (await env.DB.prepare("SELECT 1 FROM jobs_cvs WHERE job_id = ?").bind(r.id).first()) return coco ? "Coco writes its application anew next. It takes a few minutes." : "Your assistant writes its application anew when it works next.";
+				if (r.begun) return coco ? "Coco writes its application anew next. It takes a few minutes." : "Your assistant writes its application anew when it works next.";
 				if ((r.priority ?? NO_PRIORITY) < WRITES_FROM) return `Its application is written once you have fewer than ${AHEAD} to go through. Raise its priority to High to have it sooner.`;
 				return `${coco ? "Coco writes its application soon." : "Your assistant writes its application when it works next."} The best jobs come first.`;
 			}
@@ -161,75 +161,70 @@ export async function getJob(env: AppEnv, caller: Caller, r: JobRow): Promise<Jo
 	};
 }
 
+const PRIORITY = priorityOf();
+/** What runs in the order in which it matters to the owner: an offer first, what only waits for an answer last. */
+const NEAR: Partial<Record<Status, number>> = { offer: 5, interview: 4, ready: 3, preparing: 2 };
+const NEARNESS = `CASE jobs_jobs.status ${Object.entries(NEAR).map(([status, n]) => `WHEN '${status}' THEN ${n}`).join(" ")} ELSE 1 END`;
+
 /**
  * The parts of the list. With an assistant they are `running` (an application is written or was sent, and nothing came to an
  * end), `collected` (nobody wrote one yet), skipped and closed; without one `active` takes the place of what wasn't sent and `submitted`
- * of what was. A job that is `preparing` runs once there is a CV for it ({@link BEGUN}).
+ * of what was. A job that is `preparing` runs once there is an application for it (`begun`). Newest first, or by `level` before that.
+ * Each has an index of its name with these very words (docs/jobs/DATA.md).
  */
 export const FILTERS = {
-	running: ["preparing", "ready", "submitted", "interview", "offer"],
-	collected: ["found", "shortlisted", "preparing"],
-	active: ["found", "shortlisted", "preparing", "ready"],
-	submitted: ["submitted", "interview", "offer"],
-	skipped: ["skipped"],
-	closed: ["rejected", "closed"],
-	all: STATUSES,
-} as const satisfies Record<string, readonly Status[]>;
+	running: { is: "(jobs_jobs.status IN ('ready', 'submitted', 'interview', 'offer') OR jobs_jobs.status = 'preparing' AND jobs_jobs.begun = 1)", level: NEARNESS },
+	collected: { is: "(jobs_jobs.status IN ('found', 'shortlisted') OR jobs_jobs.status = 'preparing' AND jobs_jobs.begun = 0)", level: PRIORITY },
+	active: { is: "jobs_jobs.status IN ('found', 'shortlisted', 'preparing', 'ready')", level: PRIORITY },
+	submitted: { is: "jobs_jobs.status IN ('submitted', 'interview', 'offer')", level: null },
+	skipped: { is: "jobs_jobs.status IN ('skipped')", level: null },
+	closed: { is: "jobs_jobs.status IN ('rejected', 'closed')", level: null },
+	all: { is: "1", level: null },
+} as const satisfies Record<string, { is: string; level: string | null }>;
 type Filter = keyof typeof FILTERS;
+const PARTS = Object.keys(FILTERS) as Filter[];
+type Counts = Record<Filter, number>;
 
-/** SQL: somebody began to write the application. */
-const BEGUN = "EXISTS (SELECT 1 FROM jobs_cvs WHERE jobs_cvs.job_id = jobs_jobs.id)";
-/** What of the jobs that are being prepared is in it: those begun, the others, or (null) both. */
-const begunIn = (filter: Filter): 1 | 0 | null => (filter === "running" ? 1 : filter === "collected" ? 0 : null);
-
-/** What runs in the order in which it matters to the owner: an offer first, what only waits for an answer last. */
-const NEARNESS: Partial<Record<Status, number>> = { offer: 5, interview: 4, ready: 3, preparing: 2, submitted: 1 };
-const nearness = `CASE jobs_jobs.status ${Object.entries(NEARNESS).map(([status, n]) => `WHEN '${status}' THEN ${n}`).join(" ")} END`;
+/** SQL: how many of these rows, each `n` jobs, are in every part. */
+const COUNTS = PARTS.map((part) => `COALESCE(SUM(CASE WHEN ${FILTERS[part].is} THEN n END), 0) AS "${part}"`).join(", ");
 
 const PAGE = 50;
 
-/** The ids of the jobs in which every word of `q` is found (title, company, location), however it is spelled. */
-async function matching(env: AppEnv, q: string): Promise<string[] | null> {
+/** The ids of the jobs in which every word of `q` is found (title, company, location), however it is spelled: JSON, or null when nothing is looked for. This one reads all jobs. */
+async function matching(env: AppEnv, q: string): Promise<string | null> {
 	const { terms } = parse(q);
 	if (!terms.length) return null;
 	const { results } = await env.DB.prepare("SELECT jobs_jobs.id, jobs_jobs.title || char(10) || COALESCE(jobs_companies.name, '') || char(10) || jobs_jobs.location || char(10) || COALESCE(jobs_jobs.url, '') || char(10) || COALESCE((SELECT name || '@' || mail_domain FROM jobs_names, jobs_settings WHERE job_id = jobs_jobs.id), '') AS words FROM jobs_jobs LEFT JOIN jobs_companies ON jobs_companies.id = jobs_jobs.company_id WHERE jobs_jobs.deleted_at IS NULL").all<{
 		id: string;
 		words: string;
 	}>();
-	return results.filter((r) => terms.every((term) => normalize(r.words).includes(term))).map((r) => r.id);
+	return JSON.stringify(results.filter((r) => terms.every((term) => normalize(r.words).includes(term))).map((r) => r.id));
 }
 
 /** One part, newest first (what wasn't sent: the highest priority first; what runs: the nearest to an end first), and how many there are in each tab (of what `q` finds). */
-export async function listJobs(env: AppEnv, query: { filter?: string; q?: string; cursor?: string }): Promise<{ jobs: JobSummary[]; next: string | null; counts: Record<Filter, number> }> {
+export async function listJobs(env: AppEnv, query: { filter?: string; q?: string; cursor?: string }): Promise<{ jobs: JobSummary[]; next: string | null; counts: Counts }> {
 	const filter = (query.filter ?? "active") as Filter;
-	if (!Object.hasOwn(FILTERS, filter)) throw new HttpError(400, `filter must be one of: ${Object.keys(FILTERS).join(", ")}`);
+	if (!Object.hasOwn(FILTERS, filter)) throw new HttpError(400, `filter must be one of: ${PARTS.join(", ")}`);
 	if (query.q && query.q.length > 200) throw new HttpError(400, "q is too long: at most 200 characters");
-	const [level, at, after] = query.cursor ? decodeCursor(query.cursor, ["number", "number", "string"]) : [null, null, null];
-	// Not a bare 0: SQL takes that for the number of a column.
-	const order = filter === "running" ? nearness : filter === "active" || filter === "collected" ? priorityOf() : "(0 + 0)";
-	const levelOf = (job: JobRow) => (filter === "running" ? NEARNESS[job.status]! : filter === "active" || filter === "collected" ? (job.priority ?? NO_PRIORITY) : 0);
+	const after = query.cursor ? decodeCursor(query.cursor, ["number", "number", "string"]) : null;
+	const { is, level } = FILTERS[filter];
+	const place = [...(level ? [level] : []), "jobs_jobs.created_at", "jobs_jobs.id"];
+	const from = after && (level ? after : after.slice(1));
 	const ids = await matching(env, query.q ?? "");
-	const found = "(?1 IS NULL OR jobs_jobs.id IN (SELECT value FROM json_each(?1)))";
-	const list = ids && JSON.stringify(ids);
-	const [per, page] = await Promise.all([
-		env.DB.prepare(`SELECT status, ${BEGUN} AS begun, COUNT(*) AS n FROM jobs_jobs WHERE jobs_jobs.deleted_at IS NULL AND ${found} GROUP BY 1, 2`).bind(list).all<{ status: Status; begun: number; n: number }>(),
-		env.DB.prepare(
-			`${SELECT_JOB} WHERE ${found} AND jobs_jobs.status IN (SELECT value FROM json_each(?2)) AND (?6 IS NULL OR jobs_jobs.status <> 'preparing' OR ${BEGUN} = ?6) AND (?3 IS NULL OR (${order}, jobs_jobs.created_at, jobs_jobs.id) < (?3, ?4, ?5))
-			 ORDER BY ${order} DESC, jobs_jobs.created_at DESC, jobs_jobs.id DESC LIMIT ${PAGE + 1}`,
-		)
-			.bind(list, JSON.stringify(FILTERS[filter]), level, at, after, begunIn(filter))
+	const found = ids === null ? "" : " AND jobs_jobs.id IN (SELECT value FROM json_each(?))";
+	const given = ids === null ? [] : [ids];
+	const [counts, page] = await Promise.all([
+		env.DB.prepare(ids === null ? `SELECT ${COUNTS} FROM jobs_job_counts AS jobs_jobs` : `SELECT ${COUNTS} FROM (SELECT status, begun, 1 AS n FROM jobs_jobs WHERE deleted_at IS NULL${found}) AS jobs_jobs`).bind(...given).first<Counts>(),
+		env.DB.prepare(`${ids === null ? selectJobBy(`jobs_${filter}`) : SELECT_JOB} WHERE ${is}${found}${from ? ` AND (${place.join(", ")}) < (${from.map(() => "?").join(", ")})` : ""} ORDER BY ${place.map((p) => `${p} DESC`).join(", ")} LIMIT ${PAGE + 1}`)
+			.bind(...given, ...(from ?? []))
 			.all<JobRow>(),
 	]);
 	const jobs = page.results.slice(0, PAGE);
 	const last = jobs.at(-1);
-	const count = (part: Filter) => {
-		const [statuses, begun]: [readonly Status[], number | null] = [FILTERS[part], begunIn(part)];
-		return per.results.filter((r) => statuses.includes(r.status) && (begun === null || r.status !== "preparing" || r.begun === begun)).reduce((sum, r) => sum + r.n, 0);
-	};
 	return {
 		jobs: jobs.map(toSummary),
-		next: page.results.length > PAGE && last ? encodeCursor([levelOf(last), last.created_at, last.id]) : null,
-		counts: Object.fromEntries((Object.keys(FILTERS) as Filter[]).map((name) => [name, count(name)])) as Record<Filter, number>,
+		next: page.results.length > PAGE && last ? encodeCursor([level === NEARNESS ? (NEAR[last.status] ?? 1) : level ? (last.priority ?? NO_PRIORITY) : 0, last.created_at, last.id]) : null,
+		counts: counts!,
 	};
 }
 
@@ -252,6 +247,6 @@ export interface TrackRecord {
 export async function trackRecord(env: AppEnv): Promise<TrackRecord> {
 	return (await env.DB.prepare(
 		`SELECT COUNT(*) AS sent, COALESCE(SUM(status = 'submitted'), 0) AS waiting, COALESCE(SUM(interviewed), 0) AS interviewed, COALESCE(SUM(status = 'offer'), 0) AS offers, COALESCE(SUM(status = 'rejected'), 0) AS rejected
-		 FROM (${SELECT_JOB} WHERE jobs_jobs.submitted_at IS NOT NULL)`,
+		 FROM (SELECT status, ${INTERVIEWED} AS interviewed FROM jobs_jobs WHERE submitted_at IS NOT NULL AND deleted_at IS NULL)`,
 	).first<TrackRecord>())!;
 }

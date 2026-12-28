@@ -102,7 +102,7 @@ private fun CocoWorks(on: Boolean) {
         undo.tell(failed?.let { "Not changed: $it" } ?: if (to) "Coco starts within a minute" else "Coco stops after what it is at now", problem = failed != null)
       }
     },
-    note = "It reads every job that is saved, finds out about the company, and writes your resume, letter and messages. It uses the AI you chose in Coco Hub.",
+    note = "It reads every job that is saved, finds out about the company, and writes your resume, letter and messages. It uses the AI you chose in Coco Cloud.",
   )
 }
 
@@ -148,7 +148,7 @@ private fun ColumnScope.Phones(phones: List<Device>?, current: String?) {
         SettingsNote("Last seen ${momentText(phone.lastSeenAt, use24Hour())}")
         SettingsNote(
           when (phone.transport) {
-            "unified" -> "Notified through Coco Hub"
+            "unified" -> "Notified through Coco Cloud"
             "socket" -> "Notified over its own connection"
             else -> "Gets no notifications"
           },

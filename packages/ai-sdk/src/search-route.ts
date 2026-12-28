@@ -23,7 +23,7 @@ const MAX_PEOPLE = 3000;
 const MAX_ADDRESSES = 20;
 
 const MESSAGES: Record<Exclude<AgentError, "aborted">, string> = {
-	ai_off: "AI is turned off. You can turn it on in Coco Hub.",
+	ai_off: "AI is turned off. You can turn it on in Coco Cloud.",
 	ai_unavailable: "The AI isn't answering right now.",
 	ai_used_up: "What your AI plan allows is used up for now.",
 	ai_failed: "The AI search didn't get to a result. Try again, or with other words.",

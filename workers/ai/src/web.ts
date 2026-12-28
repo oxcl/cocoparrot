@@ -1,4 +1,4 @@
-// The web: search, and reading a page. The person chooses in Coco Hub who searches; without a choice it is ChatGPT where that answers in
+// The web: search, and reading a page. The person chooses in Coco Cloud who searches; without a choice it is ChatGPT where that answers in
 // text, else nobody. A page is first read by ourselves (page.ts) and only given to the one who searches when that isn't enough.
 import type { AiError, ReadRequest, ReadResult, SearchRequest, SearchResult, WebResult } from "@coco/ai-sdk";
 import { ProviderError, refused, type CallOptions } from "./call";

@@ -11,7 +11,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** What Coco Hub on this phone rings for the jobs with days to come ([due]), wherever they are kept. */
+/** What Coco Cloud on this phone rings for the jobs with days to come ([due]), wherever they are kept. */
 class TrackerReminders(private val due: suspend () -> List<DueJob>) : ReminderSource {
   override suspend fun reminders(now: Long): List<AppReminder> = remindersFor(due(), now, ZoneId.systemDefault())
 
@@ -19,7 +19,7 @@ class TrackerReminders(private val due: suspend () -> List<DueJob>) : ReminderSo
   override suspend fun onAnswers(answers: List<AppAnswer>) = Unit
 }
 
-/** Whether the server notifies this phone of a follow-up, so that the Hub need not ring for it too. */
+/** Whether the server notifies this phone of a follow-up, so that Coco Cloud need not ring for it too. */
 fun followUpsArePushed(choice: String? = CocoPush.choice.value): Boolean = choice !in setOf(null, "none")
 
 /** Further than this the list is made again long before. */

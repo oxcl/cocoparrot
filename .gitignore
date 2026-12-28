@@ -22,7 +22,7 @@ local.properties
 *.keystore
 !android/debug.keystore
 captures/
-# Firebase settings: a person's own, for Coco Hub (docs/push/API.md)
+# Firebase settings: a person's own, for Coco Cloud (docs/push/API.md)
 google-services.json
 .externalNativeBuild
 .cxx

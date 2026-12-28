@@ -133,7 +133,7 @@ A create answers `201` with the object itself, a change the changed object, a de
 | `POST /jobs/:id/submitted` | `{ submittedAt?, followUpAt? }`: the owner sent it → `{ ok: true }`. Left out: now, and a week later; `followUpAt: null`: no reminder. The body may be `{}` but not missing |
 | `POST /jobs/delete` | `{ ids: [..100] }` → `{ ok: true }`: all of them, or none. A deleted job is closed, what waited for it ends, its address is free again, and nothing reads it any more |
 | `POST /jobs/:id/people` | `{ id, name, role?, link?, facts? }` → the person. `PUT /people/:id` takes any of the fields, `DELETE /people/:id` removes one |
-| `GET /reminders` | `{ jobs: [{ id, title, company, url, deadline, followUpAt }] }`: the days to come that Coco Hub on the phone rings for. `deadline` only of jobs not sent, and only while no agent is connected |
+| `GET /reminders` | `{ jobs: [{ id, title, company, url, deadline, followUpAt }] }`: the days to come that Coco Cloud on the phone rings for. `deadline` only of jobs not sent, and only while no agent is connected |
 | `POST /jobs/move` | see "Jobs from the phone" → `{ ok: true }` |
 | `GET /jobs/:id/cv.pdf` | the exact file: the one that was sent, else the one that would be sent now. 409 saying what is missing while there can't be one, 404 when none was sent from here |
 | `POST /jobs/:id/notes` M, any right | `{ id?, text }` → Note. The owner's is a message to Coco, and mostly answered when this returns ("Talking to Coco"); while no agent is connected it is only a note. `PUT { text }`/`DELETE /notes/:id` (agents: only their own notes, `manage`) |
@@ -334,8 +334,7 @@ same claims (its own last 11 minutes), order, rules and checks, and goes on for 
   is closed (quoted, and checked against the page), the job becomes `closed`. The owner can undo that.
 - When the AI can't be asked (used up, off, away), the piece waits again without a lost attempt and Coco rests: until the service says, at most an
   hour. Anything else that goes wrong is an attempt.
-- A minute without work reads next to nothing: once there was nothing to take, it looks again only after a newer row of `activity`
-  (`settings.idle_as_of`, see "Reads").
+- Every piece of work holds its own place in the queue, so asking for the next one reads that one ([`DATA.md`](DATA.md)).
 - `GET /today` has `coco`: `{ doing: [text], left: n, rests: { until, why }|null }`, or null when Coco doesn't work here.
 - Off for a new server; the switch is in Settings. An agent that asks for work gets some as before: nothing is done twice.
 
@@ -527,9 +526,4 @@ and a finished application stays in preparing with that as its next step; the ow
 `GET /health` is open to anyone. Service binding `AI` (Coco AI, to do the work and answer the owner; optional). One cron, every minute (the Free plan has five per account): what Coco does next, what the owner said and wasn't heard at once, and every tenth minute expired claims, follow-ups due, quiet agents,
 applications that became ready, sign-in codes that are too old, the owner's website.
 
-### Reads
-
-Cloudflare's Free plan reads 5 million rows of D1 a day, for the whole account, so a day on which nothing happens has to cost next to nothing:
-nothing that runs by the clock may go through all jobs, notes or work. Every change writes an activity, so what the cron looks at compares the
-newest one with the one it last saw (`settings.idle_as_of`, `website_hook.current_as_of`), or has an index that holds only what it looks for.
-`npx wrangler d1 insights coco-jobs --timePeriod 1d --sort-by reads --json` shows what reads the most.
+What the database keeps so that nothing has to go through everything: [`DATA.md`](DATA.md).

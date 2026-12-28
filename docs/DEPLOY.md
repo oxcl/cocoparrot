@@ -172,7 +172,7 @@ up by hand.
 
 ## 4. Birthday
 
-It sends nothing itself: Coco Hub on the phone reminds of the dates; Coco Calendar (step 8) shows them. The two bind each other, so the very first deploy is there.
+It sends nothing itself: Coco Cloud on the phone reminds of the dates; Coco Calendar (step 8) shows them. The two bind each other, so the very first deploy is there.
 
 ```sh
 cd workers/birthday
@@ -187,8 +187,8 @@ first, then give each user the app in the console (the owner has it already).
 
 ## 5. Pills
 
-Coco Hub rings the reminders on the phone, so the worker only stores and syncs. A push tells a phone to sync, so that
-an alarm answered on another device stops: through Coco Hub, or over the phone's own connection (the `PushHub` Durable
+Coco Cloud rings the reminders on the phone, so the worker only stores and syncs. A push tells a phone to sync, so that
+an alarm answered on another device stops: through Coco Cloud, or over the phone's own connection (the `PushHub` Durable
 Object, created by the deploy).
 
 ```sh
@@ -279,7 +279,7 @@ Later deploys are ordinary ones, in either order unless the RPC contract changed
 Then give users the app in the console. The calendar APIs must be on for the OAuth clients Mail uses: enable the
 **Google Calendar API** in the Google Cloud project, and add the Graph permissions `Calendars.ReadWrite` and
 `Calendars.ReadWrite.Shared` to the Azure app. An account connected before its sign-in covered calendars has to be
-connected again in Mail. Phones are told to sync through Coco Hub, or over their own connection (the `PushHub` Durable Object,
+connected again in Mail. Phones are told to sync through Coco Cloud, or over their own connection (the `PushHub` Durable Object,
 created by the deploy).
 
 ## 9. Coco Dialer
@@ -297,7 +297,7 @@ cd ../..
 
 Then give users the app in the console (the owner has it already).
 
-## 10. Notifications (the server of Coco Hub)
+## 10. Notifications (the server of Coco Cloud)
 
 After `coco-auth` (its `APPS` has `push`), before the products that send to it.
 
@@ -331,7 +331,7 @@ https://messenger.cocoparrot.com with the same account: the mail accounts and th
 - **Mail**: install the new build and sign in with the Coco account. The app registers its push token again.
 - **Messenger**: install the new build and sign in under Settings. The phone registers as a device by its
   installation id and uploads its SMS store. Signing in again later on the same phone keeps that device, its lines
-  and its messages. At first start (an updated install too, once) it asks how notifications should arrive: Coco Hub,
+  and its messages. At first start (an updated install too, once) it asks how notifications should arrive: Coco Cloud,
   the app's own connection ("Always connected") or only checking now and then. It can be changed in Settings.
 - **Coco Dialer**: install the APK, choose it as the phone app, go through what Settings says about calls, sign in.
 - **Birthday**: install the APK and sign in; its reminders come from Calendar, below.
@@ -375,7 +375,7 @@ more, so it needs Workers Paid.
    required secret.
 6. Check: `<auth address>/health` and `<messenger address>/health` both answer 200.
 7. In the app's sign-in screen open **Server**, enter the two addresses and sign in as the owner. For notifications choose
-   Coco Hub or the app's own connection. For Google push, Coco Hub takes a Firebase project of your own (docs/push/API.md).
+   Coco Cloud or the app's own connection. For Google push, Coco Cloud takes a Firebase project of your own (docs/push/API.md).
 
 More people: add them in messenger's web settings or the auth console. Each `git pull` afterwards: apply the migrations,
 then deploy, auth first.
@@ -410,11 +410,11 @@ as `"messenger,birthday"`). The Free plan is enough, but for the sign-in catch a
   `routes` / `workers_dev`. Remove the `CALENDAR` line of `services`, unless you run `workers/calendar` too.
 - In `workers/birthday`: `npx wrangler d1 migrations apply coco-birthday --remote`, `npx wrangler deploy`. No secret is needed.
 - In the app enter the two addresses under **Server**. The birthday address in a browser is the web app.
-- **Reminders come from Coco Hub**: without that app Coco Birthday is a list of who is next.
+- **Reminders come from Coco Cloud**: without that app Coco Birthday is a list of who is next.
 
 ### Coco Pills on your own server
 
-Its reminders are rung by Coco Hub. The worker binds `coco-calendar-api`, so it needs that too (above, "Calendar"). Then the same with
+Its reminders are rung by Coco Cloud. The worker binds `coco-calendar-api`, so it needs that too (above, "Calendar"). Then the same with
 `workers/pills` (`APPS` gets `pills`): in its `wrangler.jsonc` your `database_id`
 (`npx wrangler d1 create coco-pills`), `AUTH_CONSOLE_URL` and `routes` / `workers_dev`; then
 `npx wrangler d1 migrations apply coco-pills --remote` and `npx wrangler deploy`. No secret is needed. Backup:

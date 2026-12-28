@@ -32,21 +32,17 @@ const WORDS = `
 
 type Owner = "job_id" | "resume_id";
 
+const word = () => WORDS[crypto.getRandomValues(new Uint32Array(1))[0] % WORDS.length];
+/** So many single words that turn out to be taken, before it is two. */
+const ONE_WORD_TRIES = 8;
+
 /** Its name, which it gets when it is asked for the first time and keeps. */
 export async function nameFor(env: AppEnv, owner: Owner, id: string): Promise<string> {
-	for (;;) {
+	for (let tries = 0; ; tries++) {
 		const has = await env.DB.prepare(`SELECT name FROM jobs_names WHERE ${owner} = ?`).bind(id).first<string>("name");
 		if (has) return has;
-		// Two words when every one is taken. Somebody faster with the same name or for the same owner: look again.
-		await env.DB.prepare(
-			`INSERT OR IGNORE INTO jobs_names (name, ${owner})
-			 SELECT COALESCE(
-			   (SELECT ?1 || value FROM json_each(?2) WHERE ?1 || value NOT IN (SELECT name FROM jobs_names) ORDER BY RANDOM() LIMIT 1),
-			   ?1 || (SELECT value FROM json_each(?2) ORDER BY RANDOM() LIMIT 1) || '-' || (SELECT value FROM json_each(?2) ORDER BY RANDOM() LIMIT 1)
-			 ), ?3`,
-		)
-			.bind(PREFIX, JSON.stringify(WORDS), id)
-			.run();
+		// Taken, or somebody was faster for the same owner: look again.
+		await env.DB.prepare(`INSERT OR IGNORE INTO jobs_names (name, ${owner}) VALUES (?, ?)`).bind(PREFIX + (tries < ONE_WORD_TRIES ? word() : `${word()}-${word()}`), id).run();
 	}
 }
 

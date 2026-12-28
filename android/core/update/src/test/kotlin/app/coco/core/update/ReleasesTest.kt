@@ -52,10 +52,10 @@ class ReleasesTest {
   }
 
   @Test fun everyApp_findsItsOwnRelease() = runTest {
-    assertEquals(listOf("birthday", "mail", "coco"), listOf("birthday", "cocomail", "coco").map { Releases.releaseOf("com.cocoparrot.$it") })
-    release = "coco"
-    title = "Coco 0.1.900"
-    assertEquals("https://github.com/oxcl/cocoparrot/releases/download/coco/coco.apk", Releases("coco", 800, kv, github) { clock }.look()?.download)
+    assertEquals(listOf("birthday", "mail", "cloud"), listOf("birthday", "cocomail", "cloud").map { Releases.releaseOf("com.cocoparrot.$it") })
+    release = "cloud"
+    title = "Coco Cloud 0.1.900"
+    assertEquals("https://github.com/oxcl/cocoparrot/releases/download/cloud/coco-cloud.apk", Releases("cloud", 800, kv, github) { clock }.look()?.download)
   }
 
   @Test fun aNameWithoutAVersion_isNoNews() = runTest {

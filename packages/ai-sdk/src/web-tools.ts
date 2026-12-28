@@ -1,4 +1,4 @@
-// The web for a model: ready-made tools for runAgent. Who searches is the person's choice in Coco Hub; the products don't know.
+// The web for a model: ready-made tools for runAgent. Who searches is the person's choice in Coco Cloud; the products don't know.
 import type { AgentTool } from "./agent";
 import { AI_LIMITS, isAiError, type AiBinding, type AiError } from "./types";
 

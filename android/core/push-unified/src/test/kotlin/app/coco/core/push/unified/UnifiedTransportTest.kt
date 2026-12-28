@@ -58,7 +58,7 @@ class UnifiedTransportTest {
   private fun registration(): PushRegistration? = runBlocking { transport.registration(context) }
 
   @Test fun withoutADistributor_itCantBeChosen() {
-    assertEquals("Coco Hub", transport.title)
+    assertEquals("Coco Cloud", transport.title)
     assertTrue(transport.availability(context) is PushAvailability.Unavailable)
     assertNull(registration())
     assertTrue(asked(UnifiedPush.REGISTER).isEmpty())
@@ -66,12 +66,12 @@ class UnifiedTransportTest {
 
   @Test fun cocoPush_isAskedFirst_andItsAddressGoesToTheServer() {
     install("io.example.ntfy")
-    install("com.cocoparrot.coco")
+    install("com.cocoparrot.cloud")
     CocoPush.choose(context, "unified")
     assertEquals(1, changed)
     assertNull(registration())
     val ask = asked(UnifiedPush.REGISTER).single()
-    assertEquals("com.cocoparrot.coco", ask.`package`)
+    assertEquals("com.cocoparrot.cloud", ask.`package`)
     val token = ask.getStringExtra(UnifiedPush.TOKEN)!!
 
     say(UnifiedPush.NEW_ENDPOINT, "somebody else") { putExtra(UnifiedPush.ENDPOINT, "https://evil.example.org/p") }
@@ -94,12 +94,12 @@ class UnifiedTransportTest {
   }
 
   @Test fun anAnswerThatComesLate_counts_andARefusedTokenIsntUsedAgain() {
-    install("com.cocoparrot.coco")
+    install("com.cocoparrot.cloud")
     CocoPush.choose(context, "unified")
     transport.start(context)
     val first = transport.agreement(context)!!.token
     say(UnifiedPush.REGISTRATION_FAILED, first) { putExtra(UnifiedPush.REASON, UnifiedPush.ACTION_REQUIRED) }
-    assertEquals("Coco Hub isn't set up yet. Open it.", transport.status.value.text)
+    assertEquals("Coco Cloud isn't set up yet. Open it.", transport.status.value.text)
     transport.start(context)
     val second = transport.agreement(context)!!.token
     assertNotEquals(first, second)
@@ -111,10 +111,10 @@ class UnifiedTransportTest {
   }
 
   @Test fun aDistributorThatIsGone_isNoWayToReachThePhone() {
-    install("com.cocoparrot.coco")
+    install("com.cocoparrot.cloud")
     transport.start(context)
     say(UnifiedPush.NEW_ENDPOINT, transport.agreement(context)!!.token) { putExtra(UnifiedPush.ENDPOINT, "https://push.example.org/p/3") }
-    shadowOf(context.packageManager).clearIntentFilterForReceiver(ComponentName("com.cocoparrot.coco", "com.cocoparrot.coco.Receiver"))
+    shadowOf(context.packageManager).clearIntentFilterForReceiver(ComponentName("com.cocoparrot.cloud", "com.cocoparrot.cloud.Receiver"))
     assertNull(registration())
     assertFalse(transport.status.value.ok)
   }

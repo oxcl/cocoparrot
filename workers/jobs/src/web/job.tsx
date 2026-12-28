@@ -9,9 +9,9 @@ import { deleteJobs } from "../jobs/deleting";
 import { FACTS, jobRow, type Fact, type JobRow } from "../jobs/facts";
 import { deleteNote, updateNote } from "../jobs/notes";
 import { addPerson, deletePerson, PERSON_FIELDS, updatePerson } from "../jobs/people";
-import { SENT, setStatus, type Status } from "../jobs/status";
+import { BEFORE_SENDING, SENT, setStatus, type Status } from "../jobs/status";
 import { say } from "../jobs/talk";
-import { FILTERS, getJob, type Job } from "../jobs/view";
+import { getJob, type Job } from "../jobs/view";
 import { HttpError, newId, NO_FILES, now } from "../lib";
 import type { Fields } from "../target";
 import { ActivityList } from "./activity";
@@ -420,7 +420,7 @@ async function statusPage(c: Ctx): Promise<Response> {
 }
 
 /** It was sent, as far as its status says. */
-const canSetDays = (job: { status: Status }) => ![...FILTERS.active, ...FILTERS.skipped].includes(job.status as never);
+const canSetDays = (job: { status: Status }) => ![...BEFORE_SENDING, "skipped"].includes(job.status as never);
 
 /** The days of the application that were changed in the form, as the API takes them. */
 function daysIn(form: FormData, job: JobRow, zone: string): Fields {

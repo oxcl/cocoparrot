@@ -120,7 +120,7 @@ export async function runAiSearch(c: Context<WebEnv>, list: ListRef, tz: string)
 	const res = await search(c, aiRequest(list, tz));
 	if (!res.ok) {
 		const { error } = (await res.json()) as { error: string };
-		const message = error === "ai_off" ? "AI is off. It is turned on in Coco Hub." : error;
+		const message = error === "ai_off" ? "AI is off. It is turned on in Coco Cloud." : error;
 		return { reader: null, failed: { type: "error", message } as Outcome };
 	}
 	const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();

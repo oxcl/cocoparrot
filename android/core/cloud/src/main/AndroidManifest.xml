@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Coco, the central app (CocoHub.kt). -->
+    <!-- Coco, the central app (CocoCloud.kt). -->
     <queries>
         <intent>
-            <action android:name="app.coco.action.HUB" />
+            <action android:name="app.coco.action.CLOUD" />
         </intent>
     </queries>
 </manifest>

@@ -255,7 +255,7 @@ Paired phones are told at once about what happens elsewhere, with the shared dat
 | `transport` | How it arrives | On the server |
 |---|---|---|
 | `"socket"` | the phone keeps its own WebSocket open to this server | always there |
-| `"unified"` (`token` = the app's Web Push address, [`SHARED.md`](../SHARED.md) §5) | through Coco Hub or another app that receives for all | always there |
+| `"unified"` (`token` = the app's Web Push address, [`SHARED.md`](../SHARED.md) §5) | through Coco Cloud or another app that receives for all | always there |
 | `"none"` | not at all, the phone checks now and then by itself | – |
 
 `push: { transport, token? }`: `token` is required for `unified` and refused (`400`) for the others. `pushTransports` lists

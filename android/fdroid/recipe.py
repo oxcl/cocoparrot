@@ -17,7 +17,7 @@ KEY = re.search(r"^KEY=(\w+)", (ANDROID / "release.sh").read_text(), re.M)[1]
 CATEGORIES = {
     "birthday": ["Calendar & Agenda", "Contact"],
     "calendar": ["Calendar & Agenda"],
-    "coco": ["Notification", "Push"],
+    "cloud": ["Notification", "Push"],
     "dialer": ["Contact", "Phone & SMS"],
     "dictation": ["Speech Recognizer"],
     "jobs": ["Task"],
@@ -32,7 +32,7 @@ NODE, NODE_SHA256 = "22.24.0", "041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b
 def main(app):
     folder = ANDROID / "apps" / app
     gradle = (folder / "build.gradle.kts").read_text()
-    hub = app == "coco"
+    cloud = app == "cloud"
     version = (folder / "VERSION").read_text().strip()
     code = version.rsplit(".", 1)[1]
     commit = subprocess.run(["git", "rev-parse", f"{app}-v{code}^{{commit}}"], cwd=ANDROID, capture_output=True, text=True, check=True).stdout.strip()
@@ -42,10 +42,10 @@ def main(app):
         "commit": commit,
         "subdir": f"android/apps/{app}",
         "sudo": [],
-        "gradle": ["foss" if hub else "yes"],
-        # Google's push, which only the Hub's other build has.
-        "rm": ["android/central-mirror.init.gradle.kts", "android/core/push-fcm"] + ([] if hub else ["android/apps/coco"]),
-        "prebuild": ["sed -i -e '/push-fcm/d' build.gradle.kts"] if hub else [],
+        "gradle": ["foss" if cloud else "yes"],
+        # Google's push, which only Coco Cloud's other build has.
+        "rm": ["android/central-mirror.init.gradle.kts", "android/core/push-fcm"] + ([] if cloud else ["android/apps/cloud"]),
+        "prebuild": ["sed -i -e '/push-fcm/d' build.gradle.kts"] if cloud else [],
         "build": [],
     }
     if "plugins.coco.server" in gradle:
@@ -64,8 +64,8 @@ def main(app):
 
     lines = ["Categories:"] + [f"  - {c}" for c in CATEGORIES[app]]
     lines += ["License: GPL-3.0-only", f"SourceCode: {REPO}", f"IssueTracker: {REPO}/issues", ""]
-    lines += [f"AutoName: {'Coco Hub' if hub else 'Coco ' + app.capitalize()}", ""]
-    lines += ["RepoType: git", f"Repo: {REPO}.git", f"Binaries: {REPO}/releases/download/{app}-v%c/{'coco-foss' if hub else 'coco-' + app}.apk", "", "Builds:"]
+    lines += [f"AutoName: Coco {app.capitalize()}", ""]
+    lines += ["RepoType: git", f"Repo: {REPO}.git", f"Binaries: {REPO}/releases/download/{app}-v%c/coco-{app}{'-foss' if cloud else ''}.apk", "", "Builds:"]
     mark = "  - "
     for key, value in build.items():
         if isinstance(value, list):

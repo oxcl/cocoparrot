@@ -10,7 +10,7 @@ import { onPost, show, uid, type Ctx, type Web } from "./view";
 
 /** How a phone is told about changes, in the person's words. */
 const REACHED: Record<PushTransport, { tone: Tone; label: string; meaning: string }> = {
-	unified: { tone: "green", label: "Through Coco Hub", meaning: "Another app on the phone, such as Coco Hub, receives for all apps, so changes arrive at once." },
+	unified: { tone: "green", label: "Through Coco Cloud", meaning: "Another app on the phone, such as Coco Cloud, receives for all apps, so changes arrive at once." },
 	socket: { tone: "green", label: "Always connected", meaning: "The app keeps a connection open, so changes arrive at once." },
 	none: { tone: "neutral", label: "Checks now and then", meaning: "It hears about changes when the app is opened, and every few hours." },
 };

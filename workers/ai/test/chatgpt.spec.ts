@@ -101,7 +101,7 @@ describe("ChatGPT plan", () => {
 		expect(await step(login, req)).toMatchObject({ text: "Not found." });
 		ended = true;
 		valid = "nothing";
-		expect(await step(login, req)).toEqual({ error: "ai_unavailable", status: 502, message: "ChatGPT ended the sign-in. Sign in again in Coco Hub, under AI." });
+		expect(await step(login, req)).toEqual({ error: "ai_unavailable", status: 502, message: "ChatGPT ended the sign-in. Sign in again in Coco Cloud, under AI." });
 		// It isn't asked again and again.
 		const before = calls.length;
 		await step(login, req);

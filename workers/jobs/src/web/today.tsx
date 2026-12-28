@@ -45,7 +45,7 @@ const Items = ({ items }: { items: Item[] }) => (
 
 const RESTS: Record<string, string> = {
 	ai_used_up: "Your AI has reached its limit for now",
-	ai_off: "Your AI is turned off in Coco Hub",
+	ai_off: "Your AI is turned off in Coco Cloud",
 };
 
 /** What Coco is doing meanwhile. */

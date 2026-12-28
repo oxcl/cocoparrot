@@ -14,7 +14,7 @@ Everything here works on the phone alone, offline, like Pills and Birthday (rule
 - **On a job**: notes, contacts, interviews with date and place, the files that were sent (CV, letter), and its history by date.
 - **Today**: what is due and nothing else: a deadline, an interview, a follow-up, an offer to answer. A new user sees what to do first:
   add a job.
-- **Reminders** for these ring through Coco Hub (`core:handover`), as those of Pills and Birthday do.
+- **Reminders** for these ring through Coco Cloud (`core:handover`), as those of Pills and Birthday do.
 - **Overview**: how many were sent, answered, led to an interview. Numbers a person can check by counting.
 - **In and out**: a CSV file, so that people can come from a spreadsheet and leave with one.
 - **Profile**: the person's experience, kept on the phone. Making CVs from it needs the server until that works without one.
@@ -85,5 +85,5 @@ Each step is released by itself and leaves the owner's app working.
   assistant one can add people too.
 - A deleted job stays as a row, closed and unread, so that undo brings it back. Deleting is offered where there is no assistant; with one,
   Skip says the same and teaches it something.
-- **Who reminds**: Coco Hub of deadlines, always. Of follow-ups the server, by push; when this phone gets no push, the Hub too
+- **Who reminds**: Coco Cloud of deadlines, always. Of follow-ups the server, by push; when this phone gets no push, Coco Cloud too
   (`followUpsArePushed()`), so that nothing rings twice. The list is fetched whenever the app opens, after changes and once a day.

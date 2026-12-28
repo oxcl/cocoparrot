@@ -13,7 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.coco.calendar.CalendarApp
 import app.coco.core.auth.CocoAuth
-import app.coco.core.handover.HubReminders
+import app.coco.core.handover.CloudReminders
 import app.coco.core.network.ApiException
 import app.coco.core.push.CocoPush
 import java.util.concurrent.TimeUnit
@@ -24,7 +24,7 @@ internal val online = Constraints.Builder().setRequiredNetworkType(NetworkType.C
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
     // Also when nothing changed: the list only goes so far ahead.
-    HubReminders.publish()
+    CloudReminders.publish()
     if (!CocoAuth.account.isSignedIn) return Result.success()
     val app = applicationContext as CalendarApp
     return try {
@@ -32,7 +32,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
       // Registering keeps the Coco Auth session alive and the server's way to this phone current.
       runCatching { app.registration.register() }
       app.sync.sync()
-      HubReminders.publish()
+      CloudReminders.publish()
       Result.success()
     } catch (e: ApiException) {
       if (e.isUnauthorized || e.isForbidden) Result.success() else Result.retry()

@@ -22,7 +22,7 @@ import app.coco.calendar.ui.LocalRefresh
 import app.coco.calendar.ui.LocalRepository
 import app.coco.calendar.ui.OtherAccountsEvents
 import app.coco.core.common.CrashReporter
-import app.coco.core.handover.HubReminders
+import app.coco.core.handover.CloudReminders
 import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
@@ -48,11 +48,11 @@ class MainActivity : ComponentActivity() {
           if (crash != null) {
             CrashDialog(crash!!, CalendarBrand.appName, onDismiss = { crash = null })
           } else {
-            // Coming back to the app: catch up with the server, and see how it stands with Coco Hub.
+            // Coming back to the app: catch up with the server, and see how it stands with Coco Cloud.
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
               CocoPush.start(app) // Android may have refused it while the app was closed
               lifecycleScope.launch {
-                HubReminders.publish()
+                CloudReminders.publish()
                 runCatching { app.sync.sync() }
               }
             }

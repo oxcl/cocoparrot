@@ -18,7 +18,7 @@ import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.AiPart
 import app.coco.core.cloud.CloudState
 import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.CocoHub
+import app.coco.core.cloud.CocoCloud
 import app.coco.core.common.CocoApps
 import app.coco.core.ui.FeatureSheet
 
@@ -32,7 +32,7 @@ class Feature(val title: String, val text: String, val ai: AiPart? = null, val d
 /** What a [Feature] still lacks, in the order in which it is set up. */
 internal enum class Missing(val needs: String, val button: String) {
   Server("Part of Coco Cloud: free, and on a server you own.", "Set up Coco Cloud"),
-  Ai("Choose once in Coco Hub which AI does it, for all Coco apps.", "Choose an AI"),
+  Ai("Choose once in Coco Cloud which AI does it, for all Coco apps.", "Choose an AI"),
 }
 
 /** Null when nothing is, as far as the app can tell: on a server that was set up by hand it can't look, and the server says it. */
@@ -46,7 +46,7 @@ internal fun missing(ai: AiPart?, signedIn: Boolean, cloud: CloudState?): Missin
 /**
  * For what the person just touched and is a [feature]. The returned function runs [onReady] at once when everything is there. Else a
  * sheet introduces it and offers to set up what is missing: the server on [onSetUp], which opens [SetUpPage] as a destination of the
- * app, then AI in Coco Hub. Once all is there [onReady] goes on by itself. Declined, nothing happens until it is touched again.
+ * app, then AI in Coco Cloud. Once all is there [onReady] goes on by itself. Declined, nothing happens until it is touched again.
  */
 @Composable
 fun rememberFeature(feature: Feature, onSetUp: () -> Unit, onReady: () -> Unit): () -> Unit {
@@ -57,10 +57,10 @@ fun rememberFeature(feature: Feature, onSetUp: () -> Unit, onReady: () -> Unit):
   val cloud = sync?.state?.collectAsStateWithLifecycle()?.value
   val missing = missing(feature.ai, account is AccountState.SignedIn, cloud)
   var asking by rememberSaveable { mutableStateOf(false) }
-  // Coco Hub sets up either: without it that is what is missing.
-  var hub by remember { mutableStateOf(CocoHub(context.applicationContext).isHere()) }
+  // Coco Cloud sets up either: without it that is what is missing.
+  var cloudApp by remember { mutableStateOf(CocoCloud(context.applicationContext).isHere()) }
   LifecycleResumeEffect(Unit) {
-    hub = CocoHub(context.applicationContext).isHere()
+    cloudApp = CocoCloud(context.applicationContext).isHere()
     onPauseOrDispose {}
   }
   // What they went to set up. It outlives the screen, which is gone while they do it.
@@ -81,13 +81,13 @@ fun rememberFeature(feature: Feature, onSetUp: () -> Unit, onReady: () -> Unit):
   }
 
   if (asking && missing != null) FeatureSheet(
-    feature.title, feature.text, missing.needs, if (hub) missing.button else "Install Coco Hub",
+    feature.title, feature.text, missing.needs, if (cloudApp) missing.button else "Install Coco Cloud",
     onSetUp = {
       asking = false
       settingUp = missing
       when (missing) {
         Missing.Server -> onSetUp()
-        Missing.Ai -> CocoHub(context.applicationContext).let { if (it.isHere()) it.open(context, CocoHub.AI) else CocoApps.getHub(context) }
+        Missing.Ai -> CocoCloud(context.applicationContext).let { if (it.isHere()) it.open(context, CocoCloud.AI) else CocoApps.getCloud(context) }
       }
     },
     onDismiss = { asking = false },
@@ -96,7 +96,7 @@ fun rememberFeature(feature: Feature, onSetUp: () -> Unit, onReady: () -> Unit):
   return { if (missing == null) go() else asking = true }
 }
 
-/** Coco Cloud as a destination of its own, with the way to Coco Hub open when that is missing: where [rememberFeature] sends people. [onClose] when done or given up. */
+/** Coco Cloud as a destination of its own, with the way to the app Coco Cloud open when that is missing: where [rememberFeature] sends people. [onClose] when done or given up. */
 @Composable
 fun SetUpPage(onboarding: Onboarding, onClose: () -> Unit) {
   val sync = CloudSync.shared
@@ -108,5 +108,5 @@ fun SetUpPage(onboarding: Onboarding, onClose: () -> Unit) {
     onClose()
   }
   BackHandler(onBack = ::close)
-  CloudOf(onboarding, sync, onBack = ::close, onDone = ::close, getHub = true)
+  CloudOf(onboarding, sync, onBack = ::close, onDone = ::close, getCloud = true)
 }

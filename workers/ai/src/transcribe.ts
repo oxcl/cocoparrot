@@ -1,4 +1,4 @@
-// Voice to text. The person chooses in Coco Hub who does it, apart from who answers in text (llm.ts); without a choice of its own it
+// Voice to text. The person chooses in Coco Cloud who does it, apart from who answers in text (llm.ts); without a choice of its own it
 // goes with that one, where that one can hear.
 import type { AiError, TranscribeRequest, TranscribeResult } from "@coco/ai-sdk";
 import { base64 } from "@coco/worker-kit/encoding";

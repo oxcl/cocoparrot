@@ -20,8 +20,8 @@ import androidx.navigation3.runtime.NavKey
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.EndedSession
 import app.coco.core.cloud.CloudRow
-import app.coco.core.handover.HubBanner
-import app.coco.core.handover.HubSettings
+import app.coco.core.handover.CloudBanner
+import app.coco.core.handover.ReminderSettings
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.NoticeCard
 import app.coco.core.ui.PaddedCard
@@ -58,7 +58,7 @@ fun PhoneHome(phone: PhoneData, tab: Int, onTab: (Int) -> Unit, ended: EndedSess
   val above = listOfNotNull<@Composable () -> Unit>(
     ended?.let { { SessionEnded(it, go) } },
     // Only once there is something to remind of.
-    if (held?.reminds == true) ({ HubBanner() }) else null,
+    if (held?.reminds == true) ({ CloudBanner() }) else null,
   )
   TabbedHome(PHONE_TABS, tab, onTab, if (selection.active) rememberJobActions(jobs.jobs, selection, phone.jobs) else null) { shown ->
     when (shown) {
@@ -101,7 +101,7 @@ private fun PhoneSettingsTab(ended: EndedSession?, onAssistants: () -> Unit, go:
 /** Who reminds of what. [pushed]: the server notifies this phone of a follow-up itself. */
 @Composable
 fun RemindersSection(pushed: Boolean) = SettingsSection("Reminders") {
-  HubSettings("Coco Hub reminds you at 9:00: the day before a deadline and on the day" + if (pushed) ". When a follow-up is due, your server notifies you." else ", and when a follow-up is due.")
+  ReminderSettings("Coco Cloud reminds you at 9:00: the day before a deadline and on the day" + if (pushed) ". When a follow-up is due, your server notifies you." else ", and when a follow-up is due.")
 }
 
 /** The jobs that were on the phone before there was a server, on their way to it. */

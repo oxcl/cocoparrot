@@ -1,10 +1,10 @@
-# Notifications through Coco Hub
+# Notifications through Coco Cloud
 
 One app that receives notifications for the other apps on the phone, and the server that passes them to it. It speaks open
 standards on both sides, so any app that speaks UnifiedPush can use it, and our apps can use another distributor (ntfy…).
 
 ```
-app's server ──POST /p/<address> (Web Push, sealed)──► workers/push ──socket or FCM──► Coco Hub ──broadcast──► the app
+app's server ──POST /p/<address> (Web Push, sealed)──► workers/push ──socket or FCM──► Coco Cloud ──broadcast──► the app
 ```
 
 - **Sealed**: the app makes a key pair, its server seals each message for it (RFC 8291, `aes128gcm`; `packages/push/src/webpush.ts`
@@ -41,18 +41,18 @@ and it isn't logged.
 
 To the phone: `{kind:"web", to:<address>, body:<base64url>}`, `{kind:"sync"}` (look at the alarms) and notices (`signed-out`, `test`).
 
-## On the phone (`android/apps/coco`)
+## On the phone (`android/apps/cloud`)
 
-- `ReceivedApps`: which apps, with which addresses. An app that asks before the Hub is set up, or offline, gets its address as
+- `ReceivedApps`: which apps, with which addresses. An app that asks before Coco Cloud is set up, or offline, gets its address as
   soon as there is one; after a new sign-in every app gets a new one by itself.
 - A message is broadcast to its app, and that app counts as in use for five seconds, so that it may fetch and show something.
 - Two builds: `foss` without Google code, and `full`, which can use Google push.
 
 ## Google push with your own Firebase
 
-Only in the `full` build, and optional. In the Hub under **Google push with your Firebase**:
+Only in the `full` build, and optional. In Coco Cloud under **Google push with your Firebase**:
 
 1. At <https://console.firebase.google.com> create a project (free, no analytics needed) and add an Android app named
-   `com.cocoparrot.coco`. Download `google-services.json`.
+   `com.cocoparrot.cloud`. Download `google-services.json`.
 2. Project settings → Service accounts → **Generate new private key**. This file is a password: delete it from the phone when done.
 3. **Choose files**, and pick both. It then uses Google push; "Always connected" can be chosen again at any time.

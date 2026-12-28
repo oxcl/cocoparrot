@@ -151,7 +151,7 @@ class AgenticSearch(
   }
 
   private fun failure(code: String?, message: String?): AgentState.Failed = when (code) {
-    "ai_off" -> AgentState.Failed("AI is off. You can turn it on in Coco Hub.", canRetry = false)
+    "ai_off" -> AgentState.Failed("AI is off. You can turn it on in Coco Cloud.", canRetry = false)
     else -> AgentState.Failed(
       message?.takeIf { it.isNotBlank() && it != code } ?: when (code) {
         "ai_timeout" -> "The AI search took too long."

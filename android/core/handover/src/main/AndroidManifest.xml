@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- To say that nothing rings because Coco Hub is missing (HubMissing.kt), and for what the Hub posts in this app's name. -->
+    <!-- To say that nothing rings because Coco Cloud is missing (CloudMissing.kt), and for what Coco Cloud posts in this app's name. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Its loud alarms open over the lock screen; the phone looks at the app they are posted for (HubMayPost.kt). -->
+    <!-- Its loud alarms open over the lock screen; the phone looks at the app they are posted for (CloudMayPost.kt). -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
-    <!-- Coco Hub, and the Coco apps it rings for (AppLink.kt). -->
+    <!-- Coco Cloud, and the Coco apps it rings for (AppLink.kt). -->
     <queries>
         <intent>
             <action android:name="app.coco.action.RING" />

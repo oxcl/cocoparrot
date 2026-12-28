@@ -301,7 +301,7 @@ cached hard, a search has a token limit) and the client identifies itself honest
 
 ### Whom it asks
 
-The person chooses in Coco Hub, for text, for voice, for web search and for decisions apart (`CloudSync.setAi`, docs/OPEN.md). For text, `providerOf` in
+The person chooses in Coco Cloud, for text, for voice, for web search and for decisions apart (`CloudSync.setAi`, docs/OPEN.md). For text, `providerOf` in
 `workers/ai/src/llm.ts` goes by `AI_URL`:
 
 | `AI_URL` | Who answers |
@@ -309,7 +309,7 @@ The person chooses in Coco Hub, for text, for voice, for web search and for deci
 | `off` | nobody. Every call answers `501 ai_off` |
 | `cloudflare` | Workers AI (binding `AI`) with `@cf/google/gemma-4-26b-a4b-it`, on the account the worker runs on. Cloudflare's Free plan includes 10,000 neurons a day, some hundred short translations; after that calls fail with `ai_used_up` until 00:00 UTC |
 | `chatgpt` | the person's ChatGPT plan, below |
-| `https://…` | any service that speaks OpenAI's chat completions, with `AI_MODEL` and, if it wants one, the secret `AI_KEY`. The Hub asks it one word before it sets them |
+| `https://…` | any service that speaks OpenAI's chat completions, with `AI_MODEL` and, if it wants one, the secret `AI_KEY`. Coco Cloud asks it one word before it sets them |
 | not set | OpenCode Go when there is the secret `OPENCODE_API_KEY`, else Workers AI |
 
 For voice, `voiceOf` in `transcribe.ts` goes by `VOICE_URL`, which has the same values: `cloudflare` is
@@ -334,7 +334,7 @@ complete doesn't count.
 
 **ChatGPT** (`chatgpt.ts`): `chatgpt.com/backend-api`, the way OpenAI's Codex uses a plan: `/codex/responses` (always streamed, model
 `gpt-6-luna`, for `work` `gpt-6.2-sol` where the plan has it, no token limit and no temperature, both are refused) and `/transcribe`. Neither is a public API: OpenAI may change
-them, and then this choice stops working until we follow. Coco Hub signs in with a code (`ChatGptSignIn`) and gives the login to the
+them, and then this choice stops working until we follow. Coco Cloud signs in with a code (`ChatGptSignIn`) and gives the login to the
 worker as the secret `CHATGPT_LOGIN`. What renews a login works once, so the Durable Object `ChatGptLogin` alone does it, and keeps
 the renewed one sealed with a key made from that secret. A login that ended is said in the `message` of `ai_unavailable`; a plan
 that is used up is `ai_used_up`.

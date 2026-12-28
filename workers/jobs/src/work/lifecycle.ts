@@ -22,7 +22,7 @@ export const MAX_ATTEMPTS = 3;
 export const COCO_CLAIM_MS = 11 * 60_000;
 /** Pieces Coco works on at the same time. */
 export const AT_ONCE = 3;
-/** The lowest priority an application is written for in any case: High. */
+/** The lowest priority an application is written for in any case: High. `work.stage` says the same (docs/jobs/DATA.md). */
 export const WRITES_FROM = 4;
 /** The others are written, best first, as long as the owner has fewer applications than this to go through. */
 export const AHEAD = 10;
@@ -32,7 +32,8 @@ export const RESEARCH_DAYS = 30;
 /** SQL: this row of `companies` was researched recently enough. */
 export const researchedSince = (at: number, companies = "jobs_companies"): string => `COALESCE(${companies}.researched_at > ${at - RESEARCH_DAYS * 86_400_000}, 0)`;
 
-const OPEN = "status IN ('waiting', 'claimed', 'failed')";
+/** SQL: this row of `work` isn't over. The index of open work is only found by these very words. */
+export const OPEN = "status IN ('waiting', 'claimed', 'failed')";
 const LISTED = "(SELECT value FROM json_each(?))";
 
 /** Makes the work these jobs (JSON list of ids) need in the status they have now, unless it is open already. */
@@ -72,7 +73,7 @@ export const startNextRound = (env: AppEnv, which: string, binds: unknown[], at:
  * application, or whose application was sent.
  */
 export const rewriteApplications = (env: AppEnv, jobIds: string, at: number): D1PreparedStatement[] => [
-	env.DB.prepare(`UPDATE jobs_work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE kind = 'write' AND status = 'claimed' AND job_id IN ${LISTED}`).bind(jobIds),
+	env.DB.prepare(`UPDATE jobs_work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE ${OPEN} AND kind = 'write' AND status = 'claimed' AND job_id IN ${LISTED}`).bind(jobIds),
 	...restartWork(env, `kind = 'write' AND job_id IN ${LISTED}`, [jobIds], at),
 	env.DB.prepare(
 		`INSERT INTO jobs_work (id, kind, job_id, status, created_at) SELECT ${NEW_ID}, 'write', jobs_jobs.id, 'waiting', ? FROM jobs_jobs JOIN jobs_cvs ON jobs_cvs.job_id = jobs_jobs.id
@@ -97,7 +98,7 @@ export function cancelWork(env: AppEnv, jobIds: string, at: number): D1PreparedS
 
 /** Starts failed work (`which` is SQL about `work`) over: it waits again, with all its attempts. */
 export const restartWork = (env: AppEnv, which: string, binds: unknown[], at: number): D1PreparedStatement[] => [
-	env.DB.prepare(`UPDATE jobs_work SET status = 'waiting', attempts = 0, last_problem = '' WHERE status = 'failed' AND ${which}`).bind(...binds),
+	env.DB.prepare(`UPDATE jobs_work SET status = 'waiting', attempts = 0, last_problem = '' WHERE ${OPEN} AND status = 'failed' AND ${which}`).bind(...binds),
 	closeFailed(env, at),
 ];
 

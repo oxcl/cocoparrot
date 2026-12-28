@@ -9,15 +9,15 @@ import java.security.MessageDigest
 
 /** The Coco apps on one phone talking to each other. */
 object CocoApps {
-  /** Where to get Coco Hub, the app the others rely on (docs/coco/PLAN.md). */
-  fun hubDownload() = download("coco", "coco.apk")
+  /** Where to get Coco Cloud, the app the others rely on (docs/coco/PLAN.md). */
+  fun cloudDownload() = download("cloud")
 
-  fun getHub(from: Context) = open(from, hubDownload())
+  fun getCloud(from: Context) = open(from, cloudDownload())
 
   /** Where the app [name] is got ("dictation"). */
-  fun get(from: Context, name: String) = open(from, download(name, "coco-$name.apk"))
+  fun get(from: Context, name: String) = open(from, download(name))
 
-  private fun download(name: String, file: String) = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/oxcl/cocoparrot/releases/download/$name/$file"))
+  private fun download(name: String) = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/oxcl/cocoparrot/releases/download/$name/coco-$name.apk"))
 
   private fun open(from: Context, page: Intent) = try {
     from.startActivity(page)

@@ -24,21 +24,21 @@ import java.util.UUID
 internal data class Agreement(val distributor: String, val token: String, val keys: WebPushKeys, val endpoint: String? = null)
 
 /**
- * Another app on the phone receives for all apps (UnifiedPush): Coco Hub, or one like ntfy. Messages are sealed for this app,
+ * Another app on the phone receives for all apps (UnifiedPush): Coco Cloud, or one like ntfy. Messages are sealed for this app,
  * so neither that app nor its server can read them.
  */
 class UnifiedTransport internal constructor(private val store: (Context) -> KeyValueStore) : PushTransport {
   constructor() : this({ SharedPreferencesStore(it, "coco_push_unified") })
 
   override val id = "unified"
-  override val title = "Coco Hub"
-  override val summary = "Coco Hub receives for all your Coco apps: one connection and one permanent notification, or none with your own Firebase."
+  override val title = "Coco Cloud"
+  override val summary = "Coco Cloud receives for all your Coco apps: one connection and one permanent notification, or none with your own Firebase."
   override val rank = 110
   override val status = MutableStateFlow(OFF)
 
   override fun availability(context: Context): PushAvailability =
     if (UnifiedPush.distributors(context).isNotEmpty()) PushAvailability.Available
-    else PushAvailability.Unavailable("It isn't on this phone yet.", "Get Coco Hub" to CocoApps.hubDownload())
+    else PushAvailability.Unavailable("It isn't on this phone yet.", "Get Coco Cloud" to CocoApps.cloudDownload())
 
   /** Null until the distributor gave an address; it is told to the server when it arrives ([received]). */
   override suspend fun registration(context: Context): PushRegistration? {
@@ -66,12 +66,12 @@ class UnifiedTransport internal constructor(private val store: (Context) -> KeyV
     val distributor = a?.distributor ?: choose(context, installed)
     if (distributor == null) {
       keep(context, null)
-      status.value = PushStatus("Coco Hub isn't on this phone any more, so nothing arrives.", ok = false)
+      status.value = PushStatus("Coco Cloud isn't on this phone any more, so nothing arrives.", ok = false)
       return
     }
     // A token that was refused isn't used again: until there is an address, each try has its own.
     if (a?.endpoint == null) a = Agreement(distributor, UUID.randomUUID().toString(), a?.keys ?: WebPushKeys.make()).also { keep(context, it) }
-    status.value = if (a.endpoint == null) PushStatus("Asking Coco Hub", ok = false) else ON
+    status.value = if (a.endpoint == null) PushStatus("Asking Coco Cloud", ok = false) else ON
     UnifiedPush.ask(context, distributor, UnifiedPush.REGISTER) {
       putExtra(UnifiedPush.TOKEN, a.token)
       putExtra(UnifiedPush.PURPOSE, context.applicationInfo.loadLabel(context.packageManager).toString())
@@ -107,14 +107,14 @@ class UnifiedTransport internal constructor(private val store: (Context) -> KeyV
       // The address is dead. The next start asks for a new one.
       UnifiedPush.UNREGISTERED -> {
         keep(context, a.copy(endpoint = null))
-        status.value = PushStatus("Coco Hub stopped receiving for this app. Open it to see why.", ok = false)
+        status.value = PushStatus("Coco Cloud stopped receiving for this app. Open it to see why.", ok = false)
       }
       UnifiedPush.REGISTRATION_FAILED -> if (a.endpoint == null) status.value = PushStatus(
         when (intent.getStringExtra(UnifiedPush.REASON)) {
-          UnifiedPush.ACTION_REQUIRED -> "Coco Hub isn't set up yet. Open it."
+          UnifiedPush.ACTION_REQUIRED -> "Coco Cloud isn't set up yet. Open it."
           UnifiedPush.NETWORK -> "Waiting for network"
-          UnifiedPush.VAPID_REQUIRED -> "The app that receives on this phone wants something this app doesn't have. Install Coco Hub."
-          else -> "Coco Hub couldn't take this app. It is asked again when the app starts."
+          UnifiedPush.VAPID_REQUIRED -> "The app that receives on this phone wants something this app doesn't have. Install Coco Cloud."
+          else -> "Coco Cloud couldn't take this app. It is asked again when the app starts."
         },
         ok = false,
       )
@@ -138,7 +138,7 @@ class UnifiedTransport internal constructor(private val store: (Context) -> KeyV
   private companion object {
     const val TAG = "UnifiedTransport"
     const val KEY = "agreement"
-    const val OURS = "com.cocoparrot.coco"
+    const val OURS = "com.cocoparrot.cloud"
     val json = Json { ignoreUnknownKeys = true }
     val OFF = PushStatus("Off", ok = false)
     val ON = PushStatus("On")

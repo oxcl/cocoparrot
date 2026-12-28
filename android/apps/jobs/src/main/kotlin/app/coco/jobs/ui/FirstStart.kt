@@ -27,7 +27,7 @@ import app.coco.jobs.JobsBrand
 /** What the notifications of a server are for. */
 const val NOTIFICATIONS_ABOUT = "You are told when a follow-up is due. With an assistant also when there is something to write, a job is ready to submit, or the assistant failed or went quiet."
 
-val ForNotices = notificationPermission("To tell you when something needs you, like an application that is ready to submit. Reminders from Coco Hub then have this app's icon too.")
+val ForNotices = notificationPermission("To tell you when something needs you, like an application that is ready to submit. Reminders from Coco Cloud then have this app's icon too.")
 
 internal const val SYNCS = "your jobs"
 
@@ -50,7 +50,7 @@ val JobsOnboarding = Onboarding(
     Slide("Know where each one stands", "Saved, applied, interview, offer: one touch changes it. Your notes and the people you talk to are kept with the job.") {
       SlidePicture(Icons.Outlined.Flag, listOf(Icons.AutoMirrored.Outlined.Send, Icons.Outlined.Person, Icons.Outlined.Edit), it)
     },
-    Slide("Nothing is forgotten", "Today shows what is due: a deadline, a follow-up, an offer to answer. Coco Hub on this phone reminds you.") {
+    Slide("Nothing is forgotten", "Today shows what is due: a deadline, a follow-up, an offer to answer. Coco Cloud on this phone reminds you.") {
       SlidePicture(Icons.Outlined.Today, listOf(Icons.Outlined.Event, Icons.Outlined.NotificationsActive, Icons.Outlined.Star), it)
     },
   ),

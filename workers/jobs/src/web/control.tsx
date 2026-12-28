@@ -123,7 +123,7 @@ async function settingsPage(c: Ctx): Promise<Response> {
 				</Group>
 			</Form>
 			{c.env.AI && (
-				<Group title="Coco does the work" about="Coco reads every job that is saved, finds out about the company, and writes your resume, letter and messages, as soon as there is something to do. It uses the AI you chose in Coco Hub. You go through it, put it in your words, and send it.">
+				<Group title="Coco does the work" about="Coco reads every job that is saved, finds out about the company, and writes your resume, letter and messages, as soon as there is something to do. It uses the AI you chose in Coco Cloud. You go through it, put it in your words, and send it.">
 					<p class="muted">{settings.cocoWorks ? "On." : c.var.assisted ? "Off: only your assistants do it." : "Off."}</p>
 					<Act action={`/control/coco/${settings.cocoWorks ? "off" : "on"}`} label={settings.cocoWorks ? "Turn it off" : "Turn it on"} icon="robot" />
 				</Group>

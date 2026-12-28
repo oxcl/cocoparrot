@@ -66,7 +66,7 @@ import app.coco.core.calendar.Cal
 import app.coco.core.calendar.CalDate
 import app.coco.core.calendar.Calendar
 import app.coco.core.calendar.Zones
-import app.coco.core.handover.HubBanner
+import app.coco.core.handover.CloudBanner
 import app.coco.core.ui.CalendarPickerDialog
 import app.coco.core.ui.CocoListRow
 import app.coco.core.ui.CocoTheme
@@ -243,7 +243,7 @@ fun EventRow(o: Occurrence, zone: String, onClick: () -> Unit, date: String? = n
 /** What keeps reminders from ringing, or the data from being synced. */
 @Composable
 fun RingBanner() {
-  HubBanner(Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+  CloudBanner(Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
   if (LocalContext.current.applicationContext is CalendarApp) SyncStopped()
 }
 

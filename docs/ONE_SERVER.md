@@ -10,8 +10,8 @@
 1. **One server** instead of ten, Mail included from the start. It holds the code of every app; an app is turned on or off. Nextcloud
    is the model.
 2. **One database**, and lean: the Cloudflare account has other projects in it, so its limits aren't Coco's to use up.
-3. **No server code in the apps.** Coco Hub downloads the server, so that a server update needs no app release.
-4. **Coco Hub becomes Coco Cloud**, the control panel of one's running server. It is one way to install it; a script or an agent are others, and
+3. **No server code in the apps.** Coco Cloud downloads the server, so that a server update needs no app release.
+4. **Coco Cloud** (done, `com.cocoparrot.cloud`) is the control panel of one's running server. It is one way to install it; a script or an agent are others, and
    it manages those servers too.
 5. Mail's sending and queue are set up from there as well.
 6. A feature that lacks something (cloud, AI, Cloudflare's paid plan) says so where it is touched, signed in or not, in every app.

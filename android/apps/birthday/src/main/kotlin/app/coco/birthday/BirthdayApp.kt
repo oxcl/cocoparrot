@@ -9,7 +9,7 @@ import app.coco.birthday.data.DateReminders
 import app.coco.birthday.data.LocalDb
 import app.coco.birthday.data.SyncWorker
 import app.coco.core.cloud.CloudSync
-import app.coco.core.handover.HubReminders
+import app.coco.core.handover.CloudReminders
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
@@ -46,14 +46,14 @@ class BirthdayApp : Application() {
 
   private fun changed() {
     if (CocoAuth.account.isSignedIn) SyncWorker.request(this)
-    HubReminders.requestPublish()
+    CloudReminders.requestPublish()
   }
 
   /** Nothing without an account. */
   private suspend fun sync() {
     val user = CocoAuth.account.user ?: return
     birthdays.sync(api, accountKey()!!, user.username)
-    HubReminders.publish()
+    CloudReminders.publish()
   }
 
   /** The person signed out; what is on the phone stays unless they remove it. */
@@ -62,7 +62,7 @@ class BirthdayApp : Application() {
     CocoAuth.account.signOut()
     CloudSync.shared.forget()
     if (remove) birthdays.clear() else birthdays.detach()
-    HubReminders.publish()
+    CloudReminders.publish()
   }
 
   /** Signed in to the wrong account: out again, and what is on the phone stays the other account's. */
@@ -89,7 +89,7 @@ class BirthdayApp : Application() {
     )
     CloudSync.init(this, account, APP_ID).check()
     // Signed in to the same account, Calendar has the dates from the servers.
-    HubReminders.install(this, DateReminders({ birthdays }) { PhoneApps(this).state(CALENDAR_APP, account) == PhoneAppState.READY })
+    CloudReminders.install(this, DateReminders({ birthdays }) { PhoneApps(this).state(CALENDAR_APP, account) == PhoneAppState.READY })
     SyncWorker.schedule(this)
     scope.launch { birthdays.load() }
     scope.launch { account.state.collect { if (it is AccountState.SignedIn) SyncWorker.request(this@BirthdayApp) } }

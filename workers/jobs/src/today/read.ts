@@ -13,7 +13,7 @@ import { bulletsOf } from "../profile/bullets";
 import { listEntries } from "../profile/entries";
 import { entryTitle } from "../profile/entry-data";
 import { materialOf } from "../profile/material";
-import { MAX_ATTEMPTS } from "../work/lifecycle";
+import { MAX_ATTEMPTS, OPEN } from "../work/lifecycle";
 import { dueItems, type DueType } from "./due";
 
 export interface ItemJob {
@@ -70,7 +70,7 @@ async function readFor(env: AppEnv, owner: Owner, items: readonly ItemRow[]) {
 		getMessages(env, messaging.map((i) => i.id)),
 		rowsFor<Person & { job_id: string }>(env, "SELECT id, name, role, link, facts, job_id FROM jobs_people WHERE deleted_at IS NULL AND job_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid", jobIds("followup")),
 		messaging.length > 0 && isAssisted(env),
-		rowsFor<{ job_id: string }>(env, "SELECT job_id FROM jobs_work WHERE kind = 'message' AND status IN ('waiting', 'claimed') AND job_id IN (SELECT value FROM json_each(?))", jobIds("message")),
+		rowsFor<{ job_id: string }>(env, `SELECT job_id FROM jobs_work WHERE kind = 'message' AND ${OPEN} AND status <> 'failed' AND job_id IN (SELECT value FROM json_each(?))`, jobIds("message")),
 	]);
 	const sources = [...bullets.flatMap((b) => b.sources), ...answers.flatMap((a): string[] => JSON.parse(a.sources)), ...[...messages.values()].flatMap((m) => m.sources)];
 	const material = sources.length ? await materialOf(env, sources) : [];

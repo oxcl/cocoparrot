@@ -21,7 +21,7 @@ CREATE TABLE jobs_settings (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	website_url TEXT NOT NULL DEFAULT '',   -- the homepage CVs link to
 	guide_text TEXT NOT NULL DEFAULT '',    -- the owner's own words, added to the agents' guide
-	mail_domain TEXT NOT NULL DEFAULT '', coco_works INTEGER NOT NULL DEFAULT 0, rests_until INTEGER, rests_why TEXT NOT NULL DEFAULT '', told_at INTEGER, idle_as_of INTEGER);
+	mail_domain TEXT NOT NULL DEFAULT '', coco_works INTEGER NOT NULL DEFAULT 0, rests_until INTEGER, rests_why TEXT NOT NULL DEFAULT '', told_at INTEGER);
 
 CREATE TABLE jobs_languages (
 	id TEXT PRIMARY KEY,
@@ -158,9 +158,7 @@ CREATE TABLE jobs_jobs (
 	updated_at INTEGER NOT NULL,
 	submitted_at INTEGER,
 	follow_up_at INTEGER                    -- when the Follow up item is due; NULL = no timer
-, priority INTEGER CHECK (priority BETWEEN 1 AND 5), deleted_at INTEGER, form TEXT);
-
-CREATE INDEX jobs_status ON jobs_jobs (status, created_at);
+, priority INTEGER CHECK (priority BETWEEN 1 AND 5), deleted_at INTEGER, form TEXT, begun INTEGER NOT NULL DEFAULT 0, asks INTEGER NOT NULL DEFAULT 0, interviewed INTEGER NOT NULL DEFAULT 0);
 
 CREATE INDEX jobs_company ON jobs_jobs (company_id);
 
@@ -193,7 +191,7 @@ CREATE TABLE jobs_cvs (
 	pdf_as_of INTEGER,                      -- the activity up to which the profile is in the file (or the problem)
 	sent TEXT,                              -- JSON {at, key, hash, size}, the file when it was submitted: taking that back can be undone
 	updated_at INTEGER NOT NULL             -- when the selection was made
-, headline TEXT NOT NULL DEFAULT '', sections TEXT NOT NULL DEFAULT '["intro","experience","projects","volunteering","education","writing","skills","languages"]', skill_groups TEXT NOT NULL DEFAULT '[]', photo INTEGER NOT NULL DEFAULT 0, letter TEXT NOT NULL DEFAULT '', letter_sources TEXT NOT NULL DEFAULT '[]');
+, headline TEXT NOT NULL DEFAULT '', sections TEXT NOT NULL DEFAULT '["intro","experience","projects","volunteering","education","writing","skills","languages"]', skill_groups TEXT NOT NULL DEFAULT '[]', photo INTEGER NOT NULL DEFAULT 0, letter TEXT NOT NULL DEFAULT '', letter_sources TEXT NOT NULL DEFAULT '[]', printed INTEGER NOT NULL DEFAULT 0, touched INTEGER NOT NULL DEFAULT 1, settled INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE jobs_answers (
 	id TEXT PRIMARY KEY,
@@ -224,8 +222,6 @@ CREATE TABLE jobs_items (
 	closed_at INTEGER,
 	done_with TEXT                          -- JSON {action, ...what was sent}, so that a retry is known; NULL when something else closed it
 );
-
-CREATE INDEX jobs_items_open ON jobs_items (state, section);
 
 CREATE INDEX jobs_items_job ON jobs_items (job_id);
 
@@ -299,9 +295,8 @@ CREATE TABLE jobs_website_hook (
 	secret TEXT NOT NULL,                   -- signs what is sent, so it is needed as it is
 	sent_hash TEXT,                         -- of the profile the website has
 	sent_at INTEGER,
-	problem TEXT,                           -- why the last try failed
-	current_as_of INTEGER                   -- the newest row of jobs_activity when the website last had everything
-);
+	problem TEXT                            -- why the last try failed
+, changed INTEGER NOT NULL DEFAULT 1, sent_as_of INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE jobs_resumes (
 	id TEXT PRIMARY KEY,
@@ -372,13 +367,9 @@ CREATE TABLE jobs_work (
 	result TEXT,                            -- JSON, what completing it answered
 	created_at INTEGER NOT NULL,
 	done_at INTEGER
-);
-
-CREATE UNIQUE INDEX jobs_work_job_open ON jobs_work (kind, job_id) WHERE job_id IS NOT NULL AND status IN ('waiting', 'claimed', 'failed');
-
-CREATE UNIQUE INDEX jobs_work_company_open ON jobs_work (kind, company_id) WHERE company_id IS NOT NULL AND status IN ('waiting', 'claimed', 'failed');
-
-CREATE INDEX jobs_work_status ON jobs_work (status, created_at);
+, priority INTEGER NOT NULL DEFAULT 3, fresh INTEGER NOT NULL DEFAULT 0, begun INTEGER NOT NULL DEFAULT 0, stage INTEGER GENERATED ALWAYS AS (
+	CASE kind WHEN 'message' THEN 0 WHEN 'write' THEN CASE WHEN begun THEN 1 WHEN priority >= 4 THEN 2 ELSE 5 END WHEN 'judge' THEN 4 ELSE CASE WHEN priority >= 4 THEN 3 ELSE 6 END END
+) VIRTUAL);
 
 CREATE TABLE jobs_chat (
 	id TEXT PRIMARY KEY,
@@ -400,6 +391,58 @@ CREATE INDEX jobs_chat_created ON jobs_chat (created_at);
 
 CREATE INDEX jobs_chat_waiting ON jobs_chat (busy_until) WHERE reply IS NULL;
 
+CREATE INDEX jobs_notes_unheard ON jobs_notes (created_at, id) WHERE agent_id IS NULL AND heard_at IS NULL AND deleted_at IS NULL;
+
+CREATE TABLE jobs_job_counts (
+	status TEXT NOT NULL,
+	begun INTEGER NOT NULL,
+	n INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (status, begun)
+) WITHOUT ROWID;
+
+CREATE INDEX jobs_running ON jobs_jobs (CASE status WHEN 'offer' THEN 5 WHEN 'interview' THEN 4 WHEN 'ready' THEN 3 WHEN 'preparing' THEN 2 ELSE 1 END DESC, created_at DESC, id DESC)
+	WHERE deleted_at IS NULL AND (status IN ('ready', 'submitted', 'interview', 'offer') OR status = 'preparing' AND begun = 1);
+
+CREATE INDEX jobs_collected ON jobs_jobs (COALESCE(priority, 3) DESC, created_at DESC, id DESC) WHERE deleted_at IS NULL AND (status IN ('found', 'shortlisted') OR status = 'preparing' AND begun = 0);
+
+CREATE INDEX jobs_active ON jobs_jobs (COALESCE(priority, 3) DESC, created_at DESC, id DESC) WHERE deleted_at IS NULL AND status IN ('found', 'shortlisted', 'preparing', 'ready');
+
+CREATE INDEX jobs_submitted ON jobs_jobs (created_at DESC, id DESC) WHERE deleted_at IS NULL AND status IN ('submitted', 'interview', 'offer');
+
+CREATE INDEX jobs_skipped ON jobs_jobs (created_at DESC, id DESC) WHERE deleted_at IS NULL AND status IN ('skipped');
+
+CREATE INDEX jobs_closed ON jobs_jobs (created_at DESC, id DESC) WHERE deleted_at IS NULL AND status IN ('rejected', 'closed');
+
+CREATE INDEX jobs_all ON jobs_jobs (created_at DESC, id DESC) WHERE deleted_at IS NULL;
+
+CREATE INDEX jobs_asking ON jobs_jobs (id) WHERE asks > 0;
+
+CREATE INDEX jobs_sent ON jobs_jobs (submitted_at) WHERE submitted_at IS NOT NULL;
+
+CREATE INDEX jobs_offered ON jobs_jobs (id) WHERE status = 'offer';
+
+CREATE INDEX jobs_deadline ON jobs_jobs (deadline) WHERE deadline IS NOT NULL;
+
+CREATE INDEX jobs_follow_up ON jobs_jobs (follow_up_at) WHERE follow_up_at IS NOT NULL;
+
+CREATE INDEX jobs_formless ON jobs_jobs (COALESCE(priority, 3) DESC, created_at DESC) WHERE deleted_at IS NULL AND form IS NULL AND url IS NOT NULL AND status IN ('found', 'shortlisted', 'preparing', 'ready');
+
+CREATE UNIQUE INDEX jobs_work_job_open ON jobs_work (job_id, kind) WHERE job_id IS NOT NULL AND status IN ('waiting', 'claimed', 'failed');
+
+CREATE UNIQUE INDEX jobs_work_company_open ON jobs_work (company_id, kind) WHERE company_id IS NOT NULL AND status IN ('waiting', 'claimed', 'failed');
+
+CREATE INDEX jobs_work_job ON jobs_work (job_id, kind, status);
+
+CREATE INDEX jobs_work_next ON jobs_work (stage, attempts, priority DESC, fresh DESC, created_at, id) WHERE status = 'waiting';
+
+CREATE INDEX jobs_work_claimed ON jobs_work (expires_at) WHERE status = 'claimed';
+
+CREATE INDEX jobs_items_open ON jobs_items (type, job_id) WHERE state = 'open';
+
+CREATE INDEX jobs_items_ref ON jobs_items (ref_id);
+
+CREATE INDEX jobs_cvs_unsettled ON jobs_cvs (job_id) WHERE settled < touched;
+
 INSERT INTO jobs_basics (id, name, email, phone, location, links, visa, earliest_start, intros, skill_groups, photo) VALUES (1, '', '', '', '', '[]', '', '', '[]', '[]', '');
 
 INSERT INTO jobs_search_lists (id, sources, companies, avoid) VALUES (1, '[]', '[]', '[]');
@@ -408,6 +451,178 @@ INSERT INTO jobs_settings (id, website_url, guide_text, mail_domain, coco_works,
 
 INSERT INTO jobs_resumes (id, general, name, path, headline, sections, entries, skill_groups, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000001', 1, 'General', '/', '', '["intro","experience","projects","volunteering","education","writing","skills","languages"]', '[]', '[]', 0, 0);
 
--- What is looked for every minute or for every job in a list, so that finding nothing reads nothing (docs/jobs/API.md, "Reads").
-CREATE INDEX jobs_notes_unheard ON jobs_notes (created_at, id) WHERE agent_id IS NULL AND heard_at IS NULL AND deleted_at IS NULL;
-CREATE INDEX jobs_activity_interviews ON jobs_activity (job_id) WHERE target_type = 'job' AND undone_at IS NULL AND after ->> '$.status' IN ('interview', 'offer');
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('closed', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('closed', 1, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('found', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('found', 1, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('interview', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('interview', 1, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('offer', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('offer', 1, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('preparing', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('preparing', 1, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('ready', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('ready', 1, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('rejected', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('rejected', 1, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('shortlisted', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('shortlisted', 1, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('skipped', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('skipped', 1, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('submitted', 0, 0);
+
+INSERT INTO jobs_job_counts (status, begun, n) VALUES ('submitted', 1, 0);
+
+CREATE TRIGGER jobs_work_placed AFTER INSERT ON jobs_work BEGIN
+	UPDATE jobs_work SET (priority, fresh, begun) = (SELECT COALESCE(priority, 3), COALESCE(unixepoch(posted_on) * 1000, created_at), begun FROM jobs_jobs WHERE jobs_jobs.id = NEW.job_id)
+		WHERE id = NEW.id AND NEW.job_id IS NOT NULL AND EXISTS (SELECT 1 FROM jobs_jobs WHERE jobs_jobs.id = NEW.job_id);
+	UPDATE jobs_work SET (priority, fresh) = (SELECT COALESCE(MAX(COALESCE(priority, 3)), 3), COALESCE(MAX(COALESCE(unixepoch(posted_on) * 1000, created_at)), 0) FROM jobs_jobs WHERE jobs_jobs.company_id = NEW.company_id AND jobs_jobs.status = 'shortlisted')
+		WHERE id = NEW.id AND NEW.company_id IS NOT NULL;
+END;
+
+CREATE TRIGGER jobs_work_moved AFTER UPDATE OF priority, posted_on, begun, status, company_id ON jobs_jobs BEGIN
+	UPDATE jobs_work SET priority = COALESCE(NEW.priority, 3), fresh = COALESCE(unixepoch(NEW.posted_on) * 1000, NEW.created_at), begun = NEW.begun
+		WHERE job_id = NEW.id AND status IN ('waiting', 'claimed', 'failed');
+	UPDATE jobs_work SET (priority, fresh) = (SELECT COALESCE(MAX(COALESCE(priority, 3)), 3), COALESCE(MAX(COALESCE(unixepoch(posted_on) * 1000, created_at)), 0) FROM jobs_jobs WHERE jobs_jobs.company_id = NEW.company_id AND jobs_jobs.status = 'shortlisted')
+		WHERE company_id = NEW.company_id AND status IN ('waiting', 'claimed', 'failed');
+END;
+
+CREATE TRIGGER jobs_counted AFTER INSERT ON jobs_jobs WHEN NEW.deleted_at IS NULL BEGIN
+	UPDATE jobs_job_counts SET n = n + 1 WHERE status = NEW.status AND begun = NEW.begun;
+END;
+
+CREATE TRIGGER jobs_recounted AFTER UPDATE OF status, begun, deleted_at ON jobs_jobs BEGIN
+	UPDATE jobs_job_counts SET n = n - 1 WHERE OLD.deleted_at IS NULL AND status = OLD.status AND begun = OLD.begun;
+	UPDATE jobs_job_counts SET n = n + 1 WHERE NEW.deleted_at IS NULL AND status = NEW.status AND begun = NEW.begun;
+END;
+
+CREATE TRIGGER jobs_interviewed AFTER INSERT ON jobs_activity WHEN NEW.target_type = 'job' AND NEW.after ->> '$.status' IN ('interview', 'offer') BEGIN
+	UPDATE jobs_jobs SET interviewed = 1 WHERE id = NEW.target_id;
+END;
+
+CREATE TRIGGER jobs_interview_undone AFTER UPDATE OF undone_at ON jobs_activity WHEN NEW.target_type = 'job' AND NEW.after ->> '$.status' IN ('interview', 'offer') BEGIN
+	UPDATE jobs_jobs SET interviewed = EXISTS (SELECT 1 FROM jobs_activity a WHERE a.target_type = 'job' AND a.target_id = NEW.target_id AND a.undone_at IS NULL AND a.after ->> '$.status' IN ('interview', 'offer')) WHERE id = NEW.target_id;
+END;
+
+CREATE TRIGGER jobs_items_asked AFTER INSERT ON jobs_items WHEN NEW.state = 'open' AND NEW.type IN ('rewrite', 'answer', 'submit') BEGIN
+	UPDATE jobs_jobs SET asks = asks + 1 WHERE id = NEW.job_id;
+END;
+
+CREATE TRIGGER jobs_items_answered AFTER UPDATE OF state ON jobs_items WHEN (NEW.state = 'open') <> (OLD.state = 'open') AND NEW.type IN ('rewrite', 'answer', 'submit') BEGIN
+	UPDATE jobs_jobs SET asks = asks + CASE NEW.state WHEN 'open' THEN 1 ELSE -1 END WHERE id = NEW.job_id;
+END;
+
+CREATE TRIGGER jobs_items_gone AFTER DELETE ON jobs_items WHEN OLD.state = 'open' AND OLD.type IN ('rewrite', 'answer', 'submit') BEGIN
+	UPDATE jobs_jobs SET asks = asks - 1 WHERE id = OLD.job_id;
+END;
+
+CREATE TRIGGER jobs_cvs_begun AFTER INSERT ON jobs_cvs BEGIN
+	UPDATE jobs_jobs SET begun = 1 WHERE id = NEW.job_id;
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_cvs_gone AFTER DELETE ON jobs_cvs BEGIN
+	UPDATE jobs_jobs SET begun = 0 WHERE id = OLD.job_id;
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_cvs_answer_added AFTER INSERT ON jobs_answers BEGIN
+	UPDATE jobs_cvs SET touched = touched + 1 WHERE job_id = NEW.job_id;
+END;
+
+CREATE TRIGGER jobs_cvs_answer_changed AFTER UPDATE OF author, deleted_at ON jobs_answers BEGIN
+	UPDATE jobs_cvs SET touched = touched + 1 WHERE job_id = NEW.job_id;
+END;
+
+CREATE TRIGGER jobs_cvs_question_added AFTER INSERT ON jobs_items WHEN NEW.type = 'answer' BEGIN
+	UPDATE jobs_cvs SET touched = touched + 1 WHERE job_id = NEW.job_id;
+END;
+
+CREATE TRIGGER jobs_cvs_question_changed AFTER UPDATE OF state ON jobs_items WHEN NEW.type = 'answer' AND NEW.state <> OLD.state BEGIN
+	UPDATE jobs_cvs SET touched = touched + 1 WHERE job_id = NEW.job_id;
+END;
+
+CREATE TRIGGER jobs_cvs_write_added AFTER INSERT ON jobs_work WHEN NEW.kind = 'write' BEGIN
+	UPDATE jobs_cvs SET touched = touched + 1 WHERE job_id = NEW.job_id;
+END;
+
+CREATE TRIGGER jobs_cvs_write_ended AFTER UPDATE OF status ON jobs_work WHEN NEW.kind = 'write' AND NEW.status IN ('done', 'cancelled') BEGIN
+	UPDATE jobs_cvs SET touched = touched + 1 WHERE job_id = NEW.job_id;
+END;
+
+CREATE TRIGGER jobs_cvs_job_moved AFTER UPDATE OF status ON jobs_jobs WHEN NEW.begun = 1 AND NEW.status IN ('preparing', 'ready') AND NEW.status <> OLD.status BEGIN
+	UPDATE jobs_cvs SET touched = touched + 1 WHERE job_id = NEW.id;
+END;
+
+CREATE TRIGGER jobs_cvs_selected AFTER UPDATE OF headline, intro_id, sections, entries, skill_groups, photo, letter ON jobs_cvs BEGIN
+	UPDATE jobs_cvs SET printed = printed + 1, touched = touched + 1 WHERE job_id = NEW.job_id;
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_cvs_bullet_changed AFTER UPDATE OF text, author, skills, deleted_at ON jobs_bullets BEGIN
+	UPDATE jobs_cvs SET printed = printed + 1, touched = touched + 1 WHERE instr(entries, NEW.id) > 0;
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_cvs_entry_changed AFTER UPDATE OF data, on_cv, deleted_at ON jobs_entries BEGIN
+	UPDATE jobs_cvs SET printed = printed + 1, touched = touched + 1 WHERE instr(entries, NEW.id) > 0;
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_cvs_basics_changed AFTER UPDATE ON jobs_basics BEGIN
+	UPDATE jobs_cvs SET printed = printed + 1, touched = touched + 1;
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_cvs_language_added AFTER INSERT ON jobs_languages BEGIN
+	UPDATE jobs_cvs SET printed = printed + 1, touched = touched + 1;
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_cvs_language_changed AFTER UPDATE ON jobs_languages BEGIN
+	UPDATE jobs_cvs SET printed = printed + 1, touched = touched + 1;
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_cvs_settings_changed AFTER UPDATE OF website_url, mail_domain ON jobs_settings BEGIN
+	UPDATE jobs_cvs SET printed = printed + 1, touched = touched + 1;
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_website_entry_added AFTER INSERT ON jobs_entries BEGIN
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_website_resume_added AFTER INSERT ON jobs_resumes BEGIN
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_website_resume_changed AFTER UPDATE ON jobs_resumes BEGIN
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_website_name_given AFTER INSERT ON jobs_names BEGIN
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;
+
+CREATE TRIGGER jobs_website_job_changed AFTER UPDATE OF status, submitted_at, title, company_id, deleted_at ON jobs_jobs WHEN NEW.begun = 1 BEGIN
+	UPDATE jobs_website_hook SET changed = changed + 1;
+END;

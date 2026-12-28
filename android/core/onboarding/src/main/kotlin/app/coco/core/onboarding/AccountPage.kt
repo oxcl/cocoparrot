@@ -19,7 +19,7 @@ import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.CLOUD
 import app.coco.core.cloud.CloudState
 import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.CocoHub
+import app.coco.core.cloud.CocoCloud
 import app.coco.core.cloud.ownServer
 import app.coco.core.common.CocoApps
 import app.coco.core.ui.NotificationSettingsSection
@@ -91,7 +91,7 @@ internal fun FilesSection(state: CloudState, about: String, onTurnOn: () -> Unit
   }
 }
 
-/** What is chosen in Coco Hub, for all apps on the server, and the way there. */
+/** What is chosen in Coco Cloud, for all apps on the server, and the way there. */
 @Composable
 private fun AiSection(sync: CloudSync, does: String) {
   val state by sync.state.collectAsStateWithLifecycle()
@@ -104,9 +104,9 @@ private fun AiSection(sync: CloudSync, does: String) {
   if (state.access == null) return SettingsSection("AI") {
     SettingsNote("Set on the server you signed in to.")
   }
-  val hub = remember { CocoHub(context.applicationContext) }
-  SettingsLink("AI", onOpen = { if (hub.isHere()) hub.open(context, CocoHub.AI) else CocoApps.getHub(context) }) {
+  val cloudApp = remember { CocoCloud(context.applicationContext) }
+  SettingsLink("AI", onOpen = { if (cloudApp.isHere()) cloudApp.open(context, CocoCloud.AI) else CocoApps.getCloud(context) }) {
     state.ai?.let { Text((it.text ?: AiChoice.Off).title, style = MaterialTheme.typography.bodyLarge) }
-    SettingsNote("AI $does. It is set in Coco Hub, for all Coco apps.")
+    SettingsNote("AI $does. It is set in Coco Cloud, for all Coco apps.")
   }
 }

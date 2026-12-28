@@ -139,7 +139,7 @@ class ServerSetupTest {
     fun ai(url: String) = made("ai", 2).dropLast(1) + """,{"type":"secret_text","name":"OPENCODE_API_KEY"}$url]"""
     workers["coco-ai"] = ai("")
     assertEquals(AiSetting(AiChoice.ByHand, byHand = true), setup().ai())
-    // Coco Hub sets it, whose own server calls no AI.
+    // Coco Cloud sets it, whose own server calls no AI.
     setup().setAi("push", AiPart.Text, AiChoice.Cloudflare, null) {}
     assertTrue("""{"type":"inherit","name":"OPENCODE_API_KEY"}""" in cloudflare.settings.getValue("coco-ai"))
     workers["coco-ai"] = ai(""",{"type":"plain_text","name":"AI_URL","text":"cloudflare"}""")

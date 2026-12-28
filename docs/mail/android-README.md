@@ -31,7 +31,7 @@ Chosen after the first sign-in, and on the account page in Settings (docs/SHARED
 
 | Choice | How |
 |---|---|
-| Coco Hub | it receives for all Coco apps (docs/push/API.md) |
+| Coco Cloud | it receives for all Coco apps (docs/push/API.md) |
 | Always connected | the app's own socket, `/api/device/push/socket`, in a foreground service |
 | Check now and then | WorkManager, about every 15 minutes: `GET /api/device/new`, shown the same way as a push |
 

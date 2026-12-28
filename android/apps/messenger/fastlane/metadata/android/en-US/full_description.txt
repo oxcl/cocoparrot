@@ -15,7 +15,7 @@ Coco Messenger replaces your phone's SMS app. It works right after installing, w
 </ul>
 
 <b>Coco Cloud, if you want it</b>
-It is optional and off until you set it up. The app puts a small server on your own Cloudflare account, using the companion app Coco Hub. Then you can:
+It is optional and off until you set it up. The app puts a small server on your own Cloudflare account, using the companion app Coco Cloud. Then you can:
 <ul>
 <li>read and send texts in the browser, through your phone</li>
 <li>see the texts of several phones in one inbox</li>

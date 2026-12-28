@@ -78,7 +78,10 @@ describe("next work", () => {
 		const low = await shortlist(2);
 		await researched(low.id);
 		await ok(t, "POST", "/jobs/status", { ids: [low.id], status: "preparing" });
-		await env.DB.batch(Array.from({ length: 10 }, () => env.DB.prepare("INSERT INTO jobs_items (id, key, type, section, job_id, data, state, created_at) VALUES (?1, ?1, 'submit', 'todo', ?1, '{}', 'open', 1)").bind(uuid())));
+		const others = [];
+		for (let i = 0; i < 10; i++) others.push((await job()).id);
+		await ok(t, "POST", "/jobs/status", { ids: others, status: "skipped" });
+		await env.DB.batch(others.map((id) => env.DB.prepare("INSERT INTO jobs_items (id, key, type, section, job_id, data, state, created_at) VALUES (?1, ?1, 'submit', 'todo', ?1, '{}', 'open', 1)").bind(id)));
 		expect((await next(key)).kind).toBeNull();
 		expect(await get(low.id)).toMatchObject({ status: "preparing", nextStep: expect.stringContaining("fewer than 10") });
 		await env.DB.prepare("UPDATE jobs_items SET state = 'done' WHERE id = (SELECT id FROM jobs_items WHERE type = 'submit' AND state = 'open' LIMIT 1)").run();

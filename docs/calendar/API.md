@@ -10,7 +10,7 @@ Birthday.
 - **Our own calendars are the main ones**: they live here and are fully editable. **External** calendars are copies of
   Google and Outlook calendars, refreshed by polling: read only, apart from answering an invitation and setting your own
   alerts. The **Birthdays** calendar is read only and comes from Coco Birthday.
-- The phone keeps everything itself, and Coco Hub there rings every alert (`EventReminders`, docs/SHARED.md §12), so it works without a connection and **without an account**
+- The phone keeps everything itself, and Coco Cloud there rings every alert (`EventReminders`, docs/SHARED.md §12), so it works without a connection and **without an account**
   (`docs/OPEN.md`). Only Google and Outlook calendars, birthdays, pills in the views and other devices need the server.
 
 ## Data
