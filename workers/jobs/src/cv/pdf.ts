@@ -1,4 +1,6 @@
-// Draws a CV: A4, one column, real text in reading order. Everything is first broken into rows (one line of text each,
+// Draws a CV: A4, one column, real text in reading order. Nothing stands in a column of its own (dates at the right, names of
+// skills at the left): the programs companies read CVs with take such columns apart and lose what belongs together.
+// Everything is first broken into rows (one line of text each,
 // with what is drawn on it); then the rows are laid on the page. It is one page, always: what doesn't fit is left out.
 import PDFDocument from "pdfkit";
 import regular from "../../fonts/NotoSans-Regular.ttf";
@@ -6,7 +8,7 @@ import semiBold from "../../fonts/NotoSans-SemiBold.ttf";
 import type { CvContent, CvEntry, Linked, Part } from "./content";
 
 /** Part of the name of every file: raise it when the drawing changes, so that CVs that aren't sent yet are drawn anew with the next change of the profile. */
-export const LAYOUT = 4;
+export const LAYOUT = 5;
 
 const PAGE = { width: 595.28, height: 841.89, left: 58, right: 58, top: 44, bottom: 40 };
 const WIDTH = PAGE.width - PAGE.left - PAGE.right;
@@ -35,8 +37,6 @@ const TEXT: Style = { font: "regular", size: 9.75, color: INK, leading: 14.25 };
 /** Of the fonts: from the top of a line to its baseline, for size 1. */
 const ASCENT = 1.069;
 const DOT_INDENT = 12;
-/** The names of the skills stand in a column of their own, no wider than this. */
-const SKILL_COLUMN = 150;
 const SEPARATOR = "  ·  ";
 /** The photo, beside the name in the corner, and the space around it. */
 const PHOTO = { width: 72, height: 92, beside: 18, below: 2 };
@@ -129,9 +129,10 @@ function inline(widthOf: Ruler, items: readonly Linked[], style: Style, gap: num
 }
 
 function entryRows(widthOf: Ruler, entry: CvEntry, first: boolean): Row[] {
-	const dates = entry.dates ? widthOf(entry.dates, ABOUT) : 0;
-	const head = [...paragraph(widthOf, entry.title, TITLE, { gap: first ? 0 : 9, narrower: dates && dates + 16 }), ...inline(widthOf, entry.about, ABOUT, 0)];
-	if (dates) head[0].pieces.push({ text: entry.dates, x: WIDTH - dates, style: ABOUT });
+	const dates = entry.dates && `${SEPARATOR}${entry.dates}`;
+	const title = paragraph(widthOf, entry.title, TITLE, { gap: first ? 0 : 9, narrower: dates ? widthOf(dates, ABOUT) : 0 });
+	if (dates) title.at(-1)!.pieces.push({ text: dates, x: widthOf(title.at(-1)!.pieces[0].text, TITLE), style: ABOUT });
+	const head = [...title, ...inline(widthOf, entry.about, ABOUT, 0)];
 	const text = entry.text.flatMap((p) => paragraph(widthOf, p, TEXT, { gap: 3 }));
 	const bullets = entry.bullets.flatMap((text, i) => {
 		const rows = paragraph(widthOf, text, TEXT, { indent: DOT_INDENT, gap: i ? 2.5 : 3 });
@@ -141,18 +142,18 @@ function entryRows(widthOf: Ruler, entry: CvEntry, first: boolean): Row[] {
 	return [...head, ...text, ...bullets];
 }
 
-/** The name of each group with its skills beside it. */
+/** Each group as one text: its name, then its skills. */
 function skillRows(widthOf: Ruler, skills: NonNullable<Part["skills"]>): Row[] {
-	const names = skills.map((s) => wrap(widthOf, s.name, TITLE, SKILL_COLUMN));
-	const indent = Math.max(...names.flat().map((n) => widthOf(n, TITLE))) + 14;
-	return skills.flatMap((s, i) => {
-		const items = wrap(widthOf, s.items, TEXT, WIDTH - indent);
-		const height = Math.max(names[i].length, items.length);
-		return Array.from({ length: height }, (_, l) => ({
-			height: TEXT.leading,
-			gap: l ? 0 : 3,
-			pieces: [...(names[i][l] ? [{ text: names[i][l], x: 0, style: TITLE }] : []), ...(items[l] ? [{ text: items[l], x: indent, style: TEXT }] : [])],
-		}));
+	return skills.flatMap((s) => {
+		const name = paragraph(widthOf, `${s.name}:`, TITLE, { gap: 3 });
+		const last = name.at(-1)!;
+		// The space is written too: a reader that doesn't measure gaps would make one word of the two.
+		last.pieces[0].text += " ";
+		const x = widthOf(last.pieces[0].text, TITLE);
+		// The first line has less room, the others all of it.
+		const [beside] = wrap(widthOf, s.items, TEXT, WIDTH - x);
+		if (beside) last.pieces.push({ text: beside, x, style: TEXT });
+		return [...name, ...paragraph(widthOf, s.items.slice(beside?.length ?? 0).trimStart(), TEXT)];
 	});
 }
 

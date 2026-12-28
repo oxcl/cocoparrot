@@ -62,10 +62,10 @@ describe("what stands on a CV", () => {
 		expect(pages).toBe(1);
 		expect(text.replaceAll("\n", " ").replace(/\s+/g, " ")).toBe(
 			"Mika Beispiel App Developer Berlin · jh-desk@example.com · +49 30 123 45 · github.com/mika-example · mika.example.com/jh-desk Ships whole products. Likes small teams. " +
-				"Experience Engineer Mar 2023 – present Muster GmbH · Makes trams · Leipzig · 20 hours a week • Built the sync engine of the app. " +
-				"Projects Maps in progress ~16 stars · example.com/maps A map for the woods. • Maps without a network. " +
-				"Education BSc, Computer Science 2020 – Jun 2024 Example University · Leipzig · certificate expected While working. Coursework: Databases, Networks " +
-				"Writing On caches 30 Sep 2025 example.com/caches Skills Tools Git Languages C/C++, Kotlin Languages German (upper intermediate, B2) · Armenian (native)",
+				"Experience Engineer · Mar 2023 – present Muster GmbH · Makes trams · Leipzig · 20 hours a week • Built the sync engine of the app. " +
+				"Projects Maps · in progress ~16 stars · example.com/maps A map for the woods. • Maps without a network. " +
+				"Education BSc, Computer Science · 2020 – Jun 2024 Example University · Leipzig · certificate expected While working. Coursework: Databases, Networks " +
+				"Writing On caches · 30 Sep 2025 example.com/caches Skills Tools: Git Languages: C/C++, Kotlin Languages German (upper intermediate, B2) · Armenian (native)",
 		);
 		expect(links).toEqual(["mailto:jh-desk@example.com", "tel:+493012345", "https://www.github.com/mika-example/", "https://mika.example.com/jh-desk", "https://example.com/maps", "https://example.com/caches"]);
 		expect(raw).not.toContain("SECRET");

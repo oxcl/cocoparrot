@@ -457,7 +457,8 @@ longest lists first (`LEAST_FIRST` in `src/cv/pdf.ts`); when even the least is t
 everything that is chosen. An agent's CV that is longer is refused with a list of what has no room, so that the agent
 chooses for the job.
 
-A4, one column, real text (selectable, in reading order), dates Gregorian, embedded font covering Latin with diacritics,
+A4, one column, real text (selectable, in reading order). Dates follow the title and skills the name of their group (`Languages: Go, SQL`),
+never in a column of their own: the programs companies read CVs with take columns apart. Dates Gregorian, embedded font covering Latin with diacritics,
 Greek, Cyrillic and Armenian; a character the font lacks makes `ready` fail with a message naming it, and
 so do Basics without a name and a selection of which nothing may be on a CV any more. Header: name, headline, location,
 email (its own, "Names"), phone, links, and its page on the website or the homepage. Languages have their level in words
