@@ -10,8 +10,8 @@ export interface Way {
 
 const APPROVE = "You come to a page of Coco Jobs. Sign in, give the agent a name, choose what it may do, and press Connect.";
 
-export function connecting(url: string): { address: string; ways: Way[] } {
-	const address = mcpAddress(url);
+export function connecting(base: string): { address: string; ways: Way[] } {
+	const address = mcpAddress(base);
 	return {
 		address,
 		ways: [
@@ -44,11 +44,11 @@ export function connecting(url: string): { address: string; ways: Way[] } {
 }
 
 /** The same with the key of an agent just made, for assistants that take a header. */
-export const mcpWithKey = (url: string, key: string): string =>
+export const mcpWithKey = (base: string, key: string): string =>
 	[
-		`MCP server: ${mcpAddress(url)}`,
+		`MCP server: ${mcpAddress(base)}`,
 		`Header: Authorization: Bearer ${key}`,
 		"",
 		"For Claude Code:",
-		`claude mcp add --transport http coco-jobs ${mcpAddress(url)} --header "Authorization: Bearer ${key}"`,
+		`claude mcp add --transport http coco-jobs ${mcpAddress(base)} --header "Authorization: Bearer ${key}"`,
 	].join("\n");

@@ -9,7 +9,7 @@ From the repo root:
 
 ```bash
 npm install                    # npm workspaces
-npm run dev:messenger          # wrangler dev (run `npm run dev:auth` too: sign-in goes through Coco Auth)
+npm run dev                    # the whole server with every app (docs/ONE_SERVER.md)
 npm test -w @coco/messenger-worker
 npm run typecheck -w @coco/messenger-worker
 npm run deploy -w @coco/messenger-worker   # coco-auth must be deployed first (service binding AUTH)

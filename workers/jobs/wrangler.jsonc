@@ -23,6 +23,8 @@
 	"triggers": { "crons": ["* * * * *"] },
 	"vars": {
 		"APP_ENV": "production",
+		// Where the app is reached.
+		"BASE_URL": "https://jobs.test",
 		// Coco Auth's public address: where the owner manages their account.
 		"AUTH_CONSOLE_URL": "https://auth.cocoparrot.com",
 	},

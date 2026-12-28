@@ -11,7 +11,7 @@ import { closeDrawer, goBack, showList, ui } from "./shell.js";
 import { keyOf, st } from "./state.js";
 
 const url = (q, tier, cursor) =>
-	`/api/search?q=${encodeURIComponent(q.query)}&tier=${tier}&limit=30&tz=${encodeURIComponent(TZ)}${q.container ? `&container=${q.container}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+	`api/search?q=${encodeURIComponent(q.query)}&tier=${tier}&limit=30&tz=${encodeURIComponent(TZ)}${q.container ? `&container=${q.container}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
 const append = (items) => {
 	const seen = new Set(st.rows.map(keyOf));
 	st.rows.push(...items.map((i) => i.data).filter((m) => !seen.has(keyOf(m))));

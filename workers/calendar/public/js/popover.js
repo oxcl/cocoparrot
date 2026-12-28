@@ -1,5 +1,5 @@
 // Everything about one event, and what can be done with it.
-import { describeRule, parseRule } from "/lib/calendar.js";
+import { describeRule, parseRule } from "../lib/calendar.js";
 import { ALARM_NOTE, alertsEditor, alertText } from "./alerts.js";
 import { whenLines } from "./dates.js";
 import { openEditor, removeEvent, setDone } from "./editor.js";
@@ -83,7 +83,7 @@ export async function openPopover(app, e, anchor) {
 	];
 
 	const actions = [
-		h("a", { class: "btn", href: `/api/v1/events/${e.id}/ics`, download: "event.ics" }, "Export .ics"),
+		h("a", { class: "btn", href: `api/v1/events/${e.id}/ics`, download: "event.ics" }, "Export .ics"),
 		...(e.editable
 			? [
 					h("button", { type: "button", class: "btn danger", onclick: () => run(async () => (await removeEvent(app, e)) && el.close()) }, "Delete"),

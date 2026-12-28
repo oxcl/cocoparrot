@@ -4,7 +4,7 @@
  * (docs/SHARED.md §2). Pure code: messenger renders its chips with it on the server, and Mail's static page runs the same
  * file in the browser (test/mail-shared.test.ts writes it to workers/mail/public/shared/).
  */
-import { convert, daysInMonth, formatDate, fromDayNumber, parseIso, toDayNumber, toIso,                             } from "/calendar.js";
+import { convert, daysInMonth, formatDate, fromDayNumber, parseIso, toDayNumber, toIso,                             } from "../calendar.js";
 import { formatQuery, parse } from "./query.js";
 
 export const DATE_PRESETS = [

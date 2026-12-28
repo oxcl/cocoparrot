@@ -72,7 +72,7 @@ async function controlPage(c: Ctx): Promise<Response> {
 
 async function guidePage(c: Ctx): Promise<Response> {
 	const agent = c.req.query("agent") || undefined;
-	const [guide, agents] = await Promise.all([getGuide(c.env, c.var.owner, agent, ROUTES, apiBase(c.req.url)), listAgents(c.env)]);
+	const [guide, agents] = await Promise.all([getGuide(c.env, c.var.owner, agent, ROUTES, apiBase(c.env.BASE_URL)), listAgents(c.env)]);
 	const live = agents.filter((a) => !a.revokedAt);
 	return show(
 		c,

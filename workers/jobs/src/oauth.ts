@@ -11,7 +11,8 @@ export const CHALLENGE_PATH = "/.well-known/oauth-protected-resource/mcp";
 export const AUTHORIZE_PATH = "/oauth/authorize";
 const CODE_MS = 2 * 60_000;
 
-export const mcpAddress = (url: string): string => `${new URL(url).origin}/mcp`;
+/** The address of the MCP server, below the one of Coco Jobs (`BASE_URL`), which also stands for who gives the keys out. */
+export const mcpAddress = (base: string): string => `${base}/mcp`;
 
 // ---------- Who asks ----------
 
@@ -104,7 +105,7 @@ export interface Asked {
 }
 
 /** Reads the address the assistant sent the browser to. Throws when it can't be sent back: then only the owner is told. */
-export async function readAsked(address: string): Promise<Asked> {
+export async function readAsked(address: string, base: string): Promise<Asked> {
 	const url = new URL(address);
 	const get = (name: string) => url.searchParams.get(name) ?? "";
 	const client = await clientOf(get("client_id"));
@@ -117,7 +118,7 @@ export async function readAsked(address: string): Promise<Asked> {
 			? "unsupported_response_type"
 			: get("code_challenge_method") !== "S256" || !/^[\w-]{43}$/.test(challenge)
 				? "invalid_request"
-				: resource && !isOurs(resource, address)
+				: resource && !isOurs(resource, base)
 					? "invalid_target"
 					: null;
 	const state = url.searchParams.get("state");
@@ -128,13 +129,13 @@ export async function readAsked(address: string): Promise<Asked> {
 		refused,
 		back(answer) {
 			const to = new URL(redirectUri);
-			for (const [name, value] of Object.entries({ ...answer, ...(state !== null && { state }), iss: url.origin })) to.searchParams.set(name, value);
+			for (const [name, value] of Object.entries({ ...answer, ...(state !== null && { state }), iss: base })) to.searchParams.set(name, value);
 			return to.href;
 		},
 	};
 }
 
-const isOurs = (resource: string, address: string) => [mcpAddress(address), new URL(address).origin].includes(resource.replace(/\/$/, ""));
+const isOurs = (resource: string, base: string) => [mcpAddress(base), base].includes(resource.replace(/\/$/, ""));
 
 // ---------- The code ----------
 
@@ -169,17 +170,17 @@ export async function forgetOldCodes(env: AppEnv, at: number): Promise<void> {
 export const oauth = new Hono<{ Bindings: AppEnv }>();
 oauth.onError(jsonErrorHandler());
 
-const resourceMetadata = (url: string) => ({ resource: mcpAddress(url), authorization_servers: [new URL(url).origin], bearer_methods_supported: ["header"], resource_name: "Coco Jobs" });
-oauth.get(CHALLENGE_PATH, (c) => c.json(resourceMetadata(c.req.url)));
-oauth.get("/.well-known/oauth-protected-resource", (c) => c.json(resourceMetadata(c.req.url)));
+const resourceMetadata = (base: string) => ({ resource: mcpAddress(base), authorization_servers: [base], bearer_methods_supported: ["header"], resource_name: "Coco Jobs" });
+oauth.get(CHALLENGE_PATH, (c) => c.json(resourceMetadata(c.env.BASE_URL)));
+oauth.get("/.well-known/oauth-protected-resource", (c) => c.json(resourceMetadata(c.env.BASE_URL)));
 
 oauth.get("/.well-known/oauth-authorization-server", (c) => {
-	const { origin } = new URL(c.req.url);
+	const base = c.env.BASE_URL;
 	return c.json({
-		issuer: origin,
-		authorization_endpoint: origin + AUTHORIZE_PATH,
-		token_endpoint: `${origin}/oauth/token`,
-		registration_endpoint: `${origin}/oauth/register`,
+		issuer: base,
+		authorization_endpoint: base + AUTHORIZE_PATH,
+		token_endpoint: `${base}/oauth/token`,
+		registration_endpoint: `${base}/oauth/register`,
 		response_types_supported: ["code"],
 		grant_types_supported: ["authorization_code"],
 		token_endpoint_auth_methods_supported: ["none"],
@@ -216,7 +217,7 @@ oauth.post("/oauth/token", small, async (c) => {
 	const [code, clientId, verifier] = ["code", "client_id", "code_verifier"].map((name) => form.get(name));
 	if (!code || !clientId || !verifier) return refuse("invalid_request", "code, client_id and code_verifier are needed");
 	const resource = form.get("resource");
-	if (resource && !isOurs(resource, c.req.url)) return refuse("invalid_target", `The resource is ${mcpAddress(c.req.url)}`);
+	if (resource && !isOurs(resource, c.env.BASE_URL)) return refuse("invalid_target", `The resource is ${mcpAddress(c.env.BASE_URL)}`);
 	const key = await redeem(c.env, code, { clientId, redirectUri: form.get("redirect_uri"), verifier });
 	return key ? c.json({ access_token: key, token_type: "Bearer" }) : refuse("invalid_grant", "This code was used, is too old or belongs to another client. Sign in again");
 });

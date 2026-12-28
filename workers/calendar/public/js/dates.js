@@ -1,6 +1,6 @@
 // Dates on screen: a day is its day number (days since 1970-01-01), written in both calendars; the date picker and the
 // reading of typed dates.
-import { daysInMonth, fromDayNumber, monthName, parseIso, toDayNumber, toIso, wallText, weekday } from "/lib/calendar.js";
+import { daysInMonth, fromDayNumber, monthName, parseIso, toDayNumber, toIso, wallText, weekday } from "../lib/calendar.js";
 import { dialog, h, iconButton } from "./util.js";
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

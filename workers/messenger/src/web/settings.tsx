@@ -280,7 +280,7 @@ const SecretPage = ({ c, title, secret, children }: { c: Context<WebEnv>; title:
 const keyCreated = (c: Context<WebEnv>, name: string, key: string) =>
 	c.html(
 		<SecretPage c={c} title={`API key of ${name}`} secret={key}>
-			Send it as <code>Authorization: Bearer {key.slice(0, 8)}…</code> to <code>{new URL(c.req.url).origin}/api/v1/…</code>
+			Send it as <code>Authorization: Bearer {key.slice(0, 8)}…</code> to <code>{c.env.BASE_URL}/api/v1/…</code>
 		</SecretPage>,
 	);
 

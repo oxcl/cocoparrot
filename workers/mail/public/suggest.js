@@ -9,7 +9,7 @@ let people = [], at = 0;
 export function loadPeople() {
 	if (Date.now() - at < HOUR) return;
 	at = Date.now();
-	api("/api/contacts").then((r) => (people = r.items), () => (at = 0));
+	api("api/contacts").then((r) => (people = r.items), () => (at = 0));
 }
 
 /** Where the address being typed begins: after the last comma that isn't inside a quoted name. */

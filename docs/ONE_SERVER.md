@@ -1,8 +1,9 @@
 # One server for all of Coco
 
-> **Status: a plan, nothing of it is built.** What the owner decided on 28 December 2026 is marked **decided**; the rest is the Master
-> Chief's design. Until a step is done, `ARCHITECTURE.md` and `OPEN.md` describe what is there. Moving live data needs the owner's own
-> yes, apart from this plan. When it is all done, what is still true here moves into those two and this file goes.
+> **Status, 28 December 2026: the server is built and passes its tests, and runs nowhere yet.** It is on the branch `claude/epic-carson-eoezzy`,
+> not on `main`: `main` is what is live, and other sessions and CI deploy from it. Merge `main` in often; a migration made there is carried by
+> hand into `workers/coco/migrations`. What the owner decided is marked **decided**; the rest is the Master Chief's design. Moving live data needs
+> the owner's own yes, apart from this plan. When it is all done, what is still true here moves into `ARCHITECTURE.md` and `OPEN.md` and this file goes.
 
 ## What is decided
 
@@ -18,16 +19,19 @@
 
 ## The server
 
-- `workers/coco` is the one worker: `fetch`, `scheduled`, `queue` and the Durable Objects. Each app is a module, `workers/coco/src/<app>`, moved there with
-  its tests. `packages/*` stay.
-- **Addresses**: one origin, a path per app: `/auth`, `/mail`, `/messenger`, `/jobs`… Links in the web pages are absolute today (Mail has about 140), so
-  each module gets its base path from one place.
-- **Between modules**: plain function calls in place of service bindings. A module exports only what others may call (`AuthService`,
-  `AiService`, `CalendarService`… as they are now); nothing reads another module's tables.
-- **Signed in once is signed in everywhere**, but `user_apps` still decides what an account may use, and an API key still reaches only its app.
-- **Turned off**: the module's routes answer `app_off`, its scheduled work doesn't run, its data stays. Off is the start for all but Auth.
-- **Size**: the ten bundles are 2.2 MB compressed when simply added up, Jobs nearly half of it; much of that is the same code ten times. A worker has one second
-  to start, so heavy parts (PDF, argon2, the mail parser) are loaded when they are needed.
+- `workers/coco` is the one worker: `fetch`, `scheduled`, `queue`, `email` and the Durable Objects. The apps stay in `workers/<app>`, each with its own tests, and
+  are its parts (`src/env.ts`). Nothing in them is deployed by itself any more.
+- **Addresses**: `<server>/<app>`, or a domain of the app's own (`HOSTS`). An app's code knows nothing of the path: `src/mount.ts` takes it off
+  the request and puts it in front of links, redirects and cookies. Scripts use addresses relative to the page, or `data-root` of `<html>`.
+  An app that tells others its address takes it from `env.BASE_URL`, never from the request.
+- **Between parts**: `envOf` gives each part only its own secrets and bindings. Others are called through their RPC classes, as they were over service
+  bindings; one that is off isn't there. Nothing reads another part's tables.
+- **Signed in once is signed in everywhere** (the phone apps, through Coco Cloud), but `auth_user_apps` still decides what an account may use, and a token or an API
+  key still reaches only its app. Below one address the web apps are one site to a browser: a script smuggled into one of them could act in the
+  others. Their content policy allows only our own files; who wants more puts the apps on domains of their own.
+- **Turned off** (`coco_apps`): the app answers `app_off`, its scheduled work doesn't run, its data stays. Off is the start for all but Auth, AI and Push.
+- **Size**: 1.3 MB compressed.
+- To try it: `workers/coco/.dev.vars` with the secrets that `wrangler.jsonc` lists, `npx wrangler d1 migrations apply coco --local`, `npm run dev`.
 
 ## The database
 
@@ -41,8 +45,8 @@
 
 ## Scheduled work
 
-One cron trigger, every minute, in place of five. A run has 10 ms of CPU time and 50 calls on the Free plan, so it only looks up what is due
-and wakes one Durable Object per piece (one mailbox, one calendar, Jobs' queue), whose run has limits of its own. Nothing is due: one small read.
+One cron trigger, every minute, in place of five. A run has 10 ms of CPU time and 50 calls on the Free plan, so it only starts what is due
+(`src/cron.ts`), each app's work in a Durable Object of its own (`Runner`), whose run has limits of its own.
 
 ## Getting it onto an account
 
@@ -58,7 +62,7 @@ and wakes one Durable Object per piece (one mailbox, one calendar, Jobs' queue),
 
 - `GET /info`, without signing in: the server's version and the oldest app version it still speaks with, per app. Signed in also: which apps are on, whether there is AI,
   whether the plan is paid. `core:cloud` reads it; the sheets of `rememberFeature` ask it what is missing.
-- Every request carries the app's version. Too old: `426 app_too_old`, and the app shows one shared page, "Update to go on with Coco Cloud". The data
+- Every request carries the app's version (`Coco-App: birthday/974759`; built in the server, not yet in the apps). Too old: `426 app_too_old`, and the app shows one shared page, "Update to go on with Coco Cloud". The data
   on the phone stays usable and unsent changes are kept.
 - Proposed rule, to replace "old versions may break" in `CLAUDE.md` once this server is live: the API only grows; something is removed when no app
   version of the last three months uses it. This is for the API alone; inside the code there is still one way of doing each thing.
@@ -81,11 +85,11 @@ and tried with made-up ones first.
 | Step | What | Who |
 |---|---|---|
 | 0 | Jobs reads far fewer rows | Jobs |
-| 1 | The frame: `workers/coco`, base paths, one database, one cron, `/info`, `426`, Auth, AI and Push as its first modules | Master Chief |
-| 2 | Birthday as the example of a module, then one app at a time, each with all its tests | Master Chief, then each app's session |
+| 1 ✓ | The frame: `workers/coco`, base paths, one database, one cron, `/info`, `426`, Auth, AI and Push as its first modules | Master Chief |
+| 2 ✓ | Every app as a part of it, with all its tests | Master Chief |
 | 3 | The signed download, `core:cloud` for one server, Coco Cloud's pages and name | Master Chief |
 | 4 | The sheets for AI and the paid plan in every app | each app's session |
 | 5 | Moving the owner's servers over | Master Chief, with the owner's yes |
 | 6 | The old workers, the bundles in the apps and `docs/OPEN.md` §2 go | Master Chief |
 
-Until step 5 the old servers stay the product: fixes go there, and a module that is already moved gets them too, so step 2 should be short.
+Until step 5 the old servers stay the product: fixes go there, and a module that is already moved gets them too, so steps 3 and 4 should be short.

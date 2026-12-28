@@ -222,6 +222,8 @@ export interface AiServiceMethods {
 	translate(req: TranslateRequest): Promise<TranslateResult | AiError>;
 	translateDocument(req: TranslateDocumentRequest): Promise<TranslateDocumentResult | AiError>;
 	step(req: StepRequest): Promise<StepResult | AiError>;
+	/** Whether anyone reads and writes here: translations, agents. */
+	writes(): Promise<boolean>;
 	/** Whether anyone writes down speech here: asked before somebody speaks. */
 	hears(): Promise<boolean>;
 	transcribe(req: TranscribeRequest): Promise<TranscribeResult | AiError>;

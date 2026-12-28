@@ -59,8 +59,8 @@ export async function startAi() {
 	turnAi(progress);
 	try {
 		const { query: q, container } = st.q;
-		const res = await fetch("/api/search/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, tz: TZ, container }), signal: controller.signal });
-		if (res.status === 401) return void (location.href = "/login.html");
+		const res = await fetch("api/search/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, tz: TZ, container }), signal: controller.signal });
+		if (res.status === 401) return void (location.href = "login.html");
 		if (res.status === 501) return (sessionStorage.aiOff = "1"), show(null);
 		if (!res.ok) return failed((await res.json().catch(() => ({}))).error || "The AI search failed.");
 		const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

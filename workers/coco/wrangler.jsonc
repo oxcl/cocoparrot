@@ -1,0 +1,41 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	// Coco's server: every app in one worker, with one database (docs/ONE_SERVER.md).
+	"name": "coco",
+	// What Coco Cloud set stays.
+	"keep_vars": true,
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat", "enable_request_signal", "global_fetch_strictly_public"],
+	"observability": {
+		"enabled": true,
+		// The addresses that notifications come in at are secrets.
+		"logs": { "invocation_logs": false },
+	},
+	"rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
+	// The apps' own files, each under the app's name, and the list of them (scripts/files.mjs). The worker answers first: it knows
+	// which app an address belongs to.
+	"build": { "command": "node scripts/files.mjs" },
+	"assets": { "directory": "./dist/files", "binding": "ASSETS", "run_worker_first": true },
+	// One for everything (src/cron.ts): an account on the Free plan has five.
+	"triggers": { "crons": ["* * * * *"] },
+	"d1_databases": [{ "binding": "DB", "database_name": "coco", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+	"ai": { "binding": "AI" },
+	"durable_objects": {
+		"bindings": [
+			{ "name": "RUNNER", "class_name": "Runner" },
+			{ "name": "PUSH_HUB", "class_name": "PushHub" },
+			{ "name": "PHONE_HUB", "class_name": "PhoneHub" },
+			{ "name": "LIVE_HUB", "class_name": "LiveHub" },
+			{ "name": "MAIL_HUB", "class_name": "MailHub" },
+			{ "name": "MAIL_OUTBOX", "class_name": "MailOutbox" },
+			{ "name": "CHATGPT", "class_name": "ChatGptLogin" },
+		],
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Runner", "PushHub", "PhoneHub", "LiveHub", "MailHub", "MailOutbox", "ChatGptLogin"] }],
+	// Set where it is installed:
+	//   ADDRESS            https://coco.<name>.workers.dev, where this server is reached; an app is at <ADDRESS>/<app>
+	//   HOSTS              optional, "mail=mail.example.com,auth=auth.example.com": apps that have a domain of their own
+	//   AUTH_SIGNING_KEYS, PASSWORD_PEPPER, SEALING_KEY, TOKEN_ENC_KEY, SESSION_SECRET  secrets made up when it is installed
+	// Optional, bound when the person turns them on: JOBS_FILES and MAIL_IMAGES (R2), EMAIL (send_email), a queue for what became of sent mail.
+}
