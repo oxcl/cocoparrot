@@ -78,7 +78,7 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | A person | `CocoAvatar`: initials on the one quiet colour |
 | A label | `LabelPill`, in one of the eight `Tones` picked by its name (Mail's importances have fixed ones); `Tones.Neutral` for one that is only information |
 | Buttons | `PrimaryButton` (one per screen), `SecondaryButton`, `CocoFab`; for deleting, see below |
-| Fields | `CocoTextField`, `MessageComposer` (`onAttach` for a paperclip, `attached` for what was added), `SearchInputBar`, `SwitchRow` |
+| Fields | `CocoTextField`, `MessageComposer` (`onAttach` for a paperclip, `attached` for what was added, `emoji` for a smiley that puts the emoji in the keyboard's place; its round button is the microphone until there is something to send), `SearchInputBar`, `SwitchRow` |
 | Speaking instead of typing | Nothing to add: `MessageComposer`, `SearchInputBar` and a `CocoTextField` with `minLines` over 1 have the microphone wherever the app is in `ProvideMicrophone` (core:voice). A field of another kind uses `rememberDictation`, `MicrophoneButton` and `VoiceWave`. While the words aren't known yet the whole bar is the sound wave, with cancel at its left and done at its right; words that are known at once appear in the field |
 | Things with a body of their own (a to-do, a job) | `ItemCard`s, lying apart on the page: `CocoPagedList(cards = true)` |
 | The parts of a detail screen | `SectionHeading`, `PaddedCard`, `FactGroup` (label and value), `IconLine`, `Inset` for a quoted text |
