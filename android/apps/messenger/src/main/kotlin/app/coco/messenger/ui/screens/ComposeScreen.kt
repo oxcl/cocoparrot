@@ -59,9 +59,7 @@ fun ComposeScreen(
   var pickerOpen by rememberSaveable { mutableStateOf(false) }
 
   val pictures = rememberPickedPictures()
-  // Pictures go out from this phone only.
-  val ownSim = remember(lineId) { Cloud.isOwn(context, lineId) }
-  val sending = if (ownSim) pictures.uris else emptyList()
+  val sending = pictures.uris
 
   LaunchedEffect(registered) { if (registered) runCatching { Cloud.refreshLines(context) } }
   // Default: this phone's own first SIM, else any online line.
@@ -108,7 +106,7 @@ fun ComposeScreen(
     val fields = @Composable {
       MessageFields(to, { to = it }, body, { body = it })
       if (sending.isNotEmpty()) PickedRow(pictures)
-      if (ownSim) SecondaryButton(pictures.pick, icon = Icons.Outlined.AttachFile) { Text("Add pictures") }
+      SecondaryButton(pictures.pick, icon = Icons.Outlined.AttachFile) { Text("Add pictures") }
     }
     if (!registered) return@NewMessageForm fields()
     if (lines.isEmpty()) {

@@ -39,6 +39,12 @@ object CloudSync {
     WorkManager.getInstance(context).enqueueUniqueWork("messages", ExistingWorkPolicy.APPEND_OR_REPLACE, request<MessageWorker>(data))
   }
 
+  /** Brings the files of this phone's MMS that the server asks for. */
+  fun bringFiles(context: Context) {
+    if (!CloudConfig(context).isRegistered) return
+    WorkManager.getInstance(context).enqueueUniqueWork("files", ExistingWorkPolicy.APPEND_OR_REPLACE, request<FilesWorker>())
+  }
+
   /** Fetches messages queued in the web app and sends them. [urgent] when woken by a push. */
   fun checkOutbox(context: Context, urgent: Boolean = false) {
     if (!CloudConfig(context).isRegistered) return
@@ -71,7 +77,7 @@ object CloudSync {
   /** Drops everything queued for this registration (the periodic worker stays: it does nothing while unregistered). */
   fun cancelQueued(context: Context) {
     val wm = WorkManager.getInstance(context)
-    listOf("sync", "messages", "outbox", "push", "changes", "cloud-actions").forEach { wm.cancelUniqueWork(it) }
+    listOf("sync", "messages", "files", "outbox", "push", "changes", "cloud-actions").forEach { wm.cancelUniqueWork(it) }
   }
 
   /** Pulls read state / spam / trash changed on other clients and applies it to this phone. */

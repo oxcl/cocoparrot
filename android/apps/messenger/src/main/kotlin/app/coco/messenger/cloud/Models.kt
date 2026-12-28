@@ -2,6 +2,7 @@ package app.coco.messenger.cloud
 
 import app.coco.messenger.data.Attachment
 import app.coco.messenger.data.Fetch
+import app.coco.messenger.data.mmsSummary
 import app.coco.core.model.SidebarLine
 import app.coco.core.model.SidebarResponse
 import app.coco.core.push.PushRegistration
@@ -30,6 +31,9 @@ private fun oneKey(address: String): String {
   return compact.lowercase()
 }
 
+/** Whether [address] can be answered: a number or a group, not a sender name such as "Google". */
+fun canAnswer(address: String): Boolean = canReceive(address) || groupOf(address) != null
+
 /** Whether SMS can go to [address]: a number, not a sender name such as "Google", nor a group (that takes MMS). */
 fun canReceive(address: String): Boolean = address.any { it.isDigit() } && address.none { it.isLetter() || it == ',' }
 
@@ -48,9 +52,13 @@ private fun <T> resent(sent: List<T>, body: (T) -> String, date: (T) -> Long): (
 fun withoutResent(t: ThreadResponse): ThreadResponse {
   val sent = t.messages.filter { it.fromMe && !it.isMms }.map { it.body to it.date } + t.pending.map { it.body to it.createdAt }
   val again = resent(sent, { it.first }, { it.second })
+  // One that went to the server first is on its phone too, with what became of it (whose dates are whole seconds).
+  val mms = t.messages.filter { it.fromMe && it.isMms }
   return t.copy(
     messages = t.messages.filterNot { it.fromMe && !it.isMms && it.status == "failed" && again(it.body, it.date) },
-    pending = t.pending.filterNot { it.status == "failed" && again(it.body, it.createdAt) },
+    pending = t.pending.filterNot { p ->
+      p.status == "failed" && (again(p.body, p.createdAt) || mms.any { it.body == mmsSummary(p.attachments, p.body) && it.date + 1000 > p.createdAt })
+    },
   )
 }
 
@@ -77,14 +85,31 @@ data class UploadMessage(
   val type: Int,
   val date: Long,
   val read: Boolean,
+  val attachments: List<UploadAttachment> = emptyList(),
 )
+
+/** A file of an MMS. The server asks for the file itself later ([WantedFile]). */
+@Serializable data class UploadAttachment(val type: String, val name: String? = null)
+
+/** The [n]th file of an MMS of this phone, which the server doesn't have yet. */
+@Serializable data class WantedFile(val id: String, val localId: Long, val n: Int)
+
+@Serializable data class WantedFiles(val wanted: List<WantedFile>)
 
 @Serializable data class UploadRequest(val messages: List<UploadMessage>)
 
 /** The ids of the push transports this server can deliver. */
 @Serializable data class PushResponse(val pushTransports: List<String>)
 
-@Serializable data class OutboxItem(val id: String, val address: String, val body: String, val lineId: Int? = null, val subId: Int = -1)
+@Serializable
+data class OutboxItem(
+  val id: String,
+  val address: String,
+  val body: String,
+  val lineId: Int? = null,
+  val subId: Int = -1,
+  val attachments: List<Attachment> = emptyList(),
+)
 
 @Serializable data class OutboxResponse(val items: List<OutboxItem>)
 
@@ -153,6 +178,7 @@ data class ConversationInfo(
 data class CloudMessage(
   val id: String,
   val date: Long,
+  /** Of an MMS, its first line says what is in it: a chat shows [text]. */
   val body: String,
   val type: Int,
   val fromMe: Boolean,
@@ -161,16 +187,26 @@ data class CloudMessage(
   val trashed: Boolean,
   /** Who wrote it, in a group. */
   val sender: String? = null,
-  /** Only for an MMS of this phone, never from the server. */
   val attachments: List<Attachment> = emptyList(),
+  /** Only for an MMS of this phone. */
   val fetch: Fetch? = null,
 ) {
   /** Its row on the phone it is from, negative for an MMS (MmsStore). */
   val localId: Long? get() = id.substringAfterLast(':').toLongOrNull()
+  /** What was written, without what is shown besides it. */
+  val text: String get() = if (fetch != null) "" else if (attachments.isEmpty()) body else body.substringAfter('\n', "")
   val isMms: Boolean get() = (localId ?: 0) < 0
 }
 
-@Serializable data class PendingSend(val id: String, val body: String, val status: String, val error: String? = null, val createdAt: Long)
+@Serializable
+data class PendingSend(
+  val id: String,
+  val body: String,
+  val status: String,
+  val error: String? = null,
+  val createdAt: Long,
+  val attachments: List<Attachment> = emptyList(),
+)
 
 @Serializable
 data class ThreadResponse(
@@ -215,7 +251,10 @@ data class StateRequest(
 
 @Serializable data class MessageActionRequest(val ids: List<String>, val action: String)
 
-@Serializable data class SendRequest(val line: Int, val to: String, val body: String, val clientId: String? = null)
+@Serializable
+data class SendRequest(val line: Int, val to: String, val body: String, val clientId: String? = null, val attachments: List<String> = emptyList())
+
+@Serializable data class UploadedPicture(val id: String)
 
 @Serializable data class SendResponse(val id: String, val status: String, val lineId: Int, val conversation: String)
 

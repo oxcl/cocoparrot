@@ -38,16 +38,18 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.data.Attachment
 import app.coco.messenger.data.AttachmentKind
 import app.coco.messenger.mms.MmsFiles
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private class Loaded(val picture: ImageBitmap?)
 
-/** A picture is shown, everything else is a line with its kind; a tap opens it in the phone's own app for it. */
+/** A picture is shown, everything else is a line with its kind; a tap opens it in the phone's own app for it. Also what the server has. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AttachmentView(a: Attachment, onClick: (() -> Unit)?, onLongClick: (() -> Unit)?) {
@@ -55,8 +57,20 @@ fun AttachmentView(a: Attachment, onClick: (() -> Unit)?, onLongClick: (() -> Un
   val scope = rememberCoroutineScope()
   val tap = Modifier.clip(MaterialTheme.shapes.small)
     .combinedClickable(onClickLabel = "Open", onLongClick = onLongClick, onClick = { if (onClick != null) onClick() else scope.launch { open(context, a) } })
+  if (a.state != Attachment.STORED) {
+    return Text("${a.kind.one}: " + if (a.state == Attachment.WAITING) "still coming from the other phone…" else "only on the other phone")
+  }
   if (a.kind == AttachmentKind.Picture) {
-    val loaded by produceState<Loaded?>(null, a.uri) { value = Loaded(withContext(Dispatchers.IO) { picture(context, Uri.parse(a.uri), LONGEST) }) }
+    val loaded by produceState<Loaded?>(null, a.uri, a.id) {
+      val file = try {
+        Cloud.file(context, a)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        null // a line then: a tap tries again
+      }
+      value = Loaded(file?.let { withContext(Dispatchers.IO) { picture(context, it, LONGEST) } })
+    }
     val picture = loaded?.picture
     if (loaded == null) return Box(Modifier.fillMaxWidth().height(180.dp))
     // Its own shape, so that the corners are the picture's.
@@ -92,16 +106,19 @@ private const val LONGEST = 1200
 private suspend fun open(context: Context, a: Attachment) {
   try {
     if (a.kind == AttachmentKind.File && a.type != "application/pdf" && !a.type.endsWith("calendar")) throw ActivityNotFoundException()
+    val from = Cloud.file(context, a)
     val file = withContext(Dispatchers.IO) {
       val ending = MimeTypeMap.getSingleton().getExtensionFromMimeType(a.type) ?: "bin"
       MmsFiles.new(context, "${a.kind.one}.$ending").also { f ->
-        context.contentResolver.openInputStream(Uri.parse(a.uri))!!.use { from -> f.outputStream().use { from.copyTo(it) } }
+        context.contentResolver.openInputStream(from)!!.use { data -> f.outputStream().use { data.copyTo(it) } }
       }
     }
     context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(MmsFiles.uri(context, file), a.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
   } catch (e: ActivityNotFoundException) {
     Toast.makeText(context, "No app here opens this kind of file", Toast.LENGTH_LONG).show()
-  } catch (e: java.io.IOException) {
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
     Toast.makeText(context, "Couldn't open it: ${e.message}", Toast.LENGTH_LONG).show()
   }
 }

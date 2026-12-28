@@ -23,16 +23,18 @@ import app.coco.messenger.data.contactName
 /** "14:05" today, "Dec 16" this year, "Dec 16, 2025" before that (core:common CocoTime). */
 fun formatTime(context: Context, millis: Long): String = CocoTime.short(context, millis)
 
-/** Who a new message goes to (a number, or a contact found by name), and its text. */
+/** Who a new message goes to (numbers, or contacts found by name; several with commas between), and its text. */
 @Composable
 fun MessageFields(to: String, onTo: (String) -> Unit, body: String, onBody: (String) -> Unit) {
   val context = LocalContext.current
   val name = contactName(to.trim())
   var found by remember { mutableStateOf(emptyList<FilterContact>()) }
   var chosen by rememberSaveable { mutableStateOf(to) }
+  // The one being written: those before it stay.
+  val last = to.substringAfterLast(',').trim()
   LaunchedEffect(to) {
-    found = if (to.isBlank() || to == chosen) emptyList()
-    else contactSuggestions(context.applicationContext, to.trim()).filter { canReceive(it.value) && it.value != to.trim() }.take(5)
+    found = if (last.isBlank() || to == chosen) emptyList()
+    else contactSuggestions(context.applicationContext, last).filter { canReceive(it.value) && it.value != last }.take(5)
   }
   CocoTextField(
     value = to,
@@ -46,7 +48,11 @@ fun MessageFields(to: String, onTo: (String) -> Unit, body: String, onBody: (Str
     CocoListRow(
       title = c.name,
       time = "",
-      onClick = { chosen = c.value; onTo(c.value) },
+      onClick = {
+        val before = to.substringBeforeLast(',', "")
+        chosen = if (before.isEmpty()) c.value else "$before, ${c.value}"
+        onTo(chosen)
+      },
       snippet = c.value.takeIf { it != c.name },
       wrap = true,
     )

@@ -1,5 +1,6 @@
 package app.coco.messenger.cloud
 
+import app.coco.messenger.data.Attachment
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -22,6 +23,21 @@ class ResentTest {
   @Test fun aFailedPictureStays_untilItIsSentItself() {
     assertEquals(listOf("d:-1", "d:-2"), shown(listOf(message("d:-1", "", 1, "failed"), message("d:-2", "", 2, "sent"))))
     assertEquals(listOf("d:1", "d:-2"), shown(listOf(message("d:1", "Picture", 1, "failed"), message("d:-2", "Picture", 2, "sent"))))
+  }
+
+  @Test fun aFailedPictureOfTheWeb_isShownOnce_asItsPhoneHasIt() {
+    val picture = listOf(Attachment("image/png", id = "x"))
+    val waiting = PendingSend("p", "hi", "failed", createdAt = 1_500, attachments = picture)
+    assertEquals(listOf("d:-1"), shown(listOf(message("d:-1", "Picture\nhi", 1_000, "failed")), listOf(waiting)))
+    assertEquals(listOf("d:-1", "p"), shown(listOf(message("d:-1", "Picture\nyo", 2_000, "failed")), listOf(waiting)))
+    assertEquals(listOf("d:-1"), shown(listOf(message("d:-1", "to a group", 2_000, "failed")), listOf(waiting.copy(body = "to a group", attachments = emptyList()))))
+  }
+
+  @Test fun anMmsShowsWhatWasWritten_withoutTheLineAboutItsPictures() {
+    val m = message("d:-1", "2 pictures\nhi\nyou", 1, "sent")
+    assertEquals("2 pictures\nhi\nyou", m.text)
+    assertEquals("hi\nyou", m.copy(attachments = List(2) { Attachment("image/png", id = "$it") }).text)
+    assertEquals("", m.copy(body = "Picture", attachments = listOf(Attachment("image/png", id = "x"))).text)
   }
 
   @Test fun everythingElseStays() {

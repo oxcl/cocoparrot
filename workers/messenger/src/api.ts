@@ -5,6 +5,7 @@ import { connectLive } from "@coco/live";
 import { intParam as int, jsonErrorHandler, readJsonObject } from "@coco/worker-kit";
 import { Hono, type Context } from "hono";
 import { createKey, createUser, listDevices, listKeys, listUsers, removeDevice, revokeKey, updateLine, updateUser } from "./admin";
+import { download, readFile, uploadPicture } from "./attachments";
 import { APP, PERMS, principalFor, type Principal } from "./auth";
 import {
 	ApiError,
@@ -151,8 +152,12 @@ api.post("/messages/action", async (c) => {
 	return c.json(await messageAction(c.env, c.executionCtx, c.var.p, b.ids.map(String), action));
 });
 
+/** A picture for the next /send, as the body: { id }. */
+api.post("/attachments", async (c) => c.json(await uploadPicture(c.env, c.var.p, await readFile(c)), 201));
+api.get("/attachments/:id", async (c) => download(c.env, c.var.p, c.req.param("id")));
+
 api.post("/send", async (c) => {
-	const b = await body<{ line?: number; to?: string; body?: string; clientId?: string }>(c);
+	const b = await body<{ line?: number; to?: string; body?: string; clientId?: string; attachments?: unknown }>(c);
 	const r = await send(c.env, c.executionCtx, c.var.p, b);
 	return c.json(r, "duplicate" in r ? 200 : 202);
 });

@@ -20,7 +20,8 @@ import { Hono, type Context } from "hono";
 import type { Child } from "hono/jsx";
 import type { View } from "../core";
 import { ApiError, conversations, listLines, saveDraft, send, setConversationFlag, setState, thread, views, type Conversation } from "../core";
-import { canReceive, groupOf } from "../lib";
+import { MAX_PICTURES, uploadPicture, type Attachment } from "../attachments";
+import { canAnswer } from "../lib";
 import { aiValues, pageOf, runAiSearch, streamOf } from "./ai";
 import { AppPage, requireLogin, type WebEnv } from "./layout";
 import { convHref, convPath, listHref, listParams, listRef, query, timeZone, wire, type ListRef } from "./list";
@@ -248,7 +249,7 @@ function Conversation({ t, list, line }: { t: Awaited<ReturnType<typeof thread>>
 					{t.messages.map((m) => (
 						<div class={`msg ${m.fromMe ? "out" : "in"}${m.status === "failed" ? " failed" : ""}`}>
 							{m.sender && !m.fromMe && <div class="muted small">{m.sender}</div>}
-							<div dir="auto">{m.body}</div>
+							<Content body={m.body} files={m.attachments} named />
 							<footer class={m.status === "failed" ? "error" : undefined}>
 								{m.status === "failed" && "Not sent · "}
 								<Time ms={m.date} />
@@ -257,7 +258,7 @@ function Conversation({ t, list, line }: { t: Awaited<ReturnType<typeof thread>>
 					))}
 					{t.pending.map((o) => (
 						<div class={`msg out ${o.status === "failed" ? "failed" : "waiting"}`}>
-							<div dir="auto">{o.body}</div>
+							<Content body={o.body} files={o.attachments} />
 							<footer class={o.status === "failed" ? "error" : undefined}>
 								{o.status === "failed" ? `Failed: ${o.error ?? "unknown error"}` : `${o.status}…`}
 							</footer>
@@ -265,12 +266,10 @@ function Conversation({ t, list, line }: { t: Awaited<ReturnType<typeof thread>>
 					))}
 				</div>
 			</div>
-			{!canReceive(conv.address) ? (
-				<p class="composer muted">
-					{groupOf(conv.address) ? "You can read this group, but not answer it yet." : `${conv.address} is a sender name, not a phone number, so it can't get replies.`}
-				</p>
+			{!canAnswer(conv.address) ? (
+				<p class="composer muted">{conv.address} is a sender name, not a phone number, so it can't get replies.</p>
 			) : conv.canSend ? (
-				<form method="post" action={`/send${back}`} class="composer">
+				<form method="post" action={`/send${back}`} class="composer" enctype="multipart/form-data">
 					<input type="hidden" name="line" value={String(conv.lineId)} />
 					<input type="hidden" name="to" value={conv.address} />
 					<textarea
@@ -280,10 +279,10 @@ function Conversation({ t, list, line }: { t: Awaited<ReturnType<typeof thread>>
 						aria-label="Message"
 						placeholder={conv.lineOnline ? "Message" : "Message (this phone is offline; it sends when it's back)"}
 						dir="auto"
-						required
 					>
 						{conv.draft ?? ""}
 					</textarea>
+					<Pictures />
 					<SendButtons />
 				</form>
 			) : (
@@ -292,6 +291,49 @@ function Conversation({ t, list, line }: { t: Awaited<ReturnType<typeof thread>>
 		</>
 	);
 }
+
+/** A message's pictures and other files above its text. `named`: the text's first line says what they are, for where only text fits. */
+function Content({ body, files = [], named }: { body: string; files?: Attachment[]; named?: boolean }) {
+	const text = named && files.length ? body.split("\n").slice(1).join("\n") : body;
+	return (
+		<>
+			{files.map((a) => (
+				<File a={a} />
+			))}
+			{text && <div dir="auto">{text}</div>}
+		</>
+	);
+}
+
+const KINDS: [RegExp, string][] = [
+	[/^image\//, "Picture"],
+	[/^video\//, "Video"],
+	[/^audio\/|^application\/ogg$/, "Audio"],
+	[/vcard$/, "Contact"],
+];
+
+function File({ a }: { a: Attachment }) {
+	const kind = KINDS.find(([type]) => type.test(a.type))?.[1] ?? "File";
+	const href = `/api/v1/attachments/${a.id}`;
+	if (a.state !== "stored") return <div class="muted small">{a.state === "waiting" ? `${kind}: still coming from the phone…` : `${kind}: only on the phone`}</div>;
+	return /^image\/(jpeg|png|gif|webp)$/.test(a.type) ? (
+		<a href={href} target="_blank" rel="noopener">
+			<img class="picture" src={href} alt={kind} loading="lazy" />
+		</a>
+	) : (
+		<a href={href} download>
+			{kind}
+		</a>
+	);
+}
+
+const Pictures = () => (
+	<label class="btn files">
+		<Icon name="attach" />
+		<output>Pictures</output>
+		<input class="sr-only" type="file" name="pictures" multiple accept="image/jpeg,image/png,image/webp,image/gif" aria-label="Pictures" />
+	</label>
+);
 
 /** Send comes first: Enter in the number field presses the first button of the form. */
 const SendButtons = () => (
@@ -334,7 +376,7 @@ mailbox.get("/compose", requireLogin, async (c) => {
 	const to = c.req.query("to");
 	const list: ListRef = { view: c.req.query("view") || "inbox", q: "", filters: NO_FILTERS };
 	const form = (
-		<form method="post" action="/send" class="stack">
+		<form method="post" action="/send" class="stack" enctype="multipart/form-data">
 			<Field label="From">
 				<select class="input" name="line" required>
 					{lines.map((l) => (
@@ -346,13 +388,16 @@ mailbox.get("/compose", requireLogin, async (c) => {
 				</select>
 			</Field>
 			<Field label="To">
-				<input class="input" name="to" type="tel" placeholder="Phone number" value={to} required autofocus={!to} />
+				<input class="input" name="to" placeholder="Phone number, or several with commas" value={to} required autofocus={!to} />
 			</Field>
 			<Field label="Message">
-				<textarea class="input" name="body" required rows={5} dir="auto" autofocus={!!to}>
+				<textarea class="input" name="body" rows={5} dir="auto" autofocus={!!to}>
 					{c.req.query("body") ?? ""}
 				</textarea>
 			</Field>
+			<div>
+				<Pictures />
+			</div>
 			<div class="actions">
 				<SendButtons />
 			</div>
@@ -372,15 +417,20 @@ mailbox.get("/compose", requireLogin, async (c) => {
 	);
 });
 
-/** Queue an SMS for the phone that owns the line (woken by a push), or save it as a draft. */
+/** Queue a message for the phone that owns the line (woken by a push), or save it as a draft. */
 mailbox.post("/send", requireLogin, async (c) => {
-	const form = await c.req.parseBody();
+	if (Number(c.req.header("content-length")) > 30 * 1024 * 1024) throw new ApiError(413, "Those pictures are too large together. Send fewer at once.");
+	const form = await c.req.parseBody({ all: true });
 	const input = { line: Number(form.line) || undefined, to: String(form.to ?? ""), body: String(form.body ?? "") };
 	if (form.action === "draft") {
 		await saveDraft(c.env, c.executionCtx, c.var.p, input);
 		return c.redirect("/v/drafts");
 	}
-	const r = await send(c.env, c.executionCtx, c.var.p, input);
+	const files = [form.pictures].flat().filter((f): f is globalThis.File => typeof f === "object" && f.size > 0);
+	if (files.length > MAX_PICTURES) throw new ApiError(400, `At most ${MAX_PICTURES} pictures in one message`);
+	const attachments: string[] = [];
+	for (const f of files) attachments.push((await uploadPicture(c.env, c.var.p, new Uint8Array(await f.arrayBuffer()))).id);
+	const r = await send(c.env, c.executionCtx, c.var.p, { ...input, attachments });
 	const [lineId, ...key] = r.conversation.split(":");
 	return c.redirect(convHref({ lineId: Number(lineId), addressKey: key.join(":") }, pageList(c)));
 });

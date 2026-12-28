@@ -720,7 +720,9 @@ describe("MMS", () => {
 		expect(t.messages.map((m: any) => m.sender)).toEqual([`+1${one}`, two]);
 		expect((await threadOf(a.token, a.lineId, one)).data.messages[0]).not.toHaveProperty("sender");
 		const send = await v1(a.token, "/send", { method: "POST", body: { line: a.lineId, to: t.conversation.address, body: "Hi" } });
-		expect(send).toMatchObject({ status: 400, data: { error: expect.stringContaining("Groups") } });
+		expect(send).toMatchObject({ status: 202, data: { conversation: `${a.lineId}:${key}` } });
+		const { items } = await (await device(a.token, "/outbox")).json<{ items: any[] }>();
+		expect(items).toMatchObject([{ body: "Hi", address: `${two}, ${one}`, attachments: [] }]);
 		const trash = await v1(a.token, "/messages/action", { method: "POST", body: { ids: [t.messages[1].id], action: "trash" } });
 		expect(trash.data).toEqual({ changed: 1 });
 	});

@@ -9,7 +9,8 @@ import { TINT_COUNT } from "./theme";
  *   data-confirm="…"         on a submit button: asks first (data-confirm-action names the button that goes ahead)
  *   data-live (with an id)   kept up to date by re-reading the page when something changes (`Page`'s `live`: the body's
  *                            data-changes and data-since); what is typed elsewhere stays
- *   data-scroll-end          starts scrolled to its end, and stays there as data-live content inside it grows
+ *   data-scroll-end          starts scrolled to its end, and stays there as data-live content or a picture inside it grows
+ *   label.files              a button that picks files: its <output> says how many are chosen
  *   data-close               the link Escape follows, unless something typed on the page would be lost
  *   data-agent               on a POST form: runs the agentic search here, showing its steps, into #results
  *   data-normal              the link back from AI results to the list's own
@@ -251,6 +252,26 @@ async function refresh() {
 	}
 	return done;
 }
+
+// A picture that has loaded takes more room than before: whoever was at the end stays there.
+const tops = new WeakMap();
+const away = new WeakSet();
+document.addEventListener("scroll", (e) => {
+	const s = e.target;
+	if (!s.matches?.("[data-scroll-end]")) return;
+	if (s.scrollHeight - s.scrollTop - s.clientHeight < 40) away.delete(s);
+	else if (s.scrollTop < (tops.get(s) ?? 0)) away.add(s);
+	tops.set(s, s.scrollTop);
+}, true);
+document.addEventListener("load", (e) => {
+	const s = e.target.closest?.("[data-scroll-end]");
+	if (s && !away.has(s)) s.scrollTop = s.scrollHeight;
+}, true);
+
+document.addEventListener("change", (e) => {
+	const said = e.target.closest(".files")?.querySelector("output");
+	if (said) said.value = e.target.files.length ? e.target.files.length + " chosen" : said.defaultValue;
+});
 
 // ---------- A day in both calendars ----------
 

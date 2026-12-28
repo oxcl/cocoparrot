@@ -24,7 +24,7 @@ import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoPeekActivity
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.ThreadResponse
-import app.coco.messenger.cloud.canReceive
+import app.coco.messenger.cloud.canAnswer
 import app.coco.messenger.notify.SmsRef
 import app.coco.messenger.ui.screens.Bubble
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 class PeekActivity : CocoPeekActivity() {
   override val brand: CocoBrand = MessengerBrand
 
-  override fun canReply(item: CocoItem) = canReceive(SmsRef.of(this, item).address)
+  override fun canReply(item: CocoItem) = canAnswer(SmsRef.of(this, item).address)
 
   @Composable
   override fun ColumnScope.Body(item: CocoItem) {
@@ -69,7 +69,7 @@ private fun ConversationTail(r: SmsRef, item: CocoItem) {
   fun withNotified(list: List<TailMessage>): List<TailMessage> =
     if (list.any { it.id == notified.id || (it.date == notified.date && it.body == notified.body) }) list
     else (list + notified).sortedBy { it.date }
-  fun fromCloud(t: ThreadResponse?) = t?.messages?.map { TailMessage(it.id, it.body, it.date, it.fromMe, it.sender, it.attachments, it.fetch) }
+  fun fromCloud(t: ThreadResponse?) = t?.messages?.map { TailMessage(it.id, it.text, it.date, it.fromMe, it.sender, it.attachments, it.fetch) }
 
   var messages by remember(item) {
     mutableStateOf(withNotified(fromCloud(Cloud.memorySnapshot(r.line, r.addressKey)).orEmpty()))

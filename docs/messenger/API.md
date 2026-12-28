@@ -104,7 +104,7 @@ Response:
 A **conversation** is identified by `(lineId, addressKey)`. The same contact texting two of your SIMs makes two
 conversations. `addressKey` normalizes formatting: phone numbers keep their last 10 digits, so `+1 (555) 123-4567` and
 `5551234567` are the same conversation. Sender names like `Google` are lower-cased. A **group** (an MMS to several people) has
-their numbers with commas between as its `address` and, sorted, as its `addressKey`; it can be read, not answered yet (`400`).
+their numbers with commas between as its `address` and, sorted, as its `addressKey`; a message to it goes out as an MMS.
 
 ### `GET /conversations/:lineId/:addressKey?before=MS&limit=N&view=trash`
 ```
@@ -116,7 +116,9 @@ their numbers with commas between as its `address` and, sorted, as its `addressK
 ```
 Messages are oldest first, up to `limit` (≤ 500, default 100). Page backwards with `before=<date of the first message>`.
 **Reading does not mark anything read.** Call `state` with `{read: true}`. A message `id` is `"<deviceId>:<localId>"`.
-An MMS has a negative `localId`; its pictures stay on the phone, and its `body` says so ("Picture"). `sender` is who wrote it, in a group.
+An MMS has a negative `localId`; its `body` starts with a line that says what is in it ("Picture"),
+and `attachments: [{ id, type, name, size, state }]` are the files: `GET /attachments/:id` when `state` is `stored`; `waiting` means that the
+phone hasn't brought it yet, `gone` that only the phone has it. A message in `pending` has them too, and its `body` is only the text. `sender` is who wrote it, in a group.
 
 ### `GET /lines`
 Lines you can read: `{ lines: [{ id, name, number, carrier, slot, subId, deviceId, deviceName, online, lastSeenAt, perms }] }`.
@@ -193,7 +195,7 @@ Deleting moves a conversation to Trash and deletes it from the phone's SMS store
 
 ### Send
 ```
-POST /send   { "line": 3, "to": "+15551234567", "body": "Hi", "clientId": "<optional, your own unique id>" }
+POST /send   { "line": 3, "to": "+15551234567", "body": "Hi", "clientId": "<optional, your own unique id>", "attachments": ["<optional, picture ids>"] }
 → 202 { id, status: "pending", lineId, conversation, lineOnline }
 ```
 The message is queued for the phone that owns `line`, and that phone is woken by push. Poll `GET /outbox/:id` →
@@ -207,9 +209,13 @@ has sent it, it also appears in the conversation as a normal message.
 - `line` may be omitted when you can send on exactly one line, or when exactly one of your sendable lines already has
   a conversation with `to`.
 - Sending marks the conversation read for you and clears your draft.
-- Only numbers can receive SMS: a sender name (`Google`, `Team`) can't, and sending to one fails on the phone. The apps and
-  the web show no composer and no Reply there.
-- Plain text only, ≤ 5000 characters; the phone splits it into SMS parts.
+- A sender name (`Google`, `Team`) can't be answered, and sending to one fails on the phone. The apps and the web show no
+  composer and no Reply there.
+- Plain text, ≤ 5000 characters; the phone splits it into SMS parts. It goes out as an MMS when `to` is a group (numbers with
+  commas between) or there are pictures.
+- **Pictures**: `POST /attachments` with the file as the body (JPEG, PNG, GIF or WebP, ≤ 10 MB) → `201 { id, type, size }`; then up to
+  5 of those ids as `attachments`, with or without a `body`. The phone makes them as small as its network wants. A picture that
+  isn't sent within a day is deleted.
 
 ## 4. Administration
 
@@ -267,6 +273,12 @@ The messages:
 - `kind: "sync", app: "sms"`: something changed elsewhere: pull `GET /changes` (your feed, a line's spam/trash) and
   claim this phone's outbox (`GET /api/device/outbox`: a message waits to be sent through one of its SIMs).
 
+### Files of MMS
+
+A phone uploads its messages with `attachments: [{ type, name }]`, then asks `GET /api/device/attachments` which files the server
+wants (`{ wanted: [{ id, localId, n }] }`, newest first, 50 at a time) and brings each with `PUT /api/device/attachments/:id`, or says with `DELETE`
+that it can't. The pictures of an outbox item are at `GET /api/device/attachments/:id`, for the phone that is to send it.
+
 ### The phone's own connection
 
 `GET /api/device/push/socket`, a WebSocket upgrade with the phone's Bearer token (sent only when it opens: a connection
@@ -287,7 +299,7 @@ transport isn't `socket` (register it first), `426` when it isn't an upgrade.
 
 ## 6. Planned
 - Webhooks / a live event stream for agents, instead of polling `/changes`.
-- An agent-perspective `GET /conversations?view=inbox&unread=1` shortcut, and sending pictures through the server.
+- An agent-perspective `GET /conversations?view=inbox&unread=1` shortcut.
 
 ## Phone-only endpoints (`/api/device`, Coco Auth access token)
 

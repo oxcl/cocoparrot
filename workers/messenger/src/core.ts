@@ -1,3 +1,4 @@
+import { attachmentsOf, picturesFor, type Attachment } from "./attachments";
 import { can, OWNER_ID, permsFor, readableClause, type Perms, type Principal } from "./auth";
 import { HttpError } from "@coco/worker-kit";
 import { addressKey, groupOf, now, ONLINE_MS, type AppEnv, type Waiter } from "./lib";
@@ -8,7 +9,7 @@ import { phonesThatCanRead, showLines, showUser, tellLine, tellUser } from "./te
 
 /** An error the API answers as `{ error: message }` with `status` (see jsonErrorHandler in @coco/worker-kit). */
 export class ApiError extends HttpError {
-	constructor(status: 400 | 403 | 404 | 409 | 413, message: string) {
+	constructor(status: 400 | 403 | 404 | 409 | 413 | 415 | 429, message: string) {
 		super(status, message);
 	}
 }
@@ -305,6 +306,8 @@ export interface Message {
 	status: "received" | "sent" | "sending" | "failed";
 	spam: boolean;
 	trashed: boolean;
+	/** An MMS's pictures and other files. `body` names them on its first line, for where only text fits. */
+	attachments?: Attachment[];
 }
 
 const statusOf = (type: number): Message["status"] =>
@@ -369,6 +372,10 @@ export async function thread(
 			hasMore = older.length > 0;
 		} else results = results.slice(0, limit);
 	}
+	const [files, sending] = await Promise.all([
+		attachmentsOf(env, "message", results.filter((m) => m.local_id < 0).map((m) => `${m.device_id}:${m.local_id}`)), // MMS have negative ids
+		attachmentsOf(env, "outbox", pending.results.map((o) => o.id)),
+	]);
 	const messages: Message[] = results
 		.slice()
 		.reverse()
@@ -382,6 +389,7 @@ export async function thread(
 			status: statusOf(m.type),
 			spam: m.spam === 1,
 			trashed: m.deleted === 1,
+			attachments: files.get(`${m.device_id}:${m.local_id}`),
 		}));
 	// The whole conversation's unread count (as in the lists), not just this page's.
 	const unread = last?.unread ?? 0;
@@ -410,6 +418,7 @@ export async function thread(
 			status: o.status,
 			error: o.error,
 			createdAt: o.created_at,
+			attachments: sending.get(o.id),
 		})),
 		hasMore,
 	};
@@ -560,18 +569,21 @@ export async function send(
 	env: AppEnv,
 	ctx: Waiter,
 	p: Principal,
-	input: { line?: number; to?: string; body?: string; clientId?: string },
+	input: { line?: number; to?: string; body?: string; clientId?: string; attachments?: unknown },
 ) {
 	const clientId = typeof input.clientId === "string" && input.clientId ? input.clientId.slice(0, 100) : null;
 	if (clientId) {
 		const prev = await sentBefore(env, p, clientId);
 		if (prev) return prev;
 	}
-	const to = input.to?.trim();
-	const body = input.body?.trim();
-	if (!to || !body) throw new ApiError(400, "Expected { line, to, body }");
+	// A group's address, however it was written, is its people with commas between.
+	const people = groupOf(input.to ?? "");
+	const to = people ? people.join(", ") : input.to?.trim();
+	const body = input.body?.trim() ?? "";
+	const id = crypto.randomUUID();
+	const pictures = await picturesFor(env, p, input.attachments, id);
+	if (!to || !(body || pictures.length)) throw new ApiError(400, "Expected { line, to, body } or { line, to, attachments }");
 	if (body.length > 5000) throw new ApiError(413, "Message too long");
-	if (groupOf(to)) throw new ApiError(400, "Groups can be read, but not answered yet");
 	const key = addressKey(to);
 	const lines = (await listLines(env, p)).filter((l) => l.perms.send);
 	let lineId = input.line;
@@ -594,7 +606,6 @@ export async function send(
 		if (can(p, Number(lineId), "read")) throw new ApiError(403, "Needs the send permission on this line");
 		throw new ApiError(404, "No such line");
 	}
-	const id = crypto.randomUUID();
 	const t = now();
 	try {
 		await env.DB.batch([
@@ -602,6 +613,7 @@ export async function send(
 				`INSERT INTO outbox (id, address, address_key, body, status, line_id, user_id, client_id, created_at, updated_at)
 				 VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
 			).bind(id, to, key, body, line.id, p.user.id, clientId, t, t),
+			...pictures,
 			env.DB.prepare("DELETE FROM drafts WHERE user_id = ? AND line_id IN (0, ?) AND address_key = ?").bind(p.user.id, line.id, key),
 		]);
 	} catch (e) {

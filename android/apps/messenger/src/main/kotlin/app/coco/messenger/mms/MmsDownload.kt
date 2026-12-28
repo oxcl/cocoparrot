@@ -189,6 +189,13 @@ class MmsFiles : FileProvider() {
 
     fun named(context: Context, name: String) = File(dir(context), File(name).name)
 
+    /** Where the file [id] of the server is kept. */
+    fun kept(context: Context, id: String) = named(context, KEPT + id)
+
+    fun forgetKept(context: Context) = dir(context).listFiles()?.filter { it.name.startsWith(KEPT) }?.forEach { it.delete() }
+
+    private const val KEPT = "server-"
+
     fun uri(context: Context, file: File): Uri = getUriForFile(context, "${context.packageName}.mms", file)
   }
 }

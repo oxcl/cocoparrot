@@ -3,6 +3,7 @@ import { endLive } from "@coco/live";
 import { connectSocket, parsePushRegistration, TRANSPORTS } from "@coco/push";
 import { readJsonObject } from "@coco/worker-kit";
 import { Hono } from "hono";
+import { attachmentsOf, bring, downloadToSend, forgetSent, keepAttachments, readFile, sentAs, wanted } from "./attachments";
 import { APP, principalFor, type Principal } from "./auth";
 import { markReadUpTo, notifyIncoming } from "./core";
 import { addressKey, now, type AppEnv } from "./lib";
@@ -23,6 +24,8 @@ export interface UploadedMessage {
 	type: number;
 	date: number;
 	read?: boolean;
+	/** What an MMS has besides its text: [{ type, name }]. The files come after (PUT /attachments/:id). */
+	attachments?: unknown;
 }
 
 export interface UploadedLine {
@@ -299,6 +302,8 @@ deviceApi.post("/messages", async (c) => {
 			}),
 		]);
 
+		const files = await keepAttachments(c.env, deviceId, valid);
+
 		// What this phone has just shown as read is read for its user (never moves the mark backwards). Only *new* reads
 		// count: a message the server already knew as read (a re-upload of the phone's store) must not undo a
 		// "mark unread" done elsewhere since.
@@ -308,12 +313,12 @@ deviceApi.post("/messages", async (c) => {
 		const forOthers = new Set<string>();
 		if (newSent.length) {
 			const { results: outbox } = await c.env.DB.prepare(
-				`SELECT line_id, address_key, body FROM outbox WHERE device_id = ? AND user_id <> ?
+				`SELECT line_id, address_key, body, (SELECT COUNT(*) FROM attachments a WHERE a.outbox_id = outbox.id) AS pictures FROM outbox WHERE device_id = ? AND user_id <> ?
 				 AND address_key IN (SELECT value FROM json_each(?))`,
 			)
 				.bind(deviceId, p.user.id, JSON.stringify([...new Set(newSent.map((m) => m.key))]))
-				.all<{ line_id: number | null; address_key: string; body: string }>();
-			for (const o of outbox) forOthers.add(JSON.stringify([o.line_id, o.address_key, o.body.trim()]));
+				.all<{ line_id: number | null; address_key: string; body: string; pictures: number }>();
+			for (const o of outbox) forOthers.add(JSON.stringify([o.line_id, o.address_key, sentAs(o.pictures, o.body)]));
 		}
 		const readUpTo = new Map<string, number>();
 		for (const m of rows) {
@@ -340,7 +345,7 @@ deviceApi.post("/messages", async (c) => {
 			const old = known.get(m.localId);
 			return !old || old.line_id !== m.lineId || old.address_key !== m.key || old.body !== (m.body ?? "") || old.type !== m.type || old.date !== m.date;
 		});
-		c.executionCtx.waitUntil(showLines(c.env, differs.flatMap((m) => [m.lineId, known.get(m.localId)?.line_id ?? m.lineId])));
+		c.executionCtx.waitUntil(showLines(c.env, (files ? rows : differs).flatMap((m) => [m.lineId, known.get(m.localId)?.line_id ?? m.lineId])));
 
 		// New incoming messages: tell the other phones.
 		const fresh = rows.filter((m) => m.type === 1 && !m.read && !known.has(m.localId) && t - m.date < NOTIFY_WINDOW_MS);
@@ -359,6 +364,28 @@ deviceApi.post("/messages", async (c) => {
 	}
 	return c.json({ accepted: valid.length, rejected: messages.length - valid.length });
 });
+
+// ---------- Pictures and other files of MMS ----------
+
+/** What the server doesn't have yet of this phone's messages: { wanted: [{ id, localId, n }] }, 50 at a time. */
+deviceApi.get("/attachments", async (c) => c.json({ wanted: await wanted(c.env, c.var.deviceId) }));
+
+/** The file itself, as the body. */
+deviceApi.put("/attachments/:id", async (c) => {
+	const line = await bring(c.env, c.var.deviceId, c.req.param("id"), await readFile(c));
+	if (line !== null) c.executionCtx.waitUntil(showLines(c.env, [line]));
+	return c.json({ ok: true });
+});
+
+/** The phone can't bring it (any more). */
+deviceApi.delete("/attachments/:id", async (c) => {
+	const line = await bring(c.env, c.var.deviceId, c.req.param("id"), null);
+	if (line !== null) c.executionCtx.waitUntil(showLines(c.env, [line]));
+	return c.json({ ok: true });
+});
+
+/** A picture of a message this phone is to send. */
+deviceApi.get("/attachments/:id", async (c) => downloadToSend(c.env, c.var.deviceId, c.req.param("id")));
 
 // ---------- Outbox ----------
 
@@ -389,8 +416,9 @@ deviceApi.get("/outbox", async (c) => {
 	c.executionCtx.waitUntil(showLines(c.env, [...(gaveUp.results as { lineId: number }[]), ...results].map((r) => r.lineId)));
 	const subs = new Map((await deviceLines(c.env, deviceId)).map((l) => [l.id, l.sub_id]));
 	results.sort((a, b) => a.createdAt - b.createdAt);
+	const pictures = await attachmentsOf(c.env, "outbox", results.map((r) => r.id));
 	return c.json({
-		items: results.map((r) => ({ ...r, subId: subs.get(r.lineId) ?? -1 })),
+		items: results.map((r) => ({ ...r, subId: subs.get(r.lineId) ?? -1, attachments: pictures.get(r.id) ?? [] })),
 	});
 });
 
@@ -402,6 +430,7 @@ deviceApi.post("/outbox/:id", async (c) => {
 	const item = await c.env.DB.prepare("UPDATE outbox SET status = ?, error = ?, updated_at = ? WHERE id = ? AND device_id = ? RETURNING line_id")
 		.bind(body.status, body.error?.slice(0, 500) ?? null, now(), c.req.param("id"), c.var.deviceId)
 		.first<{ line_id: number }>();
+	if (item && body.status === "sent") await forgetSent(c.env, c.req.param("id"));
 	if (item) c.executionCtx.waitUntil(showLines(c.env, [item.line_id]));
 	return c.json({ ok: true });
 });

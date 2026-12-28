@@ -1,6 +1,7 @@
 // Administration. Identity (creating people and agents, passwords, disabling, API keys) belongs to Coco Auth and is
 // done through its RPC with the caller's identity as the actor (Coco Auth re-checks that it is the owner); messenger
 // keeps only its own permissions (grants per line) and the local user rows. docs/messenger/API.md §4.
+import { nothingMoreFrom } from "./attachments";
 import { isAuthError, type AuthError, type PublicUser } from "@coco/auth-sdk";
 import { endLive } from "@coco/live";
 import type { PushTransport } from "@coco/push";
@@ -315,6 +316,7 @@ export async function removeDevice(env: AppEnv, ctx: Waiter, p: Principal, id: s
 			`UPDATE outbox SET status = 'failed', error = 'The phone for this line was disconnected', updated_at = ?
 			 WHERE status IN ('pending', 'sending') AND line_id IN (SELECT id FROM lines WHERE device_id = ?)`,
 		).bind(t, id),
+		nothingMoreFrom(env, id),
 	]);
 	await endPushOf(env, phone);
 	if (phone.session_id) await endLive(env, phone.user_id, phone.session_id);

@@ -27,12 +27,11 @@ import app.coco.messenger.cloud.CloudConfig
 import app.coco.messenger.cloud.SimLines
 import app.coco.messenger.cloud.StateRequest
 import app.coco.messenger.cloud.addressKey
-import app.coco.messenger.cloud.canReceive
+import app.coco.messenger.cloud.canAnswer
 import app.coco.messenger.cloud.conversationId
 import app.coco.messenger.data.Contacts
 import app.coco.messenger.data.PHONE
 import app.coco.messenger.data.SmsMessage
-import app.coco.messenger.sms.SmsSender
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -63,7 +62,7 @@ object MessengerItems {
         peek = PeekActivity::class.java,
         color = MessengerBrand.notificationColor,
         conversation = true,
-        canReply = { canReceive(it.dataString("address") ?: it.who) },
+        canReply = { canAnswer(it.dataString("address") ?: it.who) },
       ),
     )
     CocoNotifier.channel(context, CHANNEL_SYNC, context.getString(R.string.channel_sync), NotificationManager.IMPORTANCE_MIN)
@@ -193,7 +192,7 @@ object MessengerItemActions : ItemActions {
         // Remembered in the chat ("Remember my choice"): the reply goes out translated as well.
         val body = if (!Cloud.registered.value) typed
         else replyText(typed, Cloud.api(context).translate, Cloud.translation, Cloud.sentTranslations, "sms:${r.addressKey}")
-        if (r.local) SmsSender.send(context, r.address, body, subId = r.subId)
+        if (r.local) Cloud.sendHere(context, r.address, body, emptyList(), r.subId)
         else Cloud.sendLater(context, r.lineId, r.address, body)
         // Replying reads the whole conversation (the server does the same for a send through it).
         Cloud.setState(context, r.line, r.addressKey, StateRequest(read = true))

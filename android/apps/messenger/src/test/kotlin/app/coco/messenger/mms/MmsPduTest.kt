@@ -1,10 +1,12 @@
 package app.coco.messenger.mms
 
 import app.coco.messenger.data.Attachment
+import app.coco.messenger.data.mmsSummary
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -53,6 +55,15 @@ class MmsPduTest {
     assertEquals(listOf("smil.xml", "picture0.jpg", "text.txt"), m.parts.map { it.name })
     assertArrayEquals(jpeg, m.parts[1].data)
     assertEquals("Բարև 🌞", m.parts[2].text)
+  }
+
+  @Test fun writesTextToAGroup() {
+    val words = MmsPart("text/plain", "text.txt", ByteArray(0), "Hi all")
+    val page = MmsSender.smil(listOf(words))
+    assertTrue("a page although there is no picture", page.text!!.contains("<par dur=\"5000ms\"><text src=\"text.txt\""))
+    val m = MmsPdu.content(MmsPdu.request("T9", listOf("+15551234567", "+15557654321", "a@b.example"), listOf(page, words)).also { it[1] = 0x84.toByte() })
+    assertEquals(listOf("+15551234567", "+15557654321", "a@b.example"), m.to)
+    assertEquals("Hi all", m.parts[1].text)
   }
 
   @Test fun writesALargeOne() {
@@ -129,9 +140,9 @@ class MmsPduTest {
   }
 
   @Test fun saysInWordsWhatIsInIt() {
-    val picture = Attachment("content://mms/part/1", "image/jpeg")
+    val picture = Attachment("image/jpeg", "content://mms/part/1")
     assertEquals("Picture\nLook", mmsSummary(listOf(picture), "Look"))
-    assertEquals("2 pictures, Video", mmsSummary(listOf(picture, picture, Attachment("", "video/mp4")), ""))
+    assertEquals("2 pictures, Video", mmsSummary(listOf(picture, picture, Attachment("video/mp4")), ""))
     assertEquals("Hi all", mmsSummary(emptyList(), "Hi all"))
   }
 }

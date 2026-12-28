@@ -8,7 +8,9 @@ import app.coco.core.items.dataString
 import app.coco.core.network.CocoJson
 import app.coco.core.store.CocoStore
 import app.coco.messenger.notify.SMS_APP
+import app.coco.messenger.data.Attachment
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -110,6 +112,8 @@ fun CloudMessage.toCocoItem(c: ConversationInfo): CocoItem = CocoItem(
     put("address", c.address)
     put("type", type)
     put("status", status)
+    sender?.let { put("sender", it) }
+    if (attachments.isNotEmpty()) put("attachments", CocoJson.encodeToJsonElement(ATTACHMENTS, attachments))
   },
 )
 
@@ -123,4 +127,8 @@ fun CocoItem.toCloudMessage(): CloudMessage = CloudMessage(
   status = dataString("status") ?: if (fromMe) "sent" else "received",
   spam = false,
   trashed = false,
+  sender = dataString("sender"),
+  attachments = data["attachments"]?.let { CocoJson.decodeFromJsonElement(ATTACHMENTS, it) }.orEmpty(),
 )
+
+private val ATTACHMENTS = ListSerializer(Attachment.serializer())

@@ -17,8 +17,8 @@ class CloudConfig(private val kv: KeyValueStore) {
 
   /** Highest SMS row id already uploaded. */
   var lastUploadedId: Long by kv.long("lastUploadedId")
-  /** The same for MMS, whose ids are negative. */
-  var lastUploadedMmsId: Long by kv.long("lastUploadedMmsId")
+  /** The same for MMS, whose ids are negative, with what files they have. */
+  var lastUploadedMmsId: Long by kv.long(MMS)
   var lastSyncAt: Long by kv.long("lastSyncAt")
   var lastError: String? by kv.string("lastError")
 
@@ -51,7 +51,7 @@ class CloudConfig(private val kv: KeyValueStore) {
   fun saveRegistration(deviceId: String) = kv.edit {
     putString("deviceId", deviceId)
     putLong("lastUploadedId", 0) // upload the full history to this server
-    putLong("lastUploadedMmsId", 0)
+    putLong(MMS, 0)
     putLong("changesCursor", System.currentTimeMillis())
     putLong("linesRegisteredAt", 0)
     putBoolean("marksKept", false)
@@ -61,7 +61,11 @@ class CloudConfig(private val kv: KeyValueStore) {
   fun clearRegistration() = kv.edit {
     remove("deviceId", "ownLines")
     putLong("lastUploadedId", 0)
-    putLong("lastUploadedMmsId", 0)
+    putLong(MMS, 0)
     putLong("linesRegisteredAt", 0)
+  }
+
+  private companion object {
+    const val MMS = "lastMmsWithFiles"
   }
 }

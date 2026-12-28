@@ -101,12 +101,6 @@ fun SetUpPage(onboarding: Onboarding, onClose: () -> Unit) {
     sync.dismiss()
     onClose()
   }
-  // Signed in, OnboardingGate may have asked something in between: there is nothing left to do here.
-  val finished = remember { CocoAuth.account.isSignedIn }
-  if (finished) {
-    LaunchedEffect(Unit) { close() }
-    return
-  }
   BackHandler(onBack = ::close)
   SetUpServer(onboarding, sync, onBack = ::close, onDone = ::close)
 }

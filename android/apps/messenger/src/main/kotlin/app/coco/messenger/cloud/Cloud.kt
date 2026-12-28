@@ -2,6 +2,7 @@ package app.coco.messenger.cloud
 
 import android.content.Context
 import android.net.Uri
+import app.coco.messenger.data.Attachment
 import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
@@ -34,6 +35,8 @@ import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.data.toChatMessage
 import app.coco.messenger.notify.MessengerItems
 import app.coco.messenger.notify.SMS_APP
+import app.coco.messenger.mms.MmsFiles
+import app.coco.messenger.mms.MmsPictures
 import app.coco.messenger.mms.MmsSender
 import app.coco.messenger.sms.SmsSender
 import java.io.File
@@ -303,6 +306,7 @@ object Cloud {
   private fun clearCache(context: Context) {
     prefs(context).edit { clear() }
     ThreadCache.clear(context)
+    MmsFiles.forgetKept(context)
     _lines.value = emptyList()
   }
 
@@ -650,31 +654,56 @@ object Cloud {
 
   /**
    * Sends through [lineId]. A line on this phone sends straight from its SIM (works offline); a line on another phone
-   * goes through the server, which wakes that phone. [pictures] only go from this phone, as an MMS.
+   * goes through the server, which wakes that phone. [pictures], and everything to a group, go out as an MMS.
    */
   suspend fun send(context: Context, lineId: Int, address: String, body: String, pictures: List<Uri> = emptyList()) = withContext(Dispatchers.IO) {
-    require(canReceive(address)) { "$address isn't a phone number" }
+    require(canAnswer(address)) { "$address isn't a phone number" }
     val key = addressKey(address)
     if (isOwn(context, lineId)) {
       // Without lines to choose from: the SIM the conversation was on last.
       val subId = SimLines.subIdFor(context, lineId) ?: ownMessages(context, lineId, key).lastOrNull()?.subId ?: -1
-      if (pictures.isEmpty()) SmsSender.send(context, address, body, subId = subId) else MmsSender.send(context, address, body, pictures, subId)
+      sendHere(context, address, body, pictures, subId)
       // Sending means you've read it; the draft is done with.
       setState(context, lineId, key, StateRequest(read = true))
       saveDraft(context, lineId, address, "")
     } else {
-      require(pictures.isEmpty()) { "Pictures can only be sent from this phone's own SIM" }
       val clientId = java.util.UUID.randomUUID().toString()
+      val files = MmsPictures.fit(context, pictures, pictures.size * UPLOAD_BYTES, UPLOAD_SIDE)
+      val ids = files.map { api(context).uploadPicture(it.data) }
       try {
-        api(context).send(lineId, address, body, clientId)
+        api(context).send(lineId, address, body, clientId, ids)
       } catch (e: java.io.IOException) {
         // No connection: it waits (same clientId, so a request that did reach the server isn't sent twice).
-        Log.w(TAG, "Send queued until online", e)
-        sendLater(context, lineId, address, body, clientId)
+        // Only text waits: with pictures it is tried once more, since the answer may be all that was lost.
+        Log.w(TAG, "Couldn't reach the server to send", e)
+        if (ids.isEmpty()) sendLater(context, lineId, address, body, clientId) else api(context).send(lineId, address, body, clientId, ids)
       }
       markLocalRead(context, lineId, key, System.currentTimeMillis())
     }
     notifyChanged()
+  }
+
+  /** From this phone's SIM [subId]: as an SMS where that is enough. */
+  fun sendHere(context: Context, address: String, body: String, pictures: List<Uri>, subId: Int) {
+    if (pictures.isEmpty() && groupOf(address) == null) SmsSender.send(context, address, body, subId = subId)
+    else MmsSender.send(context, address, body, pictures, subId)
+  }
+
+  /** Each picture for another phone, at most: that one makes it as small as its network wants. */
+  private const val UPLOAD_BYTES = 1024 * 1024
+  private const val UPLOAD_SIDE = 2560
+
+  private val fileLock = Mutex()
+
+  /** A file of a message that the server has, kept here for as long as it is looked at now and then. */
+  suspend fun file(context: Context, a: Attachment): Uri = withContext(Dispatchers.IO) {
+    if (a.uri != null) return@withContext Uri.parse(a.uri)
+    val file = MmsFiles.kept(context, a.id!!)
+    fileLock.withLock {
+      if (file.exists()) file.setLastModified(System.currentTimeMillis())
+      else MmsFiles.new(context, "part").apply { writeBytes(api(context).file(a.id)) }.renameTo(file)
+    }
+    Uri.fromFile(file)
   }
 
   /** Sends through a line of another phone as soon as the server can be reached. */

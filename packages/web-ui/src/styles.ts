@@ -245,6 +245,9 @@ td:first-child,th:first-child{text-align:start;width:60%;overflow-wrap:anywhere}
 .msg.in{background:var(--sunken);align-self:flex-start;border-end-start-radius:6px}
 .msg.out{background:var(--mine);color:var(--on-mine);align-self:flex-end;border-end-end-radius:6px}
 .msg.out a,.msg.out footer{color:inherit}
+.msg .picture{display:block;max-width:100%;max-height:24rem;margin:2px 0 6px;border-radius:12px}
+.files{position:relative}
+.files:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .msg.waiting{opacity:.75}
 .msg.failed{background:var(--danger-tint);color:var(--ink)}
 .msg footer{margin-top:3px;font-size:.75rem;color:var(--muted);white-space:normal}

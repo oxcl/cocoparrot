@@ -40,7 +40,10 @@ function oneKey(address: string): string {
 	return compact.toLowerCase();
 }
 
-/** Whether SMS can go to `address`: a number, not a sender name such as "Google", nor a group (that takes MMS). */
+/** Whether `address` can be answered: a number or a group, not a sender name such as "Google". */
+export const canAnswer = (address: string): boolean => canReceive(address) || groupOf(address) !== null;
+
+/** Whether SMS can go to `address`: a number, not a sender name, nor a group (that takes MMS). */
 export const canReceive = (address: string): boolean => /\d/.test(address) && !/[\p{L},]/u.test(address);
 
 /** The part of the execution context we use (Hono's and the Workers runtime's types differ slightly). */

@@ -87,6 +87,9 @@ fun SyncScreen(
   var haveOne by rememberSaveable { mutableStateOf(false) }
   val coco = rememberCoco { sync.connect(it, afterSignIn) }
   BackHandler(haveOne) { haveOne = false }
+  // Signed in, OnboardingGate may have asked something in place of this screen: there is nothing left to do here.
+  val finished = remember { haveOne && account.isSignedIn }
+  if (finished) return LaunchedEffect(Unit) { onDone() }
   if (haveOne) return CocoSignInScreen(account, appName, onSignedIn = { onDone() }, onBack = { haveOne = false }, afterSignIn = afterSignIn)
   // Somebody signed in is here to let the app look after the server they have.
   LaunchedEffect(signedIn, state.busy, state.access) { if (signedIn is AccountState.SignedIn && !state.busy && state.access != null) onDone() }

@@ -6,6 +6,7 @@ import app.coco.core.items.matches
 import app.coco.core.store.CocoStore
 import app.coco.core.store.JdbcSqlDb
 import app.coco.messenger.data.SmsMessage
+import app.coco.messenger.data.Attachment
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +42,11 @@ class SmsItemsTest {
     assertFalse(msg("d1:6", 20, "old").toCocoItem(conv).unread)
     assertFalse(msg("d1:8", 40, "mine", fromMe = true).toCocoItem(conv).unread)
     assertEquals(m, item.toCloudMessage())
+  }
+
+  @Test fun anMms_keepsWhoWroteItAndItsPictures() {
+    val m = msg("d1:-7", 30, "Picture\nLook").copy(sender = "5550001", attachments = listOf(Attachment("image/png", id = "x", state = Attachment.WAITING)))
+    assertEquals(m, m.toCocoItem(conv).toCloudMessage())
   }
 
   @Test fun theThreadCache_keepsAConversationInTheStore() {

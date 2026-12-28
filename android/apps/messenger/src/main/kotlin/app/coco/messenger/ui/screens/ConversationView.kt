@@ -6,7 +6,7 @@ import app.coco.messenger.ui.Translating
 import app.coco.core.ai.LanguageDetector
 import app.coco.core.ai.Decision
 import app.coco.messenger.cloud.with
-import app.coco.messenger.cloud.groupOf
+import app.coco.messenger.cloud.canAnswer
 import app.coco.messenger.data.Attachment
 import app.coco.messenger.data.Fetch
 import app.coco.messenger.data.PHONE
@@ -136,8 +136,6 @@ fun ConversationView(
   // from it is saved on leaving, so a stale screen never overwrites a draft written elsewhere.
   var loadedDraft by rememberSaveable(lineId, addressKey) { mutableStateOf<String?>(null) }
   val pictures = rememberPickedPictures(lineId, addressKey)
-  // Pictures go out from this phone only; the server doesn't carry them to another.
-  val ownSim = remember(lineId) { Cloud.isOwn(context, lineId) }
   var marking by remember(lineId, addressKey) { mutableStateOf(false) }
   // An action that closes the chat was tapped: a chat marked unread isn't read again on its way out.
   var leaving by remember(lineId, addressKey) { mutableStateOf(false) }
@@ -232,25 +230,25 @@ fun ConversationView(
   val subtitle = listOfNotNull(number.takeIf { it != title }, ownLine?.ifEmpty { null }).joinToString("\n")
   val messages = current?.messages.orEmpty()
   // Chrome-style translation of what the other side wrote (core:ai): the bar asks, the bubbles show the answer.
-  val received = remember(messages) { messages.filter { !it.fromMe && it.body.isNotBlank() }.map { it.body } }
+  val received = remember(messages) { messages.filter { !it.fromMe && it.text.isNotBlank() }.map { it.text } }
   // It is the server's work: without one the bar asks all the same, and says what it takes.
   val contact = "sms:$addressKey"
   val translation = if (registered) rememberConversationTranslation(Cloud.api(context).translate, Cloud.translation, Cloud.sentTranslations, contact, received) else null
   val list = rememberLazyListState()
-  if (translation != null) TranslateWhatShows(translation, list, remember(messages) { messages.asReversed().map { m -> TranslatableRow(m.id, m.body.takeIf { !m.fromMe && it.isNotBlank() }) } })
+  if (translation != null) TranslateWhatShows(translation, list, remember(messages) { messages.asReversed().map { m -> TranslatableRow(m.id, m.text.takeIf { !m.fromMe && it.isNotBlank() }) } })
   val pending = current?.pending.orEmpty()
   ShowNewest(list, pending.lastOrNull()?.let { "p" + it.id } ?: messages.lastOrNull()?.id, mine = pending.isNotEmpty() || messages.lastOrNull()?.fromMe == true)
   // Selection mode, like the chat list: long-press selects a message, taps add or remove, the actions replace the composer.
   val selection = rememberListSelection(remember(messages) { messages.map { it.id } })
   val selecting = selection.active
-  val shown: (CloudMessage) -> String = { m -> (if (m.fromMe) Cloud.sentTranslations.typedFor(m.body) else translation?.translated(m.body)) ?: m.body }
+  val shown: (CloudMessage) -> String = { m -> (if (m.fromMe) Cloud.sentTranslations.typedFor(m.text) else translation?.translated(m.text)) ?: m.text }
 
   /** Sends a text that failed again, as it was: it takes the failed one's place (see [withoutResent]). */
   fun resend(body: String) = act("Sending", false) { Cloud.send(context, lineId, number, body) }
-  /** The same for one with pictures, which are only on this phone. */
+  /** The same for an MMS, which only the phone it is on can send again. */
   fun resend(m: CloudMessage): (() -> Unit)? {
     if (!m.isMms) return { resend(m.body) }
-    val id = m.localId.takeIf { m.attachments.isNotEmpty() } ?: return null
+    val id = m.localId.takeIf { Cloud.isOwn(context, lineId) } ?: return null
     return { appScope.launch(Dispatchers.IO) { MmsSender.again(context.applicationContext, id) } }
   }
   /** Fetches an MMS that couldn't be downloaded. */
@@ -258,7 +256,7 @@ fun ConversationView(
     val id = m.localId ?: return
     appScope.launch { MmsDownload.again(context.applicationContext, id) }
   }
-  val canResend = !trash && !selecting && canReceive(number) && conv?.canSend != false
+  val canResend = !trash && !selecting && canAnswer(number) && conv?.canSend != false
 
   fun deliver(typed: String, body: String) {
     if (text.trim() == typed) text = "" // not what was written while it was being translated
@@ -276,7 +274,7 @@ fun ConversationView(
     }
   }
 
-  if (translation != null) SendDialog(translation) { if (pictures.uris.isEmpty()) smsNote(it) else null }
+  if (translation != null) SendDialog(translation) { if (pictures.uris.isEmpty() && canReceive(number)) smsNote(it) else null }
 
   val body: @Composable (Modifier) -> Unit = { modifier ->
     Column(modifier) {
@@ -301,10 +299,11 @@ fun ConversationView(
           Bubble(typed ?: p.body, p.createdAt, fromMe = true, sent = p.body.takeIf { typed != null }, failed = p.status == "failed",
             status = if (p.status == "failed") "Failed: ${p.error ?: "unknown"}" else if (conv?.lineOnline == false) "Waiting for the phone…" else "Sending…",
             links = !selecting,
-            onResend = if (canResend && p.status == "failed") ({ resend(p.body) }) else null)
+            attachments = p.attachments,
+            onResend = if (canResend && p.status == "failed" && p.attachments.isEmpty()) ({ resend(p.body) }) else null)
         }
         items(messages.asReversed(), key = { it.id }) { m ->
-          Bubble(shown(m), m.date, m.fromMe, sent = m.body.takeIf { m.fromMe && it != shown(m) }, failed = m.status == "failed",
+          Bubble(shown(m), m.date, m.fromMe, sent = m.text.takeIf { m.fromMe && it != shown(m) }, failed = m.status == "failed",
             status = when (m.status) { "sending" -> "Sending…"; "failed" -> "Failed"; else -> null },
             links = !selecting,
             sender = m.sender?.takeIf { !m.fromMe }?.let { contactName(it) },
@@ -321,7 +320,7 @@ fun ConversationView(
       if (translation != null) TranslatingPill(translation.busy || translation.outgoing?.asks == false, Modifier.fillMaxWidth())
       }
       if (trash || selecting) return@Column
-      if (!canReceive(number)) NoReplies(number, title)
+      if (!canAnswer(number)) NoReplies(title)
       else if (conv?.canSend == false) {
         Text("You can read this line but not send from it.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else {
@@ -331,7 +330,7 @@ fun ConversationView(
             val typed = text.trim()
             if (translation != null && typed.isNotEmpty()) translation.send(typed) { deliver(typed, it) } else deliver(typed, typed)
           },
-          onAttach = if (ownSim) pictures.pick else null,
+          onAttach = pictures.pick,
           attached = if (pictures.uris.isEmpty()) null else ({ PickedRow(pictures, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) }),
         )
       }
@@ -378,7 +377,7 @@ fun ConversationView(
         val chosen = messages.filter { it.id in selection }
         SelectionBar(
           listOfNotNull(
-            SelectionAction("Copy", Icons.Outlined.ContentCopy, enabled = chosen.any { it.body.isNotBlank() }) {
+            SelectionAction("Copy", Icons.Outlined.ContentCopy, enabled = chosen.any { it.text.isNotBlank() }) {
               val clip = context.getSystemService(ClipboardManager::class.java)
               clip.setPrimaryClip(ClipData.newPlainText("Messages", chosen.map { shown(it) }.filter { it.isNotBlank() }.joinToString("\n")))
               Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
@@ -386,8 +385,8 @@ fun ConversationView(
             },
             selection.allAction(messages.map { it.id }),
             translation?.let { t ->
-              SelectionAction("Retranslate", Icons.Outlined.Translate, rare = true, enabled = chosen.any { !it.fromMe && it.body.isNotBlank() }) {
-                t.retranslate(chosen.filter { !it.fromMe && it.body.isNotBlank() }.map { it.body })
+              SelectionAction("Retranslate", Icons.Outlined.Translate, rare = true, enabled = chosen.any { !it.fromMe && it.text.isNotBlank() }) {
+                t.retranslate(chosen.filter { !it.fromMe && it.text.isNotBlank() }.map { it.text })
                 selection.clear()
               }
             },
@@ -421,7 +420,7 @@ fun ShowNewest(list: LazyListState, newest: Any?, mine: Boolean) {
   }
 }
 
-/** Calls the contact: opens the phone's dialer with the number. Not for a sender name. */
+/** Calls the contact: opens the phone's dialer with the number. Not for a sender name or a group. */
 @Composable
 fun CallButton(number: String) {
   if (!canReceive(number)) return
@@ -435,12 +434,11 @@ fun CallButton(number: String) {
   }) { Icon(Icons.Outlined.Call, "Call") }
 }
 
-/** In place of the composer, where the other side is a sender name or a group. */
+/** In place of the composer, where the other side is a sender name. */
 @Composable
-fun NoReplies(address: String, name: String) =
+fun NoReplies(name: String) =
   Text(
-    if (groupOf(address) != null) "Coco shows group messages, but can't answer them yet."
-    else "$name is a sender name, not a phone number, so it can't get replies.",
+    "$name is a sender name, not a phone number, so it can't get replies.",
     Modifier.padding(16.dp),
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )

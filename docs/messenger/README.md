@@ -57,14 +57,19 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
   notification (Android shows at most 3 action buttons).
 - **Send from web**: messages written on the web are queued; the phone picks them up at once when it has push
   (Google's or its own connection), otherwise every ~15 minutes / when the app opens.
-- **MMS** (`mms/`): pictures, other files and group messages are received, pictures are sent (the paperclip). The network only sends a notice; it is
+- **MMS** (`mms/`): pictures, other files and group messages are received, pictures are sent (the paperclip), and groups are
+  answered, which always takes an MMS. The network only sends a notice; it is
   kept as a message at once (`MmsStore.keepNotice`), Android downloads the rest, and it is tried again for two days or when the
   person taps Download. They live in Android's MMS database and have negative ids. A group is a conversation of its own, whose
-  address is its people with commas between. Pictures stay on the phone: the server and other devices get the text and "Picture".
+  address is its people with commas between.
   A picture to send is made small enough for the network and written anew, so its place isn't sent along (`MmsPictures`); one that
-  failed keeps its pictures and is sent again in its own place (`MmsSender`). Only the phone's own SIMs send them: the server and the web
-  can't, and a group can't be answered yet.
-  To test it on an emulator: `adb root`, turn MMS on (`cmd phone cc set-value enabledMMS true`), set the `mmsc` of its row in
+  failed keeps its pictures and is sent again in its own place (`MmsSender`). 
+- **MMS elsewhere** (`workers/messenger/src/attachments.ts`): the phone uploads what an MMS consists of with the message, then the
+  files the server asks for (`FilesWorker`: up to 10 MB each, newest first, those older than three days only on Wi-Fi). They are
+  kept in the D1 database, in pieces, up to 250 MB together; then the oldest give way and are only on the phone. The web and
+  other phones show them, and send pictures and to groups: the picture waits on the server until the phone of the line fetched
+  and sent it. An MMS's `body` starts with a line that says what is in it ("2 pictures"), for lists, search and notifications.
+- To test MMS on an emulator: `adb root`, turn MMS on (`cmd phone cc set-value enabledMMS true`), set the `mmsc` of its row in
   `telephony.db` (`carriers`) to a server on `10.0.2.2` that answers M-Send.conf, and to receive call `injectSmsPduForSubscriber`
   of the `isms` service with a class 1 WAP push whose location is on that server (the emulator drops binary SMS from its console).
 

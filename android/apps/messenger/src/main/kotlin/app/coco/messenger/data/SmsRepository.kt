@@ -14,6 +14,7 @@ import app.coco.messenger.cloud.CloudConfig
 import app.coco.messenger.cloud.addressKey
 import app.coco.messenger.cloud.groupOf
 import app.coco.messenger.mms.MmsStore
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -35,8 +36,6 @@ data class SmsMessage(
   val attachments: List<Attachment> = emptyList(),
   /** An MMS that isn't downloaded. */
   val fetch: Fetch? = null,
-  /** What was written; [body] also says what else is in it. */
-  val text: String = body,
 ) {
   val isIncoming get() = type == Sms.MESSAGE_TYPE_INBOX
 }
@@ -74,6 +73,16 @@ class SmsRepository(context: Context) {
 
   /** The same for MMS, whose ids go down. */
   fun mmsAfter(afterId: Long, limit: Int): List<SmsMessage> = mms.after(afterId, limit)
+
+  /** What is in [a], a file of an MMS here; null if it can't be read or is larger than [most] bytes. */
+  fun file(a: Attachment, most: Int): ByteArray? = runCatching {
+    val file = ByteArrayOutputStream()
+    resolver.openInputStream(Uri.parse(a.uri))!!.use { from ->
+      val piece = ByteArray(64 * 1024)
+      while (file.size() <= most) file.write(piece, 0, from.read(piece).takeIf { it >= 0 } ?: break)
+    }
+    file.toByteArray().takeIf { it.isNotEmpty() && it.size <= most }
+  }.getOrNull()
 
   fun message(id: Long): SmsMessage? = messagesByIds(listOf(id)).firstOrNull()
 

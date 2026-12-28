@@ -13,12 +13,16 @@ import app.coco.core.voice.VoiceClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 
 /**
  * HTTP client for the messenger Worker: phone endpoints (`/api/device/…`) and the v1 API (docs/messenger/API.md). Every call
@@ -56,6 +60,21 @@ class CloudApi(
   suspend fun uploadMessages(messages: List<UploadMessage>) {
     http.post("device/messages") { setBody(UploadRequest(messages)) }
   }
+
+  /** The files of this phone's MMS that the server doesn't have, newest first. */
+  suspend fun wantedFiles(): List<WantedFile> = http.get("device/attachments").body<WantedFiles>().wanted
+
+  suspend fun bringFile(id: String, file: ByteArray) {
+    http.put("device/attachments/${pathSegment(id)}") { file(file) }
+  }
+
+  /** The phone doesn't have it (any more), or it is too large. */
+  suspend fun cantBring(id: String) {
+    http.delete("device/attachments/${pathSegment(id)}")
+  }
+
+  /** A picture of an [OutboxItem]. */
+  suspend fun fileToSend(id: String): ByteArray = http.get("device/attachments/${pathSegment(id)}") { slow() }.body()
 
   /** How the server reaches this phone from now on; "409 push_unsupported" if it can't deliver that. Answers what it can. */
   suspend fun setPush(push: PushRegistration): List<String> =
@@ -121,9 +140,15 @@ class CloudApi(
     http.post("v1/messages/action") { setBody(MessageActionRequest(ids, action)) }
   }
 
-  /** Safe to retry with the same [clientId]: the server queues it once. */
-  suspend fun send(lineId: Int, to: String, body: String, clientId: String? = null): SendResponse =
-    http.post("v1/send") { setBody(SendRequest(lineId, to, body, clientId)) }.body()
+  /** A picture or another file of a message. */
+  suspend fun file(id: String): ByteArray = http.get("v1/attachments/${pathSegment(id)}") { slow() }.body()
+
+  /** A picture for the next [send]; answers its id. */
+  suspend fun uploadPicture(picture: ByteArray): String = http.post("v1/attachments") { file(picture) }.body<UploadedPicture>().id
+
+  /** Safe to retry with the same [clientId]: the server queues it once. [pictures] are ids of [uploadPicture]. */
+  suspend fun send(lineId: Int, to: String, body: String, clientId: String? = null, pictures: List<String> = emptyList()): SendResponse =
+    http.post("v1/send") { setBody(SendRequest(lineId, to, body, clientId, pictures)) }.body()
 
   /** An empty [body] deletes the draft. */
   suspend fun saveDraft(lineId: Int?, to: String, body: String) {
@@ -136,6 +161,18 @@ class CloudApi(
   }
 
   suspend fun changes(since: Long): ChangesResponse = http.get("v1/changes") { parameter("since", since) }.body()
+
+  private fun HttpRequestBuilder.file(file: ByteArray) {
+    contentType(ContentType.Application.OctetStream)
+    setBody(file)
+    slow()
+  }
+
+  /** Files take longer than what the others ask for. */
+  private fun HttpRequestBuilder.slow() = timeout {
+    requestTimeoutMillis = 180_000
+    socketTimeoutMillis = 60_000
+  }
 
   override fun close() = http.close()
 }

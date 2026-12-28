@@ -1,6 +1,7 @@
 package app.coco.messenger.cloud
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
@@ -13,15 +14,18 @@ import app.coco.core.network.ApiException
 import app.coco.core.push.CocoPush
 import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
+import app.coco.messenger.mms.MmsFiles
+import app.coco.messenger.mms.MmsSender
 import app.coco.messenger.notify.MessengerItems
 import app.coco.core.push.CocoNotifier
 import app.coco.messenger.sms.SmsSender
+import java.io.IOException
 
 private const val TAG = "CocoCloud"
 private const val BATCH = 300
 
 internal fun SmsMessage.toUpload(context: Context) =
-  UploadMessage(id, threadId, SimLines.uploadSubId(context, subId), address, sender, body, type, date, read)
+  UploadMessage(id, threadId, SimLines.uploadSubId(context, subId), address, sender, body, type, date, read, attachments.map { UploadAttachment(it.type, it.name) })
 
 /**
  * Runs [block] with the authenticated client (registered phones only); maps errors to retry/failure. A server that fails
@@ -63,7 +67,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
           if (SimLines.knowsSims(context) && batch.any { it.subId >= 0 && SimLines.own(context).none { o -> o.subId == it.subId } }) {
             registerLines(context, api)
           }
-          api.uploadMessages(batch.map { it.toUpload(context) })
+          upload(context, api, batch)
           sent(batch.last().id)
         }
       }
@@ -77,6 +81,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
       Cloud.notifyChanged()
     }
 
+    suspend fun upload(context: Context, api: CloudApi, messages: List<SmsMessage>) {
+      api.uploadMessages(messages.map { it.toUpload(context) })
+      if (messages.any { it.attachments.isNotEmpty() }) CloudSync.bringFiles(context)
+    }
+
     suspend fun registerLines(context: Context, api: CloudApi) {
       SimLines.saveOwn(context, api.registerLines(SimLines.discover(context)))
     }
@@ -87,7 +96,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 class MessageWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork() = withApi { api, _ ->
     val messages = SmsRepository(applicationContext).messagesByIds(inputData.getLongArray(KEY_IDS)?.toList().orEmpty())
-    if (messages.isNotEmpty()) api.uploadMessages(messages.map { it.toUpload(applicationContext) })
+    if (messages.isNotEmpty()) SyncWorker.upload(applicationContext, api, messages)
   }
 
   companion object {
@@ -95,7 +104,35 @@ class MessageWorker(context: Context, params: WorkerParameters) : CoroutineWorke
   }
 }
 
-/** Claims messages written in the web app and sends them as SMS. */
+/**
+ * Brings the server the files of this phone's MMS, newest first, for the web and other phones. On a connection that is paid
+ * by use only those of the last days: the others wait for Wi-Fi ([PeriodicWorker] asks again).
+ */
+class FilesWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  override suspend fun doWork() = withApi { api, _ ->
+    val repo = SmsRepository(applicationContext)
+    val network = applicationContext.getSystemService(ConnectivityManager::class.java)
+    val tried = HashSet<String>()
+    while (true) {
+      val wanted = api.wantedFiles().filter { tried.add(it.id) }
+      if (wanted.isEmpty()) return@withApi
+      for (w in wanted) {
+        val message = repo.message(w.localId)
+        if (message != null && message.date < System.currentTimeMillis() - RECENT && network.isActiveNetworkMetered) return@withApi
+        val file = message?.attachments?.getOrNull(w.n)?.let { repo.file(it, MOST) }
+        if (file == null) api.cantBring(w.id) else api.bringFile(w.id, file)
+      }
+    }
+  }
+
+  private companion object {
+    const val RECENT = 3 * 24 * 3_600_000L
+    /** What the server takes. */
+    const val MOST = 10 * 1024 * 1024
+  }
+}
+
+/** Claims messages written on the web or another phone, and sends them. */
 class OutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork() = withApi { api, _ -> sendPending(applicationContext, api) }
 
@@ -116,8 +153,15 @@ class OutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // Handed out again because the server never heard back: already sent (or sending) here, don't send twice.
         if (config.outboxHandled(item.id)) continue
         try {
+          val pictures = try {
+            item.attachments.map { a -> MmsFiles.new(context, if (a.type == "image/gif") "send.gif" else "send").also { it.writeBytes(api.fileToSend(a.id!!)) } }
+          } catch (e: IOException) {
+            Log.w(TAG, "No connection for the pictures of ${item.id}", e)
+            continue // it is handed out again
+          }
           config.markOutboxHandled(item.id)
-          SmsSender.send(context, item.address, item.body, outboxId = item.id, subId = item.subId)
+          if (pictures.isEmpty() && groupOf(item.address) == null) SmsSender.send(context, item.address, item.body, outboxId = item.id, subId = item.subId)
+          else MmsSender.send(context, item.address, item.body, pictures.map { MmsFiles.uri(context, it) }, item.subId, outboxId = item.id)
         } catch (e: Exception) {
           Log.w(TAG, "Failed to send outbox ${item.id}", e)
           api.reportOutbox(item.id, sent = false, error = e.message ?: "Send failed")
@@ -153,6 +197,7 @@ class PeriodicWorker(context: Context, params: WorkerParameters) : CoroutineWork
   override suspend fun doWork() = withApi(serverRetries = 0) { api, config ->
     CocoPush.start(applicationContext) // if Android didn't let it listen in the background before
     SyncWorker.uploadNew(applicationContext, api, config)
+    CloudSync.bringFiles(applicationContext)
     OutboxWorker.sendPending(applicationContext, api)
     ChangesWorker.apply(applicationContext, api, config)
   }

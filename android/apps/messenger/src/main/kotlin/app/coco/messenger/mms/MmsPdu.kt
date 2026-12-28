@@ -60,7 +60,7 @@ object MmsPdu {
     bytes(0x98); text(transaction)
     bytes(0x8D, 0x92) // version 1.2
     bytes(0x89, 1, 0x81)
-    to.forEach { bytes(0x97); text("$it/TYPE=PLMN") }
+    to.forEach { bytes(0x97); text(if ('@' in it) it else "$it/TYPE=PLMN") }
     bytes(0x86, 0x81, 0x90, 0x81) // no delivery or read reports
     bytes(0x84)
     // multipart/related, which starts with the SMIL

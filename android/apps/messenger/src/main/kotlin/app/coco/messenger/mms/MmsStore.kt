@@ -13,6 +13,7 @@ import app.coco.messenger.cloud.addressKey
 import app.coco.messenger.data.Attachment
 import app.coco.messenger.data.Fetch
 import app.coco.messenger.data.SmsMessage
+import app.coco.messenger.data.mmsSummary
 import java.util.concurrent.ConcurrentHashMap
 
 /** Who an MMS is with: one person, or a group ([sender] says who of it wrote). Both as `address` of a conversation. */
@@ -31,12 +32,6 @@ fun mmsPeople(from: String?, to: List<String>, own: Set<String>): MmsPeople {
     1 -> MmsPeople(people[0], null)
     else -> MmsPeople(people.joinToString(", "), from)
   }
-}
-
-/** What an MMS says where only text fits: a list, a notification, another device. */
-fun mmsSummary(attachments: List<Attachment>, text: String): String {
-  val what = attachments.groupingBy { it.kind }.eachCount().map { (kind, n) -> if (n == 1) kind.one else "$n ${kind.many}" }.joinToString(", ")
-  return listOf(what, text).filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { "Empty message" }
 }
 
 /**
@@ -104,7 +99,6 @@ class MmsStore(context: Context) {
       SmsMessage(
         id = -r.id, threadId = r.threadId, address = people.address, body = fetch?.text ?: mmsSummary(d.attachments, text), date = r.date,
         type = r.box, read = r.read, subId = r.subId, sender = people.sender.takeIf { incoming }, attachments = d.attachments, fetch = fetch,
-        text = if (fetch != null) "" else text,
       )
     }
   }
@@ -114,7 +108,7 @@ class MmsStore(context: Context) {
     val parts = HashMap<Long, Parts>()
     read {
       resolver.query(
-        PARTS, arrayOf(Mms.Part.MSG_ID, Mms.Part._ID, Mms.Part.CONTENT_TYPE, Mms.Part.TEXT),
+        PARTS, arrayOf(Mms.Part.MSG_ID, Mms.Part._ID, Mms.Part.CONTENT_TYPE, Mms.Part.TEXT, Mms.Part.NAME, Mms.Part.CONTENT_LOCATION),
         "${Mms.Part.MSG_ID} IN (${rows.joinToString(",") { "${it.id}" }})", null, "${Mms.Part._ID} ASC",
       )?.use { c ->
         while (c.moveToNext()) {
@@ -122,7 +116,7 @@ class MmsStore(context: Context) {
           when (val type = c.getString(2).orEmpty()) {
             "application/smil" -> Unit // how an old phone would lay the message out
             "text/plain" -> c.getString(3)?.trim()?.ifEmpty { null }?.let { p.text.append(if (p.text.isEmpty()) "" else "\n").append(it) }
-            else -> p.attachments += Attachment(ContentUris.withAppendedId(PARTS, c.getLong(1)).toString(), type)
+            else -> p.attachments += Attachment(type, ContentUris.withAppendedId(PARTS, c.getLong(1)).toString(), name = c.getString(4) ?: c.getString(5))
           }
         }
       }
@@ -210,7 +204,7 @@ class MmsStore(context: Context) {
   }
 
   /** A message on its way out, with the id it has from now on. It is a draft, which nothing shows, until all of it is there. */
-  fun keepOutgoing(address: String, parts: List<MmsPart>, subId: Int): Long {
+  fun keepOutgoing(people: List<String>, parts: List<MmsPart>, subId: Int): Long {
     val row = ContentUris.parseId(resolver.insert(Mms.Draft.CONTENT_URI, ContentValues().apply {
       put(Mms.MESSAGE_TYPE, SENT)
       put(Mms.MMS_VERSION, VERSION)
@@ -219,11 +213,11 @@ class MmsStore(context: Context) {
       put(Mms.SEEN, 1)
       put(Mms.CONTENT_TYPE, "application/vnd.wap.multipart.related")
       put(Mms.SUBSCRIPTION_ID, subId)
-      put(Mms.THREAD_ID, thread(listOf(address)))
+      put(Mms.THREAD_ID, thread(people))
     })!!)
     try {
       address(row, "insert-address-token", FROM)
-      address(row, address, TO)
+      people.forEach { address(row, it, TO) }
       parts.forEachIndexed { i, p -> part(row, i, p) }
     } catch (e: Exception) {
       delete(-row)
@@ -232,7 +226,7 @@ class MmsStore(context: Context) {
     return -row
   }
 
-  class Outgoing(val address: String, val subId: Int, val parts: List<MmsPart>)
+  class Outgoing(val people: List<String>, val subId: Int, val parts: List<MmsPart>)
 
   /** What is sent for the message with [id]. */
   fun outgoing(id: Long): Outgoing? {
@@ -249,8 +243,8 @@ class MmsStore(context: Context) {
   }
 
   /** Who the message in [row] goes to, and through which SIM. */
-  private fun byRow(row: Long): Pair<String, Int>? {
-    val to = resolver.query(uri(row, "addr"), arrayOf(Mms.Addr.ADDRESS), "${Mms.Addr.TYPE} = $TO", null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: return null
+  private fun byRow(row: Long): Pair<List<String>, Int>? {
+    val to = resolver.query(uri(row, "addr"), arrayOf(Mms.Addr.ADDRESS), "${Mms.Addr.TYPE} = $TO", null, null)?.use { c -> List(c.count) { c.moveToNext(); c.getString(0) } }.orEmpty().ifEmpty { return null }
     val subId = resolver.query(uri(row), arrayOf(Mms.SUBSCRIPTION_ID), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getInt(0) else -1 } ?: return null
     return to to subId
   }

@@ -55,6 +55,11 @@ describe("live updates", () => {
 			"a new message": () => upload(phone, [incoming(1, "+15550001111", now)]),
 			"read on the phone": () => upload(phone, [incoming(1, "+15550001111", now, { read: true })]),
 			"a sent one": () => upload(phone, [incoming(2, "+15550001111", now + 1, { type: 2, read: true })]),
+			"a message with a picture": () => upload(phone, [incoming(-1, "+15550001111", now + 2, { attachments: [{ type: "image/png" }] })]),
+			"its picture": async () => {
+				const { wanted } = await (await device(phone, "/attachments")).json<{ wanted: { id: string }[] }>();
+				await device(phone, `/attachments/${wanted[0].id}`, { method: "PUT", body: "a picture" });
+			},
 			starred: () => post(`${conv}/state`, { starred: true }),
 			spam: () => post(`${conv}/spam`, { spam: true }),
 			trash: () => post(`${conv}/trash`, { trashed: true }),
