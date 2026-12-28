@@ -11,6 +11,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.http.headersOf
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -29,7 +30,7 @@ class FakeServer {
   var profile = ProfileResponse()
   val details = LinkedHashMap<String, Entry>()
   var resumes = listOf(Resume("r1", general = true, name = "General", path = "/", sections = listOf("intro", "experience", "skills")))
-  val undone = mutableListOf<Long>()
+  val undone = CopyOnWriteArrayList<Long>()
 
   /** Oldest first; the list is answered newest first. */
   val jobs = LinkedHashMap<String, Job>()
@@ -56,8 +57,8 @@ class FakeServer {
   /** What the server says to the next change instead of making it. */
   var refusal: String? = null
 
-  /** "METHOD path" of every request, in order. */
-  val calls = mutableListOf<String>()
+  /** "METHOD path" of every request, in order. Tests read it while the app goes on asking. */
+  val calls = CopyOnWriteArrayList<String>()
 
   /** The last body that was sent. */
   var sent = ""
@@ -80,7 +81,7 @@ class FakeServer {
   val api = JobsApi({ "https://j.test" }, Token(), MockEngine { req ->
     if (offline) throw IOException("no route")
     val path = req.url.encodedPath.removePrefix("/api/")
-    synchronized(calls) { calls += "${req.method.value} $path" }
+    calls += "${req.method.value} $path"
     val body = req.body.toByteArray().decodeToString()
     if (req.method != HttpMethod.Get) {
       sent = body

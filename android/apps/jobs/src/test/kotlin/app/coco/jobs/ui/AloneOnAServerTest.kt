@@ -88,7 +88,7 @@ class AloneOnAServerTest : ScreenTest() {
     start()
     act("Apply today")
     plain()
-    rule.waitUntil(PATIENCE) { "GET reminders" in synchronized(server.calls) { server.calls.toList() } }
+    rule.waitUntil(PATIENCE) { "GET reminders" in server.calls }
     act("I applied")
     waitFor("When did you apply?")
     act("Save")
