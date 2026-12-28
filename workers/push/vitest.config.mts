@@ -11,11 +11,11 @@ export default defineConfig(async () => ({
 				bindings: { TEST_MIGRATIONS: await readD1Migrations("../coco/migrations"), SEALING_KEY: Buffer.alloc(32, 7).toString("base64") },
 				workers: [
 					fakeAuthWorker({
-						sessionApp: "push",
-						apps: ["push"],
+						sessionApp: "cloud",
+						apps: ["cloud"],
 						users: [
 							{ id: 1, username: "owner", kind: "owner" },
-							{ id: 2, username: "alice", kind: "member", apps: ["push"] },
+							{ id: 2, username: "alice", kind: "member", apps: ["cloud"] },
 							{ id: 5, username: "mallory", kind: "member", apps: [] },
 						],
 					}),

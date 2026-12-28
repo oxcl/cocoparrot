@@ -23,6 +23,7 @@ export default defineConfig(async () => ({
 					PASSWORD_PEPPER: JSON.stringify({ current: "p", keys: { p: key() } }),
 					SETUP_TOKEN: "setup",
 					SEALING_KEY: key(),
+					SETTINGS_KEY: key(),
 					TOKEN_ENC_KEY: key(),
 					SESSION_SECRET: "test",
 				},

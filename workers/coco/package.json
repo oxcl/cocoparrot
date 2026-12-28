@@ -24,6 +24,7 @@
 		"@coco/pills-worker": "*",
 		"@coco/push": "*",
 		"@coco/push-worker": "*",
+		"@coco/web-ui": "*",
 		"@coco/worker-kit": "*",
 		"hono": "^5.0.3"
 	},

@@ -1,6 +1,8 @@
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { CocoEnv } from "../src/env";
+import { aiChoices, chooseAi } from "../src/ai";
+import { saveAi } from "../src/apps";
 import { dueAt, isDue } from "../src/cron";
 
 const AT = "https://coco.test";
@@ -16,11 +18,11 @@ const call = (path: string, init: { method?: string; app?: string; body?: unknow
 	});
 const json = async <T = any>(res: Promise<Response>): Promise<T> => (await res).json() as Promise<T>;
 const signIn = async (app: string) => (tokens[app] = (await json(call("/auth/v1/login", { body: { username: "owner", password: PASSWORD, app, client: { kind: "android", name: "Test" } } }))).accessToken);
-const turn = (app: string, on: boolean, as = "push") => call(`/apps/${app}`, { method: "PUT", app: as, body: { on } });
+const turn = (app: string, on: boolean, as = "cloud") => call(`/cloud/api/v1/apps/${app}`, { method: "PUT", app: as, body: { on } });
 
 beforeAll(async () => {
 	expect((await call("/auth/v1/setup", { body: { setupToken: "setup", username: "owner", password: PASSWORD } })).status).toBe(201);
-	for (const app of ["push", "birthday", "calendar", "mail", "messenger", "jobs", "pills", "dialer"]) await signIn(app);
+	for (const app of ["cloud", "birthday", "calendar", "mail", "messenger", "jobs", "pills", "dialer"]) await signIn(app);
 });
 
 const bound = env as unknown as CocoEnv;
@@ -34,15 +36,15 @@ describe("the server", () => {
 	});
 
 	it("lets only the signed-in owner turn apps on", async () => {
-		expect((await call("/apps/jobs", { method: "PUT", body: { on: true } })).status).toBe(401);
+		expect((await call("/cloud/api/v1/apps/jobs", { method: "PUT", body: { on: true } })).status).toBe(401);
 		const key = await json(call("/auth/v1/keys", { app: "birthday", body: { name: "agent", userId: 1 } }));
-		expect((await call("/apps/jobs", { method: "PUT", body: { on: true }, headers: { Authorization: `Bearer ${key.key}` } })).status).toBeGreaterThanOrEqual(401);
+		expect((await call("/cloud/api/v1/apps/jobs", { method: "PUT", body: { on: true }, headers: { Authorization: `Bearer ${key.key}` } })).status).toBeGreaterThanOrEqual(401);
 		expect((await turn("nothing", true)).status).toBe(404);
 	});
 
 	it("says to everybody only whether an app fits", async () => {
 		expect(Object.keys(await json(call("/info")))).toEqual(["server", "oldest"]);
-		expect(await json(call("/info", { app: "push" }))).toMatchObject({ server: 7, installedBy: "script", ai: { text: expect.any(Boolean) }, files: { jobs: false, mail: false } });
+		expect(await json(call("/birthday/info", { app: "birthday" }))).toMatchObject({ server: 7, ai: { text: expect.any(Boolean) }, files: { jobs: false, mail: false } });
 	});
 
 	it("keeps the session of one app out of another", async () => {
@@ -52,7 +54,7 @@ describe("the server", () => {
 
 	it("answers for every app", async () => {
 		for (const app of ["mail", "messenger", "jobs", "calendar", "pills", "dialer"]) await turn(app, true);
-		for (const app of ["auth", "push", "mail", "messenger", "jobs", "calendar", "birthday", "pills", "dialer"]) expect([app, (await call(`/${app}/health`)).status]).toEqual([app, 200]);
+		for (const app of ["auth", "cloud", "push", "mail", "messenger", "jobs", "calendar", "birthday", "pills", "dialer"]) expect([app, (await call(`/${app}/health`)).status]).toEqual([app, 200]);
 		for (const app of ["messenger", "jobs", "calendar", "birthday", "pills", "dialer"]) {
 			const page = await call(`/${app}/`);
 			expect([app, page.status, page.headers.get("Location")]).toEqual([app, expect.any(Number), page.status === 200 ? null : expect.stringMatching(new RegExp(`^/${app}/`))]);
@@ -117,6 +119,65 @@ describe("pages below a path", () => {
 
 	it("need the slash at the end", async () => {
 		expect((await call("/mail")).headers.get("Location")).toBe(`${AT}/mail/`);
+	});
+});
+
+describe("Coco Cloud", () => {
+	const web = (path: string, cookie = "", form?: Record<string, string>) =>
+		SELF.fetch(`${AT}/cloud${path}`, {
+			method: form ? "POST" : "GET",
+			redirect: "manual",
+			headers: { Cookie: cookie, ...(form && { Origin: AT, "Sec-Fetch-Site": "same-origin" }) },
+			...(form && { body: new URLSearchParams(form) }),
+		});
+	const enter = async () => (await web("/login", "", { username: "owner", password: PASSWORD })).headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+
+	it("is what the server's address leads to", async () => {
+		expect((await call("/")).headers.get("Location")).toBe(`${AT}/cloud/`);
+		expect((await web("/")).headers.get("Location")).toBe("/cloud/login");
+		expect((await web("/apps/jobs", "", { on: "yes" })).status).toBe(401);
+	});
+
+	it("turns apps on and off", async () => {
+		const cookie = await enter();
+		await turn("jobs", false);
+		expect((await web("/apps/jobs", cookie, { on: "yes" })).headers.get("Location")).toBe("/cloud/");
+		expect((await json(call("/info", { app: "birthday" }))).apps.jobs.on).toBe(true);
+		const page = await (await web("/", cookie)).text();
+		expect(page).toContain(`href="${AT}/jobs/"`);
+		for (const path of ["/ai", "/ai/text", "/ai/search", "/server"]) expect([path, (await web(path, cookie)).status]).toEqual([path, 200]);
+		expect((await web("/ai/nothing", cookie)).status).toBe(404);
+	});
+
+	it("isn't for the session of another app", async () => {
+		expect((await call("/cloud/api/v1/ai", { app: "birthday" })).status).toBe(401);
+	});
+
+	it("chooses who does the AI, for every app", async () => {
+		const set = (part: string, body: object) => call(`/cloud/api/v1/ai/${part}`, { method: "PUT", app: "cloud", body });
+		const works = async () => (await json(call("/info", { app: "jobs" }))).ai;
+		expect((await set("text", { who: "off" })).status).toBe(200);
+		expect(await works()).toMatchObject({ text: false, voice: false });
+		expect((await set("text", { who: "cloudflare" })).status).toBe(200);
+		expect(await works()).toMatchObject({ text: true });
+		expect((await set("search", { who: "exa" })).status).toBe(400);
+		expect((await set("text", { who: "chatgpt" })).status).toBe(409);
+		expect((await set("text", { who: "own", url: "http://10.0.0.1/v1", model: "m", key: "k" })).status).toBe(400);
+		expect(await json(call("/cloud/api/v1/ai", { app: "cloud" }))).toMatchObject({ text: { who: "cloudflare", hasKey: false } });
+	});
+
+	it("never shows a key, nor keeps it readable", async () => {
+		await saveAi(bound, { AI_URL: "https://ai.example/v1", AI_MODEL: "m", AI_KEY: "very-secret" });
+		expect(await bound.DB.prepare("SELECT value FROM coco_settings").first("value")).not.toContain("very-secret");
+		expect(await aiChoices(bound)).toMatchObject({ text: { who: "own", url: "https://ai.example/v1", hasKey: true } });
+		// Another address with the old key would send it there.
+		await expect(chooseAi(bound, { waitUntil() {} }, 1, "search", { who: "exa" })).rejects.toThrow("key is missing");
+		const refused = await web("/ai/text", await enter(), { who: "own", url: "http://ai.example", model: "m", "key-own": "typed-secret" });
+		expect(refused.status).toBe(400);
+		const html = await refused.text();
+		expect(html).toContain("must begin with https://");
+		expect(html).not.toMatch(/very-secret|typed-secret/);
+		await saveAi(bound, {});
 	});
 });
 

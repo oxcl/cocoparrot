@@ -87,7 +87,7 @@ describe("waking a phone for its next alarm", () => {
 		expect(await pass(p.token)).toBe(true);
 		await pass(p.token);
 		await settle();
-		expect(got).toEqual([{ kind: "sync", app: "push" }]);
+		expect(got).toEqual([{ kind: "sync", app: "cloud" }]);
 		await wake(p.token, due);
 		await wake(p.token, null);
 		await pass(p.token);
@@ -102,7 +102,7 @@ describe("waking a phone for its next alarm", () => {
 		expect((await call(token, "POST", "/phone", { installationId: installation(), push: { transport: "fcm", token: "google-token-1" } })).status).toBe(200);
 		await wake(token, Date.now() + 3_600_000);
 		await pass(token);
-		expect(sent.map((m) => [m.token, m.data])).toEqual([["google-token-1", { kind: "sync", app: "push" }]]);
+		expect(sent.map((m) => [m.token, m.data])).toEqual([["google-token-1", { kind: "sync", app: "cloud" }]]);
 		await call(token, "DELETE", "/firebase");
 	});
 

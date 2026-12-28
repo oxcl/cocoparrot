@@ -36,6 +36,6 @@
 	// Set where it is installed:
 	//   ADDRESS            https://coco.<name>.workers.dev, where this server is reached; an app is at <ADDRESS>/<app>
 	//   HOSTS              optional, "mail=mail.example.com,auth=auth.example.com": apps that have a domain of their own
-	//   AUTH_SIGNING_KEYS, PASSWORD_PEPPER, SEALING_KEY, TOKEN_ENC_KEY, SESSION_SECRET  secrets made up when it is installed
+	//   AUTH_SIGNING_KEYS, PASSWORD_PEPPER, SEALING_KEY, SETTINGS_KEY, TOKEN_ENC_KEY, SESSION_SECRET  secrets made up when it is installed
 	// Optional, bound when the person turns them on: JOBS_FILES and MAIL_IMAGES (R2), EMAIL (send_email), a queue for what became of sent mail.
 }

@@ -30,6 +30,10 @@
   key still reaches only its app. Below one address the web apps are one site to a browser: a script smuggled into one of them could act in the
   others. Their content policy allows only our own files; who wants more puts the apps on domains of their own.
 - **Turned off** (`coco_apps`): the app answers `app_off`, its scheduled work doesn't run, its data stays. Off is the start for all but Auth, AI and Push.
+- **Coco Cloud's own web pages** (`src/web`, at `<server>/cloud` or a domain, like `cloud.example.com`) come with the server, like every app's: apps on and off, who does the AI,
+  what the server is. The phone app does the same over `/cloud/api/v1` and asks Auth for the app `cloud`; the sessions of today's `push` become `cloud` when the data moves.
+  What needs the Cloudflare account (updates, files, Mail's domain, signing in to ChatGPT) is only in the phone app: the server holds no Cloudflare login.
+- **Settings of the whole server** (`coco_settings`, encrypted with `SETTINGS_KEY`): the AI choice, which counts before what the server was installed with.
 - **Size**: 1.3 MB compressed.
 - To try it: `workers/coco/.dev.vars` with the secrets that `wrangler.jsonc` lists, `npx wrangler d1 migrations apply coco --local`, `npm run dev`.
 

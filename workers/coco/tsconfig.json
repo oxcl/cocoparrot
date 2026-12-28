@@ -2,5 +2,5 @@
 	"extends": "../birthday/tsconfig.json",
 	"compilerOptions": { "paths": { "@coco/*-worker": ["./src/parts.d.ts"] } },
 	"exclude": [],
-	"include": ["src/**/*.ts", "worker-configuration.d.ts"]
+	"include": ["src/**/*.ts", "src/**/*.tsx", "worker-configuration.d.ts"]
 }

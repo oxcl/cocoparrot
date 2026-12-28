@@ -10,6 +10,7 @@ import mail, { MailAccounts } from "@coco/mail-worker";
 import messenger from "@coco/messenger-worker";
 import pills, { PillsService } from "@coco/pills-worker";
 import push from "@coco/push-worker";
+import { type AiSettings, type Known, lastKnown } from "./apps";
 
 /** What is always there, and the apps, which are turned on and off (apps.ts). */
 export const PARTS = { auth, ai, push, mail, messenger, jobs, calendar, birthday, pills, dialer } satisfies Record<string, Part>;
@@ -17,6 +18,9 @@ export type PartName = keyof typeof PARTS;
 export const APPS = ["mail", "messenger", "jobs", "calendar", "birthday", "pills", "dialer"] as const satisfies readonly PartName[];
 export type App = (typeof APPS)[number];
 export const isApp = (name: string): name is App => (APPS as readonly string[]).includes(name);
+/** Coco Cloud, the server's own pages (web/), is reached like an app. */
+export type Place = PartName | "cloud";
+export const isPlace = (name: string): name is Place => name === "cloud" || isPart(name);
 export const isPart = (name: string): name is PartName => Object.hasOwn(PARTS, name);
 
 export interface CocoEnv {
@@ -32,6 +36,8 @@ export interface CocoEnv {
 	/** Files, for those who want them: R2 asks for a card. */
 	JOBS_FILES?: R2Bucket;
 	MAIL_IMAGES?: R2Bucket;
+	/** Encrypts what is set in Coco Cloud. */
+	SETTINGS_KEY: string;
 	/** Where this server is reached, without a slash at the end. */
 	ADDRESS: string;
 	/** Apps with a domain of their own: "mail=mail.example.com,auth=auth.example.com". */
@@ -42,20 +48,29 @@ export interface CocoEnv {
 }
 
 /** The domain of its own that an app has, by app. */
-export function hostsOf(env: Pick<CocoEnv, "HOSTS">): Map<PartName, string> {
+export function hostsOf(env: Pick<CocoEnv, "HOSTS">): Map<Place, string> {
 	const pairs = (env.HOSTS ?? "").split(",").map((pair) => pair.trim().toLowerCase().split("="));
-	return new Map(pairs.flatMap(([part, host]) => (part && host && isPart(part) ? [[part, host] as const] : [])));
+	return new Map(pairs.flatMap(([part, host]) => (part && host && isPlace(part) ? [[part, host] as const] : [])));
 }
 
 /** Where a part is reached from outside. */
-export const addressOf = (env: CocoEnv, part: PartName): string => {
+export const addressOf = (env: CocoEnv, part: Place): string => {
 	const host = hostsOf(env).get(part);
 	return host ? `https://${host}` : `${env.ADDRESS}/${part}`;
 };
 
-export const authOf = (env: CocoEnv, ctx: Waiting) => new AuthService(ctx as ExecutionContext, envOf("auth", env, ctx, () => true)) as unknown as AuthBinding;
+export const authOf = (env: CocoEnv, ctx: Waiting) => new AuthService(ctx as ExecutionContext, envOf("auth", env, ctx, lastKnown())) as unknown as AuthBinding;
 
-export const aiOf = (env: CocoEnv, ctx: Waiting) => new AiService(ctx as ExecutionContext, envOf("ai", env, ctx, () => true)) as unknown as AiServiceMethods;
+/** For Coco Cloud's own pages: like an app's, with sign-in and nothing else of the parts. */
+export const cloudEnv = (env: CocoEnv, ctx: Waiting) => ({
+	...env,
+	get AUTH() {
+		return authOf(env, ctx);
+	},
+});
+
+/** Coco AI as it is with these settings, saved or not. */
+export const aiOf = (env: CocoEnv, ctx: Waiting, ai: AiSettings) => new AiService(ctx as ExecutionContext, envOf("ai", env, ctx, { on: new Set(), ai })) as unknown as AiServiceMethods;
 
 export type Waiting = Pick<ExecutionContext, "waitUntil">;
 
@@ -77,14 +92,15 @@ const own = (part: PartName, all: DurableObjectNamespace) => ({
 
 /**
  * What one part finds in its `env`: the bindings it had as a worker of its own, but only its own. Other parts are called as they
- * were over a service binding, by the methods they offer and nothing else, and not at all while they are off (`on`).
+ * were over a service binding, by the methods they offer and nothing else, and not at all while they are off. The settings of
+ * Coco AI from Coco Cloud count before the ones the server was installed with.
  */
-export function envOf(part: PartName, env: CocoEnv, ctx: Waiting, on: (app: App) => boolean): object {
-	const { RUNNER, PUSH_HUB, PHONE_HUB, LIVE_HUB, MAIL_HUB, MAIL_OUTBOX, CHATGPT, JOBS_FILES, MAIL_IMAGES, ASSETS, ...rest } = env;
+export function envOf(part: PartName, env: CocoEnv, ctx: Waiting, known: Known): object {
+	const { RUNNER, PUSH_HUB, PHONE_HUB, LIVE_HUB, MAIL_HUB, MAIL_OUTBOX, CHATGPT, JOBS_FILES, MAIL_IMAGES, ASSETS, SETTINGS_KEY, ...rest } = env;
 	const { ADDRESS, HOSTS, VERSION, INSTALLED_BY, ...bound } = rest;
 	const shared = Object.fromEntries(Object.entries(bound).filter(([name]) => !isOthers(name, part)));
-	const service = (Class: Methods, of: PartName) => new Class(ctx as ExecutionContext, envOf(of, env, ctx, on));
-	const app = (Class: Methods, of: App) => (on(of) ? service(Class, of) : undefined);
+	const service = (Class: Methods, of: PartName) => new Class(ctx as ExecutionContext, envOf(of, env, ctx, known));
+	const app = (Class: Methods, of: App) => (known.on.has(of) ? service(Class, of) : undefined);
 	const common = {
 		...shared,
 		APP_ENV: "production",
@@ -101,9 +117,9 @@ export function envOf(part: PartName, env: CocoEnv, ctx: Waiting, on: (app: App)
 	const add = <T extends object>(more: T) => Object.defineProperties(common, Object.getOwnPropertyDescriptors(more));
 	switch (part) {
 		case "auth":
-			return { ...shared, ISSUER: addressOf(env, "auth"), REQUIRE_OWNER_MFA: "false", APPS: [...APPS, "assistant", "push"].join(",") };
+			return { ...shared, ISSUER: addressOf(env, "auth"), REQUIRE_OWNER_MFA: "false", APPS: [...APPS, "assistant", "cloud"].join(",") };
 		case "ai":
-			return { ...shared, CHATGPT };
+			return { ...shared, ...known.ai, CHATGPT };
 		case "push":
 			return add({ PUSH_HUB: PHONE_HUB });
 		case "mail":
@@ -149,7 +165,7 @@ export function envOf(part: PartName, env: CocoEnv, ctx: Waiting, on: (app: App)
 }
 
 /** The files of one app, asked for by its own paths. */
-export const filesOf = (part: PartName, files: Fetcher) => ({
+export const filesOf = (part: Place, files: Fetcher) => ({
 	async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
 		const request = new Request(input as RequestInfo, init);
 		const url = new URL(request.url);

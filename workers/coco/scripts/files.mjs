@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const workers = fileURLToPath(new URL("../..", import.meta.url));
 const dist = `${workers}coco/dist`;
-const APPS = ["auth", "mail", "messenger", "jobs", "calendar", "birthday", "pills", "dialer"];
+const APPS = ["cloud", "auth", "mail", "messenger", "jobs", "calendar", "birthday", "pills", "dialer"];
 
 execFileSync("npm", ["run", "--silent", "build:client"], { cwd: `${workers}calendar`, stdio: "inherit" });
 rmSync(dist, { recursive: true, force: true });
@@ -15,7 +15,7 @@ mkdirSync(`${dist}/files`, { recursive: true });
 const paths = {};
 const headers = [];
 for (const app of APPS) {
-	const from = `${workers}${app}/public`;
+	const from = `${workers}${app === "cloud" ? "coco" : app}/public`;
 	if (!existsSync(from)) continue;
 	cpSync(from, `${dist}/files/${app}`, { recursive: true, filter: (path) => !path.endsWith("/_headers") });
 	paths[app] = readdirSync(from, { recursive: true, withFileTypes: true })
