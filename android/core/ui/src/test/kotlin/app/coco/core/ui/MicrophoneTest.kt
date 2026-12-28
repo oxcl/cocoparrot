@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,6 +128,20 @@ class MicrophoneTest {
     compose.onNodeWithContentDescription("Speak").performClick() // the only one
     compose.onNodeWithContentDescription("Listening").assertExists()
     compose.onNodeWithText("Dear Ann,").assertExists()
+  }
+
+  /** Sound that comes four pieces at a time: the wave neither stops nor jumps, and doesn't fall behind. */
+  @Test fun theWaveRunsEvenlyWhenTheSoundComesInBursts() {
+    var at = -3f
+    val frame = 1000f / 60
+    val steps = (0 until 1200).map { i ->
+      val before = at
+      at = waveAt(at, (i * frame / LEVEL_MS).toInt() / 4 * 4, frame)
+      at - before
+    }.drop(300)
+    val even = frame / LEVEL_MS
+    assertTrue("${steps.min()} to ${steps.max()}, not $even", steps.min() > even * 0.6f && steps.max() < even * 1.4f)
+    assertTrue(1200 * frame / LEVEL_MS - at < 8)
   }
 
   @Test fun whatIsSaidGoesBehindWhatIsThere() {

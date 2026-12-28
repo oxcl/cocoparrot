@@ -13,6 +13,14 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
@@ -74,7 +82,7 @@ class EmojiTest {
 
   @Test fun aHeldHandOffersItsSkinTones_andKeepsTheOneChosen() {
     var picked = ""
-    compose.setContent { CocoTheme(CocoBrand("Coco", Icons.Outlined.Mic, Accents.Blue)) { EmojiPanel({ picked = it }, {}) } }
+    compose.setContent { CocoTheme(CocoBrand("Coco", Icons.Outlined.Mic, Accents.Blue)) { EmojiPanel({ picked = it }, {}, searching = false, onSearch = {}) } }
     compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("People & Body").fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithContentDescription("People & Body").performClick()
     compose.onNodeWithContentDescription("waving hand").performSemanticsAction(SemanticsActions.OnLongClick)
@@ -82,5 +90,36 @@ class EmojiTest {
     compose.runOnIdle { assertEquals("👋🏿", picked) }
     compose.onNodeWithContentDescription("waving hand").performClick()
     compose.runOnIdle { assertEquals("👋🏿", picked); assertEquals(listOf("👋🏿"), EmojiBook.recent(context)) }
+  }
+
+  @Test fun aSearchFindsNamesFirst_thenOtherWords() {
+    val all = readEmoji(context.assets.open("emoji.txt").bufferedReader().readLines().asSequence()) { true }
+    fun found(q: String) = all.search(q).map { it.text }
+    assertEquals("🎂", found("birthday").first())
+    assertTrue("😂" in found("lol"))
+    assertEquals("❤️", found("Red  HEART").first())
+    assertEquals(listOf("🇦🇲"), found("armen"))
+    assertEquals("👍", found("thumb").first())
+    assertEquals(emptyList<String>(), found("qqqq"))
+    assertEquals(emptyList<String>(), found(" "))
+  }
+
+  @Test fun fromTheSearchOneGoesIntoTheMessage_andOneSwipesBetweenTheGroups() {
+    var text by mutableStateOf("Hi")
+    compose.setContent {
+      CocoTheme(CocoBrand("Coco", Icons.Outlined.Mic, Accents.Blue)) { MessageComposer(text, { text = it }, "Message", onSend = {}, emoji = true) }
+    }
+    compose.onNodeWithContentDescription("Emoji").performClick()
+    compose.waitUntil(5_000) { compose.onAllNodesWithText("Search emoji").fetchSemanticsNodes().isNotEmpty() }
+    compose.onNodeWithContentDescription("Smileys & Emotion").assertIsSelected()
+    compose.onNodeWithContentDescription("grinning face").performTouchInput { swipeLeft(startX = 300f, endX = 10f) }
+    compose.waitForIdle()
+    compose.onNodeWithContentDescription("People & Body").assertIsSelected()
+    compose.onNodeWithText("Search emoji").performClick()
+    compose.onNode(hasSetTextAction() and isFocused()).performTextInput("birthday")
+    compose.onNodeWithContentDescription("birthday cake").performClick()
+    compose.runOnIdle { assertEquals("Hi🎂", text) }
+    compose.onNodeWithContentDescription("All emoji").performClick()
+    compose.onNodeWithContentDescription("People & Body").assertExists()
   }
 }

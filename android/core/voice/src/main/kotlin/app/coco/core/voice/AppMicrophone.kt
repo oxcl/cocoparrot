@@ -70,7 +70,6 @@ class AppMicrophone(
         record().takeWhile { !stopped && heard.size < MOST }.collect { piece ->
           heard += piece
           levels += loudness(piece)
-          if (levels.size > WAVE) levels.removeRange(0, levels.size - WAVE)
           speech?.hear(piece)?.let(onText)
         }
         speech?.finish()?.let(onText)
@@ -153,8 +152,5 @@ class AppMicrophone(
 
     /** Ten minutes: what the server takes at once (20 MB). */
     const val MOST = 10 * 60 * 1000 / LEVEL_MS
-
-    /** More bars than any screen is wide. */
-    const val WAVE = 400
   }
 }
