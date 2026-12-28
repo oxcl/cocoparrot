@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- To say that nothing rings because Coco Hub is missing (HubMissing.kt). -->
+    <!-- To say that nothing rings because Coco Hub is missing (HubMissing.kt), and for what the Hub posts in this app's name. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Its loud alarms open over the lock screen; the phone looks at the app they are posted for (HubMayPost.kt). -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Coco Hub, and the Coco apps it rings for (AppLink.kt). -->
     <queries>

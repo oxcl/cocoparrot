@@ -1,13 +1,10 @@
 package app.coco.coco.alarm
 
-import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.coco.coco.HubApp
@@ -21,6 +18,7 @@ import app.coco.core.alarm.AlarmPermissions
 import app.coco.core.alarm.AlarmSource
 import app.coco.core.alarm.CocoAlarms
 import app.coco.core.alarm.DueAlarm
+import app.coco.core.alarm.Poster
 import app.coco.core.alarm.RungFor
 import app.coco.core.alarm.SqlAlarmStates
 import app.coco.core.handover.AppAnswer
@@ -33,7 +31,6 @@ import app.coco.core.handover.Exchanged
 import app.coco.core.handover.LinkJson
 import app.coco.core.handover.Snooze
 import app.coco.core.handover.after
-import app.coco.core.push.CocoNotifier
 import app.coco.core.store.AndroidSqlDb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -202,43 +199,40 @@ class RemindersSource(private val context: Context, private val reminders: AppRe
       at = if (begins == null) f.time.dueAt else begins.at.takeUnless { begins.allDay },
       emoji = r.emoji,
       heading = r.heading,
-      rungFor = r.looksLike?.let { RungFor.of(context, it) } ?: RungFor.of(context, f.packageName),
+      rungFor = rungFor(f),
     )
   }
+
+  private fun rungFor(f: AppReminders.Found) = f.reminder.looksLike?.let { RungFor.of(context, it) } ?: RungFor.of(context, f.packageName)
 
   override suspend fun onAction(key: String, actionId: String) {
     val f = reminders.find(key) ?: return
     val button = f.reminder.buttons.firstOrNull { it.id == actionId }
-    if (button?.link != null) return open(key, f.reminder.title, button.label, button.link!!)
+    if (button?.link != null) return open(f, button.label, button.link!!)
     reminders.answer(key, actionId)
     scope.launch { reminders.askForNews(f.packageName) }
   }
 
   /** The button's link opens, and this reminder is over. */
-  private suspend fun open(key: String, title: String, label: String, link: String) {
-    CocoAlarms.dismiss(key)
+  private suspend fun open(f: AppReminders.Found, label: String, link: String) {
+    CocoAlarms.dismiss(f.key)
     val open = Intent(Intent.ACTION_VIEW, link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     // From the full-screen alarm this opens it. From a notification's button Android (12 and later) lets no app open
     // anything, and says nothing about it: the link is then one more tap away.
     runCatching { context.startActivity(open) }
-    linkNotice(title, label, open)
+    linkNotice(f, label, open)
   }
 
-  @SuppressLint("MissingPermission") // checked by canPost
-  private fun linkNotice(title: String, label: String, open: Intent) {
-    if (!CocoNotifier.canPost(context)) return
-    val n = NotificationCompat.Builder(context, CocoAlarms.CHANNEL_REMINDER)
-      .setSmallIcon(R.drawable.ic_stat_push)
-      .setColor(HubBrand.notificationColor)
-      .setContentTitle("Tap to ${label.lowercase()}")
-      .setContentText(title)
-      .setContentIntent(PendingIntent.getActivity(context, LINK_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-      .setSilent(true)
-      .setAutoCancel(true)
-      .setTimeoutAfter(5 * 60_000L)
-      .build()
-    NotificationManagerCompat.from(context).notify("link", LINK_ID, n)
-  }
+  private fun linkNotice(f: AppReminders.Found, label: String, open: Intent) =
+    Poster.post(context, rungFor(f), CocoAlarms.CHANNEL_REMINDER, "link", LINK_ID) {
+      setColor(HubBrand.notificationColor)
+      setContentTitle("Tap to ${label.lowercase()}")
+      setContentText(f.reminder.title)
+      setContentIntent(PendingIntent.getActivity(context, LINK_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+      setSilent(true)
+      setAutoCancel(true)
+      setTimeoutAfter(5 * 60_000L)
+    }
 
   private companion object {
     const val LINK_ID = 2

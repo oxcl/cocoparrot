@@ -51,6 +51,9 @@ fun notificationPermission(why: String, required: Boolean = false, needed: () ->
   granted = { NotificationManagerCompat.from(it).areNotificationsEnabled() },
 )
 
+/** For an app whose reminders Coco Hub rings: it posts them in the app's name only when the app may show notifications (docs/SHARED.md §11). */
+val ForReminders = notificationPermission("So reminders come from this app, with its own icon. Without it they still ring, but they show as Coco Hub's.")
+
 /** The sheet and what follows it. [onClose] hears once whether it is allowed now. */
 @Composable
 internal fun AskAccess(permission: AppPermission, why: String = permission.why, onClose: (allowed: Boolean) -> Unit) {

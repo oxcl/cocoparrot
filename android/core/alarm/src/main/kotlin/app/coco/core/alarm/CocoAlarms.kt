@@ -10,10 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.coco.core.common.CrashReporter
-import app.coco.core.push.CocoNotifier
 import app.coco.core.ui.CocoBrand
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -274,7 +272,7 @@ object CocoAlarms {
 
   private fun tag(key: String) = "alarm:$key"
 
-  private fun cancel(i: Installed, key: String) = NotificationManagerCompat.from(i.context).cancel(tag(key), NOTIFICATION_ID)
+  private fun cancel(i: Installed, key: String) = Poster.cancel(i.context, tag(key), NOTIFICATION_ID)
 
   /** The data makes each button of each thing its own PendingIntent; the receiver reads it back. */
   private fun button(i: Installed, key: String, actionId: String): PendingIntent =
@@ -283,43 +281,32 @@ object CocoAlarms {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-  @SuppressLint("MissingPermission") // checked by canPost
   private fun ring(i: Installed, due: DueAlarm, c: AlarmContent, now: Long) {
     val context = i.context
-    if (!CocoNotifier.canPost(context)) return
     val loud = due.rule.style == AlarmStyle.ALARM
-    val builder = NotificationCompat.Builder(context, if (loud) CHANNEL_ALARM else CHANNEL_REMINDER)
-      .setSmallIcon(smallIcon(context, c.rungFor))
-      .setLargeIcon(c.rungFor?.icon)
-      .setSubText(c.rungFor?.name)
-      .setColor(c.color)
-      .setContentTitle(listOfNotNull(c.emoji, c.title).joinToString(" "))
-      .setContentText(c.text)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(c.text))
-      .setShowWhen(c.at != null)
-      .setWhen(c.at ?: due.dueAt)
-      .setCategory(if (loud) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
-      .setPriority(NotificationCompat.PRIORITY_MAX)
-      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .setContentIntent(
+    Poster.post(context, c.rungFor, if (loud) CHANNEL_ALARM else CHANNEL_REMINDER, tag(due.key), NOTIFICATION_ID) {
+      setColor(c.color)
+      setContentTitle(listOfNotNull(c.emoji, c.title).joinToString(" "))
+      setContentText(c.text)
+      setStyle(NotificationCompat.BigTextStyle().bigText(c.text))
+      setShowWhen(c.at != null)
+      setWhen(c.at ?: due.dueAt)
+      setCategory(if (loud) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+      setPriority(NotificationCompat.PRIORITY_MAX)
+      setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      setContentIntent(
         PendingIntent.getActivity(
           context, due.key.hashCode(), Intent(c.open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
           PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         ),
       )
-      .setTimeoutAfter(maxOf(60_000L, due.until - now))
-    for (a in buttons(c.actions, due)) builder.addAction(0, a.label, button(i, due.key, a.id))
-    if (loud) {
-      builder.setOngoing(true)
-      builder.setFullScreenIntent(
-        PendingIntent.getActivity(
-          context, 0, screen(context),
-          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        ),
-        true,
-      )
+      setTimeoutAfter(maxOf(60_000L, due.until - now))
+      for (a in buttons(c.actions, due)) addAction(0, a.label, button(i, due.key, a.id))
+      if (loud) {
+        setOngoing(true)
+        setFullScreenIntent(PendingIntent.getActivity(context, 0, screen(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE), true)
+      }
     }
-    NotificationManagerCompat.from(context).notify(tag(due.key), NOTIFICATION_ID, builder.build())
   }
 
   /** The icon in the status bar: that of the app it is rung for, else the ringing app's. */

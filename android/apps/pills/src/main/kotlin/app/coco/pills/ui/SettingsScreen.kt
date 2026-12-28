@@ -51,7 +51,7 @@ fun SettingsScreen(account: AccountState, onAccount: () -> Unit) {
   }
 }
 
-private val ForTest = notificationPermission("To show the test notification on this phone. Your reminders don't need it: Coco Hub rings them.")
+private val ForTest = notificationPermission("To show the test notification on this phone, and your reminders with this app's own icon.")
 
 /** What there is to set only with an account: what reaches this phone from the others. */
 @Composable
@@ -61,7 +61,6 @@ private fun SyncSettings() {
   var syncNote by remember { mutableStateOf<String?>(null) }
   var testNote by remember { mutableStateOf<String?>(null) }
   val choice by CocoPush.choice.collectAsStateWithLifecycle()
-  // Only this shows a notification of Pills' own, so only here Android's permission is asked for.
   val test = rememberAccess(ForTest) {
     testNote = "Sending…"
     scope.launch {

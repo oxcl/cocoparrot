@@ -95,6 +95,7 @@ object HubReminders {
         return@withLock true
       }
       HubMissing.over(i.context)
+      HubMayPost.allow(i.context, hub.packageName)
       try {
         var received = emptyList<AppAnswer>()
         // Each answer can change what comes next, so it is told again after them.

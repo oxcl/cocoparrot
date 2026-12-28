@@ -268,7 +268,10 @@ other apps hand it (§12). It works without a connection or an account: the apps
 - **An app provides** an `AlarmSource`: what is due now (key, time, until when, style, snooze and nag numbers), when the next
   thing comes due, how one is shown (title, text, colour, icon) and its buttons (those of the app it rings for, or Dismiss).
   Snooze is the engine's own, and a thing snoozed past its end still rings when the snooze is over.
-- **It looks like the app it is for** (`RungFor`): what rings for an app has that app's status bar icon, its own icon and its name. An app names its status bar icon (a white shape) in its manifest:
+- **It is posted in the name of the app it is for** (`Poster`, from Android 13): the phone shows that app's icon and name, and the person turns it off in
+  that app's settings. The app needs the notification permission for it (`ForReminders`, `core:onboarding`). Android asks for the app's leave: `HubReminders` gives it with every `publish` and makes the two channels
+  (`HubMayPost`). Where that isn't so (an app not updated yet, its notifications or the channel turned off) the Hub posts it as itself, with that
+  app's status bar icon, its own icon and its name (`RungFor`): a reminder never gets lost over its looks. An app names its status bar icon (a white shape) in its manifest:
   `<meta-data android:name="app.coco.notification_icon" android:resource="@drawable/…" />` on `<application>`.
 - **A loud alarm makes its own noise** (`AlarmSound`: the phone's alarm sound at the alarm volume, and vibration, for ten
   minutes at each ring, kept alive by `AlarmRingService`) and opens its own screen. The notification is silent: Xiaomi and
@@ -307,7 +310,7 @@ An app that wants to remind the person of something has no alarms of its own: Co
   apps are signed in with the same account (`PhoneApps.state`, `core:auth`). Calendar then hands them over, to look like Birthday's (`looksLike`). Otherwise Birthday does.
 - What the engine shows changes with time: `begins` puts "In 10 minutes" in front of the text as it is when it rings. `link` opens a page of
   the app, a button's `link` anything (Join), `thing` ties alerts for one thing together, so that Done on one silences all.
-- An app needs: `HubReminders.install` with a `ReminderSource`, `ReminderAppProvider` in its manifest, `publish()` after changes,
+- An app needs: `HubReminders.install` with a `ReminderSource`, `ForReminders` among its permissions (§11), `ReminderAppProvider` in its manifest, `publish()` after changes,
   and its notification icon in the manifest (§11).
 
 ## 13. Live updates

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Star
 import app.coco.birthday.BirthdayBrand
 import app.coco.core.onboarding.AppPermission
+import app.coco.core.onboarding.ForReminders
 import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.Slide
 import app.coco.core.onboarding.SlidePicture
@@ -39,6 +40,6 @@ val BirthdayOnboarding = Onboarding(
       SlidePicture(Icons.Outlined.NotificationsActive, listOf(Icons.Outlined.Event, Icons.Outlined.Schedule, Icons.Outlined.CardGiftcard), it)
     },
   ),
-  permissions = listOf(ForContacts),
+  permissions = listOf(ForContacts, ForReminders),
   syncs = "your birthdays",
 )

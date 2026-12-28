@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import app.coco.core.onboarding.ForReminders
 import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.Slide
 import app.coco.core.onboarding.SlidePicture
@@ -35,7 +36,7 @@ import app.coco.pills.core.State
 private const val NOTIFICATIONS_ABOUT = "Coco Hub rings your pill reminders on this phone whichever you choose. This only brings what you " +
   "changed on your other devices and the web, so a dose you answered there stops ringing here."
 
-/** What Coco Pills says and asks at its first start. It needs no permission: Coco Hub does the ringing. */
+/** What Coco Pills says and asks at its first start. Coco Hub does the ringing. */
 val PillsOnboarding = Onboarding(
   appName = PillsBrand.appName,
   slides = listOf(
@@ -47,6 +48,7 @@ val PillsOnboarding = Onboarding(
       SlidePicture(Icons.Outlined.Inventory2, listOf(Icons.Outlined.ShoppingCart, Icons.Outlined.History, Icons.Outlined.TaskAlt), it)
     },
   ),
+  permissions = listOf(ForReminders),
   syncs = "your pills",
   notifications = NOTIFICATIONS_ABOUT,
 )

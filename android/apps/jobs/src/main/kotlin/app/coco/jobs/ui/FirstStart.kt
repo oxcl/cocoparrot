@@ -22,16 +22,12 @@ import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.Slide
 import app.coco.core.onboarding.SlidePicture
 import app.coco.core.onboarding.notificationPermission
-import app.coco.core.push.CocoPush
 import app.coco.jobs.JobsBrand
 
 /** What the notifications of a server are for. */
 const val NOTIFICATIONS_ABOUT = "You are told when a follow-up is due. With an assistant also when there is something to write, a job is ready to submit, or the assistant failed or went quiet."
 
-val ForNotices = notificationPermission("To tell you when something needs you, like an application that is ready to submit.") {
-  // Only a server sends them; Coco Hub rings what is on this phone.
-  CocoAuth.account.isSignedIn && CocoPush.choice.value.let { it != null && it != "none" }
-}
+val ForNotices = notificationPermission("To tell you when something needs you, like an application that is ready to submit. Reminders from Coco Hub then have this app's icon too.")
 
 internal const val SYNCS = "your jobs"
 
