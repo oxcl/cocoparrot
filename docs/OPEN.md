@@ -1,5 +1,7 @@
 # Coco for everyone: local first, your own server, one build
 
+> Planned next: one server for all apps ([`ONE_SERVER.md`](ONE_SERVER.md)).
+>
 > One app, **Coco Hub**, holds the Cloudflare sign-in and the AI choice, receives notifications and rings for the others
 > ([`coco/PLAN.md`](coco/PLAN.md)).
 
