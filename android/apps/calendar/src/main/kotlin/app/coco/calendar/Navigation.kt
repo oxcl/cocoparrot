@@ -29,6 +29,7 @@ import app.coco.calendar.ui.app
 import app.coco.calendar.ui.dayOf
 import app.coco.calendar.ui.say
 import app.coco.core.onboarding.AccountPage
+import app.coco.core.onboarding.SetUpPage
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
@@ -45,6 +46,9 @@ import kotlinx.serialization.Serializable
 
 /** The account and sync. */
 @Serializable data object AccountKey : NavKey
+
+/** Setting up the server, for something that needs one. */
+@Serializable data object SetUpKey : NavKey
 
 /** [incoming] is what a link, notification or file asks to show; whoever shows it sets it to null. */
 @Composable
@@ -107,8 +111,9 @@ fun MainNavigation(incoming: MutableStateFlow<Incoming?>) {
         }
       }
       entry<SearchKey> { SearchScreen(::back, ::open) }
-      entry<SettingsKey> { SettingsScreen(::back, onAccount = { backStack.add(AccountKey) }) { backStack.add(CalendarKey(it)) } }
+      entry<SettingsKey> { SettingsScreen(::back, onAccount = { backStack.add(AccountKey) }, onSetUp = { backStack.add(SetUpKey) }) { backStack.add(CalendarKey(it)) } }
       entry<AccountKey> { AccountPage(CalendarOnboarding, onBack = ::back, onSignOut = app(context)::signOut, what = "events", unsent = app(context).repo::hasUnsent) }
+      entry<SetUpKey> { SetUpPage(CalendarOnboarding, onClose = ::back) }
       entry<CalendarKey> { CalendarScreen(it.id, ::back) }
       entry<ImportKey> {
         // Kept while the screen animates away, after [incoming] is cleared.
