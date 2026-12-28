@@ -1,22 +1,10 @@
 package app.coco.messenger.ui.screens
 
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.clickable
-import app.coco.core.auth.AccountState
-import app.coco.core.onboarding.rememberAccess
-import app.coco.core.onboarding.rememberFeature
-import app.coco.core.ui.DrawerEntry
-import app.coco.messenger.cloud.ViewLine
-import app.coco.messenger.ui.AnotherPhone
-import app.coco.messenger.ui.ForSims
-import app.coco.messenger.ui.SIM_ELSEWHERE
-import app.coco.messenger.ui.SIM_HERE
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
@@ -48,17 +36,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.ai.translatedSnippet
+import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.items.CocoItem
+import app.coco.core.model.SidebarView
+import app.coco.core.onboarding.rememberAccess
+import app.coco.core.onboarding.rememberFeature
 import app.coco.core.ui.CenteredProgress
 import app.coco.core.ui.CocoFab
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
 import app.coco.core.ui.CocoSnackbarHost
+import app.coco.core.ui.DrawerEntry
 import app.coco.core.ui.ErrorBanner
 import app.coco.core.ui.ListHeading
 import app.coco.core.ui.RefreshWhenOpen
@@ -69,11 +65,16 @@ import app.coco.core.ui.SidebarTopBar
 import app.coco.core.ui.rememberListSelection
 import app.coco.core.ui.showUndo
 import app.coco.messenger.cloud.Cloud
-import app.coco.messenger.cloud.hasLines
 import app.coco.messenger.cloud.ConversationItem
 import app.coco.messenger.cloud.StateRequest
+import app.coco.messenger.cloud.ViewLine
+import app.coco.messenger.cloud.hasLines
 import app.coco.messenger.data.Contacts
 import app.coco.messenger.data.contactName
+import app.coco.messenger.ui.AnotherPhone
+import app.coco.messenger.ui.ForSims
+import app.coco.messenger.ui.SIM_ELSEWHERE
+import app.coco.messenger.ui.SIM_HERE
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,6 +94,7 @@ fun HomeScreen(
   onSync: () -> Unit,
   onSetUp: () -> Unit,
   onAddPhone: () -> Unit,
+  onScheduled: () -> Unit,
   onOpenHit: (CocoItem) -> Unit,
 ) {
   val context = LocalContext.current
@@ -112,6 +114,11 @@ fun HomeScreen(
   // The ticked conversations; the bottom bar then shows the actions (core:ui ListSelection).
   val selection = rememberListSelection(remember(list) { list?.items.orEmpty().map { it.id } }, backEnabled = !drawer.isOpen)
   val multiLine = views?.hasLines == true
+  // Kept by this phone, whoever makes the rest of the drawer.
+  val scheduled by Cloud.scheduled.collectAsStateWithLifecycle()
+  val drawerViews = remember(views, scheduled.size) {
+    views?.copy(groups = views!!.groups.map { g -> if (g.views.none { it.id == "sent" }) g else g.copy(views = g.views.flatMap { v -> if (v.id == "sent") listOf(v, SidebarView(SCHEDULED, "Scheduled", "scheduled", count = scheduled.size)) else listOf(v) }) })
+  }
 
   suspend fun refresh() {
     try {
@@ -209,9 +216,13 @@ fun HomeScreen(
     drawerContent = {
       ServerDrawer(
         subtitle = CocoAuth.account.user?.username,
-        sidebar = views,
+        sidebar = drawerViews,
         selectedId = view,
         onSelect = { v ->
+          if (v.id == SCHEDULED) {
+            scope.launch { drawer.close() }
+            return@ServerDrawer onScheduled()
+          }
           tab.show(MESSAGES) // a view picked from the drawer is shown
           onSelectView(v.id)
           scope.launch { drawer.close() }
@@ -307,3 +318,6 @@ fun HomeScreen(
     }
   }
 }
+
+/** The entry of the drawer that opens [ScheduledScreen]. */
+private const val SCHEDULED = "scheduled"

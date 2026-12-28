@@ -4,6 +4,7 @@ Coco Messenger replaces your phone's SMS app. It works right after installing, w
 <ul>
 <li>SMS and MMS: pictures, and group conversations you can answer</li>
 <li>See at a glance whether a message is being sent, was sent or failed, and send a failed one again</li>
+<li>Hold the send button to send a message later, and see everything that is scheduled in one place</li>
 <li>Star, pin and archive conversations; report spam to keep it out of the inbox</li>
 <li>Search by words, contact or date</li>
 <li>Drafts are kept until you finish them</li>

@@ -3,6 +3,7 @@ package app.coco.core.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.AllInbox
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Delete
@@ -14,10 +15,10 @@ import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material.icons.outlined.Report
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Update
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.coco.core.model.SidebarView
 
@@ -30,6 +31,7 @@ object CocoIcons {
     "all" -> Icons.Outlined.AllInbox
     "archive" -> Icons.Outlined.Archive
     "sim", "line" -> Icons.Outlined.SimCard
+    "scheduled" -> Icons.Outlined.Schedule
     "sent" -> Icons.AutoMirrored.Outlined.Send
     "draft", "drafts" -> Icons.Outlined.Drafts
     "spam" -> Icons.Outlined.Report

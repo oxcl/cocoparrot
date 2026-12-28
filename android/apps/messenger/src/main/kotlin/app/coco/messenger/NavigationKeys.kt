@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class NewMessage(val address: String = "", val body: String = "", val lineId: Int = -1) : NavKey
 
+/** The texts to be sent later. */
+@Serializable data object ShowScheduled : NavKey
+
 @Serializable data object Settings : NavKey
 
 /** Setting up the server, for something that needs one. */

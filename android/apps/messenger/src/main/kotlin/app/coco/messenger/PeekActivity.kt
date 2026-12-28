@@ -53,6 +53,7 @@ private data class TailMessage(
   val body: String,
   val date: Long,
   val fromMe: Boolean,
+  val state: String? = null,
   val sender: String? = null,
   val attachments: List<Attachment> = emptyList(),
   val fetch: Fetch? = null,
@@ -69,7 +70,7 @@ private fun ConversationTail(r: SmsRef, item: CocoItem) {
   fun withNotified(list: List<TailMessage>): List<TailMessage> =
     if (list.any { it.id == notified.id || (it.date == notified.date && it.body == notified.body) }) list
     else (list + notified).sortedBy { it.date }
-  fun fromCloud(t: ThreadResponse?) = t?.messages?.map { TailMessage(it.id, it.text, it.date, it.fromMe, it.sender, it.attachments, it.fetch) }
+  fun fromCloud(t: ThreadResponse?) = t?.messages?.map { TailMessage(it.id, it.text, it.date, it.fromMe, it.status, it.sender, it.attachments, it.fetch) }
 
   var messages by remember(item) {
     mutableStateOf(withNotified(fromCloud(Cloud.memorySnapshot(r.line, r.addressKey)).orEmpty()))
@@ -88,6 +89,6 @@ private fun ConversationTail(r: SmsRef, item: CocoItem) {
     contentPadding = PaddingValues(12.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    items(messages.takeLast(TAIL).asReversed(), key = { it.id }) { m -> Bubble(m.body, m.date, m.fromMe, sender = m.sender?.takeIf { !m.fromMe }?.let { contactName(it) }, attachments = m.attachments, fetch = m.fetch) }
+    items(messages.takeLast(TAIL).asReversed(), key = { it.id }) { m -> Bubble(m.body, m.date, m.fromMe, state = m.state, sender = m.sender?.takeIf { !m.fromMe }?.let { contactName(it) }, attachments = m.attachments, fetch = m.fetch) }
   }
 }

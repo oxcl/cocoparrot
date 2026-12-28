@@ -3,6 +3,7 @@ package app.coco.messenger.ui
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Context
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Report
 import androidx.compose.material.icons.outlined.Search
@@ -27,14 +29,17 @@ import app.coco.core.onboarding.Onboarding
 import app.coco.core.onboarding.OwnStep
 import app.coco.core.onboarding.Slide
 import app.coco.core.onboarding.SlidePicture
+import app.coco.core.onboarding.appSettings
 import app.coco.core.onboarding.notificationPermission
+import app.coco.core.ui.NoticeCard
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.PromptScreen
+import app.coco.core.ui.SecondaryButton
 import app.coco.messenger.MessengerBrand
 import app.coco.messenger.cloud.Cloud
 
 /** What this phone keeps of its own about the conversations, in the questions about it. */
-const val KEPT_HERE = "stars, pins and drafts"
+const val KEPT_HERE = "stars, pins, drafts and scheduled messages"
 
 private fun roles(context: Context) = context.getSystemService(RoleManager::class.java)
 
@@ -90,11 +95,26 @@ fun messengerOnboarding(context: Context) = Onboarding(
   notifications = NOTIFICATIONS_ABOUT,
 )
 
+/**
+ * What to do when the phone holds back an app that didn't come from its own store. From Android 13 on that is "restricted settings";
+ * some makers have switches of their own besides. Null where nothing is known to be in the way.
+ */
+private fun blockedNote(maker: String = Build.MANUFACTURER, sdk: Int = Build.VERSION.SDK_INT): String? {
+  val restricted = "tap ⋮ at the top and choose “Allow restricted settings”"
+  return when (maker.lowercase()) {
+    "xiaomi", "redmi", "poco" -> "On Xiaomi, Redmi and POCO phones: open app info, " + (if (sdk >= 33) "$restricted if it is there. Then " else "") + "allow everything about SMS under “App permissions” and “Other permissions”."
+    "oppo", "realme", "oneplus", "vivo", "iqoo", "huawei", "honor" -> "If nothing happens, open app info" + (if (sdk >= 33) ", $restricted if it is there," else "") + " and allow SMS under “Permissions”."
+    else -> if (sdk >= 33) "If Android says that the setting is restricted, open app info, $restricted." else null
+  }
+}
+
 @Composable
 private fun DefaultSmsScreen(onNext: () -> Unit) {
   val context = LocalContext.current
   val question = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (ForSmsApp.granted(context)) onNext() }
   PromptScreen("Make Coco your SMS app", "To receive and send texts, Coco needs to be your default SMS app.") {
+    blockedNote()?.let { NoticeCard("Your phone may block this", text = it, icon = Icons.Outlined.Info) }
     PrimaryButton({ question.launch(ForSmsApp.page!!(context)) }, Modifier.fillMaxWidth()) { Text("Set as default SMS app") }
+    SecondaryButton({ context.startActivity(appSettings(context)) }, Modifier.fillMaxWidth()) { Text("Open app info") }
   }
 }

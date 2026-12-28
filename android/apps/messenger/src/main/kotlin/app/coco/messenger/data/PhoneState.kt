@@ -38,13 +38,29 @@ data class HiddenSms(val id: Long, val date: Long, val spam: Boolean, val trashe
 data class PhoneDraft(val key: String, val address: String, val body: String, val updatedAt: Long)
 
 /**
+ * A text to be sent at [at] by this phone. [line] as in [Change]: [PHONE] with the SIM [subId] for one of this phone, else the server's
+ * line of another phone. [pictures] are files of ours. [failed]: its time came and it couldn't be sent.
+ */
+data class ScheduledText(
+  val id: Long,
+  val line: Int,
+  val subId: Int,
+  val address: String,
+  val body: String,
+  val pictures: List<String>,
+  val at: Long,
+  val failed: Boolean = false,
+)
+
+/**
  * What the person did with this phone's conversations and Android's SMS database has no place for: stars, pins, archive,
- * spam, trash and drafts, and what the server still has to hear of it ([changes]). With an account this follows what is
+ * spam, trash, drafts and what is to be sent later, and what the server still has to hear of it ([changes]). With an account this follows what is
  * done with the phone's own lines, so that nothing is missing when the account goes. It is the only copy, not a cache.
  * Blocking: call from a worker thread.
  */
 class PhoneState(private val db: SqlDb) {
   private val _changes = MutableStateFlow(readChanges())
+  private val _scheduled = MutableStateFlow(readScheduled())
 
   /** What waits to be sent, oldest first. */
   val changes: StateFlow<List<Change>> = _changes.asStateFlow()
@@ -110,6 +126,44 @@ class PhoneState(private val db: SqlDb) {
     else db.exec("INSERT OR REPLACE INTO draft (key, address, body, updated_at) VALUES (?, ?, ?, ?)", key, address, body, at)
   }
 
+  // ---------- To be sent later ----------
+
+  /** The soonest first. */
+  val scheduled: StateFlow<List<ScheduledText>> = _scheduled.asStateFlow()
+
+  fun schedule(line: Int, subId: Int, address: String, body: String, pictures: List<String>, at: Long) = changeScheduled {
+    db.exec("INSERT INTO scheduled (line, sub, address, body, pictures, at, failed) VALUES (?, ?, ?, ?, ?, ?, 0)", line, subId, address, body, pictures.joinToString("\n"), at)
+  }
+
+  fun reschedule(id: Long, body: String, at: Long) = changeScheduled { db.exec("UPDATE scheduled SET body = ?, at = ?, failed = 0 WHERE id = ?", body, at, id) }
+
+  fun unschedule(id: Long) = changeScheduled { db.exec("DELETE FROM scheduled WHERE id = ?", id) }
+
+  /**
+   * Those to send [now]. They count as failed until they are taken out ([unschedule]), so that none goes out twice when the app is
+   * stopped in the middle.
+   */
+  fun takeDue(now: Long): List<ScheduledText> {
+    var due = emptyList<ScheduledText>()
+    changeScheduled {
+      due = readScheduled().filter { !it.failed && it.at <= now }
+      due.forEach { db.exec("UPDATE scheduled SET failed = 1 WHERE id = ?", it.id) }
+    }
+    return due
+  }
+
+  @Synchronized
+  private fun changeScheduled(change: () -> Unit) {
+    db.transaction { change() }
+    _scheduled.value = readScheduled()
+  }
+
+  private fun readScheduled() = db.query("SELECT id, line, sub, address, body, pictures, at, failed FROM scheduled ORDER BY at, id") {
+    ScheduledText(
+      it.long(0), it.long(1).toInt(), it.long(2).toInt(), it.string(3)!!, it.string(4)!!, it.string(5)!!.split('\n').filter(String::isNotEmpty), it.long(6), it.long(7) == 1L,
+    )
+  }
+
   // ---------- What the server hasn't heard ----------
 
   /** Queues a change. It takes the place of an earlier one of the same thing; each text to send ([id]) is its own. */
@@ -133,7 +187,7 @@ class PhoneState(private val db: SqlDb) {
 
   // ---------- Accounts ----------
 
-  fun isEmpty(): Boolean = _changes.value.isEmpty() && marks().isEmpty() && hidden().isEmpty() && drafts().isEmpty()
+  fun isEmpty(): Boolean = _changes.value.isEmpty() && marks().isEmpty() && hidden().isEmpty() && drafts().isEmpty() && scheduled.value.isEmpty()
 
   /** From now on this belongs to no account: the next one that signs in gets all of it, and nothing meant for the last one's lines. */
   fun release() = db.transaction {
@@ -145,19 +199,26 @@ class PhoneState(private val db: SqlDb) {
       if (m.archivedAt != null) changed(PHONE, key, key, Field.Archived, "", 0)
     }
     for (d in drafts()) changed(PHONE, d.key, d.address, Field.Draft, "", d.updatedAt)
+    db.exec("DELETE FROM scheduled WHERE line <> ?", PHONE)
     _changes.value = readChanges()
+    _scheduled.value = readScheduled()
   }
 
   /** Forgets everything except what is in Spam or Trash, which would otherwise come back into the inbox. */
   fun clear() = db.transaction {
-    listOf("change", "conversation", "draft").forEach { db.exec("DELETE FROM $it") }
+    listOf("change", "conversation", "draft", "scheduled").forEach { db.exec("DELETE FROM $it") }
     db.exec("UPDATE hidden SET told = 0")
     _changes.value = emptyList()
+    _scheduled.value = emptyList()
   }
 
   companion object {
     /** A new version needs its `upgrades` in [get]: this is never started over. */
-    private const val VERSION = 1
+    private const val VERSION = 2
+
+    private const val SCHEDULED = """CREATE TABLE scheduled(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, line INTEGER NOT NULL, sub INTEGER NOT NULL, address TEXT NOT NULL,
+      body TEXT NOT NULL, pictures TEXT NOT NULL, at INTEGER NOT NULL, failed INTEGER NOT NULL)"""
 
     val SCHEMA = listOf(
       "CREATE TABLE conversation(key TEXT PRIMARY KEY, starred INTEGER NOT NULL, pinned_at INTEGER, archived_at INTEGER)",
@@ -167,12 +228,13 @@ class PhoneState(private val db: SqlDb) {
         seq INTEGER PRIMARY KEY AUTOINCREMENT, line INTEGER NOT NULL, key TEXT NOT NULL, address TEXT NOT NULL,
         field TEXT NOT NULL, value TEXT NOT NULL, at INTEGER NOT NULL, id TEXT NOT NULL,
         UNIQUE(line, key, field, id))""",
+      SCHEDULED,
     )
 
     @Volatile private var instance: PhoneState? = null
 
     fun get(context: Context): PhoneState = instance ?: synchronized(this) {
-      instance ?: PhoneState(AndroidSqlDb(context, "phone-state.db", VERSION, SCHEMA, upgrades = emptyMap())).also { instance = it }
+      instance ?: PhoneState(AndroidSqlDb(context, "phone-state.db", VERSION, SCHEMA, upgrades = mapOf(2 to listOf(SCHEDULED)))).also { instance = it }
     }
   }
 }

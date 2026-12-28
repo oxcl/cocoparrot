@@ -18,6 +18,7 @@ import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.cloud.MessengerPush
 import app.coco.messenger.data.Contacts
 import app.coco.messenger.notify.MessengerItems
+import app.coco.messenger.sms.Scheduled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,6 +56,7 @@ class CocoApp : Application() {
     Cloud.init(this)
     Contacts.start(this)
     CloudSync.schedulePeriodic(this)
+    scope.launch { Scheduled.sendDue(this@CocoApp) } // and the alarm for the next one
     uploadCrashesNow()
     // Signed out (by the server, or no tokens at all, e.g. a restored backup): this phone's registration goes too, but nothing
     // that is kept on it: Cloud.disconnect is what the person does.

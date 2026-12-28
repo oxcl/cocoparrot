@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -32,10 +33,8 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,15 +49,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -73,7 +76,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * With [onAttach] it has a button to add something; what was added is shown in [attached], above the text, and can be sent
  * without any. With [emoji] a smiley opens [EmojiPanel] in the keyboard's place: for a bar at the very bottom of the
- * screen, in something with `imePadding()`.
+ * screen, in something with `imePadding()`. Holding Send does [onHoldSend]: sending it later ([SendLaterSheet]).
  */
 @Composable
 fun MessageComposer(
@@ -85,6 +88,7 @@ fun MessageComposer(
   emoji: Boolean = false,
   onAttach: (() -> Unit)? = null,
   attached: (@Composable () -> Unit)? = null,
+  onHoldSend: (() -> Unit)? = null,
 ) {
   val dictation = rememberDictation(value, onValueChange)
   // The field with its cursor. A text that comes from elsewhere (a draft, what was said) has it at the end.
@@ -152,10 +156,17 @@ fun MessageComposer(
         if (speak && dictation != null) Box(Modifier.size(48.dp).background(CocoTheme.colors.card, CircleShape).border(1.dp, CocoTheme.colors.divider, CircleShape), contentAlignment = Alignment.Center) {
           MicrophoneButton(dictation, Modifier.size(48.dp))
         }
-        else FilledIconButton(
-          onClick = { dictation?.cancel(); onSend() }, enabled = sendable, modifier = Modifier.size(48.dp),
-          colors = IconButtonDefaults.filledIconButtonColors(containerColor = CocoTheme.colors.fill, contentColor = CocoTheme.colors.onFill),
-        ) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
+        else {
+          val touch = LocalHapticFeedback.current
+          Box(
+            Modifier.size(48.dp).clip(CircleShape).background(if (sendable) CocoTheme.colors.fill else CocoTheme.colors.quiet).combinedClickable(
+              enabled = sendable, role = Role.Button, onLongClickLabel = "Send later".takeIf { onHoldSend != null },
+              onLongClick = onHoldSend?.let { hold -> { touch.performHapticFeedback(HapticFeedbackType.LongPress); dictation?.cancel(); hold() } },
+              onClick = { dictation?.cancel(); onSend() },
+            ),
+            contentAlignment = Alignment.Center,
+          ) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = if (sendable) CocoTheme.colors.onFill else quiet) }
+        }
       }
     }
     if (panel != null) panel.Panel(onPick = { edit(typed.insert(it)) }, onBackspace = { edit(typed.backspace()) })

@@ -2,16 +2,15 @@ package app.coco.messenger.cloud
 
 import android.content.Context
 import android.net.Uri
-import app.coco.messenger.data.Attachment
 import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
-import app.coco.core.auth.AuthUser
-import app.coco.core.cloud.CloudSync as OwnServer
 import app.coco.core.ai.SentTranslations
 import app.coco.core.ai.TranslationMemory
 import app.coco.core.ai.TranslationPrefs
+import app.coco.core.auth.AuthUser
 import app.coco.core.auth.CocoAuth
+import app.coco.core.cloud.CloudSync as OwnServer
 import app.coco.core.common.InstallationId
 import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.network.ApiException
@@ -24,37 +23,39 @@ import app.coco.core.push.PushRegistrar
 import app.coco.core.store.CocoStore
 import app.coco.core.ui.SidebarController
 import app.coco.messenger.CocoApp
+import app.coco.messenger.data.Attachment
 import app.coco.messenger.data.Change
 import app.coco.messenger.data.Field
 import app.coco.messenger.data.Marks
 import app.coco.messenger.data.PHONE
 import app.coco.messenger.data.PhoneInbox
 import app.coco.messenger.data.PhoneState
+import app.coco.messenger.data.ScheduledText
 import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.data.toChatMessage
-import app.coco.messenger.notify.MessengerItems
-import app.coco.messenger.notify.SMS_APP
 import app.coco.messenger.mms.MmsFiles
 import app.coco.messenger.mms.MmsPictures
 import app.coco.messenger.mms.MmsSender
+import app.coco.messenger.notify.MessengerItems
+import app.coco.messenger.notify.SMS_APP
 import app.coco.messenger.sms.SmsSender
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -97,6 +98,10 @@ object Cloud {
   /** What the server hasn't heard yet ([PhoneState.changes]). */
   private val _changes = MutableStateFlow<List<Change>>(emptyList())
   val changes: StateFlow<List<Change>> = _changes.asStateFlow()
+
+  /** Texts to be sent later ([PhoneState.scheduled]). */
+  private val _scheduled = MutableStateFlow<List<ScheduledText>>(emptyList())
+  val scheduled: StateFlow<List<ScheduledText>> = _scheduled.asStateFlow()
 
   /** Conversations hidden while their spam waits out the undo window. */
   private val hiding = MutableStateFlow<Set<String>>(emptySet())
@@ -148,6 +153,7 @@ object Cloud {
     // The selected view's last copy is read at once, so the first frame of the app already has a list to draw.
     scope.launch {
       launch { PhoneState.get(context).changes.collect { _changes.value = it } }
+      launch { PhoneState.get(context).scheduled.collect { _scheduled.value = it } }
       if (_registered.value) showCachedList(context, sidebar.selected.value)
     }
   }
@@ -654,9 +660,10 @@ object Cloud {
 
   /**
    * Sends through [lineId]. A line on this phone sends straight from its SIM (works offline); a line on another phone
-   * goes through the server, which wakes that phone. [pictures], and everything to a group, go out as an MMS.
+   * goes through the server, which wakes that phone. [pictures], and everything to a group, go out as an MMS. One written
+   * before and sent [later] leaves the draft, and what is unread, as they are.
    */
-  suspend fun send(context: Context, lineId: Int, address: String, body: String, pictures: List<Uri> = emptyList()) = withContext(Dispatchers.IO) {
+  suspend fun send(context: Context, lineId: Int, address: String, body: String, pictures: List<Uri> = emptyList(), later: Boolean = false) = withContext(Dispatchers.IO) {
     require(canAnswer(address)) { "$address isn't a phone number" }
     val key = addressKey(address)
     if (isOwn(context, lineId)) {
@@ -664,8 +671,10 @@ object Cloud {
       val subId = SimLines.subIdFor(context, lineId) ?: ownMessages(context, lineId, key).lastOrNull()?.subId ?: -1
       sendHere(context, address, body, pictures, subId)
       // Sending means you've read it; the draft is done with.
-      setState(context, lineId, key, StateRequest(read = true))
-      saveDraft(context, lineId, address, "")
+      if (!later) {
+        setState(context, lineId, key, StateRequest(read = true))
+        saveDraft(context, lineId, address, "")
+      }
     } else {
       val clientId = java.util.UUID.randomUUID().toString()
       val files = MmsPictures.fit(context, pictures, pictures.size * UPLOAD_BYTES, UPLOAD_SIDE)
@@ -678,7 +687,7 @@ object Cloud {
         Log.w(TAG, "Couldn't reach the server to send", e)
         if (ids.isEmpty()) sendLater(context, lineId, address, body, clientId) else api(context).send(lineId, address, body, clientId, ids)
       }
-      markLocalRead(context, lineId, key, System.currentTimeMillis())
+      if (!later) markLocalRead(context, lineId, key, System.currentTimeMillis())
     }
     notifyChanged()
   }

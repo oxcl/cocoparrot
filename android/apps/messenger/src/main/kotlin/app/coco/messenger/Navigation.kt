@@ -27,6 +27,7 @@ import app.coco.messenger.ui.screens.AddPhoneScreen
 import app.coco.messenger.ui.screens.ComposeScreen
 import app.coco.messenger.ui.screens.ConversationView
 import app.coco.messenger.ui.screens.HomeScreen
+import app.coco.messenger.ui.screens.ScheduledScreen
 import app.coco.messenger.ui.screens.SettingsScreen
 
 @Composable
@@ -74,6 +75,7 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
           onSync = { backStack.add(Account) },
           onSetUp = { backStack.add(SetUp) },
           onAddPhone = { backStack.add(AddPhone) },
+          onScheduled = { backStack.add(ShowScheduled) },
           onOpenHit = openHit,
         )
       }
@@ -96,6 +98,7 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
           },
         )
       }
+      entry<ShowScheduled> { ScheduledScreen(onBack = { backStack.close(ShowScheduled) }) }
       entry<SetUp> { SetUpPage(onboarding, onClose = { backStack.close(SetUp) }) }
       entry<AddPhone> { AddPhoneScreen(onBack = { backStack.close(AddPhone) }) }
       entry<Settings> { SettingsScreen(onBack = { backStack.close(Settings) }, onAccount = { backStack.add(Account) }) }

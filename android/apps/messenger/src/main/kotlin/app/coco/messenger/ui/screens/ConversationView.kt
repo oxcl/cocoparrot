@@ -1,17 +1,5 @@
 package app.coco.messenger.ui.screens
 
-import app.coco.core.ai.TranslateOffer
-import app.coco.core.onboarding.rememberFeature
-import app.coco.messenger.ui.Translating
-import app.coco.core.ai.LanguageDetector
-import app.coco.core.ai.Decision
-import app.coco.messenger.cloud.with
-import app.coco.messenger.cloud.canAnswer
-import app.coco.messenger.data.Attachment
-import app.coco.messenger.data.Fetch
-import app.coco.messenger.data.PHONE
-import app.coco.messenger.mms.MmsDownload
-import app.coco.messenger.mms.MmsSender
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -34,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,10 +32,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -76,12 +68,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import app.coco.core.ai.Decision
+import app.coco.core.ai.LanguageDetector
 import app.coco.core.ai.SendDialog
 import app.coco.core.ai.TranslatableRow
 import app.coco.core.ai.TranslateBar
+import app.coco.core.ai.TranslateOffer
 import app.coco.core.ai.TranslateWhatShows
 import app.coco.core.ai.TranslatingPill
 import app.coco.core.ai.rememberConversationTranslation
+import app.coco.core.onboarding.rememberFeature
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.CocoTopBar
 import app.coco.core.ui.MessageComposer
@@ -95,14 +91,25 @@ import app.coco.core.ui.colors
 import app.coco.core.ui.rememberListSelection
 import app.coco.messenger.CocoApp
 import app.coco.messenger.cloud.Cloud
-import app.coco.messenger.cloud.hasLines
 import app.coco.messenger.cloud.CloudMessage
 import app.coco.messenger.cloud.StateRequest
+import app.coco.messenger.cloud.addressKey as keyOf
+import app.coco.messenger.cloud.canAnswer
 import app.coco.messenger.cloud.canReceive
 import app.coco.messenger.cloud.groupOf
+import app.coco.messenger.cloud.hasLines
+import app.coco.messenger.cloud.with
 import app.coco.messenger.cloud.withoutResent
+import app.coco.messenger.data.Attachment
+import app.coco.messenger.data.Fetch
+import app.coco.messenger.data.PHONE
+import app.coco.messenger.data.ScheduledText
 import app.coco.messenger.data.contactName
+import app.coco.messenger.mms.MmsDownload
+import app.coco.messenger.mms.MmsSender
 import app.coco.messenger.notify.MessengerItems
+import app.coco.messenger.sms.Scheduled
+import app.coco.messenger.ui.Translating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -239,7 +246,11 @@ fun ConversationView(
   val list = rememberLazyListState()
   if (translation != null) TranslateWhatShows(translation, list, remember(messages) { messages.asReversed().map { m -> TranslatableRow(m.id, m.text.takeIf { !m.fromMe && it.isNotBlank() }) } })
   val pending = current?.pending.orEmpty()
-  ShowNewest(list, pending.lastOrNull()?.let { "p" + it.id } ?: messages.lastOrNull()?.id, mine = pending.isNotEmpty() || messages.lastOrNull()?.fromMe == true)
+  val allScheduled by Cloud.scheduled.collectAsStateWithLifecycle()
+  val scheduled = remember(allScheduled, lineId, addressKey) { if (trash) emptyList() else allScheduled.filter { keyOf(it.address) == addressKey && Scheduled.lineOf(context, it) == lineId } }
+  var opened by remember { mutableStateOf<ScheduledText?>(null) }
+  opened?.let { ScheduledSheet(it) { opened = null } }
+  ShowNewest(list, scheduled.maxOfOrNull { it.id }?.let { "s$it" } ?: pending.lastOrNull()?.let { "p" + it.id } ?: messages.lastOrNull()?.id, mine = scheduled.isNotEmpty() || pending.isNotEmpty() || messages.lastOrNull()?.fromMe == true)
   // Selection mode, like the chat list: long-press selects a message, taps add or remove, the actions replace the composer.
   val selection = rememberListSelection(remember(messages) { messages.map { it.id } })
   val selecting = selection.active
@@ -260,13 +271,14 @@ fun ConversationView(
   }
   val canResend = !trash && !selecting && canAnswer(number) && conv?.canSend != false
 
-  fun deliver(typed: String, body: String) {
+  /** Now, or [at] a later time. */
+  fun deliver(typed: String, body: String, at: Long?) {
     if (text.trim() == typed) text = "" // not what was written while it was being translated
     val sending = pictures.uris
     pictures.uris = emptyList()
     scope.launch {
-      runCatching { Cloud.send(context, lineId, number, body, sending) }
-        .onSuccess { loadedDraft = "" } // sending cleared the draft on the server
+      runCatching { if (at == null) Cloud.send(context, lineId, number, body, sending) else Scheduled.add(context, lineId, number, body, sending, at) }
+        .onSuccess { if (at == null) loadedDraft = "" } // sending cleared the draft on the server
         .onFailure {
           Log.w("ConversationView", "Couldn't send", it)
           if (text.isBlank()) text = typed
@@ -275,6 +287,13 @@ fun ConversationView(
         }
     }
   }
+
+  fun send(at: Long? = null) {
+    val typed = text.trim()
+    if (translation != null && typed.isNotEmpty()) translation.send(typed) { deliver(typed, it, at) } else deliver(typed, typed, at)
+  }
+  var choosingTime by rememberSaveable { mutableStateOf(false) }
+  if (choosingTime) SendLater(onPick = { choosingTime = false; send(it) }, onDismiss = { choosingTime = false })
 
   if (translation != null) SendDialog(translation) { if (pictures.uris.isEmpty() && canReceive(number)) smsNote(it) else null }
 
@@ -296,17 +315,17 @@ fun ConversationView(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
+        items(scheduled.asReversed(), key = { "s${it.id}" }) { s -> ScheduledBubble(s, onOpen = if (selecting) null else ({ opened = s })) }
         items(pending.asReversed(), key = { "p" + it.id }) { p ->
           val typed = Cloud.sentTranslations.typedFor(p.body)
-          Bubble(typed ?: p.body, p.createdAt, fromMe = true, sent = p.body.takeIf { typed != null }, failed = p.status == "failed",
-            status = if (p.status == "failed") "Failed: ${p.error ?: "unknown"}" else if (conv?.lineOnline == false) "Waiting for the phone…" else "Sending…",
+          Bubble(typed ?: p.body, p.createdAt, fromMe = true, sent = p.body.takeIf { typed != null }, state = p.status.takeIf { it == "failed" } ?: "sending",
+            note = if (p.status == "failed") "Not sent: ${p.error ?: "unknown"}" else if (conv?.lineOnline == false) "Waiting for the phone" else null,
             links = !selecting,
             attachments = p.attachments,
             onResend = if (canResend && p.status == "failed" && p.attachments.isEmpty()) ({ resend(p.body) }) else null)
         }
         items(messages.asReversed(), key = { it.id }) { m ->
-          Bubble(shown(m), m.date, m.fromMe, sent = m.text.takeIf { m.fromMe && it != shown(m) }, failed = m.status == "failed",
-            status = when (m.status) { "sending" -> "Sending…"; "failed" -> "Failed"; else -> null },
+          Bubble(shown(m), m.date, m.fromMe, sent = m.text.takeIf { m.fromMe && it != shown(m) }, state = m.status, note = "Not sent".takeIf { m.status == "failed" },
             links = !selecting,
             sender = m.sender?.takeIf { !m.fromMe }?.let { contactName(it) },
             attachments = m.attachments,
@@ -328,10 +347,8 @@ fun ConversationView(
       } else {
         MessageComposer(
           text, { text = it }, if (conv?.lineOnline == false) "Message (sends when that phone is back)" else "Message",
-          onSend = {
-            val typed = text.trim()
-            if (translation != null && typed.isNotEmpty()) translation.send(typed) { deliver(typed, it) } else deliver(typed, typed)
-          },
+          onSend = { send() },
+          onHoldSend = { choosingTime = true },
           emoji = true,
           onAttach = pictures.pick,
           attached = if (pictures.uris.isEmpty()) null else ({ PickedRow(pictures, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) }),
@@ -450,8 +467,23 @@ fun NoReplies(name: String) =
 fun smsNote(text: String): String? = SmsMessage.calculateLength(text, false)[0].takeIf { it > 1 }?.let { "Goes out as $it SMS" }
 
 /**
+ * What became of a message of one's own, by its time: a clock while it waits, a tick once it went out. [state] is in the server's words, or
+ * "scheduled".
+ */
+@Composable
+private fun StateMark(state: String, tint: Color) {
+  val (icon, says) = when (state) {
+    "sent" -> Icons.Outlined.Check to "Sent"
+    "failed" -> Icons.Outlined.ErrorOutline to "Not sent"
+    "scheduled" -> Icons.Outlined.Schedule to "Scheduled"
+    else -> Icons.Outlined.Schedule to "Sending"
+  }
+  Icon(icon, says, Modifier.size(15.dp), tint = tint)
+}
+
+/**
  * One message: theirs on a quiet grey at the left, yours on the accent at the right, one that couldn't be sent outlined in the
- * error colour, with a button to send it again ([onResend]). In a group [sender] stands above. An MMS that isn't here yet says so ([fetch]), with [onDownload]. [links] can be opened and copied. [sent] is what really went out, when [body] is what was typed before translating. In selection mode [selected] is true or false (a tick circle at the row's start), otherwise null.
+ * error colour, with a button to send it again ([onResend]). In a group [sender] stands above. An MMS that isn't here yet says so ([fetch]), with [onDownload]. [links] can be opened and copied. [sent] is what really went out, when [body] is what was typed before translating. [state] is what became of one's own ([StateMark]), [note] says more about it. In selection mode [selected] is true or false (a tick circle at the row's start), otherwise null.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -459,9 +491,10 @@ fun Bubble(
   body: String,
   date: Long,
   fromMe: Boolean,
+  time: String? = null,
   sent: String? = null,
-  failed: Boolean = false,
-  status: String? = null,
+  state: String? = null,
+  note: String? = null,
   links: Boolean = true,
   sender: String? = null,
   attachments: List<Attachment> = emptyList(),
@@ -475,6 +508,7 @@ fun Bubble(
   val context = LocalContext.current
   val scheme = MaterialTheme.colorScheme
   val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (fromMe) 18.dp else 6.dp, bottomEnd = if (fromMe) 6.dp else 18.dp)
+  val failed = state == "failed"
   val mine = fromMe && !failed
   val fill = if (mine) CocoTheme.colors.mine else CocoTheme.colors.quiet
   val ink = if (mine) CocoTheme.colors.onMine else scheme.onSurface
@@ -497,12 +531,11 @@ fun Bubble(
         if (fetch != null) Text(fetch.text, color = faint)
         if (body.isEmpty()) Unit else if (selected == true) SelectionContainer { Text(body) } else LinkText(body, active = links)
         if (sent != null) Text(sent, color = faint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
-        Text(
-          formatTime(context, date) + (status?.let { " · $it" } ?: ""),
-          color = if (failed) scheme.error else faint,
-          style = MaterialTheme.typography.labelSmall,
-          modifier = Modifier.padding(top = 3.dp).align(if (fromMe) Alignment.End else Alignment.Start),
-        )
+        val ends = if (failed) scheme.error else faint
+        Row(Modifier.padding(top = 3.dp).align(if (fromMe) Alignment.End else Alignment.Start), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text((time ?: formatTime(context, date)) + (note?.let { " · $it" } ?: ""), Modifier.weight(1f, fill = false), color = ends, style = MaterialTheme.typography.labelSmall)
+          if (fromMe && state != null) StateMark(state, ends)
+        }
         if (onDownload != null) SecondaryButton(onClick = onDownload, modifier = Modifier.padding(top = 6.dp), icon = Icons.Outlined.Download) { Text("Download") }
         if (onResend != null) SecondaryButton(onClick = onResend, modifier = Modifier.padding(top = 6.dp).align(Alignment.End), icon = Icons.Outlined.Refresh) { Text("Send again") }
       } }

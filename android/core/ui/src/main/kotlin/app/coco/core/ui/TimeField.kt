@@ -27,7 +27,6 @@ fun timeOfDay(minutes: Int, use24Hour: Boolean): String {
 }
 
 /** One tappable card showing a time of day that opens a clock; the companion of [CalendarDateField]. [minutes] is after midnight. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimeField(minutes: Int, onChange: (Int) -> Unit, use24Hour: Boolean, modifier: Modifier = Modifier, label: String = "Time") {
   var open by remember { mutableStateOf(false) }
@@ -37,14 +36,19 @@ fun TimeField(minutes: Int, onChange: (Int) -> Unit, use24Hour: Boolean, modifie
       Text(timeOfDay(minutes, use24Hour), style = MaterialTheme.typography.bodyLarge)
     }
   }
-  if (open) {
-    val state = rememberTimePickerState(minutes / 60, minutes % 60, use24Hour)
-    AlertDialog(
-      onDismissRequest = { open = false },
-      title = { Text(label) },
-      text = { Column(Modifier.verticalScroll(rememberScrollState())) { TimePicker(state) } },
-      confirmButton = { TextButton(onClick = { open = false; onChange(state.hour * 60 + state.minute) }) { Text("OK") } },
-      dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
-    )
-  }
+  if (open) TimePickerDialog(minutes, use24Hour, label, onDismiss = { open = false }) { open = false; onChange(it) }
+}
+
+/** A clock to pick a time of day on, in minutes after midnight. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimePickerDialog(minutes: Int, use24Hour: Boolean, title: String = "Time", onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+  val state = rememberTimePickerState(minutes / 60, minutes % 60, use24Hour)
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = { Column(Modifier.verticalScroll(rememberScrollState())) { TimePicker(state) } },
+    confirmButton = { TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) { Text("OK") } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+  )
 }

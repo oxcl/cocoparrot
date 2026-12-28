@@ -131,6 +131,7 @@ private val AppPermission.isNotifications get() = names == listOf(Manifest.permi
 
 private fun AppPermission.settings(context: Context) = if (isNotifications) notificationSettings(context) else appSettings(context)
 
-internal fun appSettings(context: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+/** Android's page about this app: "App info". */
+fun appSettings(context: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
 
 private fun notificationSettings(context: Context) = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
