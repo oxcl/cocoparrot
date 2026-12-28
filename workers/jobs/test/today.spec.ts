@@ -42,13 +42,13 @@ describe("the order", () => {
 		expect(order(todo("low", { priority: 2, postedOn: "2026-12-23" }), todo("top", { priority: 5, postedOn: "2026-11-01" }), todo("none", { postedOn: "2026-12-22" }), todo("middle", { priority: 3, postedOn: "2026-12-21" }))).toEqual(["top", "none", "middle", "low"]);
 	});
 
-	it("is answer, rewrite, submit within a job, which stays together", () => {
+	it("is what is ready to submit, then every question, then every rewrite, whatever the priority", () => {
 		const same = { jobId: "a", postedOn: "2026-12-22" };
 		const other = { jobId: "b", postedOn: "2026-12-22" };
-		expect(order(todo("a3", { ...same, type: "submit" }), todo("b2", { ...other, type: "rewrite" }), todo("a2", { ...same, type: "rewrite" }), todo("b1", { ...other, type: "answer" }), todo("a1", { ...same, type: "answer" }))).toEqual(["a1", "a2", "a3", "b1", "b2"]);
+		expect(order(todo("a3", { ...same, type: "submit", priority: 1 }), todo("b2", { ...other, type: "rewrite" }), todo("a2", { ...same, type: "rewrite" }), todo("b1", { ...other, type: "answer" }), todo("a1", { ...same, type: "answer" }))).toEqual(["a3", "a1", "b1", "a2", "b2"]);
 	});
 
-	it("puts messages and follow-ups after what can still be applied to within 3 days, then by the day of submitting", () => {
+	it("puts messages and follow-ups last, by the day of submitting", () => {
 		const sent = Date.parse("2026-12-23T09:00:00Z");
 		expect(
 			order(
@@ -57,11 +57,20 @@ describe("the order", () => {
 				todo("stale", { postedOn: "2026-12-19" }),
 				todo("followup", { type: "followup", submittedAt: sent - 8 * DAY }),
 			),
-		).toEqual(["fresh", "message", "stale", "followup"]);
+		).toEqual(["fresh", "stale", "message", "followup"]);
 	});
 });
 
 describe("the list", () => {
+	it("has what is ready to submit at the very top", async () => {
+		await clear();
+		await questions(1);
+		const a = await application();
+		await a.complete({ cv: a.cv() });
+		const { top, todo } = await today();
+		expect([top, todo].map((l) => l.map((i: { type: string }) => i.type))).toEqual([["submit"], ["answer"]]);
+	});
+
 	it("is all there is to do, and doing one leaves the rest where it was", async () => {
 		await clear();
 		expect(await today()).toEqual({ top: [], todo: [], updates: [], coco: null });

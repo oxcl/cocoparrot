@@ -403,13 +403,13 @@ one line, `why` the reason, `data` is everything required to do it:
 | `prepare` | the job page is the brief | `done` |
 | `rejected`, `confirmed`, `interview`, `quiet`, `failed` | `text` (what was said about it; `""` when `title` and `job` say it all) | `done` ("Got it"); `failed` also `retry` |
 
-- `top`: `reply`, `prepare`, `offer` and `deadline`, shown before the rest.
+- `top`: `submit` (the owner's decision: what is ready to send leads), then `reply`, `prepare`, `offer` and `deadline`, shown before the rest.
 - `deadline` and `offer` aren't kept anywhere: they are worked out from the job when Today is read (`src/today/due.ts`; id `deadline:<job>`),
   a deadline from 3 days before, and only while neither Coco nor an agent works here. Its `title` counts days by UTC; the app says it by the phone's day.
 - `todo`: all of them, so that one the owner doesn't feel like doing holds back nothing. What they need is read once for the
   whole list: the number of queries doesn't grow with it (`readFor` in `src/today/read.ts`).
-- Rank: the highest priority first; within one the freshest posting (posted date, else when it was found); within a job `answer`, `rewrite`, `submit`.
-  Message and follow-up items count from the day of submitting and come after jobs of the same priority that can still be applied to within 3 days.
+- Rank: `submit`, all of `answer`, all of `rewrite`, then `message` and `followup`. In each the highest priority first, within one the freshest posting
+  (posted date, else when it was found). Message and follow-up items count from the day of submitting.
 - `updates`: newest first, `rejected` last.
   An item that is reopened is back in its place.
 - Doing an item twice in the same way answers the same; anything else about an item that is done or gone answers 409, an

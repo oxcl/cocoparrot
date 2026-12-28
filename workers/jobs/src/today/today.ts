@@ -9,7 +9,7 @@ import { rank } from "./rank";
 import { cocoAtWork, type CocoAtWork } from "../work/claims";
 
 export interface Today {
-	/** What comes before everything else. */
+	/** What comes before everything else: applications ready to submit, then what can't wait. */
 	top: Item[];
 	todo: Item[];
 	updates: Item[];
@@ -38,10 +38,11 @@ export async function getToday(env: AppEnv, owner: Owner): Promise<Today> {
 		}),
 		now(),
 	);
+	const inOrder = ranked.map(({ id }) => todos.find((t) => t.id === id)!);
 	const updates = open.filter((i) => i.section === "update").reverse();
 	return {
-		top: [...open.filter((i) => TOP.includes(i.type)), ...due],
-		todo: ranked.map(({ id }) => todos.find((t) => t.id === id)!),
+		top: [...inOrder.filter((i) => i.type === "submit"), ...open.filter((i) => TOP.includes(i.type)), ...due],
+		todo: inOrder.filter((i) => i.type !== "submit"),
 		updates: [...updates.filter((i) => i.type !== "rejected"), ...updates.filter((i) => i.type === "rejected")],
 		coco,
 	};
