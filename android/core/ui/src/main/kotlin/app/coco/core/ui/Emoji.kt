@@ -4,21 +4,28 @@ import android.content.Context
 import android.graphics.Paint
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.EmojiEvents
@@ -30,22 +37,26 @@ import androidx.compose.material.icons.outlined.EmojiPeople
 import androidx.compose.material.icons.outlined.EmojiSymbols
 import androidx.compose.material.icons.outlined.EmojiTransportation
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -59,13 +70,37 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import app.coco.core.items.TextFold
 import java.text.BreakIterator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** One emoji: what it is called, and the same in the five skin tones where it has them. */
-internal class Emoji(val text: String, val name: String, val tones: List<String>)
+/** One emoji: what it is called, more words to find it by, and the same in the five skin tones where it has them. */
+internal class Emoji(val text: String, val name: String, words: String = "", val tones: List<String> = emptyList()) {
+  /** As a search compares them. */
+  val nameWords = wordsOf(name)
+  val words = wordsOf(words)
+}
+
+private fun wordsOf(s: String) = TextFold.normalize(s).split(NOT_A_WORD).filter { it.isNotEmpty() }
+private val NOT_A_WORD = Regex("[^\\p{L}\\p{N}]+")
+
+/** Those with every word of [query], or the beginning of one: first whose name is that or begins with it, then
+ * whose name has it, then the rest. */
+internal fun List<EmojiGroup>.search(query: String): List<Emoji> {
+  val asked = wordsOf(query)
+  if (asked.isEmpty()) return emptyList()
+  fun rank(e: Emoji): Int? = when {
+    e.nameWords == asked -> 0
+    e.nameWords.size >= asked.size && asked.indices.all { e.nameWords[it].startsWith(asked[it]) } -> 1
+    asked.all { q -> q in e.nameWords || q in e.words } -> 2
+    asked.all { q -> e.nameWords.any { it.startsWith(q) } } -> 3
+    asked.all { q -> e.nameWords.any { it.startsWith(q) } || e.words.any { it.startsWith(q) } } -> 4
+    else -> null
+  }
+  return flatMap { it.emoji }.mapNotNull { e -> rank(e)?.let { e to it } }.sortedBy { it.second }.map { it.first }
+}
 
 internal class EmojiGroup(val name: String, val emoji: List<Emoji>)
 
@@ -75,7 +110,7 @@ internal fun readEmoji(lines: Sequence<String>, drawn: (String) -> Boolean): Lis
   for (line in lines) when {
     line.startsWith("!") || line.isEmpty() -> Unit
     line.startsWith("# ") -> groups += line.drop(2) to ArrayList()
-    else -> line.split('\t').let { if (drawn(it[0])) groups.last().second += Emoji(it[0], it[1], it.drop(2)) }
+    else -> line.split('\t').let { if (drawn(it[0])) groups.last().second += Emoji(it[0], it[1], it[2], it.drop(3)) }
   }
   return groups.filter { it.second.isNotEmpty() }.map { EmojiGroup(it.first, it.second) }
 }
@@ -133,32 +168,32 @@ private fun iconOf(group: String): ImageVector = when (group) {
   else -> Icons.Outlined.EmojiEmotions
 }
 
-/** Every emoji of this phone, in the place of the keyboard: a row of groups, and under it one long list. Held, a hand or a person offers its skin tones. */
+/**
+ * Every emoji of this phone, in the place of the keyboard: a page for each group, to swipe between or to pick from the row
+ * above. Held, a hand or a person offers its skin tones. While [searching] there is a field instead, and what it finds under
+ * it, in whatever room the keyboard leaves.
+ */
 @Composable
-internal fun EmojiPanel(onPick: (String) -> Unit, onBackspace: () -> Unit, modifier: Modifier = Modifier) {
+internal fun EmojiPanel(onPick: (String) -> Unit, onBackspace: () -> Unit, searching: Boolean, onSearch: (Boolean) -> Unit, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  val grid = rememberLazyGridState()
-  // As it was when the panel opened: the list doesn't move under the finger.
+  // As it was when the panel opened: the page doesn't move under the finger.
   val recent = remember { EmojiBook.recent(context) }
-  val groups by produceState(emptyList<EmojiGroup>()) {
-    val all = EmojiBook.groups(context)
-    value = if (recent.isEmpty()) all else listOf(EmojiGroup(RECENT_NAME, recent.map { Emoji(it, it, emptyList()) })) + all
-  }
-  /** Where each group's heading is in the list. */
-  val starts = remember(groups) { groups.runningFold(0) { at, g -> at + 1 + g.emoji.size }.dropLast(1) }
-  val open by remember(starts) { derivedStateOf { starts.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0) } }
+  val all by produceState(emptyList<EmojiGroup>()) { value = EmojiBook.groups(context) }
+  if (all.isEmpty()) return // for a moment, the first time
+  val groups = remember(all) { if (recent.isEmpty()) all else listOf(EmojiGroup(RECENT_NAME, recent.map { Emoji(it, it) })) + all }
+  val pages = rememberPagerState { groups.size }
   fun pick(emoji: String) {
     EmojiBook.used(context, emoji)
     onPick(emoji)
   }
-  if (groups.isEmpty()) return // for a moment, the first time
+  if (searching) return EmojiSearch(all, groups.first().emoji, ::pick, { onSearch(false) }, modifier)
   Column(modifier) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       groups.forEachIndexed { i, g ->
-        val chosen = i == open
+        val chosen = i == pages.currentPage
         Box(
-          Modifier.weight(1f).height(44.dp).clip(CircleShape).combinedClickable { scope.launch { grid.scrollToItem(starts[i]) } }.semantics { selected = chosen },
+          Modifier.weight(1f).height(44.dp).clip(CircleShape).combinedClickable { scope.launch { pages.animateScrollToPage(i) } }.semantics { selected = chosen },
           contentAlignment = Alignment.Center,
         ) {
           Box(Modifier.size(32.dp).background(if (chosen) CocoTheme.colors.quiet else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
@@ -168,16 +203,45 @@ internal fun EmojiPanel(onPick: (String) -> Unit, onBackspace: () -> Unit, modif
       }
       IconButton(onBackspace, Modifier.size(44.dp)) { Icon(Icons.AutoMirrored.Outlined.Backspace, "Delete", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-    LazyVerticalGrid(GridCells.Adaptive(44.dp), Modifier.weight(1f).padding(horizontal = 8.dp), state = grid) {
-      groups.forEach { g ->
-        item(key = g.name, span = { GridItemSpan(maxLineSpan) }, contentType = "heading") {
-          Text(g.name, Modifier.padding(start = 8.dp, top = 10.dp, bottom = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    HorizontalPager(pages, Modifier.weight(1f), key = { groups[it].name }) { page ->
+      EmojiGrid(groups[page].emoji, ::pick) {
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "search") {
+          Row(
+            Modifier.padding(horizontal = 4.dp, vertical = 4.dp).clip(CircleShape).background(CocoTheme.colors.quiet).clickable { onSearch(true) }.heightIn(min = 40.dp).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Search emoji", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
         }
-        items(g.emoji, key = { "${g.name} ${it.text}" }, contentType = { "emoji" }) { EmojiCell(it, ::pick) }
       }
     }
   }
 }
+
+/** [first] shows until something is typed. */
+@Composable
+private fun EmojiSearch(all: List<EmojiGroup>, first: List<Emoji>, onPick: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+  var query by rememberSaveable { mutableStateOf("") }
+  val focus = remember { FocusRequester() }
+  LaunchedEffect(Unit) { focus.requestFocus() }
+  val found = remember(all, query) { if (query.isBlank()) first else all.search(query) }
+  Column(modifier) {
+    SearchInputBar(
+      query, { query = it }, "Search emoji", atBottom = true, focusRequester = focus,
+      leading = { IconButton(onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "All emoji") } },
+    )
+    if (found.isEmpty()) Text("No emoji for that", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    else key(query) { EmojiGrid(found, onPick, Modifier.weight(1f)) } // a new search starts at its top
+  }
+}
+
+@Composable
+private fun EmojiGrid(emoji: List<Emoji>, onPick: (String) -> Unit, modifier: Modifier = Modifier, header: LazyGridScope.() -> Unit = {}) =
+  LazyVerticalGrid(GridCells.Adaptive(44.dp), modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+    header()
+    items(emoji, key = { it.text }, contentType = { "emoji" }) { EmojiCell(it, onPick) }
+  }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

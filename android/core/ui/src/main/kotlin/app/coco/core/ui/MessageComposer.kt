@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -129,7 +130,7 @@ fun MessageComposer(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             maxLines = 6,
-            modifier = Modifier.weight(1f).focusRequester(focus),
+            modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (it.isFocused) panel?.writing() },
             decorationBox = { field ->
               Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (panel == null) 18.dp else 2.dp, end = if (onAttach == null && !fieldMicrophone) 18.dp else 0.dp, top = 12.dp, bottom = 12.dp),
@@ -161,6 +162,9 @@ fun MessageComposer(
   }
 }
 
+/** The field of a search and a row and a half of what it finds: there is more. */
+private val SEARCH_ROOM = 136.dp
+
 /** The height the keyboard had last, in pixels. */
 private var keyboardHeight by mutableIntStateOf(0)
 
@@ -174,6 +178,9 @@ private class EmojiPlace(private val showKeyboard: () -> Unit, private val hideK
     private set
   /** The keyboard is on its way back and the panel gives up its room to it. */
   var leaving by mutableStateOf(false)
+    private set
+  /** The keyboard is there to look for an emoji: the panel keeps a little room above it. */
+  var searching by mutableStateOf(false)
     private set
 
   fun toggle() {
@@ -190,11 +197,22 @@ private class EmojiPlace(private val showKeyboard: () -> Unit, private val hideK
   fun toKeyboard() {
     open = false
     leaving = true
+    searching = false
   }
+
+  /** The keyboard goes and leaves its room to all the emoji again. */
+  fun search(on: Boolean) {
+    searching = on
+    if (!on) hideKeyboard()
+  }
+
+  /** The message was tapped, and has the keyboard now. */
+  fun writing() { if (searching) toKeyboard() }
 
   fun close() {
     open = false
     leaving = false
+    searching = false
   }
 
   @Composable
@@ -205,11 +223,13 @@ private class EmojiPlace(private val showKeyboard: () -> Unit, private val hideK
     val most = LocalWindowInfo.current.containerSize.height / 2
     val whole = with(density) { (if (keyboardHeight > 0) keyboardHeight else 300.dp.roundToPx()).coerceAtMost(most) }
     val bottom = WindowInsets.navigationBars.getBottom(density)
-    BackHandler(open) { close() }
+    BackHandler(open) { if (searching) search(false) else close() }
+    val room = with(density) { (whole - under).coerceAtLeast(if (searching) SEARCH_ROOM.roundToPx() else 0).toDp() }
     with(density) {
-      Box(Modifier.fillMaxWidth().height((whole - under).coerceAtLeast(0).toDp()).clipToBounds(), contentAlignment = Alignment.TopCenter) {
-        // Always as tall as it will be: only what shows of it changes.
-        EmojiPanel(onPick, onBackspace, Modifier.fillMaxWidth().requiredHeight((whole - bottom).coerceAtLeast(1).toDp()))
+      Box(Modifier.fillMaxWidth().height(room).clipToBounds(), contentAlignment = Alignment.TopCenter) {
+        // Always as tall as it will be: only what shows of it changes. A search uses the room there is.
+        val height = if (searching) Modifier.height(room) else Modifier.requiredHeight((whole - bottom).coerceAtLeast(1).toDp())
+        EmojiPanel(onPick, onBackspace, searching, ::search, Modifier.fillMaxWidth().then(height))
       }
     }
   }
@@ -227,8 +247,8 @@ private fun rememberEmojiPlace(focus: FocusRequester): EmojiPlace {
   val target = WindowInsets.imeAnimationTarget
   LaunchedEffect(target, density) { snapshotFlow { target.getBottom(density) }.collect { if (it > 0) keyboardHeight = it } }
   // A tap into the text brings the keyboard back too.
-  LaunchedEffect(place.open) {
-    if (!place.open) return@LaunchedEffect
+  LaunchedEffect(place.open, place.searching) {
+    if (!place.open || place.searching) return@LaunchedEffect
     snapshotFlow { target.getBottom(density) }.first { it == 0 }
     snapshotFlow { target.getBottom(density) }.first { it > 0 }
     place.toKeyboard()

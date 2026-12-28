@@ -1,8 +1,8 @@
 package app.coco.core.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -26,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlin.math.floor
 
 /** How far the microphone is. While it is [Recording] the words aren't known yet, [Live] they appear as they are said. */
 enum class Hearing { Starting, Recording, Writing, Live }
@@ -51,7 +53,7 @@ interface Microphone {
   val field: Any?
   val hearing: Hearing?
 
-  /** How loud the last moments were, 0 to 1, the newest last. */
+  /** How loud every moment was since it listens, 0 to 1, the newest last. */
   val levels: List<Float>
 
   /** Speaking into [field] begins. [onText] gets all that was said, each time more of it is known. */
@@ -125,7 +127,8 @@ fun MicrophoneButton(dictation: Dictation, modifier: Modifier = Modifier, afresh
 @Composable
 private fun Loudness(dictation: Dictation) {
   val color = MaterialTheme.colorScheme.primaryContainer
-  Canvas(Modifier.size(40.dp)) { drawCircle(color, size.minDimension / 2 * (0.6f + 0.4f * (dictation.levels.lastOrNull() ?: 0f))) }
+  val loud by animateFloatAsState(dictation.levels.lastOrNull() ?: 0f, tween(2 * LEVEL_MS), label = "loudness")
+  Canvas(Modifier.size(40.dp)) { drawCircle(color, size.minDimension / 2 * (0.6f + 0.4f * loud)) }
 }
 
 /** In place of a bar's field while [Dictation.waves]: never mind, the voice, and done (none when the bar has a button for that). */
@@ -152,26 +155,43 @@ internal fun VoiceDoneButton(dictation: Dictation, modifier: Modifier = Modifier
 private fun DoneIcon(writing: Boolean) =
   if (writing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Check, "Write it down")
 
+/** So many levels the wave stays behind the voice: they come from the phone in bursts, and it has to run on in between. */
+private const val WAVE_LAG = 3f
+
+/**
+ * How far the wave has run, in bars, [ms] after it was [at], when there are [levels] levels by now. It runs evenly, at the pace of the voice, and only
+ * leans a little towards staying [WAVE_LAG] behind.
+ */
+internal fun waveAt(at: Float, levels: Int, ms: Float): Float {
+  val pace = (1 + 0.1f * (levels - at - WAVE_LAG)).coerceIn(0f, 3f)
+  return (at + ms / LEVEL_MS * pace).coerceAtMost(levels.toFloat())
+}
+
 /** The voice of the last seconds, running to the left. It stands still and pales while the words are being written. */
 @Composable
 private fun Wave(levels: List<Float>, writing: Boolean, modifier: Modifier = Modifier) {
   val scheme = MaterialTheme.colorScheme
   val color = if (writing) scheme.onSurfaceVariant.copy(alpha = 0.5f) else scheme.onSurface
-  // Between two levels the wave moves by one bar.
-  val step = remember { Animatable(1f) }
-  LaunchedEffect(levels.size, levels.lastOrNull()) {
-    step.snapTo(0f)
-    step.animateTo(1f, tween(LEVEL_MS, easing = LinearEasing))
+  var at by remember { mutableFloatStateOf(levels.size - WAVE_LAG) }
+  LaunchedEffect(levels, writing) {
+    if (writing) return@LaunchedEffect
+    var last = withInfiniteAnimationFrameMillis { it }
+    while (true) withInfiniteAnimationFrameMillis { now ->
+      at = waveAt(at, levels.size, (now - last).toFloat())
+      last = now
+    }
   }
   Canvas(modifier.fillMaxWidth().height(32.dp).clipToBounds().semantics { contentDescription = if (writing) "Writing it down" else "Listening"; liveRegion = LiveRegionMode.Polite }) {
     val wide = 3.dp.toPx()
     val pitch = 6.dp.toPx()
     val middle = size.height / 2
-    val from = size.width + wide - pitch * step.value
-    for (i in 0..(size.width / pitch).toInt() + 1) {
-      val x = from - i * pitch
-      val high = (levels.getOrElse(levels.size - 1 - i) { 0f } * (size.height - wide)).coerceAtLeast(0.1f)
+    var bar = floor(at).toInt()
+    while (true) {
+      val x = size.width + wide - (at - bar) * pitch
+      if (x < -wide) break
+      val high = (levels.getOrElse(bar) { 0f } * (size.height - wide)).coerceAtLeast(0.1f)
       drawLine(color, Offset(x, middle - high / 2), Offset(x, middle + high / 2), wide, StrokeCap.Round)
+      bar--
     }
   }
 }
