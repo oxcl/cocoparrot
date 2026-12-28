@@ -30,6 +30,8 @@ import app.coco.calendar.ui.dayOf
 import app.coco.calendar.ui.say
 import app.coco.core.onboarding.AccountPage
 import app.coco.core.onboarding.SetUpPage
+import app.coco.core.ui.close
+import app.coco.core.ui.closeAll
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
@@ -63,7 +65,7 @@ fun MainNavigation(incoming: MutableStateFlow<Incoming?>) {
     when (val a = asked) {
       is Incoming.OpenEvent -> backStack.add(EventKey(a.id, a.at))
       is Incoming.OpenDate -> {
-        while (backStack.size > 1) backStack.removeLastOrNull()
+        backStack.closeAll()
         focus = a.day
       }
       // Stays until the import screen is closed: the file is too big to be part of a key.
@@ -76,17 +78,16 @@ fun MainNavigation(incoming: MutableStateFlow<Incoming?>) {
     }
     incoming.value = null
   }
-  fun back() {
-    if (backStack.lastOrNull() == ImportKey) incoming.value = null
-    // A screen on its way out can ask once more: Home stays.
-    if (backStack.size > 1) backStack.removeLastOrNull()
+  fun close(page: NavKey) {
+    if (page == ImportKey) incoming.value = null
+    backStack.close(page)
   }
   fun open(o: Occurrence) {
     backStack.add(EventKey(o.eventId, o.start))
   }
   NavDisplay(
     backStack = backStack,
-    onBack = ::back,
+    onBack = { close(backStack.last()) },
     entryProvider = entryProvider {
       entry<Home> {
         CompositionLocalProvider(LocalSignIn provides { backStack.add(AccountKey) }) { HomeScreen(
@@ -98,29 +99,29 @@ fun MainNavigation(incoming: MutableStateFlow<Incoming?>) {
       }
       entry<EventKey> { key ->
         EventScreen(
-          key.id, key.at, ::back,
+          key.id, key.at, { close(key) },
           onEdit = { backStack.add(EditorKey(it.eventId, it.start)) },
           onDuplicate = { backStack.add(EditorKey(it.eventId, it.start, copy = true)) },
         )
       }
       entry<EditorKey> { key ->
-        EditorScreen(key.id, key.at, key.day, key.minute, key.copy, onClose = ::back) {
-          back()
+        EditorScreen(key.id, key.at, key.day, key.minute, key.copy, onClose = { close(key) }) {
+          close(key)
           // What the event screen showed may have moved: it is left too.
-          if (backStack.lastOrNull() is EventKey) back()
+          backStack.last().let { if (it is EventKey) close(it) }
         }
       }
-      entry<SearchKey> { SearchScreen(::back, ::open) }
-      entry<SettingsKey> { SettingsScreen(::back, onAccount = { backStack.add(AccountKey) }, onSetUp = { backStack.add(SetUpKey) }) { backStack.add(CalendarKey(it)) } }
-      entry<AccountKey> { AccountPage(CalendarOnboarding, onBack = ::back, onSignOut = app(context)::signOut, what = "events", unsent = app(context).repo::hasUnsent) }
-      entry<SetUpKey> { SetUpPage(CalendarOnboarding, onClose = ::back) }
-      entry<CalendarKey> { CalendarScreen(it.id, ::back) }
+      entry<SearchKey> { SearchScreen({ close(SearchKey) }, ::open) }
+      entry<SettingsKey> { SettingsScreen({ close(SettingsKey) }, onAccount = { backStack.add(AccountKey) }, onSetUp = { backStack.add(SetUpKey) }) { backStack.add(CalendarKey(it)) } }
+      entry<AccountKey> { AccountPage(CalendarOnboarding, onBack = { close(AccountKey) }, onSignOut = app(context)::signOut, what = "events", unsent = app(context).repo::hasUnsent) }
+      entry<SetUpKey> { SetUpPage(CalendarOnboarding, onClose = { close(SetUpKey) }) }
+      entry<CalendarKey> { key -> CalendarScreen(key.id, { close(key) }) }
       entry<ImportKey> {
         // Kept while the screen animates away, after [incoming] is cleared.
         val file = remember { asked as? Incoming.ImportIcs }
-        if (file != null) ImportScreen(file.ics, ::back)
+        if (file != null) ImportScreen(file.ics) { close(ImportKey) }
         // The process was restarted: the file is gone.
-        else LaunchedEffect(Unit) { back() }
+        else LaunchedEffect(Unit) { close(ImportKey) }
       }
     },
   )

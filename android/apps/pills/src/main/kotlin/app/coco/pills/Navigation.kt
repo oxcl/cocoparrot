@@ -11,6 +11,7 @@ import androidx.navigation3.ui.NavDisplay
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.OtherAccountsData
 import app.coco.core.onboarding.AccountPage
+import app.coco.core.ui.close
 import app.coco.pills.data.isOfAnotherThan
 import app.coco.pills.ui.HomeScreen
 import app.coco.pills.ui.PillDetailScreen
@@ -35,21 +36,20 @@ import kotlinx.serialization.Serializable
 fun MainNavigation(account: AccountState) {
   val app = app(LocalContext.current)
   val backStack = rememberNavBackStack(Home)
-  val back: () -> Unit = { backStack.removeLastOrNull() }
   NavDisplay(
     backStack = backStack,
-    onBack = back,
+    onBack = { backStack.close(backStack.last()) },
     entryProvider = entryProvider {
       entry<Home> { HomeScreen(account, onOpenPill = { backStack.add(PillDetail(it)) }, onAdd = { backStack.add(PillEdit()) }, onAccount = { backStack.add(Account) }) }
       entry<Account> {
         AccountPage(
-          PillsOnboarding, onBack = back, what = "pills", unsent = app::unsent,
+          PillsOnboarding, onBack = { backStack.close(Account) }, what = "pills", unsent = app::unsent,
           // In the app's scope: leaving the screen must not stop a sign-out halfway.
           onSignOut = { remove -> app.scope.launch { app.signOut(keep = !remove) }.join() },
         )
       }
-      entry<PillEdit> { key -> PillWizardScreen(key.pillId, onBack = back) }
-      entry<PillDetail> { key -> PillDetailScreen(key.pillId, onBack = back, onEdit = { backStack.add(PillEdit(key.pillId)) }) }
+      entry<PillEdit> { key -> PillWizardScreen(key.pillId, onBack = { backStack.close(key) }) }
+      entry<PillDetail> { key -> PillDetailScreen(key.pillId, onBack = { backStack.close(key) }, onEdit = { backStack.add(PillEdit(key.pillId)) }) }
     },
   )
 

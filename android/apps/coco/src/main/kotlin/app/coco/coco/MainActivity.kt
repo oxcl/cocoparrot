@@ -30,6 +30,8 @@ import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.UnseenCrashDialog
+import app.coco.core.ui.close
+import app.coco.core.ui.closeAll
 import app.coco.core.update.NewVersionDialog
 import app.coco.coco.ui.AiScreen
 import app.coco.coco.ui.AskPage
@@ -90,31 +92,30 @@ private fun Pages(app: HubApp, wanted: MutableStateFlow<String?>) {
   val asking = app.cloudflare.state.collectAsStateWithLifecycle().value.asking
   if (asking != null) return CloudSteps(app.cloudflare, CloudSync.shared) { AskPage(app, asking) }
   val backStack = rememberNavBackStack(Home)
-  val back: () -> Unit = { backStack.removeLastOrNull() }
   LaunchedEffect(Unit) {
     wanted.filterNotNull().collect {
       wanted.value = null
       // Without a server there is nothing to set it on yet: the first page has the sign-in.
-      while (backStack.size > 1) back()
+      backStack.closeAll()
       if (it == CocoHub.AI && CloudSync.shared.state.value.access != null) backStack.add(Ai(backToApp = true))
     }
   }
   NavDisplay(
     backStack = backStack,
-    onBack = back,
+    onBack = { backStack.close(backStack.last()) },
     entryProvider = entryProvider {
       entry<Home> { CloudSteps(app.cloudflare, CloudSync.shared) { HomeScreen(app, onSignIn = { backStack.add(SignIn) }, onAccount = { backStack.add(Account) }, onAi = { backStack.add(Ai()) }) } }
-      entry<Account> { CocoAccountScreen(CocoAuth.account, onBack = back, onSignOut = { app.signOut() }) }
+      entry<Account> { CocoAccountScreen(CocoAuth.account, onBack = { backStack.close(Account) }, onSignOut = { app.signOut() }) }
       entry<Ai> { page ->
         val leave: () -> Unit = {
           CloudSync.shared.dismiss()
-          back()
+          backStack.close(page)
           if (page.backToApp) activity?.moveTaskToBack(true)
         }
         BackHandler(onBack = leave)
         AiScreen(CloudSync.shared, onBack = leave)
       }
-      entry<SignIn> { CocoSignInScreen(CocoAuth.account, HubBrand.appName, onSignedIn = { back() }, onBack = back) }
+      entry<SignIn> { CocoSignInScreen(CocoAuth.account, HubBrand.appName, onSignedIn = { backStack.close(SignIn) }, onBack = { backStack.close(SignIn) }) }
     },
   )
 }
