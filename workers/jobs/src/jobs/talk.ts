@@ -17,11 +17,11 @@ import { getSettings, settingsTarget } from "../settings";
 import type { Fields } from "../target";
 import { rewriteApplications } from "../work/lifecycle";
 import { getCv } from "./application";
-import { jobRow, SELECT_JOB, type JobRow } from "./facts";
+import { jobRow, selectJobBy, type JobRow } from "./facts";
 import { jobName } from "./known";
 import { addNote, answeringNote, justKeep, listNotes, unheard, type Note } from "./notes";
 import { readPosting } from "./posting";
-import { nextStep } from "./view";
+import { FILTERS, nextStep } from "./view";
 
 interface Said {
 	id: string;
@@ -137,7 +137,7 @@ async function understand(env: AppEnv, said: Said, waitMs: number): Promise<Hear
 		getBasics(env),
 		getSettings(env),
 		listEntries(env, COCO),
-		env.DB.prepare(`${SELECT_JOB} WHERE jobs.status IN ('preparing', 'ready') AND EXISTS (SELECT 1 FROM cvs WHERE cvs.job_id = jobs.id) ORDER BY jobs.created_at, jobs.id LIMIT 60`).all<JobRow>(),
+		env.DB.prepare(`${selectJobBy("jobs_running")} WHERE ${FILTERS.running.is} AND jobs.status IN ('preparing', 'ready') ORDER BY jobs.created_at, jobs.id LIMIT 60`).all<JobRow>(),
 	]);
 	const about = {
 		said: said.text,

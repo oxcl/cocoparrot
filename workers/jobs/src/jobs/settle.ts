@@ -1,11 +1,12 @@
-// Applications that aren't sent follow what they are made of. After every change (router.ts) and every few minutes
-// (cron.ts) this looks at what is, not at what happened: a CV with nothing open gets its file and its job is ready; a
-// ready job in which something opened again goes back. So no way of changing something can forget it.
+// Applications that aren't sent follow what they are made of. Whatever a change does to one, the database notes that it was
+// touched (docs/jobs/DATA.md), so no way of changing something can forget it. After every change (router.ts) and every few
+// minutes (cron.ts) this looks at those: a CV with nothing open gets its file and its job is ready; a ready job in which
+// something opened again goes back.
 import { commitChange } from "../activity";
 import { SYSTEM } from "../caller";
 import { FILE_FRESH, makeFile, UNFINISHED } from "../cv/file";
 import { again } from "../db";
-import { HttpError, now, type AppEnv } from "../lib";
+import { HttpError, NO_FILES, now, type AppEnv } from "../lib";
 import { tell, tellNowAndThen } from "../push";
 import { unfinished } from "./application";
 import { jobRow } from "./facts";
@@ -15,7 +16,9 @@ import { apply, plan, recordMoves, type Status } from "./status";
 interface Unsettled {
 	id: string;
 	status: Status;
-	open: number;
+	/** null: the job is neither being prepared nor ready. */
+	open: number | null;
+	touched: number;
 	problem: string;
 }
 
@@ -37,21 +40,23 @@ async function settle(env: AppEnv, job: Unsettled): Promise<void> {
 	const problem = job.open ? "" : await makeFile(env, job.id);
 	const to = job.open || problem ? "preparing" : "ready";
 	const moved = to !== job.status && (await move(env, job, to));
-	const name = jobName(await jobRow(env, job.id));
-	if (moved && to === "ready") await tellNowAndThen(env, "ready", `${name} is ready to submit.`);
-	if (problem && problem !== job.problem) await tell(env, "cv", `The CV for ${name} can't be made. ${problem}.`);
+	// What was touched meanwhile is looked at again. So is a CV whose file couldn't be made for a reason that isn't on it.
+	await env.DB.prepare(`UPDATE cvs SET settled = ? WHERE job_id = ? AND (? OR ${FILE_FRESH})`).bind(job.touched, job.id, job.open).run();
+	if (moved && to === "ready") await tellNowAndThen(env, "ready", `${jobName(await jobRow(env, job.id))} is ready to submit.`);
+	if (problem && problem !== job.problem) await tell(env, "cv", `The CV for ${jobName(await jobRow(env, job.id))} can't be made. ${problem}.`);
 }
 
-/** `patient`: leaves out the CVs whose making was cut off, which would end this request too. */
+/** `patient`: leaves out the CVs whose making was cut off, which would end this request too, and those that can't be made here. */
 export async function settleApplications(env: AppEnv, patient = false): Promise<void> {
-	// CROSS JOIN: from the CVs to their jobs, as most jobs in preparing have none yet.
 	const { results } = await env.DB.prepare(
-		`SELECT id, status, open, problem FROM (
-		   SELECT jobs.id, jobs.status, ${unfinished("jobs.id")} AS open, ${FILE_FRESH} AS fresh, cvs.pdf_key IS NOT NULL AS made, cvs.pdf_problem AS problem
-		   FROM cvs CROSS JOIN jobs ON jobs.id = cvs.job_id WHERE jobs.status IN ('preparing', 'ready') AND NOT (? AND cvs.pdf_problem = ?))
-		 WHERE CASE status WHEN 'ready' THEN open OR NOT fresh OR NOT made ELSE (made OR NOT fresh) AND NOT open END`,
-	).bind(patient ? 1 : 0, UNFINISHED).all<Unsettled>();
-	for (const job of results) {
+		`SELECT cvs.job_id AS id, jobs.status, cvs.touched, cvs.pdf_problem AS problem, CASE WHEN jobs.status IN ('preparing', 'ready') THEN ${unfinished("jobs.id")} END AS open
+		 FROM cvs CROSS JOIN jobs ON jobs.id = cvs.job_id WHERE cvs.settled < cvs.touched AND NOT (? AND cvs.pdf_problem IN (?, ?))`,
+	).bind(patient ? 1 : 0, UNFINISHED, NO_FILES).all<Unsettled>();
+	// There is nothing to settle about a job that is somewhere else. Should it come back, that touches it.
+	if (results.some((job) => job.open === null)) {
+		await env.DB.prepare("UPDATE cvs SET settled = touched WHERE settled < touched AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.id = cvs.job_id AND jobs.status IN ('preparing', 'ready'))").run();
+	}
+	for (const job of results.filter((r) => r.open !== null)) {
 		await settle(env, job).catch((err) => {
 			// Something opened up in this very moment, which settles it another time.
 			if (!(err instanceof HttpError)) console.error("application not settled", job.id, String(err));

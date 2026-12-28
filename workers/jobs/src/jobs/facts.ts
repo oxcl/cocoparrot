@@ -84,22 +84,25 @@ export interface JobRow {
 	created_at: number;
 	submitted_at: number | null;
 	follow_up_at: number | null;
+	/** There is an application for it. */
+	begun: number;
 	/** Whether its application got as far as an interview, whatever came of it. */
 	interviewed: number;
 }
 
-/** SQL: this job is, or was before its status went on, in interviews. A step that was undone doesn't count. */
-const INTERVIEWED = `(jobs.submitted_at IS NOT NULL AND (jobs.status IN ('interview', 'offer') OR EXISTS (SELECT 1 FROM activity a
-	WHERE a.job_id = jobs.id AND a.target_type = 'job' AND a.undone_at IS NULL AND a.after ->> '$.status' IN ('interview', 'offer'))))`;
+/** SQL: this job is, or was before its status went on, in interviews. A step that was undone doesn't count (`jobs.interviewed`, docs/jobs/DATA.md). */
+export const INTERVIEWED = "(jobs.submitted_at IS NOT NULL AND (jobs.status IN ('interview', 'offer') OR jobs.interviewed = 1))";
 
 const select = (jobs: string) => `
 	SELECT jobs.id, jobs.url, jobs.company_id, COALESCE(companies.name, '') AS company, companies.researched_at, jobs.title, jobs.location, jobs.source, jobs.posting_hash, jobs.form, jobs.posted_on,
 	       jobs.salary, jobs.language, jobs.visa, jobs.deadline, ${NEEDS_DETAILS} AS needs_details, jobs.status, jobs.status_reason, jobs.verdict, jobs.verdict_line, jobs.reasons, jobs.priority,
-	       jobs.found_by, jobs.run_id, jobs.created_at, jobs.submitted_at, jobs.follow_up_at, ${INTERVIEWED} AS interviewed
+	       jobs.found_by, jobs.run_id, jobs.created_at, jobs.submitted_at, jobs.follow_up_at, jobs.begun, ${INTERVIEWED} AS interviewed
 	FROM ${jobs} LEFT JOIN companies ON companies.id = jobs.company_id`;
 
 /** Every reader of jobs starts from this: deleted ones aren't there. */
 export const SELECT_JOB = select("(SELECT * FROM jobs WHERE deleted_at IS NULL) AS jobs");
+/** The same by this index of `jobs`, which SQLite would pass over for one that finds the rows but not their order. */
+export const selectJobBy = (index: string): string => select(`(SELECT * FROM jobs INDEXED BY ${index} WHERE deleted_at IS NULL) AS jobs`);
 /** For bringing one back. */
 export const SELECT_ANY_JOB = select("jobs");
 

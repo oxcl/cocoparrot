@@ -106,19 +106,12 @@ describe("Coco works", () => {
 		expect(await coco()).toBeNull();
 	});
 
-	it("doesn't look through what waits again until something happened", async () => {
-		await job({}).then((j) => ok(t, "POST", "/jobs/status", { ids: [j.id], status: "skipped", reason: "No" }));
-		const idle = () => env.DB.prepare("SELECT idle_as_of = (SELECT MAX(id) FROM activity) AS idle FROM settings").first<number>("idle");
-		expect(await takeOne(e)).toBeNull();
-		expect(await idle()).toBe(1);
+	it("gives a piece that was given back out again at once", async () => {
 		const j = await job();
-		expect(await idle()).toBe(0);
 		const w = (await takeOne(e))!;
 		expect(w.job_id).toBe(j.id);
-		// Another run finds nothing; then this piece is given back, which is no activity.
 		expect(await takeOne(e)).toBeNull();
-		expect(await idle()).toBe(1);
-		await env.DB.batch(giveBack(e, w));
+		await giveBack(e, w).run();
 		expect((await takeOne(e))?.job_id).toBe(j.id);
 	});
 
