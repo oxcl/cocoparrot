@@ -20,6 +20,9 @@ export const AI_LIMITS = {
 	maxStepTools: 16,
 	maxStepTokens: 4_000,
 	maxWorkTokens: 16_000,
+	/** One decision: characters of what it is about and of the questions together, and questions. */
+	maxDecideChars: 20_000,
+	maxQuestions: 10,
 	/** One web search: characters of the query, and results. */
 	maxQueryChars: 1_000,
 	maxSearchResults: 10,
@@ -155,6 +158,28 @@ export interface TranscribeResult {
 	text: string;
 }
 
+/** Something to answer with yes or no. */
+export interface Question {
+	ask: string;
+	/** When the answer is yes, and when no. Both or neither. */
+	yes?: string;
+	no?: string;
+}
+
+export interface DecideRequest {
+	/** Who asks; as above. */
+	userId: number;
+	/** What the questions are about. A stranger may have written it: the questions have to say so. */
+	about: string;
+	/** By name: up to 64 letters, digits, _ and -. At most AI_LIMITS.maxQuestions. */
+	questions: Record<string, Question>;
+}
+
+export interface DecideResult {
+	/** Of each question how likely yes is, 0 to 1; null when the model wouldn't say. */
+	answers: Record<string, number | null>;
+}
+
 export interface SearchRequest {
 	/** Who asks; as above. */
 	userId: number;
@@ -200,6 +225,9 @@ export interface AiServiceMethods {
 	/** Whether anyone writes down speech here: asked before somebody speaks. */
 	hears(): Promise<boolean>;
 	transcribe(req: TranscribeRequest): Promise<TranscribeResult | AiError>;
+	/** Whether anyone answers yes or no here. */
+	decides(): Promise<boolean>;
+	decide(req: DecideRequest): Promise<DecideResult | AiError>;
 	/** Whether anyone searches the web here. */
 	searches(): Promise<boolean>;
 	search(req: SearchRequest): Promise<SearchResult | AiError>;

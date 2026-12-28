@@ -640,6 +640,7 @@ object Cloud {
       if (field == Field.Spam) phone.hide(messages, spam = on, told = lineId != PHONE)
       else phone.hide(messages, trashed = on, told = lineId != PHONE)
     }
+    if (field == Field.Spam) phone.trust(key, !on)
     if (on) CocoNotifier.cancelThread(context, conversationId(lineId, key))
     if (lineId == PHONE) {
       val id = conversationId(lineId, key)

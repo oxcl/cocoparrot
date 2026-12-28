@@ -5,4 +5,4 @@ First release on F-Droid.
 • Scheduled messages
 • Star, pin, archive, spam, trash and drafts
 • Search, and emoji with their own search
-• Optional Coco Cloud: the web, other phones and translation, through a server on your own Cloudflare account
+• Optional Coco Cloud: the web, other phones, translation and a spam filter, through a server on your own Cloudflare account

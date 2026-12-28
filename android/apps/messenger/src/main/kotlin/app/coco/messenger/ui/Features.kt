@@ -14,10 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import app.coco.core.cloud.AiPart
 import app.coco.core.onboarding.Feature
 import app.coco.core.onboarding.aiSearchFeature
 import app.coco.core.onboarding.translationFeature
-import androidx.compose.ui.unit.dp
 
 // What messenger can do once there is a server, and AI on it: introduced where it would be used (core:onboarding rememberFeature).
 
@@ -31,6 +32,10 @@ val AiSearching = aiSearchFeature(
   "Ask for a text in your own words. AI looks through all of them and finds what you mean, also in other languages.",
   "When does the plumber come?", "“I can be there Thursday at 9”",
 )
+
+val FilteringSpam = Feature("Spam stays out", "Texts from numbers you don't know are checked as they arrive. Scams and advertising go to Spam without a sound.", AiPart.Decide) {
+  Column { SpamInAndOut() }
+}
 
 val AnotherPhone = Feature("Your other phone's SIM, here too", "Texts to a SIM card in another phone show up on this one, and you can answer them from here.") {
   Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

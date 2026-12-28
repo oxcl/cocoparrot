@@ -274,6 +274,15 @@ The products mount `voiceRoutes()` of `@coco/ai-sdk` behind their own sign-in: m
 In the apps `core:voice` is the microphone of every shared field (DESIGN.md §6). It asks `GET` first; when the server can't be
 reached or doesn't do it, Coco Dictation on the phone writes, and also what the server failed at.
 
+### Decisions: `AiService.decide`
+
+`{ userId, about, questions: { <name>: { ask, yes?, no? } } }` → `{ answers: { <name>: 0…1 | null } }`: how likely the answer is yes, by a
+decision model, which writes nothing else. `null`: it wouldn't say. `about` and the questions are at most 20,000 characters together, ten
+questions. Who decides is chosen apart ("Whom it asks"); `ai_off` when nobody does. `decides()` says beforehand whether anybody does.
+
+Each product sets its own threshold and treats an error and `null` as "not known". What a stranger wrote goes into `about`, never into a
+question, and the question says that it is only data. Messenger's spam filter is the first use (`workers/messenger/src/spam.ts`).
+
 ## Provider
 
 `src/llm.ts` is a generic client (`chat(env, { system, user, maxTokens, timeoutMs, session, parse })` for text,
@@ -292,7 +301,7 @@ cached hard, a search has a token limit) and the client identifies itself honest
 
 ### Whom it asks
 
-The person chooses in Coco Hub, for text, for voice and for web search apart (`CloudSync.setAi`, docs/OPEN.md). For text, `providerOf` in
+The person chooses in Coco Hub, for text, for voice, for web search and for decisions apart (`CloudSync.setAi`, docs/OPEN.md). For text, `providerOf` in
 `workers/ai/src/llm.ts` goes by `AI_URL`:
 
 | `AI_URL` | Who answers |
@@ -311,6 +320,12 @@ model of the person's own, which doesn't hear, else Workers AI.
 For web search, `searchOf` in `web.ts` goes by `SEARCH_URL`: `exa` or `tinyfish` with the secret `SEARCH_KEY`, `chatgpt`, or `off`. Not set, it is
 ChatGPT where that answers in text, else nobody. ChatGPT searches with the tool `web_search` of the Responses API, as Codex does; an
 answer without a search, or a page that the model didn't open, is refused.
+
+For decisions, `decidesOf` in `decide.ts` goes by `DECIDE_URL`: `cloudflare` is `@cf/cloudflare/clef-2` on Workers AI ($0.24 per million
+tokens beyond the free share, some 300 tokens a text), `off`, or an address with `DECIDE_MODEL` and the secret `DECIDE_KEY`. OpenRouter
+(`https://openrouter.ai/api/v1`, Jev is `typesafe/jev-1.16`) and an address that ends in `/systemone` (TypeSafe itself) are asked in the
+format "System One", as Workers AI is; any other address as OpenAI's `/decisions`. Not set, it is Cloudflare unless `AI_URL` is `off`.
+A ChatGPT plan can't be used for it: OpenAI answers decisions only for an API key.
 
 **ChatGPT** (`chatgpt.ts`): `chatgpt.com/backend-api`, the way OpenAI's Codex uses a plan: `/codex/responses` (always streamed, model
 `gpt-6-luna`, for `work` `gpt-6.2-sol` where the plan has it, no token limit and no temperature, both are refused) and `/transcribe`. Neither is a public API: OpenAI may change

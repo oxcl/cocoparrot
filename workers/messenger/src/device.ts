@@ -24,6 +24,8 @@ export interface UploadedMessage {
 	type: number;
 	date: number;
 	read?: boolean;
+	/** The phone took it for spam as it arrived. */
+	spam?: boolean;
 	/** What an MMS has besides its text: [{ type, name }]. The files come after (PUT /attachments/:id). */
 	attachments?: unknown;
 }
@@ -271,16 +273,16 @@ deviceApi.post("/messages", async (c) => {
 
 		const t = now();
 		// messages.updated_at is when the message's spam/trash flags last changed (it drives /changes), so uploads
-		// leave it alone: 0 for a new message, untouched on re-upload.
+		// leave it alone: 0 for a new message that isn't spam, untouched on re-upload.
 		const stmt = c.env.DB.prepare(
-			`INSERT INTO messages (device_id, local_id, thread_id, address, address_key, body, type, date, read, line_id, sub_id, updated_at, search, sender)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?13, ?14)
+			`INSERT INTO messages (device_id, local_id, thread_id, address, address_key, body, type, date, read, line_id, sub_id, updated_at, search, sender, spam)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?15, ?13, ?14, ?16)
 			 ON CONFLICT (device_id, local_id) DO UPDATE SET
 			   thread_id = excluded.thread_id, address = excluded.address, address_key = excluded.address_key,
 			   body = excluded.body, type = excluded.type, date = excluded.date, read = excluded.read,
 			   line_id = excluded.line_id, sub_id = excluded.sub_id, search = excluded.search, sender = excluded.sender,
 			   deleted = CASE WHEN messages.date <> excluded.date THEN 0 ELSE messages.deleted END,
-			   spam = CASE WHEN messages.date <> excluded.date THEN 0 ELSE messages.spam END,
+			   spam = CASE WHEN messages.date <> excluded.date THEN excluded.spam ELSE messages.spam END,
 			   updated_at = CASE WHEN messages.date <> excluded.date AND (messages.deleted = 1 OR messages.spam = 1) THEN ?12 ELSE messages.updated_at END`,
 		);
 		// A message that moved to another line (SIMs became known) takes its conversation's per-user state along.
@@ -291,7 +293,7 @@ deviceApi.post("/messages", async (c) => {
 		}
 		await c.env.DB.batch([
 			...rows.map((m) =>
-				stmt.bind(deviceId, m.localId, m.threadId ?? null, m.address, m.key, m.body ?? "", m.type, m.date, m.read ? 1 : 0, m.lineId, m.subId ?? null, t, searchText(m.body ?? "", m.address, m.key), m.sender ?? null),
+				stmt.bind(deviceId, m.localId, m.threadId ?? null, m.address, m.key, m.body ?? "", m.type, m.date, m.read ? 1 : 0, m.lineId, m.subId ?? null, t, searchText(m.body ?? "", m.address, m.key), m.sender ?? null, m.spam === true ? t : 0, m.spam === true ? 1 : 0),
 			),
 			...[...moves].map((s) => {
 				const [from, to, key] = JSON.parse(s) as [number, number, string];
@@ -348,7 +350,7 @@ deviceApi.post("/messages", async (c) => {
 		c.executionCtx.waitUntil(showLines(c.env, (files ? rows : differs).flatMap((m) => [m.lineId, known.get(m.localId)?.line_id ?? m.lineId])));
 
 		// New incoming messages: tell the other phones.
-		const fresh = rows.filter((m) => m.type === 1 && !m.read && !known.has(m.localId) && t - m.date < NOTIFY_WINDOW_MS);
+		const fresh = rows.filter((m) => m.type === 1 && !m.read && !m.spam && !known.has(m.localId) && t - m.date < NOTIFY_WINDOW_MS);
 		const byLine = new Map<number, typeof fresh>();
 		for (const m of fresh) byLine.set(m.lineId, [...(byLine.get(m.lineId) ?? []), m]);
 		for (const [lineId, list] of byLine) {

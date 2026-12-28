@@ -6,6 +6,7 @@
 //   "ENGLISH:"   → the text unchanged with from = target (already in the target language)
 // search() finds two pages about the query, none for "NOTHING"; read() gives a page of the address, "page_gone" for one with "gone" in it and
 // "page_unreadable" for one with "blocked".
+// decide() is sure of yes when "SPAM" is in the text, and won't say with "REFUSED".
 // transcribe() answers what it was given. step() is the scripted model of scripted-model.js (POST /script queues its turns).
 // Calls are recorded: GET /calls lists translate requests, GET /steps the step requests (through the AI binding's
 // fetch()), POST /reset clears them and the script.
@@ -41,6 +42,17 @@ export class AiService extends WorkerEntrypoint {
 	async transcribe(req) {
 		if (!req.type.startsWith("audio/")) return { error: "invalid_request", status: 400, message: "Bad recording" };
 		return { text: `${req.audio.length} bytes of ${req.type} in ${req.language ?? "any language"} for ${req.userId}` };
+	}
+
+	async decides() {
+		return true;
+	}
+
+	async decide(req) {
+		const error = trouble(req.about);
+		if (error) return error;
+		const p = req.about.includes("REFUSED") ? null : req.about.includes("SPAM") ? 0.99 : 0.02;
+		return { answers: Object.fromEntries(Object.keys(req.questions).map((name) => [name, p])) };
 	}
 
 	async searches() {

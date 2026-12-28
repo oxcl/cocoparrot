@@ -24,6 +24,7 @@ import {
 } from "./core";
 import type { AppEnv } from "./lib";
 import { searchAdapter } from "./search";
+import { isSpam } from "./spam";
 
 type Env = { Bindings: AppEnv; Variables: { identity: Identity; p: Principal } };
 
@@ -43,6 +44,13 @@ api.onError(jsonErrorHandler());
 // Translation through Coco AI (cached server-side, docs/ai/API.md).
 api.route("/translate", translateRoutes());
 api.route("/transcribe", voiceRoutes());
+
+/** Shared: { from, text } of a text that just arrived → { spam }. The phone asks before it notifies; what isn't known isn't spam. */
+api.post("/spam", async (c) => {
+	const b = await readJsonObject<{ from?: string; text?: string }>(c);
+	if (typeof b.from !== "string" || typeof b.text !== "string" || !b.text.trim()) throw new ApiError(400, "Expected { from: string, text: string }");
+	return c.json({ spam: await isSpam(c.env.AI, c.var.identity.userId, b.from, b.text) });
+});
 
 /** The request's JSON object body (400 if it isn't one, 413 over 1 MiB). */
 const body = <T extends object>(c: Context): Promise<T> => readJsonObject<T>(c);

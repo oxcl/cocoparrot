@@ -86,6 +86,8 @@ data class UploadMessage(
   val date: Long,
   val read: Boolean,
   val attachments: List<UploadAttachment> = emptyList(),
+  /** In Spam since it arrived ([app.coco.messenger.sms.SpamFilter]). */
+  val spam: Boolean = false,
 )
 
 /** A file of an MMS. The server asks for the file itself later ([WantedFile]). */
@@ -248,6 +250,10 @@ data class StateRequest(
 )
 
 @Serializable data class SpamRequest(val spam: Boolean, val until: Long)
+
+@Serializable data class SpamQuestion(val from: String, val text: String)
+
+@Serializable data class SpamAnswer(val spam: Boolean)
 
 @Serializable data class TrashRequest(val trashed: Boolean, val until: Long)
 

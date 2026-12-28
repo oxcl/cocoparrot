@@ -130,7 +130,7 @@ class ServerSetup(
       else -> AiChoice.Own(url, vars[part.model].orEmpty())
     }
     val byHand = HAND_KEY in vars
-    return AiSetting(chosen(AiPart.Text) ?: if (byHand) AiChoice.ByHand else AiChoice.Cloudflare, chosen(AiPart.Voice), byHand, LOGIN in vars, chosen(AiPart.Search))
+    return AiSetting(chosen(AiPart.Text) ?: if (byHand) AiChoice.ByHand else AiChoice.Cloudflare, chosen(AiPart.Voice), byHand, LOGIN in vars, chosen(AiPart.Search), chosen(AiPart.Decide))
   }
 
   /**

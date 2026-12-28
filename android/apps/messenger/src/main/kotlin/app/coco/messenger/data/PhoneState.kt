@@ -54,7 +54,7 @@ data class ScheduledText(
 
 /**
  * What the person did with this phone's conversations and Android's SMS database has no place for: stars, pins, archive,
- * spam, trash, drafts and what is to be sent later, and what the server still has to hear of it ([changes]). With an account this follows what is
+ * spam, trash, who is no spammer, drafts and what is to be sent later, and what the server still has to hear of it ([changes]). With an account this follows what is
  * done with the phone's own lines, so that nothing is missing when the account goes. It is the only copy, not a cache.
  * Blocking: call from a worker thread.
  */
@@ -111,6 +111,11 @@ class PhoneState(private val db: SqlDb) {
 
   /** The SMS is gone from the phone. */
   fun forget(id: Long) = db.exec("DELETE FROM hidden WHERE sms = ?", id)
+
+  /** Whether the person said that texts of [key] aren't spam. */
+  fun trusts(key: String): Boolean = db.query("SELECT 1 FROM trusted WHERE key = ?", key) { it.long(0) }.isNotEmpty()
+
+  fun trust(key: String, on: Boolean) = db.exec(if (on) "INSERT OR IGNORE INTO trusted (key) VALUES (?)" else "DELETE FROM trusted WHERE key = ?", key)
 
   // ---------- Drafts ----------
 
@@ -206,7 +211,7 @@ class PhoneState(private val db: SqlDb) {
 
   /** Forgets everything except what is in Spam or Trash, which would otherwise come back into the inbox. */
   fun clear() = db.transaction {
-    listOf("change", "conversation", "draft", "scheduled").forEach { db.exec("DELETE FROM $it") }
+    listOf("change", "conversation", "draft", "scheduled", "trusted").forEach { db.exec("DELETE FROM $it") }
     db.exec("UPDATE hidden SET told = 0")
     _changes.value = emptyList()
     _scheduled.value = emptyList()
@@ -214,11 +219,13 @@ class PhoneState(private val db: SqlDb) {
 
   companion object {
     /** A new version needs its `upgrades` in [get]: this is never started over. */
-    private const val VERSION = 2
+    private const val VERSION = 3
 
     private const val SCHEDULED = """CREATE TABLE scheduled(
       id INTEGER PRIMARY KEY AUTOINCREMENT, line INTEGER NOT NULL, sub INTEGER NOT NULL, address TEXT NOT NULL,
       body TEXT NOT NULL, pictures TEXT NOT NULL, at INTEGER NOT NULL, failed INTEGER NOT NULL)"""
+
+    private const val TRUSTED = "CREATE TABLE trusted(key TEXT PRIMARY KEY)"
 
     val SCHEMA = listOf(
       "CREATE TABLE conversation(key TEXT PRIMARY KEY, starred INTEGER NOT NULL, pinned_at INTEGER, archived_at INTEGER)",
@@ -229,12 +236,13 @@ class PhoneState(private val db: SqlDb) {
         field TEXT NOT NULL, value TEXT NOT NULL, at INTEGER NOT NULL, id TEXT NOT NULL,
         UNIQUE(line, key, field, id))""",
       SCHEDULED,
+      TRUSTED,
     )
 
     @Volatile private var instance: PhoneState? = null
 
     fun get(context: Context): PhoneState = instance ?: synchronized(this) {
-      instance ?: PhoneState(AndroidSqlDb(context, "phone-state.db", VERSION, SCHEMA, upgrades = mapOf(2 to listOf(SCHEDULED)))).also { instance = it }
+      instance ?: PhoneState(AndroidSqlDb(context, "phone-state.db", VERSION, SCHEMA, upgrades = mapOf(2 to listOf(SCHEDULED), 3 to listOf(TRUSTED)))).also { instance = it }
     }
   }
 }

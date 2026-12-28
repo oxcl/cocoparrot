@@ -22,6 +22,7 @@ import app.coco.messenger.cloud.CloudSync
 import app.coco.messenger.cloud.SimLines
 import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.notify.MessengerItems
+import app.coco.messenger.sms.SpamFilter
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -91,7 +92,7 @@ object MmsDownload {
   }
 
   /** Android is done with try [attempt]; what it got is in [file]. */
-  fun finished(context: Context, id: Long, attempt: Int, file: File, ok: Boolean) {
+  suspend fun finished(context: Context, id: Long, attempt: Int, file: File, ok: Boolean) {
     try {
       if (!ok) return failed(context, id, attempt)
       val store = MmsStore(context)
@@ -99,7 +100,7 @@ object MmsDownload {
       val content = MmsPdu.content(file.readBytes())
       if (!store.complete(id, content)) return
       running -= id
-      SmsRepository(context).message(id)?.let { MessengerItems.notify(context, MessengerItems.fromSms(context, it)) }
+      SpamFilter.arrived(context, id)
       upload(context, id)
       confirm(context, waiting.transaction, waiting.subId)
     } catch (e: Exception) {
@@ -155,13 +156,13 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
   }
 }
 
-internal fun BroadcastReceiver.inBackground(context: Context, block: () -> Unit) {
+internal fun BroadcastReceiver.inBackground(context: Context, block: suspend () -> Unit) {
   val pending = goAsync()
   (context.applicationContext as CocoApp).scope.launch {
     try {
       block()
     } catch (e: Exception) {
-      Log.e(TAG, "MMS failed", e)
+      Log.e(TAG, "Couldn't finish with a message", e)
     } finally {
       pending.finish()
     }

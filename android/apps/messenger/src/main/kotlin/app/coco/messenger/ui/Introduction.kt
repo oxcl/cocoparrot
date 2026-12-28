@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Report
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Smartphone
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,7 @@ import app.coco.messenger.ui.screens.ConversationRow
 val Introduction = listOf(
   Slide("All your texts", "A calm inbox for your SMS.") { Inbox(it) },
   Slide("In your language", "Texts in other languages are translated, and so are your answers.") { InTwoLanguages(it) },
+  Slide("Spam stays out", "AI spots scams and advertising, and puts them away without a sound.") { SpamAway(it) },
   Slide("Advanced search", "Precise filters, and AI that looks for you when you ask.") { Finding(it) },
   Slide("On the web too", "Your own web app, with your messages saved in a cloud you own.") { OnTheWeb(it) },
   Slide("On all your devices", "Read and answer on whichever is at hand. They all show the same.") { TwoPhones(it) },
@@ -85,6 +88,25 @@ private fun InTwoLanguages(shown: Boolean) = SlidePreview(shown) {
     Bubble("Shall we meet tomorrow at five?", 0, fromMe = false, time = "4:31 PM", links = false)
     Bubble("Gladly! At the café?", 0, fromMe = true, time = "4:35 PM", sent = "Սիրով։ Սրճարանու՞մ", state = "sent", links = false)
   }
+}
+
+/** Also the picture of the feature ([FilteringSpam]). */
+@Composable
+internal fun SpamInAndOut() {
+  val now = remember { System.currentTimeMillis() }
+  Talk("Oliver", "I can be there Thursday at 9", now - 3 * MINUTE, unread = 1)
+  Talk("City Library", "Your code is 482 913", now - 9 * MINUTE)
+  Column(Modifier.padding(12.dp).background(CocoTheme.colors.quiet, CocoTheme.cardShape).padding(vertical = 6.dp).alpha(0.7f)) {
+    IconLine(Icons.Outlined.Report, "Spam", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+    Talk("+1 555 0117", "You WON! Claim your prize now", now - 12 * MINUTE)
+    Talk("+1 555 0142", "Your parcel is on hold, pay the fee", now - 50 * MINUTE)
+  }
+}
+
+@Composable
+private fun SpamAway(shown: Boolean) = SlidePreview(shown) {
+  Text("Inbox", Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineMedium)
+  SpamInAndOut()
 }
 
 @OptIn(ExperimentalLayoutApi::class)

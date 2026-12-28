@@ -132,6 +132,10 @@ class CloudApi(
     http.post("${conv(lineId, key)}/spam") { setBody(SpamRequest(spam, until)) }
   }
 
+  /** Whether a text that just arrived [from] somebody is spam, as far as the server's AI can tell. */
+  suspend fun isSpam(from: String, text: String): Boolean =
+    http.post("v1/spam") { setBody(SpamQuestion(from, text)) }.body<SpamAnswer>().spam
+
   suspend fun setTrashed(lineId: Int, key: String, trashed: Boolean, until: Long) {
     http.post("${conv(lineId, key)}/trash") { setBody(TrashRequest(trashed, until)) }
   }

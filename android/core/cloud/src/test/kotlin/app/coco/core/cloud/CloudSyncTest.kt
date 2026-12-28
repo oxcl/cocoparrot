@@ -50,6 +50,16 @@ class CloudSyncTest {
       req.url.host == "api.exa.ai" || req.url.host == "api.search.tinyfish.ai" ->
         if (req.headers["X-API-Key"] == "right") respond("""{"results":[]}""") else respond("{}", HttpStatusCode.Unauthorized)
       req.headers[HttpHeaders.Authorization] != "Bearer right" -> respond("{}", HttpStatusCode.Unauthorized)
+      req.url.encodedPath.endsWith("/decisions") || req.url.encodedPath.endsWith("/systemone") -> {
+        val said = String(req.body.toByteArray())
+        val systemOne = req.url.host == "openrouter.ai" || req.url.encodedPath.endsWith("/systemone")
+        when {
+          req.headers["Authorization"] != "Bearer right" -> respond("{}", HttpStatusCode.Unauthorized)
+          systemOne && """"state":"Hi!"""" in said -> respond("""{"answers":{"greeting":{"type":"noul","noul":0.99}}}""")
+          !systemOne && """"input":"Hi!"""" in said -> respond("""{"answers":[{"type":"predicate","name":"greeting","probability":0.99}]}""")
+          else -> respond("{}", HttpStatusCode.BadRequest)
+        }
+      }
       req.url.encodedPath.endsWith("/audio/transcriptions") -> {
         val form = req.body.toByteArray().decodeToString()
         assertTrue(form, "filename=\"voice.wav\"" in form && "whisper-1" in form && "RIFF" in form)
@@ -171,6 +181,26 @@ class CloudSyncTest {
     assertNull(sync.state.value.error)
     assertEquals("https://ai.example/v1/audio/transcriptions", asked.last())
     assertEquals("ai.example", sync.state.value.ai?.voice?.title)
+  }
+
+  @Test fun aDecisionModel_isAskedTheWayItsServiceKnows() = runTest {
+    val sync = sync(worker = "mail")
+    sync.connect(mine)
+    done()
+    sync.setAi(AiPart.Decide, AiChoice.Own(AiChoice.OPENROUTER, "typesafe/jev-1.16"), "wrong")
+    done()
+    assertEquals("OpenRouter doesn't accept this key.", sync.state.value.error)
+    for ((address, called) in listOf(
+      AiChoice.OPENROUTER to "https://openrouter.ai/api/v1/decisions",
+      "https://ai.example/v1" to "https://ai.example/v1/decisions",
+      "https://ai.example/v1/systemone/" to "https://ai.example/v1/systemone",
+    )) {
+      sync.setAi(AiPart.Decide, AiChoice.Own(address, "m"), "right")
+      done()
+      assertNull(sync.state.value.error)
+      assertEquals(called, asked.last())
+      assertEquals(AiChoice.Own(address, "m"), sync.state.value.ai?.decide)
+    }
   }
 
   @Test fun aSearchEngine_hasToTakeTheKey() = runTest {

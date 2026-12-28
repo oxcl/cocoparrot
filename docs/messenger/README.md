@@ -55,6 +55,10 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
 - **What is done is written to the phone first** and shown at once, with an account too: `PhoneState.changes` holds what the
   server hasn't heard, also through a restart or when the server ended the session, and `cloud/Unsent.kt` sends it.
   Signing out asks whether what belongs to this phone's own conversations stays on it; another account that signs in is asked too.
+- **Spam filter** (`sms/SpamFilter.kt`; needs a server with AI): before the notification, the phone asks `POST /spam` about a text of
+  a sender who isn't a contact, was never answered and was never taken out of Spam. From 0.8 on (`workers/messenger/src/spam.ts`) it goes to
+  Spam without a sound, and is uploaded as such (`spam: true`), so no other phone notifies. After 7 s, or when anything fails, it
+  arrives like any other. On by default; the switch is in Settings.
 - **Notifications**: Reply (inline), Mark as read, Delete as buttons; **Report spam** inside the expanded
   notification (Android shows at most 3 action buttons).
 - **Send from web**: messages written on the web are queued; the phone picks them up at once when it has push

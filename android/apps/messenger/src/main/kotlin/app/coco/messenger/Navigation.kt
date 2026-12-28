@@ -101,7 +101,7 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
       entry<ShowScheduled> { ScheduledScreen(onBack = { backStack.close(ShowScheduled) }) }
       entry<SetUp> { SetUpPage(onboarding, onClose = { backStack.close(SetUp) }) }
       entry<AddPhone> { AddPhoneScreen(onBack = { backStack.close(AddPhone) }) }
-      entry<Settings> { SettingsScreen(onBack = { backStack.close(Settings) }, onAccount = { backStack.add(Account) }) }
+      entry<Settings> { SettingsScreen(onBack = { backStack.close(Settings) }, onAccount = { backStack.add(Account) }, onSetUp = { backStack.add(SetUp) }) }
       entry<Account> {
         AccountPage(
           onboarding, onBack = { backStack.close(Account) }, what = KEPT_HERE,

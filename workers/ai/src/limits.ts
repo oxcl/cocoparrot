@@ -27,6 +27,11 @@ export const AUDIO_TYPES: Record<string, string> = { "audio/webm": "webm", "audi
 export const MAX_AUDIO_BYTES = AI_LIMITS.maxAudioBytes;
 export const TRANSCRIBE_TIMEOUT_MS = 120_000;
 
+export const MAX_DECIDE_CHARS = AI_LIMITS.maxDecideChars;
+export const MAX_QUESTIONS = AI_LIMITS.maxQuestions;
+/** Somebody waits for a notification meanwhile. */
+export const DECIDE_TIMEOUT_MS = 6_000;
+
 export const MAX_STEP_CHARS = AI_LIMITS.maxStepChars;
 export const MAX_STEP_TOOLS = AI_LIMITS.maxStepTools;
 /** By feature: the most tokens one model turn may write, and how long the provider may take for it. Nobody waits for `work` in front of a screen. */

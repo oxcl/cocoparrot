@@ -12,6 +12,7 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.common.CrashReporter
 import app.coco.core.network.ApiException
 import app.coco.core.push.CocoPush
+import app.coco.messenger.data.PhoneState
 import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.mms.MmsFiles
@@ -24,8 +25,8 @@ import java.io.IOException
 private const val TAG = "CocoCloud"
 private const val BATCH = 300
 
-internal fun SmsMessage.toUpload(context: Context) =
-  UploadMessage(id, threadId, SimLines.uploadSubId(context, subId), address, sender, body, type, date, read, attachments.map { UploadAttachment(it.type, it.name) })
+internal fun SmsMessage.toUpload(context: Context, spam: Boolean) =
+  UploadMessage(id, threadId, SimLines.uploadSubId(context, subId), address, sender, body, type, date, read, attachments.map { UploadAttachment(it.type, it.name) }, spam)
 
 /**
  * Runs [block] with the authenticated client (registered phones only); maps errors to retry/failure. A server that fails
@@ -82,7 +83,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     suspend fun upload(context: Context, api: CloudApi, messages: List<SmsMessage>) {
-      api.uploadMessages(messages.map { it.toUpload(context) })
+      val hidden = PhoneState.get(context).hidden()
+      api.uploadMessages(messages.map { m -> m.toUpload(context, spam = hidden[m.id]?.let { it.spam && it.date == m.date } == true) })
       if (messages.any { it.attachments.isNotEmpty() }) CloudSync.bringFiles(context)
     }
 
@@ -237,6 +239,7 @@ class ChangesWorker(context: Context, params: WorkerParameters) : CoroutineWorke
           Cloud.keepMarks(context, s)
         }
         for (m in res.messages) {
+          if (!m.trashed) PhoneState.get(context).trust(m.addressKey, !m.spam)
           if (m.deviceId == deviceId && (m.trashed || m.spam) && repo.message(m.localId) != null) repo.delete(m.localId)
           // Its conversation's notification goes (whichever phone it arrived on).
           if (m.trashed || m.spam) CocoNotifier.cancelThread(context, conversationId(m.lineId, m.addressKey))

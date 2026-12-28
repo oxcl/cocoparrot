@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Report
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material.icons.outlined.Sms
@@ -82,11 +83,12 @@ fun messengerOnboarding(context: Context) = Onboarding(
     Gain(Icons.Outlined.Language, "On the web", "Read and answer your texts in the browser"),
     Gain(Icons.Outlined.Devices, "All your phones in one inbox", "Answer any SIM card's texts from here"),
     Gain(Icons.Outlined.Translate, "Translation", "Of texts, and of what you answer"),
+    Gain(Icons.Outlined.Report, "Spam filter", "Scams and advertising go to Spam by themselves"),
     Gain(Icons.Outlined.AutoAwesome, "Search with AI", "Ask for a text in your own words"),
     Gain(Icons.Outlined.CloudDone, "Saved in your cloud", "A lost phone loses no messages"),
   ),
   afterSignIn = { Cloud.connect(context) },
-  ai = "translates messages, and finds them by what you mean",
+  ai = "translates messages, keeps spam out, and finds messages by what you mean",
   notifications = NOTIFICATIONS_ABOUT,
 )
 

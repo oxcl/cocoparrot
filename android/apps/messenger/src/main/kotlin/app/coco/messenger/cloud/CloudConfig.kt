@@ -28,6 +28,9 @@ class CloudConfig(private val kv: KeyValueStore) {
   /** What was starred, pinned and archived before this phone was registered is kept on it too (PhoneState). */
   var marksKept: Boolean by kv.boolean("marksKept")
 
+  /** Whether texts of strangers are looked at as they arrive (SpamFilter). */
+  var spamFilter: Boolean by kv.boolean("spamFilter", default = true)
+
   /** The account ([Cloud.accountKey]) that what is kept on this phone belongs to, also after the server ended its session; null for none. */
   var owner: String? by kv.string("ownerAccount")
   var ownerName: String? by kv.string("ownerName")

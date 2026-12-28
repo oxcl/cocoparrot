@@ -1,7 +1,8 @@
 // Coco AI: LLM features for the Coco suite (translation, one model turn of an agent, voice to text, web search). Not reachable from the internet: product workers use the
 // AiService RPC entrypoint over a service binding (packages/ai-sdk, docs/ai/API.md). Only /health answers HTTP.
 import { WorkerEntrypoint } from "cloudflare:workers";
-import type { AiError, AiServiceMethods, ReadRequest, ReadResult, SearchRequest, SearchResult, StepRequest, StepResult, TranscribeRequest, TranscribeResult, TranslateDocumentRequest, TranslateDocumentResult, TranslateRequest, TranslateResult } from "@coco/ai-sdk";
+import type { AiError, AiServiceMethods, DecideRequest, DecideResult, ReadRequest, ReadResult, SearchRequest, SearchResult, StepRequest, StepResult, TranscribeRequest, TranscribeResult, TranslateDocumentRequest, TranslateDocumentResult, TranslateRequest, TranslateResult } from "@coco/ai-sdk";
+import { decide, decidesOf, type DecideEnv } from "./decide";
 import { providerOf } from "./llm";
 import { step } from "./step";
 import { transcribe, voiceOf, type VoiceEnv } from "./transcribe";
@@ -11,7 +12,7 @@ import { read, search, searchOf, type SearchEnv } from "./web";
 
 export { ChatGptLogin } from "./chatgpt";
 
-export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv & SearchEnv> implements AiServiceMethods {
+export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv & SearchEnv & DecideEnv> implements AiServiceMethods {
 	translate(req: TranslateRequest): Promise<TranslateResult | AiError> {
 		return this.finish(() => translate(this.env, req));
 	}
@@ -38,6 +39,14 @@ export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv & Search
 
 	search(req: SearchRequest): Promise<SearchResult | AiError> {
 		return this.finish(() => search(this.env, req), searchOf(this.env) !== "off");
+	}
+
+	async decides(): Promise<boolean> {
+		return decidesOf(this.env) !== "off";
+	}
+
+	decide(req: DecideRequest): Promise<DecideResult | AiError> {
+		return this.finish(() => decide(this.env, req), decidesOf(this.env) !== "off");
 	}
 
 	read(req: ReadRequest): Promise<ReadResult | AiError> {

@@ -25,6 +25,7 @@
 	// Secrets (set with `npx wrangler secret put NAME`, local dev uses .dev.vars):
 	//   OPENCODE_API_KEY  OpenCode Go API key (also accepted by the OpenCode Zen free endpoint).
 	//   AI_URL, AI_MODEL, AI_KEY  another service instead, VOICE_URL, VOICE_MODEL, VOICE_KEY the same for voice to text,
+	//   DECIDE_URL, DECIDE_MODEL, DECIDE_KEY  who answers yes or no,
 	//   SEARCH_URL, SEARCH_KEY  who searches the web, and
 	//   CHATGPT_LOGIN  the person's ChatGPT plan; Coco Hub sets them all (docs/ai/API.md)
 }
