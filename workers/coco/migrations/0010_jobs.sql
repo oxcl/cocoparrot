@@ -299,7 +299,8 @@ CREATE TABLE jobs_website_hook (
 	secret TEXT NOT NULL,                   -- signs what is sent, so it is needed as it is
 	sent_hash TEXT,                         -- of the profile the website has
 	sent_at INTEGER,
-	problem TEXT                            -- why the last try failed
+	problem TEXT,                           -- why the last try failed
+	current_as_of INTEGER                   -- the newest row of jobs_activity when the website last had everything
 );
 
 CREATE TABLE jobs_resumes (
@@ -406,3 +407,7 @@ INSERT INTO jobs_search_lists (id, sources, companies, avoid) VALUES (1, '[]', '
 INSERT INTO jobs_settings (id, website_url, guide_text, mail_domain, coco_works, rests_why) VALUES (1, '', '', '', 0, '');
 
 INSERT INTO jobs_resumes (id, general, name, path, headline, sections, entries, skill_groups, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000001', 1, 'General', '/', '', '["intro","experience","projects","volunteering","education","writing","skills","languages"]', '[]', '[]', 0, 0);
+
+-- What is looked for every minute or for every job in a list, so that finding nothing reads nothing (docs/jobs/API.md, "Reads").
+CREATE INDEX jobs_notes_unheard ON jobs_notes (created_at, id) WHERE agent_id IS NULL AND heard_at IS NULL AND deleted_at IS NULL;
+CREATE INDEX jobs_activity_interviews ON jobs_activity (job_id) WHERE target_type = 'job' AND undone_at IS NULL AND after ->> '$.status' IN ('interview', 'offer');
