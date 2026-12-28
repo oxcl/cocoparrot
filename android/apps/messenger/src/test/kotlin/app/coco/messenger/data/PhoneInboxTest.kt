@@ -1,6 +1,7 @@
 package app.coco.messenger.data
 
 import app.coco.core.store.JdbcSqlDb
+import app.coco.messenger.cloud.SimLine
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +37,21 @@ class PhoneInboxTest {
     assertEquals(1, unread("inbox"))
     assertEquals(listOf("5551111111"), ids("unread"))
     assertEquals(listOf("5551111111"), ids("sent"))
+  }
+
+  @Test fun eachSimCardIsAView_andWhatHasNoneIsTheFirstOnes() {
+    fun through(id: Long, address: String, sim: Int, read: Boolean = true) { sms += SmsMessage(id, 1, address, "m$id", id, 1, read, subId = sim) }
+    through(1, "100", sim = 7)
+    through(2, "200", sim = 8, read = false)
+    through(3, "300", sim = -1)
+    through(4, "100", sim = 8)
+    val sims = listOf(SimLine(8, slot = 1), SimLine(7, slot = 0, number = "+100"))
+    val lines = inbox().views(sims).groups.first { it.id == "lines" }.views
+    assertEquals(listOf("+100", "SIM 2"), lines.map { it.name })
+    assertEquals(listOf(0, 1), lines.map { it.unread })
+    assertEquals(listOf("m1"), inbox().list("sim:7", sims.reversed()).items.filter { it.addressKey == "100" }.map { it.snippet })
+    assertEquals(listOf("300", "100"), inbox().list("sim:7", sims.reversed()).items.map { it.addressKey })
+    assertEquals(listOf("100", "200"), inbox().list("sim:8", sims.reversed()).items.map { it.addressKey })
   }
 
   @Test fun pinnedComeFirst_inTheOrderTheyWerePinned() {

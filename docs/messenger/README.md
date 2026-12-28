@@ -44,6 +44,9 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
   own SMS. What Android's SMS database has no place for is in `data/PhoneState.kt` (the only copy, never started over);
   `data/PhoneInbox.kt` makes the drawer, lists and chats of it by the server's rules. The screens are the same as with an
   account: the phone's own SMS are line `0` (`PHONE`). Spam and trash hide an SMS; it stays in Android's database.
+- **SIM cards** in the drawer: a SIM icon for one in this phone, a cloud for one on another phone. "Add a SIM card" explains how
+  another phone is added (`ui/screens/AddPhoneScreen.kt`). Without a server it introduces that first, as translation and
+  "Search with AI" do (`ui/Features.kt`; [`docs/OPEN.md`](../OPEN.md) §5).
 - **Sync** (Settings): a server of your own, or your **Coco account** (Coco Auth, shared with mail). The phone registers itself as a
   device (by its installation id, so signing in again keeps the same device), uploads its full SMS history and then
   what was done with it, then every incoming/outgoing SMS (WorkManager, retries offline).

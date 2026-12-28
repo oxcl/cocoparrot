@@ -1,7 +1,8 @@
 package app.coco.messenger.ui.screens
 
-import app.coco.core.ui.NoticeCard
-import app.coco.core.ai.Languages
+import app.coco.core.ai.TranslateOffer
+import app.coco.core.onboarding.rememberFeature
+import app.coco.messenger.ui.Translating
 import app.coco.core.ai.LanguageDetector
 import app.coco.core.ai.Decision
 import app.coco.messenger.cloud.with
@@ -119,7 +120,7 @@ fun ConversationView(
   address: String,
   onClose: () -> Unit,
   onSettings: () -> Unit,
-  onSync: () -> Unit,
+  onSetUp: () -> Unit,
   trash: Boolean = false,
 ) {
   val context = LocalContext.current
@@ -232,7 +233,7 @@ fun ConversationView(
   val messages = current?.messages.orEmpty()
   // Chrome-style translation of what the other side wrote (core:ai): the bar asks, the bubbles show the answer.
   val received = remember(messages) { messages.filter { !it.fromMe && it.body.isNotBlank() }.map { it.body } }
-  // It is the server's work: without one the chat says so where the bar would ask.
+  // It is the server's work: without one the bar asks all the same, and says what it takes.
   val contact = "sms:$addressKey"
   val translation = if (registered) rememberConversationTranslation(Cloud.api(context).translate, Cloud.translation, Cloud.sentTranslations, contact, received) else null
   val list = rememberLazyListState()
@@ -280,8 +281,9 @@ fun ConversationView(
   val body: @Composable (Modifier) -> Unit = { modifier ->
     Column(modifier) {
       if (!trash) {
-        if (translation != null) TranslateBar(translation, what = "conversation", contact = title, onSettings = onSettings)
-        else SyncToTranslate(received, contact, onSync)
+        val translate = rememberFeature(Translating, onSetUp) { translation?.translate() }
+        if (translation != null) TranslateBar(translation, what = "conversation", contact = title, onSettings = onSettings, onTranslate = translate)
+        else OfferTranslation(received, contact, translate)
       }
       Box(Modifier.weight(1f).fillMaxWidth()) {
       if (error != null && thread == null) {
@@ -396,18 +398,14 @@ fun ConversationView(
   ) { padding -> body(Modifier.padding(padding).fillMaxSize().imePadding()) }
 }
 
-/** Where the translate bar would ask, on a phone without a server: why it can't, and the way to change that. */
+/** The translate bar on a phone without a server: it asks the same, and [onTranslate] introduces what it takes. */
 @Composable
-private fun SyncToTranslate(received: List<String>, contact: String, onSync: () -> Unit) {
+private fun OfferTranslation(received: List<String>, contact: String, onTranslate: () -> Unit) {
+  var closed by rememberSaveable(contact) { mutableStateOf(false) }
   val settings by Cloud.translation.settings.collectAsStateWithLifecycle()
   val language = remember(received) { LanguageDetector.dominant(received) } ?: return
-  if (settings.decide(language, contact) == Decision.Hidden) return
-  NoticeCard(
-    "Turn on sync to translate from ${Languages.name(language)}",
-    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-    action = "Turn on sync",
-    onAction = onSync,
-  )
+  if (closed || settings.decide(language, contact) == Decision.Hidden) return
+  TranslateOffer(language, onTranslate, onDismiss = { closed = true })
 }
 
 /**

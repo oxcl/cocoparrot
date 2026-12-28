@@ -13,6 +13,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object Settings : NavKey
 
+/** Setting up the server, for something that needs one. */
+@Serializable data object SetUp : NavKey
+
+/** How another phone, with its SIM cards, is added. */
+@Serializable data object AddPhone : NavKey
+
 /** Everything about the Coco account, behind its row in Settings. */
 @Serializable data object Account : NavKey
 

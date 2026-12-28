@@ -1,12 +1,14 @@
 package app.coco.messenger.data
 
 import app.coco.core.model.SidebarGroup
+import app.coco.core.model.SidebarLine
 import app.coco.core.model.SidebarResponse
 import app.coco.core.model.SidebarView
 import app.coco.messenger.cloud.CloudMessage
 import app.coco.messenger.cloud.ConversationInfo
 import app.coco.messenger.cloud.ConversationItem
 import app.coco.messenger.cloud.ConversationList
+import app.coco.messenger.cloud.SimLine
 import app.coco.messenger.cloud.ThreadResponse
 import app.coco.messenger.cloud.addressKey
 import app.coco.messenger.cloud.conversationId
@@ -40,7 +42,11 @@ class PhoneInbox(
     }
   }
 
-  fun views(): SidebarResponse {
+  /** Whether [m] came or went through [sim]. As on the server, one without a known SIM is the first one's. */
+  private fun through(m: SmsMessage, sim: Int, sims: List<SimLine>) = m.subId == sim || (m.subId < 0 && sim == sims.firstOrNull()?.subId)
+
+  /** [sims]: the SIM cards in this phone, each a view of its own. */
+  fun views(sims: List<SimLine> = emptyList()): SidebarResponse {
     val unread = chats.filter { it.unread > 0 }
     return SidebarResponse(
       listOf(
@@ -51,6 +57,10 @@ class PhoneInbox(
           SidebarView("all", "All messages", "all"),
           SidebarView("archive", "Archive", "archive"),
         )),
+        SidebarGroup("lines", "Phone lines", sims.sortedBy { it.slot }.map { sim ->
+          val name = sim.number ?: "SIM ${(sim.slot ?: 0) + 1}"
+          SidebarView(SIM_VIEW + sim.subId, name, "sim", unread.count { c -> c.all.any { it.unread && through(it.sms, sim.subId, sims) } }, line = SidebarLine(PHONE, "", sim.number, online = true))
+        }),
         SidebarGroup("folders", views = listOf(
           SidebarView("sent", "Sent", "sent"),
           SidebarView("drafts", "Drafts", "drafts", count = drafts.size),
@@ -61,13 +71,14 @@ class PhoneInbox(
     )
   }
 
-  fun list(view: String): ConversationList {
+  fun list(view: String, sims: List<SimLine> = emptyList()): ConversationList {
+    val sim = if (view.startsWith(SIM_VIEW)) view.removePrefix(SIM_VIEW).toIntOrNull() else null
     if (view == "drafts") return ConversationList(view, drafts.map(::draftItem), hasMore = false)
     val inView: (Sms) -> Boolean = when (view) {
       "spam" -> { m -> m.spam && !m.trashed }
       "trash" -> { m -> m.trashed }
       "sent" -> { m -> m.shown && !m.sms.isIncoming }
-      else -> { m -> m.shown }
+      else -> { m -> m.shown && (sim == null || through(m.sms, sim, sims)) }
     }
     val typed = drafts.associate { it.key to it.body }
     val items = chats.filter {
@@ -107,6 +118,9 @@ class PhoneInbox(
     )
   }
 }
+
+/** The view of one SIM card of this phone, with its Android id after it. The server's are "line:<id>". */
+private const val SIM_VIEW = "sim:"
 
 /** A draft as a row of the Drafts list. */
 fun draftItem(d: PhoneDraft) = ConversationItem(

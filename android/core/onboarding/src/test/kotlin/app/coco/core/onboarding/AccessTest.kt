@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -167,6 +168,27 @@ class AccessTest {
     press("Not now")
     compose.onNodeWithText("For names.").assertDoesNotExist()
     assertTrue(contacts.id in OnboardingStore(app).asked)
+  }
+
+  @Test fun aQuestionInPlaceOfTheApp_bringsItBackWhereItWas() {
+    var allowed = true
+    val must = AppPermission(Icons.Outlined.Contacts, "Contacts", "For names.", listOf(CONTACTS), required = true, granted = { allowed })
+    OnboardingStore(app).run { done = true; asked = setOf(must.id) }
+    compose.setContent {
+      CocoTheme(CocoBrand("Test", Icons.Outlined.Contacts, Accents.Blue)) {
+        OnboardingGate(Onboarding("Test", emptyList(), listOf(must))) {
+          var page by rememberSaveable { mutableStateOf("First") }
+          TextButton({ page = "Second" }) { Text(page) }
+        }
+      }
+    }
+    compose.onNodeWithText("First").performClick()
+    allowed = false
+    leaveAndComeBack()
+    compose.onNodeWithText("Second").assertDoesNotExist()
+    allowed = true
+    leaveAndComeBack()
+    compose.onNodeWithText("Second").assertIsDisplayed()
   }
 
   @Test fun whatIsNotNeededYet_isAskedForOnceItIs() {

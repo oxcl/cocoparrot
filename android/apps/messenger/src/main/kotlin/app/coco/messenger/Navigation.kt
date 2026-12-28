@@ -15,11 +15,13 @@ import androidx.navigation3.ui.NavDisplay
 import app.coco.core.items.CocoItem
 import app.coco.core.onboarding.AccountPage
 import app.coco.core.onboarding.Onboarding
+import app.coco.core.onboarding.SetUpPage
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.data.PHONE
 import app.coco.messenger.data.SmsRepository
 import app.coco.messenger.notify.SmsRef
 import app.coco.messenger.ui.KEPT_HERE
+import app.coco.messenger.ui.screens.AddPhoneScreen
 import app.coco.messenger.ui.screens.ComposeScreen
 import app.coco.messenger.ui.screens.ConversationView
 import app.coco.messenger.ui.screens.HomeScreen
@@ -69,6 +71,8 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
           onCompose = { backStack.add(NewMessage()) },
           onSettings = { backStack.add(Settings) },
           onSync = { backStack.add(Account) },
+          onSetUp = { backStack.add(SetUp) },
+          onAddPhone = { backStack.add(AddPhone) },
           onOpenHit = openHit,
         )
       }
@@ -76,7 +80,7 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
         // Without an account there are no lines: one left open from before is this phone's chat with that contact.
         ConversationView(
           if (registered) key.lineId else PHONE, key.addressKey, key.address,
-          onClose = back, onSettings = { backStack.add(Settings) }, onSync = { backStack.add(Account) }, trash = key.trash,
+          onClose = back, onSettings = { backStack.add(Settings) }, onSetUp = { backStack.add(SetUp) }, trash = key.trash,
         )
       }
       entry<NewMessage> { key ->
@@ -91,6 +95,8 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
           },
         )
       }
+      entry<SetUp> { SetUpPage(onboarding, onClose = back) }
+      entry<AddPhone> { AddPhoneScreen(onBack = back) }
       entry<Settings> { SettingsScreen(onBack = back, onAccount = { backStack.add(Account) }) }
       entry<Account> {
         AccountPage(

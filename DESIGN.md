@@ -69,7 +69,8 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | The app's icon and name | `BrandName`, in the drawer, at sign-in and in a question over other apps |
 | The first start | `OnboardingGate` with an `Onboarding` (core:onboarding); never a page of the app's own |
 | A permission or a setting of the phone, after the first start | `rememberAccess(permission) { … }` (core:onboarding) around what needs it; `AccessSheet` for a setting that isn't a permission. The sheet says why, and only OK brings up Android's question or settings: never one without the other, never a launcher of the app's own |
-| Drawer | `ServerDrawer`: a quiet field for what is open, counts at the right, a coloured dot for a line or an importance |
+| Something that needs a server or AI, where that isn't set up | `rememberFeature(feature, onSetUp) { … }` (core:onboarding) around what the button does. Show the button all the same: the sheet introduces it with a small demo, says what is missing and offers to set it up, or "Not now". Never hide the button, and no notice of the app's own ([`docs/OPEN.md`](docs/OPEN.md) §5) |
+| Drawer | `ServerDrawer`: a quiet field for what is open, counts at the right, a coloured dot for a line or an importance, after the count a small icon for the kind (`mark`: a SIM card in this phone, a cloud for one elsewhere); `groupEnd` for "Add …" under a group |
 | List | `CocoPagedList(group = …)` with `CocoListRow`, or `rowGroups` inside a list of your own, `RowCard` on a page that isn't a list; `CocoListRow(end = …, below = …)` for a label or a button on the row; `EmptyState` when there is nothing, `AllDone` when everything is done |
 | The open item | `ListSheet`: a card-coloured panel under the top bar |
 | Tabs | `TabbedHome(action = …)`; `CocoScaffold` for the screens over which they float, `aboveBar` for a list of your own in one |

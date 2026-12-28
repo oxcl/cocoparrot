@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.coco.core.onboarding.rememberAccess
+import app.coco.core.onboarding.rememberFeature
+import app.coco.messenger.ui.AiSearching
 import app.coco.messenger.ui.ForContacts
 import app.coco.core.items.CocoItem
 import app.coco.core.items.FilterContainer
@@ -62,11 +64,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * Message search results for the typed text and the chips (see [messageSearch], the shared core:search ladder): this phone
  * first (cached conversations and its own SMS, instant), then the server's index, page by page as you scroll. Results
  * never move; editing the query keeps those that still match in place and appends new ones. Matches are highlighted
- * with the shared folding. Once signed in, "Search with AI" replaces them with an agentic search. The query itself is
+ * with the shared folding. "Search with AI" replaces them with an agentic search; without a server or AI it says what it takes ([onSetUp]). The query itself is
  * typed in [SearchTopBar].
  */
 @Composable
-fun SearchResults(onOpen: (CocoItem) -> Unit, modifier: Modifier = Modifier) {
+fun SearchResults(onOpen: (CocoItem) -> Unit, onSetUp: () -> Unit, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val model = viewModel<MessageSearchModel>()
   val query = model.query
@@ -99,8 +101,9 @@ fun SearchResults(onOpen: (CocoItem) -> Unit, modifier: Modifier = Modifier) {
   }
 
   // "Search with AI" once the normal search has finished; it needs words to go by.
-  val askAi = if (agent != null && aiAvailable && state.settled && query.isNotBlank()) {
-    { focus.clearFocus(); model.searchWithAi() }
+  val searchWithAi = rememberFeature(AiSearching, onSetUp) { model.searchWithAi() }
+  val askAi = if ((agent == null || aiAvailable) && state.settled && query.isNotBlank()) {
+    { focus.clearFocus(); searchWithAi() }
   } else null
 
   CocoPagedList(

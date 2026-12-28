@@ -127,6 +127,17 @@ server and its updates, notifications, and what is chosen for AI, with the way t
 - *New with an update*: add it to `Onboarding.permissions`. `OnboardingGate` asks for it once with the same sheet, one at a start.
 - *Required and taken away*: `OnboardingGate` shows the page of the first start in front of the app until it is back.
 
+**What needs a server or AI** is shown whether it is set up or not, and introduces itself when it is touched: `Feature` and
+`rememberFeature` in `core:onboarding`, Messenger is the example (`ui/Features.kt`).
+
+- `val translate = rememberFeature(Translating, onSetUp = { backStack.add(SetUp) }) { translation.translate() }`, called by the button.
+  All there: it just goes. Else a sheet with a small demo, what it is, what is missing, **Set up server** (or **Set up AI**, which
+  opens Coco Hub) and "Not now". Once it is set up, what was touched goes on by itself.
+- `Feature(title, text, ai = AiPart.Text) { demo }`; without `ai` it needs only the server. `translationFeature` and `aiSearchFeature`
+  are there for the apps that have these, `FromTo` is a ready demo.
+- `SetUpPage(onboarding, onClose = back)` is the page `onSetUp` opens, a destination of its own.
+- On a server that was set up by hand the app can't see whether AI is on; there the server's answer says so.
+
 ## 6. One build
 
 One APK per app, without Google code and without the owner's addresses, for GitHub, F-Droid and Google Play. Only Coco Hub has a

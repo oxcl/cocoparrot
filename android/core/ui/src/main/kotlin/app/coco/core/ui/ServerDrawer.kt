@@ -50,7 +50,8 @@ import app.coco.core.model.SidebarView
  * - [dot]: a view drawn with a coloured dot instead of an icon (a label, a phone line), in the colour its pill has in
  *   the lists ([Tones.of] its name);
  * - [viewSubtitle] (a second line, e.g. a phone line's device) and [dimmed] (offline lines: a pale dot or icon, quiet text);
- * - [emptyGroupText] for a group with no views;
+ * - [mark]: a small icon at the end of a view's row that says what kind it is (a SIM card of this phone, or one in the cloud), and in words;
+ * - [emptyGroupText] for a group with no views, and [groupEnd] for rows of the app's own under one (add a SIM card);
  * - [headerActions] (e.g. mail's Smart / Accounts toggle) and [content], which replaces the groups when set
  *   (mail's Accounts tab).
  */
@@ -65,7 +66,9 @@ fun ServerDrawer(
   dot: (SidebarView) -> Boolean = { it.tier },
   viewSubtitle: (SidebarView) -> String? = { null },
   dimmed: (SidebarView) -> Boolean = { !it.enabled },
+  mark: (SidebarView) -> Pair<ImageVector, String>? = { null },
   emptyGroupText: (SidebarGroup) -> String? = { null },
+  groupEnd: @Composable (SidebarGroup) -> Unit = {},
   headerActions: @Composable RowScope.() -> Unit = {},
   content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -98,9 +101,11 @@ fun ServerDrawer(
                 badge = v.badge,
                 subtitle = viewSubtitle(v),
                 dimmed = dimmed(v),
+                mark = mark(v),
                 onClick = { onSelect(v) },
               )
             }
+            groupEnd(group)
           }
           if (sidebar == null) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -123,7 +128,7 @@ fun DrawerHeading(text: String) =
   )
 
 /**
- * One drawer row: icon (or coloured [dot]), label (+ a small second line), count. Also used for app-specific
+ * One drawer row: icon (or coloured [dot]), label (+ a small second line), count, [mark] (an icon and what it says). Also used for app-specific
  * rows (mail's accounts and folders). Touching and holding it copies [copies], if there is something to copy.
  */
 @Composable
@@ -139,6 +144,7 @@ fun DrawerEntry(
   dimmed: Boolean = false,
   indent: Dp = 0.dp,
   copies: String? = null,
+  mark: Pair<ImageVector, String>? = null,
   trailing: (@Composable () -> Unit)? = null,
 ) {
   val copy = rememberCopy()
@@ -168,6 +174,7 @@ fun DrawerEntry(
       }
       if (trailing != null) trailing()
       else if (badge > 0) Text(countLabel(badge), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+      if (mark != null) Icon(mark.first, mark.second, Modifier.padding(start = 10.dp).size(20.dp).alpha(if (dimmed) 0.5f else 1f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }

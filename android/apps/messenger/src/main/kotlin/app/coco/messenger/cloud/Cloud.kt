@@ -136,7 +136,7 @@ object Cloud {
       lists.mapValues { (view, l) -> l.with(changes).let { if (hidden.isEmpty() || view == "drafts") it else it.copy(items = it.items.filter { i -> i.id !in hidden }) } }
     }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
     sidebar = SidebarController(SharedPreferencesStore(context, "sidebar"), defaultView = "inbox") {
-      if (_registered.value) api(context).views() else phoneInbox(context).views()
+      if (_registered.value) api(context).views() else phoneInbox(context).views(SimLines.discover(context))
     }
     translation = TranslationPrefs(SharedPreferencesStore(context, "translation"))
     translations = TranslationMemory(File(context.noBackupFilesDir, "translations"), max = 2_000)
@@ -322,7 +322,6 @@ object Cloud {
     }
   }
 
-  /** This phone's own: its SMS are here, and so is what is done with them. */
   /** Whether [lineId] is a SIM of this phone. */
   fun isOwn(context: Context, lineId: Int) = lineId == PHONE || SimLines.subIdFor(context, lineId) != null
 
@@ -349,7 +348,7 @@ object Cloud {
    */
   suspend fun refreshList(context: Context, view: String) = withContext(Dispatchers.IO) {
     if (!_registered.value) {
-      val own = phoneInbox(context).list(view)
+      val own = phoneInbox(context).list(view, SimLines.discover(context))
       if (!_registered.value) _lists.update { it + (view to own) }
       return@withContext
     }

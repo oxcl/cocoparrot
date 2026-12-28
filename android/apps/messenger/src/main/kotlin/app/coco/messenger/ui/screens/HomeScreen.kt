@@ -6,12 +6,21 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.clickable
 import app.coco.core.auth.AccountState
+import app.coco.core.onboarding.rememberAccess
+import app.coco.core.onboarding.rememberFeature
+import app.coco.core.ui.DrawerEntry
+import app.coco.messenger.cloud.ViewLine
+import app.coco.messenger.ui.AnotherPhone
+import app.coco.messenger.ui.ForSims
+import app.coco.messenger.ui.SIM_ELSEWHERE
+import app.coco.messenger.ui.SIM_HERE
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -21,6 +30,7 @@ import androidx.compose.material.icons.outlined.MarkChatUnread
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Report
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +91,8 @@ fun HomeScreen(
   onCompose: () -> Unit,
   onSettings: () -> Unit,
   onSync: () -> Unit,
+  onSetUp: () -> Unit,
+  onAddPhone: () -> Unit,
   onOpenHit: (CocoItem) -> Unit,
 ) {
   val context = LocalContext.current
@@ -179,6 +191,15 @@ fun HomeScreen(
     }
   }
 
+  fun whereOf(line: ViewLine) = (if (Cloud.isOwn(context, line.id)) "This phone" else line.deviceName) + if (line.online) "" else " · offline"
+  // Without an account Android has to say which SIM cards there are; a server has at least one line for each phone.
+  var simsKnown by remember(registered) { mutableStateOf(registered || ForSims.granted(context)) }
+  val showSims = rememberAccess(ForSims) {
+    simsKnown = true
+    act("Refresh") { Cloud.refreshViews(context) }
+  }
+  val addSim = rememberFeature(AnotherPhone, onSetUp, onReady = onAddPhone)
+
   val openDrawer: () -> Unit = { scope.launch { drawer.open() } }
   // Composed when the drawer opens, so that it comes before every other one.
   if (drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
@@ -200,14 +221,21 @@ fun HomeScreen(
           onSettings()
         },
         dot = { it.line != null },
-        viewSubtitle = { v -> v.line?.let { it.deviceName + if (it.online) "" else " · offline" } },
+        viewSubtitle = { v -> v.line?.let { whereOf(it) } },
+        mark = { v -> v.line?.let { if (Cloud.isOwn(context, it.id)) SIM_HERE else SIM_ELSEWHERE } },
         // Offline lines are greyed out (their history is still readable).
         dimmed = { v -> v.line?.online == false || !v.enabled },
-        emptyGroupText = { g -> "No phones yet".takeIf { g.id == "lines" } },
+        emptyGroupText = { g -> "No SIM card".takeIf { g.id == "lines" && simsKnown } },
+        groupEnd = { g ->
+          if (g.id == "lines") {
+            if (!simsKnown) DrawerEntry("Show this phone's SIM cards", Icons.Outlined.SimCard, selected = false, onClick = showSims)
+            DrawerEntry("Add a SIM card", Icons.Outlined.Add, selected = false, onClick = { scope.launch { drawer.close() }; addSim() })
+          }
+        },
       )
     },
   ) {
-    MessengerHome(tab, selectionActions, onOpenHit) {
+    MessengerHome(tab, selectionActions, onOpenHit, onSetUp) {
       CocoScaffold(
         topBar = { if (selecting) SelectionTopBar(selection) else SidebarTopBar(openDrawer) },
         snackbarHost = { CocoSnackbarHost(snackbar) },
@@ -237,7 +265,7 @@ fun HomeScreen(
           emptyText = "Nothing here.",
           header = {
             item(key = "heading") {
-              ListHeading(current?.name ?: "Inbox", current?.unread ?: 0, current?.line?.let { it.deviceName + if (it.online) "" else " · offline" })
+              ListHeading(current?.name ?: "Inbox", current?.unread ?: 0, current?.line?.let { whereOf(it) })
             }
             if (ended) item(key = "ended") {
               Text(

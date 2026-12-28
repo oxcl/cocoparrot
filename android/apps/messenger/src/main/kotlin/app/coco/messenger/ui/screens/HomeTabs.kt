@@ -52,11 +52,12 @@ fun MessengerHome(
   tab: HomeTab,
   selectionActions: List<SelectionAction>?,
   onOpenHit: (CocoItem) -> Unit,
+  onSetUp: () -> Unit,
   messages: @Composable () -> Unit,
 ) {
   var typing by remember { mutableStateOf(false) }
   TabbedHome(TABS, tab.shown, tab::show, selectionActions, onTap = { typing = it == SEARCH }) { shown ->
     if (shown == MESSAGES) messages()
-    else CocoScaffold(topBar = { SearchTopBar(typing) { typing = false } }) { padding -> SearchResults(onOpenHit, Modifier.padding(padding)) }
+    else CocoScaffold(topBar = { SearchTopBar(typing) { typing = false } }) { padding -> SearchResults(onOpenHit, onSetUp, Modifier.padding(padding)) }
   }
 }

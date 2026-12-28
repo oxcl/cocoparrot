@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -108,6 +109,8 @@ fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
     visits++
     onPauseOrDispose {}
   }
+  // The app comes back where it was: signing in brings a question in its place.
+  val place = rememberSaveableStateHolder()
   val stuck = remember(visits) { onboarding.permissions.filter { it.required && it.needed() && !it.granted(context) } }
 
   if (!done) {
@@ -123,7 +126,7 @@ fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
   } else if (asksNotifications) {
     NotificationsStep(onboarding.notifications!!, onDone = {})
   } else {
-    content()
+    place.SaveableStateProvider("app", content)
     // One at a start, so that an update doesn't begin with a row of questions. Signing in may need another.
     var new by remember(CocoAuth.account.isSignedIn, choice) { mutableStateOf(onboarding.permissions.firstOrNull { it.needed() && it.id !in store.asked && !it.granted(context) }) }
     new?.let { AskAccess(it) { _ -> store.asked += it.id; new = null } }
