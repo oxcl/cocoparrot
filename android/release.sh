@@ -3,39 +3,36 @@
 #   ./release.sh plan [app…]     the apps to release, as a JSON list: those named, or every app that changed since its
 #                                own last release (all of them the first time)
 #   ./release.sh build <app>     builds one app's release APKs, checks them and signs them into out/<app>/
+#                                ("server" is Coco's server, workers/coco, which Coco Cloud downloads: out/server/coco-server.bin)
 #   ./release.sh publish <dir>   publishes each <dir>/<app>/ as the GitHub release tagged <app>, then moves the tag here
 # and one for the session that owns an app, before it pushes a version for everybody (README, "Versions"):
 #   ./release.sh version <app>   writes the next version into apps/<app>/VERSION. CI then also publishes that build as the release
 #                                <app>-v<number>, which never changes: F-Droid builds that tag and compares.
 # One release per app, tagged <app> and moved to each new build, so its link always gives the newest APK:
 #   https://github.com/<repo>/releases/download/<app>/coco-<app>.apk   (Coco Cloud: coco-cloud.apk, which can use Google's push, and coco-cloud-foss.apk
-# without Google's code). Signed with the key every Coco app shares (README, "Keystores").
+# without Google's code; the server: coco-server.bin, whose every version also stays as server-v<number>). Signed with the key every Coco app shares (README, "Keystores").
 # build needs ANDROID_HOME, VERSION_CODE, COCO_KEYSTORE and COCO_KEYSTORE_PASSWORD (files);
 # publish needs GH_TOKEN.
 set -euo pipefail
 cd "$(dirname "$0")"
-KEY=4852d9ae1b8f36ff1a64a5ad986943795e817783b5774a0606bb930f61e04ad1 # SHA-256 of the shared key's certificate
+KEY=${COCO_KEY_SHA256:-4852d9ae1b8f36ff1a64a5ad986943795e817783b5774a0606bb930f61e04ad1} # SHA-256 of the shared key's certificate
 
-# The folder of the server app $1 carries.
-server() { if [ "$1" = cloud ]; then echo push; else echo "$1"; fi; }
-
-# Whether app $1 changed since its last release: its own folder, anything every app is built from, or the server it carries.
+# Whether app $1 changed since its last release: its own folder, or anything every app is built from. The server: any worker or package.
 changed() {
   git rev-parse -q --verify "refs/tags/$1" > /dev/null || return 0
-  local server ai=()
-  server=$(server "$1")
-  if grep -qs '"service": "coco-ai"' "../workers/$server/wrangler.jsonc"; then ai=(../workers/ai); fi
-  if grep -q 'plugins.coco.server' "apps/$1/build.gradle.kts" && ! git diff --quiet "$1" HEAD -- ../packages ../workers/auth "../workers/$server" "${ai[@]}" ../package-lock.json ../scripts/bundle-server.mjs \
-    ':(exclude)*.md' ':(exclude)*/test/*'; then return 0; fi
-  [ -n "$(git diff --name-only "$1" HEAD -- . ':(exclude)apps' ':(exclude)*.md')$(git diff --name-only "$1" HEAD -- "apps/$1" ':(exclude)*.md')" ]
+  if [ "$1" = server ]; then
+    ! git diff --quiet server HEAD -- ../packages ../workers ../package-lock.json ../scripts/bundle-server.mjs signing/SignServer.java ':(exclude)*.md' ':(exclude)*/test/*'
+    return
+  fi
+  [ -n "$(git diff --name-only "$1" HEAD -- . ':(exclude)apps' ':(exclude)signing/SignServer.java' ':(exclude)*.md')$(git diff --name-only "$1" HEAD -- "apps/$1" ':(exclude)*.md')" ]
 }
 
 plan() {
   local apps=("$@")
   if [ ${#apps[@]} = 0 ]; then
-    for app in $(ls apps); do if changed "$app"; then apps+=("$app"); fi; done
+    for app in server $(ls apps); do if changed "$app"; then apps+=("$app"); fi; done
   fi
-  for app in "${apps[@]}"; do [ -d "apps/$app" ] || { echo "No app $app in apps/" >&2; exit 1; }; done
+  for app in "${apps[@]}"; do [ "$app" = server ] || [ -d "apps/$app" ] || { echo "No app $app in apps/" >&2; exit 1; }; done
   printf '%s\n' "${apps[@]}" | python3 -c 'import json, sys; print(json.dumps([a for a in sys.stdin.read().split() if a]))'
 }
 
@@ -73,7 +70,20 @@ version() {
   echo "0.1.$(( $(date +%s) / 60 - 29000000 ))" | tee "apps/$1/VERSION"
 }
 
+# For a trial with a made-up key set COCO_KEY_SHA256 too; Coco Cloud takes only what the shared one signed.
+build_server() {
+  rm -rf out/server && mkdir -p out/server
+  node ../scripts/bundle-server.mjs --out out/server.gz --version "$VERSION_CODE"
+  java signing/SignServer.java "$COCO_KEYSTORE" "$COCO_KEYSTORE_PASSWORD" "$KEY" out/server.gz out/server/coco-server.bin
+  rm out/server.gz
+  echo "$VERSION_CODE" > out/server/version
+  # Coco Cloud looks at this first.
+  cp out/server/version out/server/coco-server.version
+  touch out/server/everybody
+}
+
 build() {
+  if [ "$1" = server ]; then build_server; return; fi
   local app=$1 dir=out/$1 name everybody
   everybody=$(pending "$app")
   export VERSION_CODE=${everybody:-$VERSION_CODE}
@@ -97,30 +107,31 @@ build() {
 }
 
 publish() {
-  local sha repo app title version
+  local sha repo app title version files
   sha=$(git rev-parse HEAD)
   repo=${GITHUB_REPOSITORY:-oxcl/cocoparrot}
   for dir in "$1"/*/; do
     app=$(basename "$dir")
     version=$(cat "$dir/version")
+    files=("$dir"coco-*)
     title="Coco ${app^} 0.1.$version"
     # Before the one that moves: when this fails, the next run makes both again.
     if [ -f "$dir/everybody" ]; then
-      gh release create "$app-v$version" "$dir"*.apk --target "$sha" --latest=false --title "$title" --notes "Built from $sha. This version stays as it is."
+      gh release create "$app-v$version" "${files[@]}" --target "$sha" --latest=false --title "$title" --notes "Built from $sha. This version stays as it is."
     fi
     if gh release view "$app" > /dev/null 2>&1; then
-      gh release upload "$app" "$dir"*.apk --clobber
+      gh release upload "$app" "${files[@]}" --clobber
       # What isn't built any more would stay at its last version.
       for old in $(gh release view "$app" --json assets --jq '.assets[].name'); do
         [ -f "$dir$old" ] || gh release delete-asset "$app" "$old" --yes
       done
       gh release edit "$app" --title "$title" --notes "Built from $sha."
     else
-      gh release create "$app" "$dir"*.apk --target "$sha" --latest=false --title "$title" --notes "Built from $sha."
+      gh release create "$app" "${files[@]}" --target "$sha" --latest=false --title "$title" --notes "Built from $sha."
     fi
     # Last: the tag says what was released, so a release that failed is made again by the next run.
     git tag -f "$app" "$sha" && git push -f origin "refs/tags/$app"
-    echo "Released: https://github.com/$repo/releases/download/$app/coco-$app.apk"
+    echo "Released: https://github.com/$repo/releases/tag/$app"
   done
 }
 
