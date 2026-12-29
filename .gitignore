@@ -9,7 +9,7 @@ node_modules/
 # Wrangler / Workers
 .wrangler/
 .dev.vars
-wrangler.live.json
+wrangler.live.*.json
 .dev.vars.*
 
 # Android / Gradle (see also android/.gitignore)

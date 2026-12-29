@@ -5,14 +5,14 @@ One worker, `coco`, with one D1 database, `coco`, for every app ([`ONE_SERVER.md
 ## The owner's server
 
 `wrangler.jsonc` is everybody's; [`live.json`](../workers/coco/live.json) adds what only the owner's has: its domains, the database, the
-buckets, the queue and sending mail. `npm run deploy` puts the two together, applies the new migrations and replaces the worker.
+buckets, the queue and sending mail. `npm run deploy` puts the two together, applies the new migrations and replaces the worker;
+`npm run live -- <command>` runs any other command of Wrangler's on it (`npm run live -- d1 execute coco --remote --command "…"`).
 
 1. Be on the current `main` with a clean tree, and `npm run typecheck && npm test` green from the root.
 2. Look at what is live, so nothing newer is overwritten: `curl -s https://cloud.cocoparrot.com/info` gives its version, and
    `npx wrangler deployments list --name coco` when it was deployed. Every app is in it: **a deploy ships what all sessions pushed to `main`.**
-3. Note the restore point: `npx wrangler d1 time-travel info coco`.
-4. `npm run deploy`.
-5. Check it: `for a in cloud auth push mail messenger jobs calendar birthday pills dialer; do curl -s -o /dev/null -w "$a %{http_code}\n" https://$a.cocoparrot.com/health; done`
+3. `npm run deploy`. It first says the database's restore point (the "bookmark"): note it.
+4. Check it: `for a in cloud auth push mail messenger jobs calendar birthday pills dialer; do curl -s -o /dev/null -w "$a %{http_code}\n" https://$a.cocoparrot.com/health; done`
    answers 200 everywhere, and `npx wrangler tail coco` shows the scheduled work going through.
 
 A migration is a new file in `workers/coco/migrations` with the next number and the app in its name (`0012_jobs_labels.sql`), and its tables have the
@@ -24,7 +24,7 @@ Secrets (`npx wrangler secret list --name coco`): `AUTH_SIGNING_KEYS`, `PASSWORD
 `CHATGPT_LOGIN` and `OPENCODE_API_KEY`. They can't be read back. Without `PASSWORD_PEPPER` no password works, without `TOKEN_ENC_KEY` every
 mailbox has to be connected again, without `SETTINGS_KEY` the AI has to be chosen again.
 
-Rolling back: `npx wrangler rollback --name coco`; the data, if it has to be, with `npx wrangler d1 time-travel restore coco --bookmark <the one noted>`,
+Rolling back: `npx wrangler rollback --name coco`; the data, if it has to be, with `npm run live -- d1 time-travel restore coco --bookmark <the one noted>`,
 which takes back everything written since, for every app.
 
 ### What is left of the old servers
