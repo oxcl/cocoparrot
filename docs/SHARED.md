@@ -214,8 +214,8 @@ tests all give the same answer: `@coco/calendar` (`packages/calendar`) and its K
   first, the other beside it ("14 July · 23 Tir"). Dates that belong to no calendar (a message's time) may use a
   preferred calendar instead (mail's setting).
 - **Entry on the phone**: `CalendarDateField` (`core:ui`) is one tappable row showing a `PickedDate` in both calendars;
-  it opens `CalendarPickerDialog`: a tab per calendar, a month grid (weeks start on Saturday for Shamsi), the year list
-  behind the month title, and, with `allowNoYear`, a switch for a yearly date without a year. Switching the tab converts
+  it opens `CalendarPickerDialog`: a month grid with both dates on every day (the picked calendar only, when the year is unknown) and a button that puts the other calendar first (weeks start on Saturday for Shamsi), the year list
+  behind the month title, and, with `allowNoYear`, a switch for a yearly date without a year. Switching converts
   the chosen day (`Cal.reanchor`). Use them anywhere a date is entered. An app whose
   settings let the person choose provides `LocalShamsi` (Messenger, off by default); without it only the Gregorian one shows. Contacts and other Gregorian-only places take a
   converted date (`Cal.convert`), or nothing when the date has no year to convert.

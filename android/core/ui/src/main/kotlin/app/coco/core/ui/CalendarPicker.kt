@@ -6,8 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -40,13 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.coco.core.calendar.Cal
 import app.coco.core.calendar.CalDate
 import app.coco.core.calendar.Calendar
-import app.coco.core.calendar.Lang
 import app.coco.core.calendar.YearlyDate
 import java.time.LocalDate
 
@@ -139,6 +142,8 @@ fun CalendarPickerDialog(
     mutableStateOf(initial?.year ?: if (initial != null) leapReference(initial.calendar) else Cal.fromDayNumber(calendar, Cal.toDayNumber(Calendar.Gregorian, now)).y)
   }
   var viewMonth by remember { mutableStateOf(initial?.month ?: Cal.fromDayNumber(calendar, Cal.toDayNumber(Calendar.Gregorian, now)).m) }
+  // Which day it is in the other calendar depends on the year.
+  val both = shamsi && !noYear
   var choosingYear by remember { mutableStateOf(false) }
 
   fun switchTo(c: Calendar) {
@@ -189,7 +194,7 @@ fun CalendarPickerDialog(
         Row(verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(enabled = !noYear) { choosingYear = !choosingYear }.padding(vertical = 4.dp)) {
             Text(if (noYear) Cal.monthName(calendar, viewMonth) else "${Cal.monthName(calendar, viewMonth)} $viewYear", style = MaterialTheme.typography.titleMedium)
-            if (shamsi) Text(otherMonths(calendar, viewYear, viewMonth, year = !noYear), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (both) Text(otherMonths(calendar, viewYear, viewMonth), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
           IconButton(onClick = { step(-1) }, enabled = !choosingYear) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
           IconButton(onClick = { step(1) }, enabled = !choosingYear) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
@@ -197,13 +202,14 @@ fun CalendarPickerDialog(
         if (choosingYear) {
           YearGrid(calendar, viewYear, now) { viewYear = it; choosingYear = false }
         } else {
-          MonthGrid(calendar, viewYear, viewMonth, selected?.takeIf { it.calendar == calendar && it.month == viewMonth && (noYear || it.year == viewYear) }?.day, todayDay = todayIn(calendar, viewYear, viewMonth, now)) { day ->
+          MonthGrid(calendar, viewYear, viewMonth, selected?.takeIf { it.calendar == calendar && it.month == viewMonth && (noYear || it.year == viewYear) }?.day, todayDay = todayIn(calendar, viewYear, viewMonth, now), both) { day ->
             selected = PickedDate(calendar, viewMonth, day, if (noYear) null else viewYear)
           }
         }
-        if (shamsi) Row(verticalAlignment = Alignment.CenterVertically) {
+        // With large text the button goes under the date.
+        if (shamsi) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
           Text(
-            selected?.let { if (noYear) "${it.text()}, every year" else it.textBoth() } ?: "No day chosen yet", Modifier.weight(1f),
+            selected?.let { if (noYear) "${it.text()}\nevery year" else "${it.text()}\n${it.inOther()}" } ?: "No day chosen yet",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           SecondaryButton({ switchTo(calendar.other) }, icon = Icons.Outlined.SwapVert) { Text(calendar.other.displayName) }
@@ -221,27 +227,25 @@ private fun todayIn(calendar: Calendar, year: Int, month: Int, now: CalDate): In
 private val Calendar.other get() = if (this == Calendar.Jalali) Calendar.Gregorian else Calendar.Jalali
 
 /** The months of the other calendar that a month reaches into: "Azar – Dey 1405". */
-private fun otherMonths(calendar: Calendar, y: Int, m: Int, year: Boolean): String {
+private fun otherMonths(calendar: Calendar, y: Int, m: Int): String {
   val first = Cal.toDayNumber(calendar, CalDate(y, m, 1))
   val from = Cal.fromDayNumber(calendar.other, first)
   val to = Cal.fromDayNumber(calendar.other, first + Cal.daysInMonth(calendar, y, m) - 1)
   // "Dec 2026 – Jan 2027" has to fit on one line.
-  fun name(d: CalDate, withYear: Boolean) = Cal.monthName(calendar.other, d.m).let { if (calendar.other == Calendar.Gregorian) it.take(3) else it } + if (withYear && year) " ${d.y}" else ""
+  fun name(d: CalDate, withYear: Boolean) = Cal.monthName(calendar.other, d.m).let { if (calendar.other == Calendar.Gregorian) it.take(3) else it } + if (withYear) " ${d.y}" else ""
   return if (from.m == to.m) name(to, true) else "${name(from, from.y != to.y)} – ${name(to, true)}"
 }
 
-/** "January", "Farvardin · فروردین": a month as the calendar's own menu shows it. The mark keeps a year behind it on the right. */
-fun monthLabel(calendar: Calendar, month: Int): String =
-  if (calendar == Calendar.Jalali) "${Cal.monthName(calendar, month)} · ${Cal.monthName(calendar, month, Lang.Fa)}\u200E" else Cal.monthName(calendar, month)
-
 @Composable
-private fun MonthGrid(calendar: Calendar, year: Int, month: Int, selectedDay: Int?, todayDay: Int?, onDay: (Int) -> Unit) {
+private fun MonthGrid(calendar: Calendar, year: Int, month: Int, selectedDay: Int?, todayDay: Int?, both: Boolean, onDay: (Int) -> Unit) {
   val start = Cal.weekStart(calendar)
   val names = if (calendar == Calendar.Jalali) JALALI_WEEK else GREGORIAN_WEEK // Saturday-first and Monday-first, see Cal.weekStart
   val blanks = Cal.firstColumn(calendar, year, month, start)
   val days = Cal.daysInMonth(calendar, year, month)
-  val shamsi = LocalShamsi.current
   val first = Cal.toDayNumber(calendar, CalDate(year, month, 1))
+  // A circle, or higher than wide when large text needs it.
+  val needs = with(LocalDensity.current) { 17.sp.toDp() + if (both) 12.sp.toDp() else 0.dp } + 10.dp
+  val shape = if (needs > 42.dp) Modifier.height(needs) else Modifier.aspectRatio(1f)
   Column {
     Row(Modifier.fillMaxWidth()) {
       names.forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -251,11 +255,11 @@ private fun MonthGrid(calendar: Calendar, year: Int, month: Int, selectedDay: In
       Row(Modifier.fillMaxWidth()) {
         repeat(7) { col ->
           val day = r * 7 + col - blanks + 1
-          Box(Modifier.weight(1f).aspectRatio(1f).padding(1.dp), contentAlignment = Alignment.Center) {
+          Box(Modifier.weight(1f).then(shape).padding(1.dp), contentAlignment = Alignment.Center) {
             if (day in 1..days) {
               val on = day == selectedDay
               Box(
-                Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape)
+                Modifier.fillMaxSize().clip(CircleShape)
                   .then(if (on) Modifier.background(MaterialTheme.colorScheme.primary) else if (day == todayDay) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
                   .clickable { onDay(day) },
                 contentAlignment = Alignment.Center,
@@ -263,8 +267,9 @@ private fun MonthGrid(calendar: Calendar, year: Int, month: Int, selectedDay: In
                 val ink = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                   Text(day.toString(), style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 17.sp), color = ink)
-                  if (shamsi) Text(
-                    "${Cal.fromDayNumber(calendar.other, first + day - 1).d}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                  if (both) Text(
+                    "${Cal.fromDayNumber(calendar.other, first + day - 1).d}", Modifier.clearAndSetSemantics {}, // read aloud, a day is one number
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
                     color = if (on) ink else MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
