@@ -519,12 +519,12 @@ export const TRASH_DAYS = 30;
 export async function emptyTrash(env: AppEnv) {
 	const due = "deleted = 1 AND updated_at < ?";
 	const before = now() - TRASH_DAYS * 24 * 3600_000;
-	if (!(await env.DB.prepare(`SELECT 1 FROM messages WHERE ${due} LIMIT 1`).bind(before).first())) return;
-	const files = `SELECT a.id FROM attachments a JOIN messages m ON m.device_id = a.device_id AND m.local_id = a.local_id WHERE m.deleted = 1 AND m.updated_at < ?`;
+	if (!(await env.DB.prepare(`SELECT 1 FROM messenger_messages WHERE ${due} LIMIT 1`).bind(before).first())) return;
+	const files = `SELECT a.id FROM messenger_attachments a JOIN messenger_messages m ON m.device_id = a.device_id AND m.local_id = a.local_id WHERE m.deleted = 1 AND m.updated_at < ?`;
 	await env.DB.batch([
-		env.DB.prepare(`DELETE FROM attachment_data WHERE id IN (${files})`).bind(before),
-		env.DB.prepare(`DELETE FROM attachments WHERE id IN (${files})`).bind(before),
-		env.DB.prepare(`DELETE FROM messages WHERE ${due}`).bind(before),
+		env.DB.prepare(`DELETE FROM messenger_attachment_data WHERE id IN (${files})`).bind(before),
+		env.DB.prepare(`DELETE FROM messenger_attachments WHERE id IN (${files})`).bind(before),
+		env.DB.prepare(`DELETE FROM messenger_messages WHERE ${due}`).bind(before),
 	]);
 }
 

@@ -5,6 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"build": "node scripts/files.mjs",
+		"deploy": "node scripts/deploy.mjs",
 		"dev": "wrangler dev --ip 0.0.0.0",
 		"typecheck": "node scripts/files.mjs && tsc --noEmit && tsc --noEmit -p test",
 		"test": "vitest run"

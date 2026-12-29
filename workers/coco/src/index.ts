@@ -31,7 +31,8 @@ function wellKnown(request: Request): Request {
 /** The part a request is for, and the path it is under: none on a domain of its own. */
 function placeOf(request: Request, env: CocoEnv): { part: Place; base: string } | null {
 	const { host, pathname } = new URL(request.url);
-	for (const [part, own] of hostsOf(env)) if (own === host) return { part, base: "" };
+	const own = hostsOf(env).get(host);
+	if (own) return { part: own, base: "" };
 	const name = pathname.split("/", 2)[1];
 	return isPlace(name) ? { part: name, base: `/${name}` } : null;
 }

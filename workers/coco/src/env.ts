@@ -47,15 +47,15 @@ export interface CocoEnv {
 	INSTALLED_BY?: string;
 }
 
-/** The domain of its own that an app has, by app. */
-export function hostsOf(env: Pick<CocoEnv, "HOSTS">): Map<Place, string> {
+/** The domains of their own that apps have, and whose each is. An app may have several: the first is its address. */
+export function hostsOf(env: Pick<CocoEnv, "HOSTS">): Map<string, Place> {
 	const pairs = (env.HOSTS ?? "").split(",").map((pair) => pair.trim().toLowerCase().split("="));
-	return new Map(pairs.flatMap(([part, host]) => (part && host && isPlace(part) ? [[part, host] as const] : [])));
+	return new Map(pairs.flatMap(([part, host]) => (part && host && isPlace(part) ? [[host, part] as const] : [])));
 }
 
 /** Where a part is reached from outside. */
 export const addressOf = (env: CocoEnv, part: Place): string => {
-	const host = hostsOf(env).get(part);
+	const [host] = [...hostsOf(env)].find(([, whose]) => whose === part) ?? [];
 	return host ? `https://${host}` : `${env.ADDRESS}/${part}`;
 };
 
