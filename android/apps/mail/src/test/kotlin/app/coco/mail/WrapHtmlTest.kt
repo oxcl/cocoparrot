@@ -9,6 +9,20 @@ class WrapHtmlTest {
     for (dark in listOf(false, true)) assertTrue(wrapHtml("<p>x</p>", dark).contains("table{width:100%!important"))
   }
 
+  /** Mailchimp's pictures say max-width:1200px themselves, which made the whole mail as wide as they are. */
+  @Test fun aMailsOwnWidthsNeverPassTheScreen() {
+    val page = wrapHtml("""<style>@media only screen and (max-width: 480px){.a{max-width:300px !important}}</style><img style="max-width:1200px"><td style='min-width: 600px;'>""")
+    assertTrue(page.contains("@media only screen and (max-width: 480px){.a{max-width:min(300px,100%) !important}}"))
+    assertTrue(page.contains("""<img style="max-width:min(1200px,100%)">"""))
+    assertTrue(page.contains("min-width:min(600px,100%);"))
+  }
+
+  @Test fun whatIsWiderAllTheSameCanBeScrolledTo() {
+    val css = wrapHtml("<p>x</p>").substringAfter("<style>").substringBefore("</style>")
+    assertFalse(css, "hidden" in css)
+    assertTrue(css, "html:root,html:root>body{overflow:visible!important}" in css)
+  }
+
   @Test fun darkInvertsTheMailAndTurnsImagesBack() {
     val dark = wrapHtml("<img src=a>", dark = true)
     assertTrue(dark.contains("img,video,canvas{filter:brightness(.8) invert(1)"))
