@@ -77,7 +77,7 @@ object CloudSync {
   /** Drops everything queued for this registration (the periodic worker stays: it does nothing while unregistered). */
   fun cancelQueued(context: Context) {
     val wm = WorkManager.getInstance(context)
-    listOf("sync", "messages", "files", "outbox", "push", "changes", "cloud-actions").forEach { wm.cancelUniqueWork(it) }
+    listOf("sync", "messages", "files", "outbox", "push", "changes", "cloud-actions", "settings").forEach { wm.cancelUniqueWork(it) }
   }
 
   /** Pulls read state / spam / trash changed on other clients and applies it to this phone. */
@@ -100,6 +100,12 @@ object CloudSync {
   fun sendChanges(context: Context) {
     if (!CloudConfig(context).isRegistered) return
     WorkManager.getInstance(context).enqueueUniqueWork("cloud-actions", ExistingWorkPolicy.APPEND_OR_REPLACE, request<ChangesUpWorker>())
+  }
+
+  /** Tells the server what was set here, and takes over what was set on other phones. */
+  fun saveSettings(context: Context) {
+    if (!CloudConfig(context).isRegistered) return
+    WorkManager.getInstance(context).enqueueUniqueWork("settings", ExistingWorkPolicy.REPLACE, request<SettingsWorker>())
   }
 
   /** Safety net: every 15 minutes, upload anything missed and check the web outbox. */

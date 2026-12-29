@@ -86,6 +86,16 @@ class CloudApi(
     http.post("device/outbox/${pathSegment(id)}") { setBody(OutboxReport(if (sent) "sent" else "failed", error)) }
   }
 
+  /** Tells the server what was set here ([changed]); answers everything the person set, on any phone. */
+  suspend fun saveSettings(changed: List<SavedSetting>): List<SavedSetting> =
+    http.put("device/settings") { setBody(SettingsBody(changed)) }.body<SettingsBody>().settings
+
+  suspend fun saveBackground(id: String, picture: ByteArray) {
+    http.put("device/backgrounds/${pathSegment(id)}") { file(picture) }
+  }
+
+  suspend fun background(id: String): ByteArray = http.get("device/backgrounds/${pathSegment(id)}") { slow() }.body()
+
   suspend fun reportCrash(report: String) {
     http.post("device/crash") { setBody(CrashReport(report)) }
   }
