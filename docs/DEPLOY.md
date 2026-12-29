@@ -10,7 +10,7 @@ buckets, the queue and sending mail. `npm run deploy` puts the two together, app
 
 1. Be on the current `main` with a clean tree, and `npm run typecheck && npm test` green from the root.
 2. Look at what is live, so nothing newer is overwritten: `curl -s https://cloud.cocoparrot.com/info` gives its version, and
-   `npx wrangler deployments list --name coco` when it was deployed. Every app is in it: **a deploy ships what all sessions pushed to `main`.**
+   `npx wrangler deployments list --name coco` when it was deployed. Every app is in it: **a deploy ships everything on `main`.**
 3. `npm run deploy`. It first says the database's restore point (the "bookmark"): note it.
 4. Check it: `for a in cloud auth push mail messenger jobs calendar birthday pills dialer; do curl -s -o /dev/null -w "$a %{http_code}\n" https://$a.cocoparrot.com/health; done`
    answers 200 everywhere, and `npx wrangler tail coco` shows the scheduled work going through.
