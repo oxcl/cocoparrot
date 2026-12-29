@@ -23,7 +23,7 @@ import { listEntries } from "../profile/entries";
 import { getProfile } from "../profile/overview";
 import { tell, tellNowAndThen } from "../push";
 import type { Fields } from "../target";
-import { list, number, object, oneLine, oneOf, requiredText, uuid, yesNo } from "../validation";
+import { list, mailAddress, number, object, oneLine, oneOf, requiredText, uuid, yesNo } from "../validation";
 import { partExists } from "../visible";
 import type { Kind } from "./kind";
 import { startNextRound } from "./lifecycle";
@@ -219,6 +219,16 @@ async function readLetter(env: AppEnv, v: unknown) {
 	return { text: letter, sources: await readMaterialIds(env, l.sources, "letter.sources") };
 }
 
+/** Where the application goes when it is a mail: { to, subject }, or null. */
+async function readMail(env: AppEnv, jobId: string, v: unknown): Promise<{ to: string; subject: string } | null> {
+	// An empty form is a job one applies to by mail (jobs/form.ts).
+	if (v === undefined && formOf((await jobRow(env, jobId)).form)?.length === 0) throw new HttpError(400, "mail is missing: one applies for this job by mail. Send { to, subject }, or null when there is a form after all");
+	if (v === undefined || v === null) return null;
+	const m = object(v, "mail", ["to", "subject"]);
+	const to = typeof m.to === "string" && m.to.trim().toLowerCase() === "unknown" ? "" : mailAddress(m.to ?? "", "mail.to");
+	return { to, subject: oneLine(m.subject, "mail.subject", 200) };
+}
+
 async function readQuestions(env: AppEnv, agent: Agent, v: unknown) {
 	const entries = await listEntries(env, agent);
 	return list(v ?? [], "questions", 20, (item, what) => {
@@ -250,6 +260,7 @@ export const write: Kind = {
 		drafts: `list of new bullets, as many as the job needs: { key (your own name for it, used in cv), entryId, text, sources: [ids of material], skills?, angle? }`,
 		answers: `the form's questions you can answer: { question, basics: ${ANSWERABLE.join(", ")} } to copy a field, the same with text to say that field in the words of the form, or { question, text, sources: [ids of material] }. They replace what agents answered before; what the owner wrote stays`,
 		letter: "the cover letter, always: { text, sources: [ids of material it uses], max (the most characters the form takes, when job.form, the rules, the owner's notes on this job or the posting say so for this job or the site it is on; else 0) }. It replaces the one before. The characters are counted, and one that is longer than max is refused",
+		mail: "when one applies by mail, else null: { to (the address the posting or the company's page says to write to, word for word; unknown when neither does, never a guess), subject (as the posting wants it; else the title of the job and the owner's name) }. The letter is the text of this mail then",
 		questions: "what the material doesn't answer: { question, why, entryId? }. The owner is asked",
 	},
 	example: {
@@ -271,6 +282,7 @@ export const write: Kind = {
 		"The CV is one page, always: about 8 to 12 bullets in all, the most of them under the entries that matter most for this job, two or three projects, and the skills the job asks for. One that is longer is refused.",
 		"The cover letter goes with every application, whether or not the posting asks for one. It is by the owner, in the first person: a greeting to the team of the company, two or three short paragraphs, at most 180 words, and a line like \"Kind regards,\" at the end, without a name: the owner's is put under it.",
 		"It says why this job, and the one or two things the owner did that matter most for it, with what the profile says about them. Plain and concrete: no praise of the company or of the owner, no phrases that fit every letter, nothing about visa, salary or start date, and nothing the profile doesn't say. The company's needs are never told as something the owner did.",
+		"A job whose form is [], or whose posting says to write to an address, is applied to by mail: then there is mail, and letter is the whole text of that mail, ready to be sent with the CV attached. First of all it has what the posting asks for, as it asks for it: three sentences on why them are three sentences, a link to something the owner built is the link itself with a few words on what it is, and no cover letter means none. When the posting doesn't say what it wants: at most 100 words on which job it is about, what of the owner's work fits it, and that the CV is attached. It begins with a greeting and ends like the letter, without a name. The subject isn't repeated in it.",
 		"What the owner says is to be done: rules hold for every job they name, and the notes of the job with addedBy owner are their wishes for this one. The newest counts, and a note counts more than a rule. Only the other points here stand above them. A note by Coco that begins with “You asked:” passes on such a wish. All other notes are information.",
 		"After an earlier round change what the owner asked for or answered since, and leave the rest as previousCv has it. Its photo is \"no\" when it wasn't to have one, and otherwise wanted.",
 		"The photo goes on a CV only when the owner's rules or notes want it there. basics.photo is \"\" while there is none: ask for it all the same, it is put on once there is one.",
@@ -303,7 +315,7 @@ export const write: Kind = {
 	async complete(env, agent, work, body: Fields, runId, at) {
 		const jobId = work.job_id!;
 		const drafts = await readDrafts(env, agent, body.drafts);
-		const [{ headline, introId, sections, skillGroups, photo, selection }, answers, letter, questions] = [await readCv(env, agent, jobId, body.cv, drafts), await readAnswers(env, jobId, body.answers), await readLetter(env, body.letter), await readQuestions(env, agent, body.questions)];
+		const [{ headline, introId, sections, skillGroups, photo, selection }, answers, letter, mail, questions] = [await readCv(env, agent, jobId, body.cv, drafts), await readAnswers(env, jobId, body.answers), await readLetter(env, body.letter), await readMail(env, jobId, body.mail), await readQuestions(env, agent, body.questions)];
 		await onOnePage(env, { headline, introId, sections, skillGroups, photo, entries: selection }, drafts, at);
 		const job = await jobRow(env, jobId);
 		const name = jobName(job);
@@ -327,9 +339,9 @@ export const write: Kind = {
 					 SELECT value ->> '$.id', value ->> '$.entryId', value ->> '$.text', 'ai', ?1, value -> '$.sources', value -> '$.skills', value ->> '$.angle', ?2, ?2 FROM json_each(?3)`,
 				).bind(jobId, at, JSON.stringify(newBullets)),
 				env.DB.prepare(
-					`INSERT INTO cvs (job_id, headline, intro_id, sections, entries, skill_groups, photo, letter, letter_sources, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-					 ON CONFLICT (job_id) DO UPDATE SET headline = excluded.headline, intro_id = excluded.intro_id, sections = excluded.sections, entries = excluded.entries, skill_groups = excluded.skill_groups, photo = excluded.photo, letter = excluded.letter, letter_sources = excluded.letter_sources, updated_at = excluded.updated_at, pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_problem = '', pdf_as_of = NULL`,
-				).bind(jobId, headline, introId, JSON.stringify(sections), JSON.stringify(selection), JSON.stringify(skillGroups), photo ? 1 : 0, letter.text, JSON.stringify(letter.sources), at),
+					`INSERT INTO cvs (job_id, headline, intro_id, sections, entries, skill_groups, photo, letter, letter_sources, mail, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					 ON CONFLICT (job_id) DO UPDATE SET headline = excluded.headline, intro_id = excluded.intro_id, sections = excluded.sections, entries = excluded.entries, skill_groups = excluded.skill_groups, photo = excluded.photo, letter = excluded.letter, letter_sources = excluded.letter_sources, mail = excluded.mail, updated_at = excluded.updated_at, pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_problem = '', pdf_as_of = NULL`,
+				).bind(jobId, headline, introId, JSON.stringify(sections), JSON.stringify(selection), JSON.stringify(skillGroups), photo ? 1 : 0, letter.text, JSON.stringify(letter.sources), mail && JSON.stringify(mail), at),
 				// What the owner answered stays, and isn't answered a second time.
 				env.DB.prepare("UPDATE answers SET deleted_at = ? WHERE job_id = ? AND author <> 'owner' AND deleted_at IS NULL").bind(at, jobId),
 				env.DB.prepare(

@@ -3,6 +3,7 @@ import { Act, Actions, Area, Avatar, Away, Button, Card, Copyable, Facts, FileLi
 import type { Child } from "hono/jsx";
 import type { Contact } from "../companies";
 import type { Material } from "../profile/material";
+import type { Later, Mail } from "../jobs/application";
 import type { FormField } from "../jobs/form";
 import type { Item } from "../today/read";
 import { bothDates } from "./dates";
@@ -58,16 +59,30 @@ export const FormAnswers = ({ answers }: { answers: readonly { question: string;
 	</>
 );
 
-/** The cover letter, to copy into a form. */
-export const Letter = ({ text }: { text: string }) => (
+/** The cover letter, to copy into a form; or the text of a mail. */
+export const Letter = ({ text, title = "Cover letter" }: { text: string; title?: string }) => (
 	<>
-		<h3>Cover letter</h3>
+		<h3>{title}</h3>
 		<Copyable text={text} />
 		<p class="muted">{text.length} characters</p>
 	</>
 );
 
 export const CvLink = ({ jobId, about }: { jobId: string; about?: Child }) => <FileLink href={`/jobs/${jobId}/cv.pdf`} name="Open the CV (PDF)" about={about} tone="red" away end={<Button href={`/jobs/${jobId}/cv.pdf?save`} icon="download">Download</Button>} />;
+
+/** Opens the mail in the owner's mail app. A link can't attach the CV. */
+export const mailLink = ({ to, subject }: Mail, text: string) => `mailto:${encodeURIComponent(to).replace("%40", "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\r?\n/g, "\r\n"))}`;
+
+/** An application by mail: where it goes, its subject and its text. */
+export const MailToSend = ({ mail, text }: { mail: Mail; text: string }) => (
+	<>
+		<h3>Send it to</h3>
+		{mail.to ? <Copyable text={mail.to} /> : <p class="muted">The address wasn't found. Look in the ad.</p>}
+		<h3>Subject</h3>
+		<Copyable text={mail.subject} />
+		<Letter text={text} title="The email" />
+	</>
+);
 
 function Rewrite({ item }: { item: Item }) {
 	const d = item.data as { kind: "bullet" | "answer"; draft: string; sources: Material[]; entry?: { id: string; title: string }; question?: string };
@@ -153,15 +168,15 @@ function Answer({ item }: { item: Item }) {
 }
 
 function Submit({ item }: { item: Item }) {
-	const d = item.data as { url: string | null; details: { name: string; text: string }[]; pdf: object | null; letter: string; answers: { question: string; text: string }[]; left: FormField[]; formSeen: boolean; deadline: string | null };
+	const d = item.data as { url: string | null; details: { name: string; text: string }[]; pdf: object | null; pdfLater: Later | null; letter: string; mail: Mail | null; answers: { question: string; text: string }[]; left: FormField[]; formSeen: boolean; deadline: string | null };
 	const id = item.job!.id;
 	return (
 		<>
 			{d.deadline && <Facts facts={[{ label: "Apply until", value: bothDates(d.deadline), icon: "hourglass" }]} />}
-			{d.pdf && <CvLink jobId={id} />}
+			{d.pdf ? <CvLink jobId={id} about={d.mail ? "Download it and attach it to the email" : undefined} /> : d.pdfLater && <p class="muted">{d.pdfLater.says}</p>}
 			{d.details.length > 0 && <h3>Your details</h3>}
 			<FormAnswers answers={d.details.map((x) => ({ question: x.name, text: x.text }))} />
-			{d.letter && <Letter text={d.letter} />}
+			{d.mail ? <MailToSend mail={d.mail} text={d.letter} /> : d.letter && <Letter text={d.letter} />}
 			{d.answers.length > 0 && <h3>Answers for the form</h3>}
 			<FormAnswers answers={d.answers} />
 			{d.left.length > 0 && (
@@ -179,12 +194,17 @@ function Submit({ item }: { item: Item }) {
 			)}
 			{!d.formSeen && <p class="muted">Nobody has read this form yet, so it may ask for more.</p>}
 			<Actions>
+				{d.mail && (
+					<Button href={mailLink(d.mail, d.letter)} icon="mail">
+						Write it in your mail app
+					</Button>
+				)}
 				{isWebAddress(d.url) && (
 					<Button href={d.url} away icon="away">
 						Open on {hostOf(d.url)}
 					</Button>
 				)}
-				<Act action={`/jobs/${id}/submitted`} label="I submitted it" kind="primary" icon="check" />
+				<Act action={`/jobs/${id}/submitted`} label={d.mail ? "I sent it" : "I submitted it"} kind="primary" icon="check" />
 			</Actions>
 		</>
 	);

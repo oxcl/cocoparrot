@@ -1,5 +1,8 @@
+import { env, SELF } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { act, agent, application, call, job, ok, posting, signIn, workFor } from "./helpers";
+import { everyMinute } from "../src/cron";
+import type { AppEnv } from "../src/lib";
+import { act, agent, application, BASE, call, job, ok, posting, signIn, workFor } from "./helpers";
 
 const t = signIn();
 const FORM = [
@@ -72,5 +75,56 @@ describe("the form of a job", () => {
 		expect((await say({})).status).toBe(400);
 		expect((await say({ text: "No" })).status).toBe(200);
 		expect((await a.item("rewrite", "visa")).data).toMatchObject({ draft: "No", sources: [] });
+	});
+});
+
+describe("a job one applies to by mail", () => {
+	const mail = { to: "jobs@example.com", subject: "Engineer, Mika Beispiel" };
+	const byMail = async () => {
+		const a = await application();
+		await ok((await agent(["search"])).key, "PUT", `/jobs/${a.job.id}/form`, { form: [] });
+		return a;
+	};
+
+	it("gets the whole mail, to be sent from the owner's own mail app", async () => {
+		const a = await byMail();
+		expect((await a.complete({ cv: a.cv() })).data.error).toContain("mail is missing");
+		expect((await a.complete({ cv: a.cv(), mail: { ...mail, to: "ask Tim" } })).data.error).toContain("mail.to must be a mail address");
+		expect((await a.complete({ cv: a.cv(), mail: { to: mail.to } })).status).toBe(400);
+		expect((await a.complete({ cv: a.cv(), mail })).status).toBe(200);
+		expect((await a.get()).cv).toMatchObject({ mail, pdfLater: null });
+		const item = await a.item("submit");
+		expect(item).toMatchObject({ title: "Send the application by email", data: { mail, details: [], formSeen: true, pdf: { size: expect.any(Number) }, letter: expect.stringContaining("Mika Beispiel") } });
+
+		const login = await SELF.fetch(`${BASE}/login`, { method: "POST", headers: { origin: BASE, "content-type": "application/x-www-form-urlencoded" }, body: "username=owner&password=password", redirect: "manual" });
+		const cookie = login.headers.getSetCookie().find((c) => c.startsWith("coco_at="))!.split(";")[0];
+		expect(await (await SELF.fetch(`${BASE}/jobs/${a.job.id}`, { headers: { cookie } })).text()).toContain("mailto:jobs@example.com?subject=Engineer%2C%20Mika%20Beispiel");
+	});
+
+	it("says so when nobody knows the address, and has no mail when there is a form after all", async () => {
+		const [a, b, c] = [await byMail(), await byMail(), await application()];
+		await a.complete({ cv: a.cv(), mail: { ...mail, to: "unknown" } });
+		expect((await a.item("submit")).data.mail).toEqual({ ...mail, to: "" });
+		await b.complete({ cv: b.cv(), mail: null });
+		await c.complete({ cv: c.cv() });
+		for (const x of [b, c]) expect((await x.item("submit")).data).toMatchObject({ mail: null, details: expect.arrayContaining([{ name: "Name", text: "Mika Beispiel" }]) });
+	});
+});
+
+describe("a CV without its file", () => {
+	it("says why, and whether it comes by itself", async () => {
+		const a = await application();
+		await a.complete({ cv: a.cv("x"), drafts: [a.draft("x")] });
+		const later = async () => (await a.get()).cv.pdfLater;
+		expect(await later()).toMatchObject({ soon: false, says: expect.stringContaining("waits for you in Today") });
+		await act((await a.item("rewrite")).id, "rewrite", { text: "In my words" });
+		expect(await a.get()).toMatchObject({ status: "ready", cv: { pdfLater: null } });
+
+		// A change whose request broke off before the file was made: the next minute makes it.
+		await env.DB.prepare("UPDATE bullets SET text = 'Other words' WHERE id = ?").bind(a.bullet.id).run();
+		expect(await a.get()).toMatchObject({ cv: { pdf: null, pdfLater: { soon: true, says: expect.stringContaining("being made") } } });
+		expect((await a.item("submit")).data.pdfLater).toMatchObject({ soon: true });
+		await everyMinute(env as unknown as AppEnv, 60_000);
+		expect((await a.get()).cv).toMatchObject({ pdf: { size: expect.any(Number) }, pdfLater: null });
 	});
 });

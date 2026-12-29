@@ -61,6 +61,14 @@ export function uuid(v: unknown, what: string): string {
 }
 
 /** An http(s) address, kept as written. */
+/** A mail address, also as `mailto:`; "" for none. */
+export function mailAddress(v: unknown, what: string): string {
+	const said = text(v, what, 320).replace(/^mailto:/i, "");
+	if (said && !isMailAddress(said)) throw new HttpError(400, `${what} must be a mail address like jobs@example.com`);
+	return said;
+}
+export const isMailAddress = (said: string): boolean => /^[^\s@/:,;<>?&]+@[^\s@/:,;<>?&]+\.[^\s@/:,;<>?&]+$/.test(said);
+
 export function url(v: unknown, what: string): string {
 	const s = requiredText(v, what, 2000);
 	if (!URL.canParse(s) || !/^https?:$/.test(new URL(s).protocol)) throw bad(`${what} must be a web address starting with https:// or http://`);

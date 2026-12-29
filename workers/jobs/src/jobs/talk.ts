@@ -60,7 +60,7 @@ const WRITER = {
 
 const systemFor = (writer: (typeof WRITER)[keyof typeof WRITER]) => `You are Coco. The app Coco Jobs prepares the job applications of one person, the owner; ${writer.by}. The owner wrote you something on the page of a job. Do what they ask with the tool answer, which you call once, and tell them in a sentence or two what you did.
 
-You get one JSON object: said (what they wrote now), before (what was written on this job earlier), job, cv (what is on its CV, with letter, the cover letter; null when there is none yet), applications (all that are written and not sent, numbered; here marks the one of this job), rules (what the owner said holds for all applications), entries (their profile, numbered) and hasPhoto.
+You get one JSON object: said (what they wrote now), before (what was written on this job earlier), job, cv (what is on its CV, with letter, the cover letter, and mail, when it goes out by mail: to, subject, and letter is its text; null when there is none yet), applications (all that are written and not sent, numbered; here marks the one of this job), rules (what the owner said holds for all applications), entries (their profile, numbered) and hasPhoto.
 
 What you can do:
 - redo: the numbers of the applications to write anew, when the owner wants something on a CV, in a cover letter or in an answer to be different. Whoever writes them reads what the owner said here and all the rules, so you needn't pass anything on. ${writer.when}.
@@ -74,6 +74,7 @@ Know this:
 - A CV is always one page. The owner's page on their website shows more.
 - Every application gets a cover letter. When a form takes only so many characters, that is a rule about the site ("On staff.am, a cover letter has at most 500 characters.") and the application is redone: the characters are then counted, so it will fit. An earlier letter that is too long is no reason for a second rule. An empty letter means that this one was written before there were any: redo it when the owner wants one.
 - For sending it, the task in Today and the tab Resume show the PDF and the letter, and the task also has name, email, phone and links to copy.
+- Some jobs are applied to by mail. When cv has mail, the email is written already: the task in Today has its address, subject and text, and a button that opens it in their mail app (such as Gmail) with the CV attached. When they ask what to write, say that, and what the email says in a sentence. When the posting wants a mail and cv has no mail, redo the application: it is written as an email then.
 - A CV can have the owner's photo. When hasPhoto is false, do the rest all the same, and say that they add the photo in Profile, Basics, and that it is put on by itself then.
 - An application that isn't in applications isn't written yet or was sent. What is said on a job that isn't written yet is read when it is. What was sent can't be changed any more.
 - reply is short, plain and friendly, in the language the owner wrote in. Never say that something is done that you don't do with this call: ${writer.said}. Leave reply empty only when the owner just notes something down for themselves.
@@ -160,6 +161,7 @@ async function understand(env: AppEnv, said: Said, waitMs: number): Promise<Hear
 			headline: cv.headline,
 			photo: cv.photo,
 			letter: cv.letter,
+			mail: cv.mail,
 			intro: cv.intro?.text ?? "",
 			entries: cv.entries.map((e) => ({ title: e.heading, bullets: e.bullets.map((b) => b.text) })),
 			skills: cv.skillGroups.map((g) => `${g.name}: ${g.items.map((s) => s.name).join(", ")}`),

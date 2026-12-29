@@ -75,7 +75,7 @@ function Resume({ job, files }: { job: Job; files: boolean }) {
 						<CvLink jobId={job.id} about={sizeText(cv.pdf.size)} />
 					) : (
 						<Callout tone="yellow" icon="file">
-							{sent ? "No file was sent from here." : !files ? `${NO_FILES}.` : "There is no PDF yet. It is made when everything on the resume is in your words."}
+							{sent ? "No file was sent from here." : !files ? `${NO_FILES}.` : cv.pdfLater?.says}
 						</Callout>
 					)}
 					<Facts
@@ -90,8 +90,9 @@ function Resume({ job, files }: { job: Job; files: boolean }) {
 				</Card>
 			</Section>
 			{cv.letter && (
-				<Section title="Cover letter">
+				<Section title={cv.mail ? "The email" : "Cover letter"}>
 					<Card class="pad">
+						{cv.mail && <Facts facts={[{ label: "To", value: cv.mail.to || "The address wasn't found. Look in the ad", icon: "mail" }, { label: "Subject", value: cv.mail.subject }]} />}
 						<Copyable text={cv.letter} />
 						<p class="muted">{cv.letter.length} characters</p>
 					</Card>

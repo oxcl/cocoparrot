@@ -26,6 +26,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,16 +51,21 @@ import app.coco.jobs.data.ANSWER_OFFER
 import app.coco.jobs.data.Change
 import app.coco.jobs.data.DEADLINE
 import app.coco.jobs.data.Detail
+import app.coco.jobs.data.Documents
 import app.coco.jobs.data.Draft
 import app.coco.jobs.data.DraftState
 import app.coco.jobs.data.FOLLOW_UP
 import app.coco.jobs.data.FormAnswer
+import app.coco.jobs.data.JobRef
 import app.coco.jobs.data.JobSummary
+import app.coco.jobs.data.MailTo
 import app.coco.jobs.data.Material
 import app.coco.jobs.data.TodayItem
 import app.coco.jobs.data.deadlineTitle
+import app.coco.jobs.data.failure
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** Text an agent may make this long is shown whole at once; of longer text there is a button to see the rest. */
 private const val WHOLE = 800
@@ -87,7 +94,7 @@ fun TodoCard(item: TodayItem, onOpen: () -> Unit) {
 fun ColumnScope.TaskBody(item: TodayItem) = when (item.type) {
   REWRITE -> Rewriting(item)
   ANSWER -> Answering(item)
-  SUBMIT -> Submitting(item)
+  SUBMIT -> if (item.data.mail != null) Mailing(item, item.data.mail) else Submitting(item)
   MESSAGE -> Messaging(item)
   DEADLINE -> Deadline(item)
   ANSWER_OFFER -> {
@@ -176,7 +183,7 @@ private fun ColumnScope.Messaging(item: TodayItem) {
       TextToCopy("Message", d.words, "Copy the message")
       Hint("${d.words.length} characters")
     }
-    Reach(d.reach)
+    Reach(d.reach, d.words)
     Done(item, "I wrote to them")
     Buttons {
       SecondaryButton(onClick = { if (!written.state.value.unsaved) written.edit(d.words); changing = true }) { Text("Change it") }
@@ -195,15 +202,16 @@ private fun ColumnScope.Messaging(item: TodayItem) {
   }
 }
 
-/** Opens where somebody can be written to: their page on the web, or a new mail to them. */
+/** Opens where somebody can be written to: their page on the web, or a new mail to them with [words] in it. */
 @Composable
-private fun Reach(address: String) {
+private fun Reach(address: String, words: String) {
   val undo = LocalUndo.current
+  val context = LocalContext.current
   val browser = LocalUriHandler.current
   if (address.isBlank()) return
   val mail = '@' in address && webAddress(address) != address
   SecondaryButton(
-    onClick = { runCatching { browser.openUri(if (mail) "mailto:$address" else address) }.onFailure { undo.tell("No app on this phone opens this address", problem = true) } },
+    onClick = { runCatching { if (mail) Documents.mail(context, address, "", words, null, "") else browser.openUri(address) }.onFailure { undo.tell("No app on this phone opens this address", problem = true) } },
     modifier = Modifier.fillMaxWidth(),
     icon = if (mail) Icons.Outlined.MailOutline else Icons.AutoMirrored.Outlined.OpenInNew,
   ) { Text(if (mail) "Write to $address" else "Open them on ${hostOf(address) ?: "the web"}") }
@@ -254,15 +262,13 @@ private fun Doing(item: TodayItem, action: String, label: String, done: String) 
 @Composable
 private fun ColumnScope.Submitting(item: TodayItem) {
   val repo = LocalData.current.today
-  val undo = LocalUndo.current
   val job = item.job ?: return
-  var asking by rememberSaveable { mutableStateOf(false) }
   item.data.deadline?.let { Fact("Apply until", bothDates(it)) }
   val url = item.data.url?.takeIf { webAddress(it) == it }
   if (url != null) OpenOnItsSite(url)
   else Hint("The address of the form isn't known. Look where you saw the ad.")
   if (item.data.details.isNotEmpty()) Inset("Your details") { item.data.details.forEach { DetailToCopy(it) } }
-  Inset("The CV") { CvFile(job.id, job.company, item.data.pdf) }
+  Inset("The CV") { CvFile(job.id, job.company, item.data.pdf, item.data.pdfLater) { repo.refresh() } }
   if (item.data.letter.isNotBlank()) Inset("Cover letter") { LetterToCopy(item.data.letter) }
   if (item.data.answers.isNotEmpty()) Text("Answers for the form", style = MaterialTheme.typography.titleSmall)
   item.data.answers.forEach { AnswerToCopy(it) }
@@ -270,7 +276,67 @@ private fun ColumnScope.Submitting(item: TodayItem) {
     item.data.left.forEach { Text("${it.question} (${if (it.required) "required" else "optional"})") }
   }
   if (!item.data.formSeen) Hint("Nobody has read this form yet, so it may ask for more.")
-  PrimaryButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text("I submitted it") }
+  Submitted(item, job, "I submitted it")
+}
+
+/** An application by mail: all of it, written, and one button that hands it with the resume to the owner's mail app. */
+@Composable
+private fun ColumnScope.Mailing(item: TodayItem, mail: MailTo) {
+  val context = LocalContext.current
+  val server = LocalServer.current
+  val undo = LocalUndo.current
+  val repo = LocalData.current.today
+  val scope = rememberCoroutineScope()
+  val job = item.job ?: return
+  val d = item.data
+  val name = cvName(rememberProfile()?.basics?.name.orEmpty(), job.company)
+  var busy by remember { mutableStateOf(false) }
+  /** What is left then is to say that it went out. */
+  var opened by rememberSaveable { mutableStateOf(false) }
+
+  d.deadline?.let { Fact("Apply until", bothDates(it)) }
+  Inset("The email", tone = Tones.Blue) {
+    MailHead(mail)
+    TextToCopy("The email", d.letter, "Copy the email")
+  }
+  Inset("Attached to it") { CvFile(job.id, job.company, d.pdf, d.pdfLater) { repo.refresh() } }
+  val open = {
+    busy = true
+    scope.launch {
+      val problem = failure {
+        val file = d.pdf?.let { pdf -> Documents.file(context, "cv-${pdf.hash}", name) { server.cvFile(job.id) } }
+        Documents.mail(context, mail.to, mail.subject, d.letter, file, PDF)
+        opened = true
+      }
+      if (problem != null) undo.tell("Not opened: $problem", problem = true)
+      busy = false
+    }
+    Unit
+  }
+  // Without the resume it would be half an application, unless this server makes no files at all.
+  val ready = !busy && (d.pdf != null || !keepsFiles())
+  Hint("Your mail app, such as Gmail, opens with the address, the subject, the text and the resume in place. Read it once more there and send it.")
+  if (!opened) PrimaryButton(onClick = open, modifier = Modifier.fillMaxWidth(), enabled = ready, icon = Icons.Outlined.MailOutline) { Text("Open it in my mail app") }
+  else SecondaryButton(onClick = open, modifier = Modifier.fillMaxWidth(), enabled = ready, icon = Icons.Outlined.MailOutline) { Text("Open it again") }
+  Submitted(item, job, "I sent it", main = opened)
+  d.url?.let { OpenOnItsSite(it) }
+}
+
+/** Where a mail goes and what is above it, each to copy. */
+@Composable
+fun MailHead(mail: MailTo) {
+  if (mail.to.isBlank()) Hint("The address wasn't found. Look for it in the ad.") else DetailToCopy(Detail("To", mail.to))
+  DetailToCopy(Detail("Subject", mail.subject))
+}
+
+/** Says that the application of [item] went out, after asking once. */
+@Composable
+private fun Submitted(item: TodayItem, job: JobRef, label: String, main: Boolean = true) {
+  val repo = LocalData.current.today
+  val undo = LocalUndo.current
+  var asking by rememberSaveable { mutableStateOf(false) }
+  if (main) PrimaryButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text(label) }
+  else SecondaryButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Check) { Text(label) }
   if (asking) SubmittedDialog(jobAndCompany(job), { asking = false }) {
     asking = false
     undo.each(listOf(item), "Marked as submitted", "Not changed") { repo.submitted(it) }
@@ -330,8 +396,8 @@ private fun AnswerToCopy(a: FormAnswer) = Inset(a.question) { TextToCopy(a.quest
 
 /** With its length, because forms often take only so many characters. */
 @Composable
-fun LetterToCopy(text: String) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-  TextToCopy("Cover letter", text, "Copy the letter")
+fun LetterToCopy(text: String, what: String = "letter") = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  TextToCopy("The $what", text, "Copy the $what")
   Hint("${text.length} characters")
 }
 

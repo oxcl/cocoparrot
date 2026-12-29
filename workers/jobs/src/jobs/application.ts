@@ -4,7 +4,7 @@ import { must, rowsFor } from "../db";
 import { isOwner, type Caller } from "../caller";
 import { fieldFor, formOf, questionsIn, type FormField } from "./form";
 import { emailOf, website } from "../cv/names";
-import { FILE_FRESH, makeFile } from "../cv/file";
+import { FILE_FRESH, makeFile, UNFINISHED } from "../cv/file";
 import { skillsOf, type Section } from "../cv/selection";
 import { selectionOf, SELECTION_COLUMNS, type SelectionRow } from "../cv/stored";
 import { disposition, HttpError, type AppEnv } from "../lib";
@@ -34,20 +34,47 @@ export interface Cv {
 	photo: "no" | "yes" | "missing";
 	/** The cover letter, for the owner with their name under it; "" when there is none, or one the caller may not see. */
 	letter: string;
+	mail: Mail | null;
 	/** Null while there is none that is up to date. */
 	pdf: { hash: string; size: number } | null;
+	/** Why there is none, when there will be. */
+	pdfLater: Later | null;
+}
+
+/** An application that goes out as a mail, whose text is the letter. */
+export interface Mail {
+	/** "" when nobody found the address. */
+	to: string;
+	subject: string;
+}
+const mailOf = (stored: string | null): Mail | null => (stored ? JSON.parse(stored) : null);
+
+/** A file that isn't there yet. `soon`: it comes by itself, so it is worth looking again in some seconds. */
+export interface Later {
+	soon: boolean;
+	says: string;
 }
 
 /** A cover letter as it is sent. */
 export const signed = (letter: string, name: string): string => `${letter}\n${name}`.trim();
 
+/** Why the CV of this job, which isn't sent, has no file that is up to date. */
+async function whyLater(env: AppEnv, jobId: string): Promise<Later> {
+	const row = (await env.DB.prepare(`SELECT pdf_problem AS problem, ${unfinished("?1")} AS open, (SELECT status FROM work WHERE job_id = cvs.job_id AND kind = 'write' AND ${OPEN}) AS writing FROM cvs WHERE job_id = ?1`).bind(jobId).first<{ problem: string; open: number; writing: string | null }>())!;
+	if (row.writing === "failed") return { soon: false, says: "Writing this application anew failed. You can start it again in Today, under what happened." };
+	if (row.writing) return { soon: true, says: "This application is being written anew right now. The PDF is here again when that is done, usually in a few minutes." };
+	if (row.open) return { soon: false, says: "Something in this application still waits for you in Today. The PDF is made as soon as that is done." };
+	if (row.problem && row.problem !== UNFINISHED) return { soon: false, says: `The PDF can't be made. ${row.problem}` };
+	return row.problem ? { soon: false, says: row.problem } : { soon: true, says: "The PDF is being made. That takes a few seconds." };
+}
+
 /** The CV as the caller may see it. Until it is sent, an entry that isn't for CVs any more isn't on it. */
 export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<Cv | null> {
-	const row = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, CASE WHEN ? OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, (SELECT name FROM names WHERE job_id = cvs.job_id) AS alias, ${emailOf("names.job_id = cvs.job_id")} AS email, CASE WHEN ? OR ${allThere("cvs.letter_sources")} THEN letter ELSE '' END AS letter FROM cvs WHERE job_id = ?`)
+	const row = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, CASE WHEN ? OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, (SELECT name FROM names WHERE job_id = cvs.job_id) AS alias, ${emailOf("names.job_id = cvs.job_id")} AS email, CASE WHEN ? OR ${allThere("cvs.letter_sources")} THEN letter ELSE '' END AS letter, mail FROM cvs WHERE job_id = ?`)
 		.bind(job.submitted_at === null ? 0 : 1, isOwner(caller) ? 1 : 0, job.id)
-		.first<SelectionRow & { hash: string | null; pdf_size: number | null; alias: string; email: string; letter: string }>();
+		.first<SelectionRow & { hash: string | null; pdf_size: number | null; alias: string; email: string; letter: string; mail: string | null }>();
 	if (!row) return null;
-	const [site, basics, entries, bullets] = await Promise.all([website(env), getBasics(env), listEntries(env, caller), listBullets(env)]);
+	const [site, basics, entries, bullets, pdfLater] = await Promise.all([website(env), getBasics(env), listEntries(env, caller), listBullets(env), row.hash || job.submitted_at !== null || !isOwner(caller) ? null : whyLater(env, job.id)]);
 	const selection = selectionOf(row);
 	return {
 		alias: row.alias,
@@ -59,20 +86,24 @@ export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<C
 		photo: !selection.photo ? "no" : basics.photo ? "yes" : "missing",
 		skillGroups: skillsOf(selection.skillGroups, basics.skillGroups),
 		letter: isOwner(caller) && row.letter ? signed(row.letter, basics.name) : row.letter,
+		mail: mailOf(row.mail),
 		entries: selection.entries.flatMap((s) => {
 			const entry = entries.find((e) => e.id === s.id && (e.onCv || job.submitted_at !== null));
 			return entry ? [{ id: entry.id, heading: entryTitle(entry.type, entry.data), bullets: s.bullets.flatMap((id) => bullets.find((b) => b.id === id) ?? []), ...(s.coursework && { coursework: s.coursework }) }] : [];
 		}),
 		pdf: row.hash ? { hash: row.hash, size: row.pdf_size! } : null,
+		pdfLater,
 	};
 }
 
 /** What the owner sends for a job, ready to be copied and uploaded. */
 export interface ToSend {
-	/** What a form asks for about the owner. */
+	/** What a form asks for about the owner; nothing for a mail. */
 	details: { name: string; text: string }[];
 	letter: string;
+	mail: Mail | null;
 	pdf: Cv["pdf"];
+	pdfLater: Later | null;
 	photoMissing: boolean;
 	/** In the order of the form. */
 	answers: { question: string; text: string }[];
@@ -87,14 +118,15 @@ export async function toSend(env: AppEnv, jobIds: readonly string[]): Promise<Ma
 	if (!jobIds.length) return new Map();
 	const [{ name, phone, location, links, photo }, cvs, answers, forms] = await Promise.all([
 		getBasics(env),
-		rowsFor<{ job_id: string; hash: string | null; pdf_size: number; email: string; letter: string; photo: number }>(
+		rowsFor<{ job_id: string; hash: string | null; pdf_size: number; email: string; letter: string; mail: string | null; photo: number }>(
 			env,
-			`SELECT job_id, CASE WHEN (SELECT submitted_at FROM jobs WHERE id = cvs.job_id) IS NOT NULL OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, ${emailOf("names.job_id = cvs.job_id")} AS email, letter, photo FROM cvs WHERE job_id IN (SELECT value FROM json_each(?))`,
+			`SELECT job_id, CASE WHEN (SELECT submitted_at FROM jobs WHERE id = cvs.job_id) IS NOT NULL OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, ${emailOf("names.job_id = cvs.job_id")} AS email, letter, mail, photo FROM cvs WHERE job_id IN (SELECT value FROM json_each(?))`,
 			jobIds,
 		),
 		rowsFor<{ job_id: string; question: string; text: string }>(env, "SELECT job_id, question, text FROM answers WHERE deleted_at IS NULL AND job_id IN (SELECT value FROM json_each(?)) ORDER BY position, id", jobIds),
 		rowsFor<{ id: string; form: string | null }>(env, "SELECT id, form FROM jobs WHERE id IN (SELECT value FROM json_each(?))", jobIds),
 	]);
+	const later = new Map(await Promise.all(cvs.filter((c) => !c.hash).map(async (c) => [c.job_id, await whyLater(env, c.job_id)] as const)));
 	return new Map(
 		jobIds.map((id) => {
 			const form = formOf(forms.find((f) => f.id === id)?.form ?? null);
@@ -106,13 +138,15 @@ export async function toSend(env: AppEnv, jobIds: readonly string[]): Promise<Ma
 			return [
 				id,
 				{
-					details: details.filter((d) => d.text),
+					details: cv?.mail ? [] : details.filter((d) => d.text),
 					letter: cv?.letter ? signed(cv.letter, name) : "",
+					mail: mailOf(cv?.mail ?? null),
 					pdf: cv?.hash ? { hash: cv.hash, size: cv.pdf_size } : null,
+					pdfLater: later.get(id) ?? null,
 					photoMissing: !!cv?.photo && !photo,
 					answers: given.map(({ question, text }, i) => ({ question, text, at: places[i] })).sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map(({ question, text }) => ({ question, text })),
 					left: questionsIn(form ?? []).filter((f) => !places.includes(form!.indexOf(f))),
-					formSeen: form !== null,
+					formSeen: form !== null || !!cv?.mail,
 				},
 			];
 		}),

@@ -293,6 +293,12 @@ data class Contact(
 
 @Serializable data class PdfInfo(val hash: String = "", val size: Long = 0)
 
+/** An application that goes out as a mail. [to] is "" when nobody found the address. */
+@Serializable data class MailTo(val to: String = "", val subject: String = "")
+
+/** Why a resume has no file yet. [soon]: it comes by itself. */
+@Serializable data class PdfLater(val soon: Boolean = false, val says: String = "")
+
 @Serializable data class CvEntry(val id: String, val heading: String = "", val bullets: List<Bullet> = emptyList())
 
 @Serializable
@@ -309,9 +315,11 @@ data class Cv(
   val skillGroups: List<SkillGroup> = emptyList(),
   /** Whether the owner's photo is on it: `no`, `yes`, or `missing` when it should be and there is none. */
   val photo: String = "no",
-  /** The cover letter; "" for none. */
+  /** The cover letter, or with [mail] the text of the mail; "" for none. */
   val letter: String = "",
+  val mail: MailTo? = null,
   val pdf: PdfInfo? = null,
+  val pdfLater: PdfLater? = null,
 )
 
 /** Something about the owner that forms ask for, like their phone number. */
@@ -419,8 +427,10 @@ data class ItemData(
   val url: String? = null,
   val details: List<Detail> = emptyList(),
   val pdf: PdfInfo? = null,
-  /** submit: the cover letter; "" for none. */
+  val pdfLater: PdfLater? = null,
+  /** submit: the cover letter, or with [mail] the text of the mail; "" for none. */
   val letter: String = "",
+  val mail: MailTo? = null,
   val answers: List<FormAnswer> = emptyList(),
   /** submit: what the form asks besides, for the owner to answer there. */
   val left: List<FormQuestion> = emptyList(),

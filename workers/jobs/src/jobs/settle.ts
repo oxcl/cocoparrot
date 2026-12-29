@@ -1,6 +1,6 @@
 // Applications that aren't sent follow what they are made of. Whatever a change does to one, the database notes that it was
-// touched (docs/jobs/DATA.md), so no way of changing something can forget it. After every change (router.ts) and every few
-// minutes (cron.ts) this looks at those: a CV with nothing open gets its file and its job is ready; a ready job in which
+// touched (docs/jobs/DATA.md), so no way of changing something can forget it. After every change (router.ts) and every
+// minute (cron.ts) this looks at those: a CV with nothing open gets its file and its job is ready; a ready job in which
 // something opened again goes back.
 import { commitChange } from "../activity";
 import { SYSTEM } from "../caller";

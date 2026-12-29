@@ -31,7 +31,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
 import app.coco.core.onboarding.rememberFeature
 import app.coco.core.ui.ActionBar
@@ -62,12 +65,15 @@ import app.coco.jobs.data.Documents
 import app.coco.jobs.data.FOUND
 import app.coco.jobs.data.FormAnswer
 import app.coco.jobs.data.Job
+import app.coco.jobs.data.JobsRepository
 import app.coco.jobs.data.PdfInfo
+import app.coco.jobs.data.PdfLater
 import app.coco.jobs.data.READY
 import app.coco.jobs.data.REJECTED
 import app.coco.jobs.data.SKIPPED
 import app.coco.jobs.data.ServerData
 import app.coco.jobs.data.failure
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -146,7 +152,7 @@ fun JobScreen(jobId: String, go: (NavKey) -> Unit, onBack: () -> Unit) {
     if (!assisted && trackerStatus(job.status).id == FOUND) item { SecondaryButton(prepare, Modifier.fillMaxWidth(), icon = BY_COCO) { Text("Have Coco prepare this") } }
     val parts = JobPart.entries.filter { assisted || it == JobPart.Job || it == JobPart.Resume && job.cv != null }
     if (parts.size > 1) item { PartTabs(parts.map { it to it.label }, part) { part = it } }
-    if (part == JobPart.Resume && part in parts) return@ListScreen resume(job, go)
+    if (part == JobPart.Resume && part in parts) return@ListScreen resume(job, data.jobs, go)
     if (part == JobPart.Talk && part in parts) return@ListScreen talk(job, sending) { go(EditNote(jobId, it.id)) }
     item { KeyFacts(job) }
     if (assisted) verdict(job)
@@ -314,7 +320,7 @@ private fun LazyListScope.answers(job: Job) {
 }
 
 /** What was picked for this application, with the file, the address and the page that go with it. */
-private fun LazyListScope.resume(job: Job, go: (NavKey) -> Unit) {
+private fun LazyListScope.resume(job: Job, jobs: JobsRepository, go: (NavKey) -> Unit) {
   val sent = job.submittedAt != null
   val cv = job.cv
   if (cv == null) {
@@ -336,13 +342,19 @@ private fun LazyListScope.resume(job: Job, go: (NavKey) -> Unit) {
           SecondaryButton(onClick = { go(EditBasics) }) { Text("Add a photo") }
         }
       }
-      CvFile(job.id, job.company, cv.pdf)
+      if (sent && cv.pdf == null) Hint("No file was sent from here.")
+      else CvFile(job.id, job.company, cv.pdf, cv.pdfLater) { jobs.refreshJob(job.id) }
       if (sent) Hint("What was sent is the file. Below is your profile as it is now.")
     }
   }
   if (cv.letter.isNotBlank()) {
-    item { SectionHeading("Cover letter") }
-    item { PaddedCard { LetterToCopy(cv.letter) } }
+    item { SectionHeading(if (cv.mail == null) "Cover letter" else "The email") }
+    item {
+      PaddedCard {
+        cv.mail?.let { MailHead(it) }
+        LetterToCopy(cv.letter, if (cv.mail == null) "letter" else "email")
+      }
+    }
   }
   cv.intro?.let {
     item { SectionHeading("Introduction") }
@@ -365,10 +377,15 @@ private fun LazyListScope.resume(job: Job, go: (NavKey) -> Unit) {
   }
 }
 
-/** The file of a CV, to save for the form's upload, to look at or to hand to another app; or why there is none. */
+private const val LOOK_AGAIN_MS = 5_000L
+
+/**
+ * The file of a CV, to save for the form's upload, to look at or to hand to another app; or why there is none. While it is
+ * being made, [refresh] is called until it is there: nobody has to leave the page and come back.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CvFile(jobId: String, company: String, pdf: PdfInfo?) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+fun CvFile(jobId: String, company: String, pdf: PdfInfo?, later: PdfLater?, refresh: suspend () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
   val context = LocalContext.current
   val server = LocalServer.current
   val undo = LocalUndo.current
@@ -384,7 +401,18 @@ fun CvFile(jobId: String, company: String, pdf: PdfInfo?) = Column(verticalArran
     }
   }
 
-  if (pdf == null) Hint(if (!keepsFiles()) NO_FILES else "There is no PDF yet. It is made when everything on the resume is in your words.")
+  val soon = pdf == null && later?.soon == true
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  LaunchedEffect(soon, lifecycle) {
+    if (soon) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+      while (true) {
+        delay(LOOK_AGAIN_MS)
+        failure { refresh() }
+      }
+    }
+  }
+
+  if (pdf == null) Hint(if (!keepsFiles()) NO_FILES else later?.says ?: "There is no PDF yet.")
   else {
     Hint(if (busy) "Fetching the PDF…" else "PDF, ${sizeText(pdf.size)}")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
