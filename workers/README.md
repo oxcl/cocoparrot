@@ -5,16 +5,13 @@ repo root serves all of them (`npm install` from the root; there are no per-work
 
 ```
 workers/
-├── auth/        @coco/auth-worker        Coco Auth (identity, sessions, API keys)       auth.cocoparrot.com
-├── mail/        @coco/mail-worker        Coco Mail backend (worker "cocomail")          mail.cocoparrot.com
-├── messenger/   @coco/messenger-worker   Coco Messenger backend ("coco-messenger-api")  messenger.cocoparrot.com
-├── dialer/      @coco/dialer-worker      Coco Dialer backend ("coco-dialer-api")        dialer.cocoparrot.com
-├── birthday/    @coco/birthday-worker    Coco Birthday backend ("coco-birthday-api")    birthday.cocoparrot.com
-├── pills/       @coco/pills-worker       Coco Pills backend ("coco-pills-api")          pills.cocoparrot.com
-├── calendar/    @coco/calendar-worker    Coco Calendar backend ("coco-calendar-api")    calendar.cocoparrot.com
-├── assistant/   @coco/assistant-worker   Coco Lab ("coco-assistant-api")  assistant.cocoparrot.com
-├── jobs/        @coco/jobs-worker        Coco Jobs backend ("coco-jobs-api")            jobs.cocoparrot.com
-└── ai/          @coco/ai-worker          Coco AI ("coco-ai": translation, LLM cache)     no URL, service binding only
+├── coco/        @coco/server             the server: every part below in one worker ("coco"), one database, one address or one per app
+├── auth/        @coco/auth-worker        Coco Auth (identity, sessions, API keys)
+├── ai/          @coco/ai-worker          Coco AI (translation, one model turn, voice, search)
+├── push/        @coco/push-worker        notifications and alarms (Coco Cloud on the phone)
+├── mail/  messenger/  jobs/  calendar/  birthday/  pills/  dialer/     @coco/<app>-worker, the apps
+├── login/       the page Cloudflare sends people back to when they sign in to it (login.cocoparrot.com), a worker of its own
+└── assistant/   @coco/assistant-worker   Coco Lab, a worker of its own
 packages/
 ├── worker-kit/  @coco/worker-kit         code every worker shares (below)
 ├── items/       @coco/items              the shared engines' server side (docs/SHARED.md, below)
@@ -37,10 +34,8 @@ Every worker has the same scripts:
 | Script | What it does |
 |---|---|
 | `dev` | `wrangler dev` (secrets from `.dev.vars`, see `.dev.vars.example`) |
-| `deploy` | `wrangler deploy` |
 | `typecheck` | `tsc` over `src/` and `test/` |
 | `test` | `vitest run` (one pass, no watch) |
-| `db:migrate:local` / `db:migrate:remote` | apply `migrations/` to the local / production D1 |
 
 From the repo root:
 
@@ -50,20 +45,12 @@ npm run typecheck                         # every workspace that has the script
 npm test
 npm run dev:mail                          # or dev:messenger
 npm test -w @coco/mail-worker             # one workspace
-npm run db:migrate:remote -w @coco/messenger-worker
-npm run deploy -w @coco/mail-worker
 ```
 
-Worker names, routes, bindings, D1 ids, queues, crons and Durable Object migrations live in each `wrangler.jsonc`.
-`npx wrangler deploy --dry-run --outdir /tmp/x` inside a worker folder checks that it still bundles.
+A part's own `wrangler.jsonc` is for its tests and for `dev` alone; what runs is `workers/coco`: its `wrangler.jsonc` has the bindings, `src/env.ts` says
+which part gets which, `migrations/` has every table. Deploying, and every secret: [`docs/DEPLOY.md`](../docs/DEPLOY.md).
 
-**Deploy order: `coco-auth` first**, then the products. Mail and messenger reach it through the service binding
-`AUTH` (`{"binding":"AUTH","service":"coco-auth","entrypoint":"AuthService"}`); a product deployed before the auth
-worker exists fails to deploy. The same holds for every other service binding; `cocomail` and `coco-calendar-api` bind each
-other, see "Calendar" in [`docs/DEPLOY.md`](../docs/DEPLOY.md). Product D1 migrations right before the product deploy. The full deploy, every secret
-and how to generate it: [`docs/DEPLOY.md`](../docs/DEPLOY.md).
-
-Secrets (`npx wrangler secret put NAME` inside the worker folder; locally in `.dev.vars`):
+Which part reads which secret (locally in `.dev.vars`):
 
 | Worker | Secrets |
 |---|---|
