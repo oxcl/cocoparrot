@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,21 +56,29 @@ data class PickedDate(val calendar: Calendar, val month: Int, val day: Int, val 
 
 private fun today(): CalDate = LocalDate.now().let { CalDate(it.year, it.monthValue, it.dayOfMonth) }
 
+/** The same day in the Gregorian calendar. */
+fun PickedDate.gregorian(): PickedDate = if (calendar == Calendar.Gregorian) this else inOtherCalendar()
+
 /** "14 July 1990", "23 Tir" (no year). */
 fun PickedDate.text(): String = Cal.format(calendar, CalDate(year ?: 0, month, day), year = year != null)
 
 /** The same day in the other calendar ("23 Tir 1369"; a date without a year is the next time it comes round). */
-fun PickedDate.inOther(): String {
+fun PickedDate.inOther(): String = inOtherCalendar().text()
+
+private fun PickedDate.inOtherCalendar(): PickedDate {
   val other = if (calendar == Calendar.Jalali) Calendar.Gregorian else Calendar.Jalali
   val moved = Cal.reanchor(calendar, other, YearlyDate(month, day, year), today())
-  return PickedDate(other, moved.month, moved.day, moved.year).text()
+  return PickedDate(other, moved.month, moved.day, moved.year)
 }
+
+/** Whether dates are entered in the Shamsi calendar too. An app that lets the person choose provides their choice around its screens. */
+val LocalShamsi = staticCompositionLocalOf { true }
 
 /** The date in both calendars, the picked one first: "14 July 1990 · 23 Tir 1369". A line only breaks between the two. */
 fun PickedDate.textBoth(): String = "${text()} ·".replace(' ', '\u00A0') + " " + inOther().replace(' ', '\u00A0')
 
 /**
- * One tappable row showing a date (in both calendars) that opens [CalendarPickerDialog]. Use it wherever a date is
+ * One tappable row showing a date (in both calendars, or in the Gregorian one without [LocalShamsi]) that opens [CalendarPickerDialog]. Use it wherever a date is
  * entered: a birthday, a due date, a start day. [value] null shows [placeholder]; [error] says under it what is wrong.
  */
 @Composable
@@ -84,7 +93,7 @@ fun CalendarDateField(
   error: String? = null,
 ) {
   var open by remember { mutableStateOf(false) }
-  PickerField(value?.textBoth(), { open = true }, modifier, label, placeholder, icon = Icons.Outlined.DateRange, error = error)
+  PickerField(if (LocalShamsi.current) value?.textBoth() else value?.gregorian()?.text(), { open = true }, modifier, label, placeholder, icon = Icons.Outlined.DateRange, error = error)
   if (open) {
     CalendarPickerDialog(
       initial = value,
@@ -106,7 +115,7 @@ private fun leapReference(cal: Calendar) = if (cal == Calendar.Jalali) 1403 else
 /**
  * A date picker with a tab per calendar (Gregorian, Shamsi): a month grid with previous/next, a year list behind the
  * month title, and (with [allowNoYear]) a switch for a yearly date whose year isn't known. Switching the tab keeps
- * the chosen day, written in the other calendar.
+ * the chosen day, written in the other calendar. Without [LocalShamsi] there is only the Gregorian one, and no tabs.
  */
 @Composable
 fun CalendarPickerDialog(
@@ -117,7 +126,9 @@ fun CalendarPickerDialog(
   allowNoYear: Boolean = true,
   title: String = "Date",
 ) {
-  var calendar by remember { mutableStateOf(initial?.calendar ?: startCalendar) }
+  val shamsi = LocalShamsi.current
+  @Suppress("NAME_SHADOWING") val initial = remember { if (shamsi) initial else initial?.gregorian() }
+  var calendar by remember { mutableStateOf(initial?.calendar ?: if (shamsi) startCalendar else Calendar.Gregorian) }
   var selected by remember { mutableStateOf(initial) }
   var noYear by remember { mutableStateOf(allowNoYear && initial != null && initial.year == null) }
   val now = remember { today() }
@@ -172,10 +183,10 @@ fun CalendarPickerDialog(
     title = { Text(title) },
     text = {
       Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PartTabs(Calendar.entries.map { it to it.displayName }, calendar, ::switchTo)
+        if (shamsi) PartTabs(Calendar.entries.map { it to it.displayName }, calendar, ::switchTo)
         // Always there, so that the days don't move under the finger that chooses one.
         Text(
-          selected?.let { if (noYear) "${it.text()} · every year" else it.textBoth() } ?: "No day chosen yet",
+          selected?.let { if (noYear) "${it.text()} · every year" else if (shamsi) it.textBoth() else it.text() } ?: "No day chosen yet",
           style = MaterialTheme.typography.bodyMedium,
           color = if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )

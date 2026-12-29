@@ -144,6 +144,9 @@ private fun look(prefs: Prefs) = listOf(
     SettingTitle("Message shape")
     ChipChoice(null, BubbleShape.entries.map { it.name to it.label }, prefs.bubbles.name) { id -> PrefsStore.change { it.copy(bubbles = BubbleShape.valueOf(id)) } }
   },
+  Setting("Shamsi calendar", "jalali persian iranian solar date") {
+    SwitchRow("Shamsi calendar", prefs.shamsi, { on -> PrefsStore.change { it.copy(shamsi = on) } }, note = "Beside the usual one, where you choose a date")
+  },
   Setting("List of chats", "compact roomy dense density rows") {
     SettingTitle("List of chats")
     ChipChoice(null, listOf("roomy" to "Roomy", "compact" to "Compact"), if (prefs.tightList) "compact" else "roomy") { id -> PrefsStore.change { it.copy(tightList = id == "compact") } }
