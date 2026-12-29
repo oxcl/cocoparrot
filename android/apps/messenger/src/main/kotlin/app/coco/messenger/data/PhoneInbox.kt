@@ -93,7 +93,7 @@ class PhoneInbox(
       val last = c.all.firstOrNull(inView)?.sms ?: return@mapNotNull null
       c to ConversationItem(
         id = conversationId(PHONE, c.key), lineId = PHONE, line = "", address = last.address, addressKey = c.key, snippet = last.body,
-        fromMe = !last.isIncoming, status = statusOf(last.type), lastDate = last.date, unread = c.unread, starred = c.marks.starred, pinned = c.marks.pinnedAt != null,
+        fromMe = !last.isIncoming, status = statusOf(last), lastDate = last.date, unread = c.unread, starred = c.marks.starred, pinned = c.marks.pinnedAt != null,
         archived = c.archived, draft = typed[c.key],
       )
     }
@@ -129,9 +129,9 @@ fun draftItem(d: PhoneDraft) = ConversationItem(
 )
 
 /** What Android's [type] of a message says became of it, in the server's words. */
-private fun statusOf(type: Int) = when (type) {
+private fun statusOf(m: SmsMessage) = when (m.type) {
   1 -> "received"
-  2 -> "sent"
+  2 -> if (m.delivered) "delivered" else "sent"
   5 -> "failed"
   else -> "sending"
 }
@@ -143,7 +143,7 @@ fun SmsMessage.toChatMessage(idPrefix: String, spam: Boolean = false, trashed: B
   body = body,
   type = type,
   fromMe = !isIncoming,
-  status = statusOf(type),
+  status = statusOf(this),
   spam = spam,
   trashed = trashed,
   sender = sender,

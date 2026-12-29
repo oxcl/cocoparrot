@@ -9,11 +9,11 @@ import org.junit.Test
 class ThemeTest {
   private val icon = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).build()
 
-  @Test fun everyTextIsReadable_inBothModes() {
-    for ((name, accent) in Accents.all) for (dark in listOf(false, true)) {
-      val s = cocoColorScheme(CocoBrand(name, icon, accent), dark)
-      val n = neutrals(dark)
-      val c = colorsOf(CocoBrand(name, icon, accent), dark)
+  @Test fun everyTextIsReadable_inEveryThemeAndColour() {
+    for ((name, accent) in Accents.all + Accents.choices) for ((dark, black) in listOf(false to false, true to false, true to true)) {
+      val s = cocoColorScheme(CocoBrand(name, icon, accent), dark, black)
+      val n = neutrals(dark, black)
+      val c = colorsOf(CocoBrand(name, icon, accent), dark, black)
       val card = n.card
       val pairs = mapOf(
         "ink on the page" to (s.onBackground to s.background),
@@ -36,7 +36,7 @@ class ThemeTest {
         "initials" to (n.onAvatar to n.avatar),
         "text on an error" to (s.onErrorContainer to s.errorContainer),
       )
-      for ((what, p) in pairs) assertTrue("$name, dark=$dark: $what is ${contrast(p.first, p.second)}", contrast(p.first, p.second) >= 4.5f)
+      for ((what, p) in pairs) assertTrue("$name, dark=$dark, black=$black: $what is ${contrast(p.first, p.second)}", contrast(p.first, p.second) >= 4.5f)
     }
   }
 

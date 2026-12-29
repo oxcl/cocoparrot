@@ -42,6 +42,17 @@ class ScheduledTextTest {
     assertTrue(state.isEmpty())
   }
 
+  @Test fun oneCanBeTakenBackUntilItIsOnItsWay() {
+    state.schedule(PHONE, 1, "1", "a", emptyList(), 40)
+    state.schedule(PHONE, 1, "1", "b", emptyList(), 50)
+    val (a, b) = state.scheduled.value
+    assertTrue(state.takeBack(b.id))
+    assertFalse(state.takeBack(b.id))
+    state.takeDue(40)
+    assertFalse(state.takeBack(a.id))
+    assertEquals(listOf("a"), waiting())
+  }
+
   @Test fun thoseForAnotherPhoneGoWithTheAccount() {
     state.schedule(PHONE, 1, "1", "mine", emptyList(), 40)
     state.schedule(7, -1, "1", "through the other phone", emptyList(), 40)

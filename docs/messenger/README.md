@@ -46,6 +46,13 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
   own SMS. What Android's SMS database has no place for is in `data/PhoneState.kt` (the only copy, never started over);
   `data/PhoneInbox.kt` makes the drawer, lists and chats of it by the server's rules. The screens are the same as with an
   account: the phone's own SMS are line `0` (`PHONE`). Spam and trash hide an SMS; it stays in Android's database.
+  What was in the trash for 30 days is deleted there (`sms/Trash.kt`), and on the server (`core.ts`, `emptyTrash`).
+- **How a chat looks and sounds** (`PhoneState.looks`, `ui/screens/ChatSheet.kt`: tap its name): colour, background, muting, SIM card, and a sound of
+  its own, which is a notification channel (`chat:<key>`) that Android's settings change. What holds for every chat is in `data/Prefs.kt`. All of it stays on the phone.
+- **Two SIM cards**: a new conversation asks which one, an answer goes from the one they wrote to (`Cloud.answerSim`); Settings can fix both.
+- **Undo after sending**: the text waits as a scheduled one for these seconds (`Scheduled.sendNow`). **Reminders** share its alarm (`sms/Reminders.kt`).
+- **Delivered**: two ticks once the network says so (`SmsDeliveredReceiver`); only the phone that sent it knows.
+- **Blocked** numbers, and words in texts of people who aren't contacts, go to Spam without a sound, before the spam filter and without a server.
 - **SIM cards** in the drawer: a SIM icon for one in this phone, a cloud for one on another phone. "Add a SIM card" explains how
   another phone is added (`ui/screens/AddPhoneScreen.kt`). Without a server it introduces that first, as translation and
   "Search with AI" do (`ui/Features.kt`; [`docs/OPEN.md`](../OPEN.md) §5).

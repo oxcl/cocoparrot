@@ -206,6 +206,7 @@ export async function conversations(
 	const view = parseView(opts.view || "inbox");
 	const limit = Math.min(Math.max(opts.limit || 50, 1), 200);
 	if (view.kind === "drafts") return draftList(env, p, opts.before, limit);
+	if (view.kind === "trash") await emptyTrash(env);
 
 	const msgFilter =
 		view.kind === "spam"
@@ -510,6 +511,22 @@ export async function markReadUpTo(env: AppEnv, userId: number, feedSince: numbe
 }
 
 // ---------- Shared state: spam and trash ----------
+
+/** How long what was deleted stays in the trash. The phone does the same with its own (android/apps/messenger, sms/Trash.kt). */
+export const TRASH_DAYS = 30;
+
+/** Deletes for good what has been in the trash that long, with its files. Runs when the trash is opened and when a phone uploads. */
+export async function emptyTrash(env: AppEnv) {
+	const due = "deleted = 1 AND updated_at < ?";
+	const before = now() - TRASH_DAYS * 24 * 3600_000;
+	if (!(await env.DB.prepare(`SELECT 1 FROM messages WHERE ${due} LIMIT 1`).bind(before).first())) return;
+	const files = `SELECT a.id FROM attachments a JOIN messages m ON m.device_id = a.device_id AND m.local_id = a.local_id WHERE m.deleted = 1 AND m.updated_at < ?`;
+	await env.DB.batch([
+		env.DB.prepare(`DELETE FROM attachment_data WHERE id IN (${files})`).bind(before),
+		env.DB.prepare(`DELETE FROM attachments WHERE id IN (${files})`).bind(before),
+		env.DB.prepare(`DELETE FROM messages WHERE ${due}`).bind(before),
+	]);
+}
 
 export async function setConversationFlag(
 	env: AppEnv,

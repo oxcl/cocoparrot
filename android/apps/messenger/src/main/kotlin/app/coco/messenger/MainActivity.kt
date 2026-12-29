@@ -20,6 +20,7 @@ import app.coco.core.auth.OtherAccountsData
 import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
+import app.coco.core.ui.LockGate
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
 import app.coco.core.voice.ProvideMicrophone
@@ -60,8 +61,10 @@ class MainActivity : ComponentActivity() {
           }
           UnseenCrashDialog(MessengerBrand.appName)
           NewVersionDialog(MessengerBrand.appName)
-          OnboardingGate(onboarding) {
-            ProvideMicrophone({ Cloud.api(this@MainActivity).voice }) { MainNavigation(navRequest, onboarding, onRequestHandled = { navRequest = null }) }
+          LockGate {
+            OnboardingGate(onboarding) {
+              ProvideMicrophone({ Cloud.api(this@MainActivity).voice }) { MainNavigation(navRequest, onboarding, onRequestHandled = { navRequest = null }) }
+            }
           }
           // Over whichever page somebody signs in on.
           val asked by Cloud.otherAccounts.collectAsStateWithLifecycle()

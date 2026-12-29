@@ -49,7 +49,13 @@ import app.coco.core.items.CocoItem
 import app.coco.core.model.SidebarView
 import app.coco.core.onboarding.rememberAccess
 import app.coco.core.onboarding.rememberFeature
+import app.coco.core.ui.Accents
 import app.coco.core.ui.CenteredProgress
+import app.coco.core.ui.SwipeAction
+import app.coco.core.ui.SwipeLeft
+import app.coco.messenger.data.PrefsStore
+import app.coco.messenger.data.SwipeTo
+import app.coco.messenger.sms.Trash
 import app.coco.core.ui.CocoFab
 import app.coco.core.ui.CocoPagedList
 import app.coco.core.ui.CocoScaffold
@@ -198,6 +204,27 @@ fun HomeScreen(
     }
   }
 
+  val prefs by PrefsStore.current.collectAsStateWithLifecycle()
+  val looks by Cloud.looks.collectAsStateWithLifecycle()
+  fun swiped(label: String, c: ConversationItem, undo: StateRequest, block: suspend () -> Unit) {
+    act(label, block)
+    snackbar.showUndo(scope, "$label: ${Contacts.nameOf(context, c.address)}") { act("Undo") { Cloud.setState(context, c.lineId, c.addressKey, undo) } }
+  }
+  /** What a swipe to the left does with [c] in this view. */
+  fun swipeOf(c: ConversationItem): SwipeAction? = if (selecting || view == "trash" || view == "drafts") null else when (prefs.swipe) {
+    SwipeTo.Nothing -> null
+    SwipeTo.Archive -> if (view == "spam") null else SwipeAction(if (c.archived) "Move to inbox" else "Archive", if (c.archived) Icons.Outlined.Inbox else Icons.Outlined.Archive, leaves = view == "inbox" || view == "archive") {
+      swiped(if (c.archived) "Moved to inbox" else "Archived", c, StateRequest(archived = c.archived)) { Cloud.setState(context, c.lineId, c.addressKey, StateRequest(archived = !c.archived)) }
+    }
+    SwipeTo.Delete -> SwipeAction("Delete", Icons.Outlined.Delete, danger = true) {
+      act("Delete") { Cloud.setTrashed(context, c.lineId, c.addressKey, true) }
+      snackbar.showUndo(scope, "Deleted: ${Contacts.nameOf(context, c.address)}") { act("Undo") { Cloud.setTrashed(context, c.lineId, c.addressKey, false) } }
+    }
+    SwipeTo.Read -> SwipeAction(if (c.unread > 0) "Mark read" else "Mark unread", if (c.unread > 0) Icons.Outlined.MarkChatRead else Icons.Outlined.MarkChatUnread, leaves = view == "unread") {
+      act("Mark") { Cloud.setState(context, c.lineId, c.addressKey, StateRequest(read = c.unread > 0)) }
+    }
+  }
+
   fun whereOf(line: ViewLine) = (if (Cloud.isOwn(context, line.id)) "This phone" else line.deviceName) + if (line.online) "" else " · offline"
   // Without an account Android has to say which SIM cards there are; a server has at least one line for each phone.
   var simsKnown by remember(registered) { mutableStateOf(registered || ForSims.granted(context)) }
@@ -278,6 +305,9 @@ fun HomeScreen(
             item(key = "heading") {
               ListHeading(current?.name ?: "Inbox", current?.unread ?: 0, current?.line?.let { whereOf(it) })
             }
+            if (view == "trash") item(key = "trash") {
+              Text("Messages in the trash are deleted for good after ${Trash.DAYS} days.", Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (ended) item(key = "ended") {
               Text(
                 buildAnnotatedString {
@@ -293,7 +323,8 @@ fun HomeScreen(
           },
         ) { c ->
           val toggle = { selection.toggle(c.id) }
-          ConversationRow(
+          val look = looks[c.addressKey]
+          SwipeLeft(swipeOf(c)) { ConversationRow(
             title = contactName(c.address),
             snippet = when {
               view == "drafts" -> c.snippet
@@ -312,7 +343,10 @@ fun HomeScreen(
             status = c.status.takeIf { c.draft == null },
             selected = selection.tick(c.id),
             onLongClick = if (view == "drafts") null else toggle,
-          )
+            accent = Accents.choices[look?.color],
+            muted = look?.isMuted() == true,
+            tight = prefs.tightList,
+          ) }
         }
       }
     }

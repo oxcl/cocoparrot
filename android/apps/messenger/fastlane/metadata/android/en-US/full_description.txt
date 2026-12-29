@@ -11,7 +11,10 @@ Coco Messenger replaces your phone's SMS app. It works right after installing, w
 <li>Emoji with search and skin tones</li>
 <li>Reply from the notification</li>
 <li>Shows which SIM card a message belongs to, for phones with two</li>
-<li>Light and dark</li>
+<li>Light, dark or pure black, and your own colours, text size and chat backgrounds, for all chats or just one</li>
+<li>Mute a chat, give it a sound of its own, or be reminded of a message later</li>
+<li>Take a message back in the seconds after you send it</li>
+<li>Block numbers and words, and lock the app with your fingerprint</li>
 </ul>
 
 <b>Coco Cloud, if you want it</b>

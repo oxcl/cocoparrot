@@ -6,6 +6,8 @@ import app.coco.core.auth.CocoAuth
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.cloud.CloudConfig
 import app.coco.messenger.cloud.addressKey
+import app.coco.core.items.TextFold
+import app.coco.messenger.data.Blocked
 import app.coco.messenger.data.Contacts
 import app.coco.messenger.data.PhoneState
 import app.coco.messenger.data.SmsMessage
@@ -16,7 +18,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Keeps spam out of the inbox, on a server whose AI decides (docs/ai/API.md, "Decisions"). Only texts of senders the person has
+ * Keeps out of the inbox what the person blocked, and spam, on a server whose AI decides (docs/ai/API.md, "Decisions"). Only texts of senders the person has
  * nothing to do with yet are asked about. When nobody answers in time, a text arrives like any other.
  */
 object SpamFilter {
@@ -26,9 +28,21 @@ object SpamFilter {
   /** A message of somebody else that was just stored: into Spam without a sound, or its notification. */
   suspend fun arrived(context: Context, id: Long) {
     val message = SmsRepository(context).message(id) ?: return
-    if (!isSpam(context, message)) return MessengerItems.notify(context, MessengerItems.fromSms(context, message))
+    if (!isBlocked(context, message) && !isSpam(context, message)) return MessengerItems.notify(context, MessengerItems.fromSms(context, message))
     PhoneState.get(context).hide(listOf(message), spam = true)
     Cloud.notifyChanged()
+  }
+
+  private fun isBlocked(context: Context, message: SmsMessage) =
+    isBlocked(message, PhoneState.get(context).blocked.value) { Contacts.nameOf(context, message.address) != message.address }
+
+  /** From a blocked number, or with a blocked word in it, unless the person knows who wrote it. */
+  internal fun isBlocked(message: SmsMessage, blocked: List<Blocked>, isContact: () -> Boolean): Boolean {
+    val key = addressKey(message.address)
+    if (blocked.any { !it.word && it.key == key }) return true
+    val words = blocked.filter { it.word }.ifEmpty { return false }
+    val text = TextFold.normalize(message.body)
+    return words.any { it.key in text } && !isContact()
   }
 
   private suspend fun isSpam(context: Context, message: SmsMessage): Boolean = try {

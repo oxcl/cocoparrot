@@ -19,6 +19,13 @@ import app.coco.messenger.cloud.MessengerPush
 import app.coco.messenger.data.Contacts
 import app.coco.messenger.notify.MessengerItems
 import app.coco.messenger.sms.Scheduled
+import app.coco.messenger.sms.Trash
+import app.coco.messenger.data.PrefsStore
+import app.coco.core.ui.AppLock
+import app.coco.core.ui.Looks
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +49,9 @@ class CocoApp : Application() {
   override fun onCreate() {
     super.onCreate()
     safeMode = CrashReporter.crashedRecently(this)
+    Looks.init(this)
+    AppLock.init(this)
+    PrefsStore.init(this)
     val account = CocoAuth.init(
       this,
       CocoAuthConfig(
@@ -52,11 +62,15 @@ class CocoApp : Application() {
     )
     OwnServer.init(this, account, "messenger").check()
     MessengerItems.install(this)
+    scope.launch { Looks.current.map { it.accent }.distinctUntilChanged().drop(1).collect { MessengerItems.install(this@CocoApp) } } // in the chosen colour
     CocoPush.init(this, MessengerPush, own = pushTransports(account), safeMode = safeMode)
     Cloud.init(this)
     Contacts.start(this)
     CloudSync.schedulePeriodic(this)
-    scope.launch { Scheduled.sendDue(this@CocoApp) } // and the alarm for the next one
+    scope.launch {
+      Scheduled.sendDue(this@CocoApp) // and the alarm for the next one
+      Trash.empty(this@CocoApp)
+    }
     uploadCrashesNow()
     // Signed out (by the server, or no tokens at all, e.g. a restored backup): this phone's registration goes too, but nothing
     // that is kept on it: Cloud.disconnect is what the person does.

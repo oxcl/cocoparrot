@@ -28,6 +28,7 @@ import app.coco.messenger.ui.screens.ComposeScreen
 import app.coco.messenger.ui.screens.ConversationView
 import app.coco.messenger.ui.screens.HomeScreen
 import app.coco.messenger.ui.screens.ScheduledScreen
+import app.coco.messenger.ui.screens.SettingsGroups
 import app.coco.messenger.ui.screens.SettingsScreen
 
 @Composable
@@ -71,7 +72,7 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
             }
           },
           onCompose = { backStack.add(NewMessage()) },
-          onSettings = { backStack.add(Settings) },
+          onSettings = { backStack.add(Settings()) },
           onSync = { backStack.add(Account) },
           onSetUp = { backStack.add(SetUp) },
           onAddPhone = { backStack.add(AddPhone) },
@@ -83,7 +84,7 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
         // Without an account there are no lines: one left open from before is this phone's chat with that contact.
         ConversationView(
           if (registered) key.lineId else PHONE, key.addressKey, key.address,
-          onClose = { backStack.close(key) }, onSettings = { backStack.add(Settings) }, onSetUp = { backStack.add(SetUp) }, trash = key.trash,
+          onClose = { backStack.close(key) }, onSettings = { backStack.add(Settings(SettingsGroups.TRANSLATION)) }, onSetUp = { backStack.add(SetUp) }, trash = key.trash,
         )
       }
       entry<NewMessage> { key ->
@@ -101,7 +102,7 @@ fun MainNavigation(request: NavKey?, onboarding: Onboarding, onRequestHandled: (
       entry<ShowScheduled> { ScheduledScreen(onBack = { backStack.close(ShowScheduled) }) }
       entry<SetUp> { SetUpPage(onboarding, onClose = { backStack.close(SetUp) }) }
       entry<AddPhone> { AddPhoneScreen(onBack = { backStack.close(AddPhone) }) }
-      entry<Settings> { SettingsScreen(onBack = { backStack.close(Settings) }, onAccount = { backStack.add(Account) }, onSetUp = { backStack.add(SetUp) }) }
+      entry<Settings> { key -> SettingsScreen(key.group, onBack = { backStack.close(key) }, onAccount = { backStack.add(Account) }, onSetUp = { backStack.add(SetUp) }) }
       entry<Account> {
         AccountPage(
           onboarding, onBack = { backStack.close(Account) }, what = KEPT_HERE,

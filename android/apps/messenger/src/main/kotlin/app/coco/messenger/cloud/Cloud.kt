@@ -24,12 +24,16 @@ import app.coco.core.store.CocoStore
 import app.coco.core.ui.SidebarController
 import app.coco.messenger.CocoApp
 import app.coco.messenger.data.Attachment
+import app.coco.messenger.data.Blocked
 import app.coco.messenger.data.Change
+import app.coco.messenger.data.ChatLook
 import app.coco.messenger.data.Field
 import app.coco.messenger.data.Marks
 import app.coco.messenger.data.PHONE
 import app.coco.messenger.data.PhoneInbox
 import app.coco.messenger.data.PhoneState
+import app.coco.messenger.data.PrefsStore
+import app.coco.messenger.data.Reminder
 import app.coco.messenger.data.ScheduledText
 import app.coco.messenger.data.SmsMessage
 import app.coco.messenger.data.SmsRepository
@@ -103,6 +107,14 @@ object Cloud {
   private val _scheduled = MutableStateFlow<List<ScheduledText>>(emptyList())
   val scheduled: StateFlow<List<ScheduledText>> = _scheduled.asStateFlow()
 
+  /** What [PhoneState] keeps of how chats look and sound, of what is blocked and of reminders. */
+  private val _looks = MutableStateFlow<Map<String, ChatLook>>(emptyMap())
+  val looks: StateFlow<Map<String, ChatLook>> = _looks.asStateFlow()
+  private val _blocked = MutableStateFlow<List<Blocked>>(emptyList())
+  val blocked: StateFlow<List<Blocked>> = _blocked.asStateFlow()
+  private val _reminders = MutableStateFlow<List<Reminder>>(emptyList())
+  val reminders: StateFlow<List<Reminder>> = _reminders.asStateFlow()
+
   /** Conversations hidden while their spam waits out the undo window. */
   private val hiding = MutableStateFlow<Set<String>>(emptySet())
 
@@ -154,6 +166,9 @@ object Cloud {
     scope.launch {
       launch { PhoneState.get(context).changes.collect { _changes.value = it } }
       launch { PhoneState.get(context).scheduled.collect { _scheduled.value = it } }
+      launch { PhoneState.get(context).looks.collect { _looks.value = it } }
+      launch { PhoneState.get(context).blocked.collect { _blocked.value = it } }
+      launch { PhoneState.get(context).reminders.collect { _reminders.value = it } }
       if (_registered.value) showCachedList(context, sidebar.selected.value)
     }
   }
@@ -628,7 +643,18 @@ object Cloud {
     repo.markRead(ids)
   }
 
-  suspend fun setSpam(context: Context, lineId: Int, key: String, spam: Boolean) = move(context, lineId, key, Field.Spam, spam)
+  suspend fun setSpam(context: Context, lineId: Int, key: String, spam: Boolean) {
+    if (!spam) withContext(Dispatchers.IO) { PhoneState.get(context).unblock(key) }
+    move(context, lineId, key, Field.Spam, spam)
+  }
+
+  /** What they write from now on goes to Spam without a sound, and what they wrote goes there too. */
+  suspend fun block(context: Context, lineId: Int, key: String, address: String) {
+    withContext(Dispatchers.IO) { PhoneState.get(context).block(Blocked(key, address, word = false)) }
+    setSpam(context, lineId, key, true)
+  }
+
+  suspend fun setLook(context: Context, key: String, change: (ChatLook) -> ChatLook) = withContext(Dispatchers.IO) { PhoneState.get(context).setLook(key, change) }
 
   suspend fun setTrashed(context: Context, lineId: Int, key: String, trashed: Boolean) = move(context, lineId, key, Field.Trashed, trashed)
 
@@ -662,14 +688,13 @@ object Cloud {
   /**
    * Sends through [lineId]. A line on this phone sends straight from its SIM (works offline); a line on another phone
    * goes through the server, which wakes that phone. [pictures], and everything to a group, go out as an MMS. One written
-   * before and sent [later] leaves the draft, and what is unread, as they are.
+   * before and sent [later] leaves the draft, and what is unread, as they are. [sim]: the SIM card, where the line doesn't say it.
    */
-  suspend fun send(context: Context, lineId: Int, address: String, body: String, pictures: List<Uri> = emptyList(), later: Boolean = false) = withContext(Dispatchers.IO) {
+  suspend fun send(context: Context, lineId: Int, address: String, body: String, pictures: List<Uri> = emptyList(), later: Boolean = false, sim: Int? = null) = withContext(Dispatchers.IO) {
     require(canAnswer(address)) { "$address isn't a phone number" }
     val key = addressKey(address)
     if (isOwn(context, lineId)) {
-      // Without lines to choose from: the SIM the conversation was on last.
-      val subId = SimLines.subIdFor(context, lineId) ?: ownMessages(context, lineId, key).lastOrNull()?.subId ?: -1
+      val subId = SimLines.subIdFor(context, lineId)?.takeIf { it >= 0 } ?: sim ?: answerSim(context, lineId, key)
       sendHere(context, address, body, pictures, subId)
       // Sending means you've read it; the draft is done with.
       if (!later) {
@@ -692,6 +717,26 @@ object Cloud {
     }
     notifyChanged()
   }
+
+  /** The SIM card an answer to [key] goes from, where its line doesn't say it; -1: the phone's usual one. */
+  fun answerSim(context: Context, lineId: Int, key: String, wroteTo: Int? = null): Int {
+    val messages = if (wroteTo != null) emptyList() else ownMessages(context, lineId, key)
+    return pickSim(
+      SimLines.discover(context).map { it.subId },
+      PhoneState.get(context).looks.value[key]?.sim, PrefsStore.current.value.answerSim,
+      wroteTo, messages.lastOrNull { it.isIncoming }?.subId, messages.lastOrNull()?.subId,
+    )
+  }
+
+  /** The SIM card to suggest for a message to [key]: as an answer where they wrote before, else the one for new conversations; null: ask. */
+  suspend fun newSim(context: Context, key: String): Int? = withContext(Dispatchers.IO) {
+    val sim = if (ownMessages(context, PHONE, key).isNotEmpty()) answerSim(context, PHONE, key)
+    else pickSim(SimLines.discover(context).map { it.subId }, PrefsStore.current.value.newSim)
+    sim.takeIf { it >= 0 }
+  }
+
+  /** The first of [wishes] that is in the phone. [there] is empty where Android doesn't say which are. */
+  internal fun pickSim(there: List<Int>, vararg wishes: Int?): Int = wishes.firstOrNull { it != null && it >= 0 && (there.isEmpty() || it in there) } ?: -1
 
   /** From this phone's SIM [subId]: as an SMS where that is enough. */
   fun sendHere(context: Context, address: String, body: String, pictures: List<Uri>, subId: Int) {

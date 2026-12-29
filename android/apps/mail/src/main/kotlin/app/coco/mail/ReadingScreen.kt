@@ -13,7 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.scrollBy
@@ -88,7 +87,7 @@ fun DetailScreen(vm: AppViewModel, item: MailItem) {
     val m = c?.opened?.message
     // A mail that looks wrong in dark mode can be read in its own colours, until it is closed.
     var ownColors by rememberSaveable(item.key()) { mutableStateOf(false) }
-    val nightMode = isSystemInDarkTheme()
+    val nightMode = CocoTheme.colors.dark
     val dark = nightMode && !ownColors
     val scroll = rememberScrollState()
     var height by remember { mutableIntStateOf(0) } // of what comes before the opened mail

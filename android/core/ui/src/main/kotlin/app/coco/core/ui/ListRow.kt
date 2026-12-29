@@ -70,7 +70,7 @@ fun ListSheet(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
  * long text such as a message is a preview, cut with "…". In a [compact] row the labels stand at the end of the
  * second line, under the time, and the dot of an unread one before its title. [snippetLeading] is for a [RowMark]
  * before the snippet, about that text (an AI wrote it, a message wasn't sent). [end] stands after the title in place of the [time] (a status), and [below] under
- * everything (a button for this row).
+ * everything (a button for this row). A [tight] row has less room above and below, for more of them on a screen.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -97,6 +97,7 @@ fun CocoListRow(
   start: (@Composable () -> Unit)? = null,
   end: (@Composable () -> Unit)? = null,
   below: (@Composable () -> Unit)? = null,
+  tight: Boolean = false,
 ) {
   val isUnread = unread > 0
   val lines = if (wrap) Int.MAX_VALUE else 1
@@ -125,7 +126,7 @@ fun CocoListRow(
       .then(if (onClick == null) Modifier else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)),
   ) {
     Column {
-      Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+      Row(Modifier.padding(horizontal = 14.dp, vertical = if (tight) 8.dp else 14.dp)) {
         if (selected != null) TickBox(selected, Modifier.padding(end = 12.dp).align(Alignment.CenterVertically))
         if (start != null) {
           Box(Modifier.size(42.dp).align(if (compact) Alignment.CenterVertically else Alignment.Top), contentAlignment = Alignment.Center) { start() }
@@ -219,9 +220,10 @@ fun CocoListRow(
   compact: Boolean = false,
   snippetLeading: (@Composable RowScope.() -> Unit)? = null,
   start: (@Composable () -> Unit)? = null,
+  tight: Boolean = false,
 ) = CocoListRow(
   AnnotatedString(title), time, onClick, modifier, unread, subtitle?.let(::AnnotatedString), snippet?.let(::AnnotatedString),
-  snippetMaxLines, snippetMinLines, snippetColor, footer, labels, leading, selected, onLongClick, onPress, wrap, compact, snippetLeading, start,
+  snippetMaxLines, snippetMinLines, snippetColor, footer, labels, leading, selected, onLongClick, onPress, wrap, compact, snippetLeading, start, tight = tight,
 )
 
 /** A star to tap: filled when [starred], an outline otherwise. */

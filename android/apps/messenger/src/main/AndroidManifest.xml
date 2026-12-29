@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.RECEIVE_MMS" />
     <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The app lock, off until the person turns it on. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Texts sent later: on time, also after a restart. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -114,6 +116,7 @@
         </service>
 
         <receiver android:name=".sms.SmsSentReceiver" android:exported="false" />
+        <receiver android:name=".sms.SmsDeliveredReceiver" android:exported="false" />
 
         <!-- Texts to be sent later: their time, and when Android forgets or moves its alarms. -->
         <receiver android:name=".sms.ScheduledReceiver" android:exported="false">

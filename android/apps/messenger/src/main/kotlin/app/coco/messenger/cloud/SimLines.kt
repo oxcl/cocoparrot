@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.serialization.json.Json
@@ -37,6 +38,9 @@ object SimLines {
       emptyList()
     }
   }
+
+  /** How many SIM cards the phone has room for, which it says without a permission. */
+  fun slots(context: Context): Int = context.getSystemService(TelephonyManager::class.java)?.let { if (Build.VERSION.SDK_INT >= 30) it.activeModemCount else @Suppress("DEPRECATION") it.phoneCount } ?: 0
 
   /** The keys of this phone's own numbers, as far as its SIMs say them: in a group's message the owner is one of the people. */
   fun ownNumbers(context: Context): Set<String> = discover(context).mapNotNull { it.number?.let(::addressKey) }.toSet()

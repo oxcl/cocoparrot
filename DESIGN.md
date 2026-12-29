@@ -10,7 +10,8 @@ of writing a variant in one app.
 
 The same in every app and on every website; there is only this one.
 
-- **Soft near-white paper, or a calm near-black.** No yellow, no brown, no pure black or white.
+- **Soft near-white paper, or a calm near-black.** No yellow, no brown, no pure black or white,
+  unless the person chose pure black in the settings.
 - **Text stands on the page, not in boxes.** Lists are rows with room around them and a thin line between them; the days are
   quiet words. What is typed into, settings, windows and things with a body of their own (a to-do, a job) are cards.
 - **Newsreader, a book face, for large titles** (a tab, the open list, sign-in); Inter for everything else. Little is bold: a
@@ -78,7 +79,7 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | A person | `CocoAvatar`: initials on the one quiet colour |
 | A label | `LabelPill`, in one of the eight `Tones` picked by its name (Mail's importances have fixed ones); `Tones.Neutral` for one that is only information |
 | Buttons | `PrimaryButton` (one per screen), `SecondaryButton`, `CocoFab`; for deleting, see below |
-| Fields | `CocoTextField`, `MessageComposer` (`onAttach` for a paperclip, `attached` for what was added, `emoji` for a smiley that puts the emoji in the keyboard's place; its round button is the microphone until there is something to send; `onHoldSend` for holding it, which opens a `SendLaterSheet`), `SearchInputBar`, `SwitchRow` |
+| Fields | `CocoTextField`, `MessageComposer` (`onAttach` for a paperclip, `attached` for what was added, `emoji` for a smiley that puts the emoji in the keyboard's place; its round button is the microphone until there is something to send, then it turns into Send: no second microphone; `onHoldSend` for holding it, which opens a `SendLaterSheet`), `SearchInputBar`, `SwitchRow` |
 | Speaking instead of typing | Nothing to add: `MessageComposer`, `SearchInputBar` and a `CocoTextField` with `minLines` over 1 have the microphone wherever the app is in `ProvideMicrophone` (core:voice). A field of another kind uses `rememberDictation`, `MicrophoneButton` and `VoiceWave`. While the words aren't known yet the whole bar is the sound wave, with cancel at its left and done at its right; words that are known at once appear in the field |
 | Things with a body of their own (a to-do, a job) | `ItemCard`s, lying apart on the page: `CocoPagedList(cards = true)` |
 | The parts of a detail screen | `SectionHeading`, `PaddedCard`, `FactGroup` (label and value), `IconLine`, `Inset` for a quoted text |
@@ -89,7 +90,10 @@ The web has the same design: `packages/web-ui/src/theme.ts` holds the same accen
 | Something to know or fix | `NoticeCard` in one of the `Tones`, with the button that settles it |
 | What to do with a form or a page of facts | `ActionBar` at the bottom |
 | A card of its own | `CocoCard`; `ChoiceCard` for one of a few options (`unavailable` says why one can't be chosen) |
-| Settings and forms | `FormScaffold` with `SettingsSection`s; `SettingsLink` for one that opens a page |
+| Settings | `GroupedSettings`: a few groups, each a page, with a search that finds every `Setting` and shows it to be changed right there. Give each the other words people look for. `SettingTitle` over chips or a slider |
+| A form | `FormScaffold` with `SettingsSection`s; `SettingsLink` for one that opens a page |
+| How the app looks | `Looks` (light, dark, pure black, colour), which `CocoTheme` follows; `AccentPicker` for a colour. Never from the wallpaper. `WithAccent` gives one part a colour of its own (a contact's chat) |
+| Locking the app | `AppLock`, with a `LockGate` around the screens |
 | The Coco account | In Settings only `CloudRow` ("Coco Cloud" or "Signed in as …", `core/cloud`); it opens `AccountPage` (`core/onboarding`), a page with the account, the server, AI and notifications |
 | "Done", with undo | `CocoSnackbarHost`, `showUndo` |
 
@@ -159,7 +163,8 @@ holding a row select it.
 - **Pulling a list down refreshes it**, and in the calendar the month, week and day, wherever they are touched. The agenda goes
   back into the past that way, so it has a button at the top.
 - **A sideways swipe goes to the tab beside it**, in every app. So no row, card or button may use that gesture; only a
-  screen that is itself turned like a page (the calendar's months, weeks and days) switches it off.
+  screen that is itself turned like a page (the calendar's months, weeks and days) switches it off. The one exception is a row
+  the person chose an action for in the settings: `SwipeLeft`, only to the left, off until then, with undo.
 - The button in the middle of the tabs (Compose, Add) is not a tab: a swipe passes it by, and only a tap opens it.
 - **A sidebar opens from the menu button (three lines) at the top left** (`SidebarTopBar`), like in Telegram. Nothing wider or louder, and never only a gesture.
 - Main actions are at the bottom, each with its word: an icon alone leaves people guessing (Reply and Forward). The top is

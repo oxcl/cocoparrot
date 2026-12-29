@@ -280,6 +280,29 @@ describe("uploads", () => {
 		expect(conv(await list(a.token, "spam"), k2)).toBeTruthy();
 	});
 
+	it("deletes what has been in the trash for 30 days, with its files, and nothing else", async () => {
+		const a = await phoneWithLine("Phone", 1);
+		const [old, recent, kept] = [unique(), unique(), unique()];
+		const t0 = Date.now() - 90 * 24 * 3600_000;
+		await upload(a.token, [incoming(1, old, t0), incoming(2, recent, t0), incoming(3, kept, t0)]);
+		for (const k of [old, recent]) await v1(a.token, `/conversations/${a.lineId}/${k}/trash`, { method: "POST", body: { trashed: true } });
+		const age = (days: number, k: string) =>
+			env.DB.prepare("UPDATE messages SET updated_at = ? WHERE line_id = ? AND address_key = ?").bind(Date.now() - days * 24 * 3600_000, a.lineId, k).run();
+		await Promise.all([age(31, old), age(29, recent), age(90, kept)]);
+		const { device_id } = (await env.DB.prepare("SELECT device_id FROM messages WHERE address_key = ?").bind(old).first<{ device_id: string }>())!;
+		const file = crypto.randomUUID();
+		await env.DB.batch([
+			env.DB.prepare("INSERT INTO attachments (id, device_id, local_id, type, state, date) VALUES (?, ?, 1, 'image/png', 'stored', 0)").bind(file, device_id),
+			env.DB.prepare("INSERT INTO attachment_data (id, n, data) VALUES (?, 0, '')").bind(file),
+		]);
+		const trash = await list(a.token, "trash");
+		expect(conv(trash, old)).toBeUndefined();
+		expect(conv(trash, recent)).toBeTruthy();
+		expect(conv(await list(a.token, "all"), kept)).toBeTruthy();
+		const left = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM messages WHERE address_key = ?) + (SELECT COUNT(*) FROM attachments WHERE id = ?) + (SELECT COUNT(*) FROM attachment_data WHERE id = ?) AS n").bind(old, file, file).first<{ n: number }>();
+		expect(left!.n).toBe(0);
+	});
+
 	it("moves only what was there when a phone that was offline deleted or reported it", async () => {
 		const a = await phoneWithLine("Phone", 1);
 		const k1 = unique();

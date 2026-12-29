@@ -5,7 +5,7 @@ import { readJsonObject } from "@coco/worker-kit";
 import { Hono } from "hono";
 import { attachmentsOf, bring, downloadToSend, forgetSent, keepAttachments, readFile, sentAs, wanted } from "./attachments";
 import { APP, principalFor, type Principal } from "./auth";
-import { markReadUpTo, notifyIncoming } from "./core";
+import { emptyTrash, markReadUpTo, notifyIncoming } from "./core";
 import { addressKey, now, type AppEnv } from "./lib";
 import { endPushOf, pushRows, setPush } from "./push";
 import { searchText } from "./search";
@@ -303,6 +303,8 @@ deviceApi.post("/messages", async (c) => {
 				).bind(to, t, from, key);
 			}),
 		]);
+
+		c.executionCtx.waitUntil(emptyTrash(c.env));
 
 		const files = await keepAttachments(c.env, deviceId, valid);
 

@@ -14,7 +14,8 @@ import kotlinx.serialization.Serializable
 /** The texts to be sent later. */
 @Serializable data object ShowScheduled : NavKey
 
-@Serializable data object Settings : NavKey
+/** [group]: the one to open at once ([SettingsGroups]). */
+@Serializable data class Settings(val group: String? = null) : NavKey
 
 /** Setting up the server, for something that needs one. */
 @Serializable data object SetUp : NavKey

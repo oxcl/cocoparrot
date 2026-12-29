@@ -19,7 +19,7 @@ import {
 import { Hono, type Context } from "hono";
 import type { Child } from "hono/jsx";
 import type { View } from "../core";
-import { ApiError, conversations, listLines, saveDraft, send, setConversationFlag, setState, thread, views, type Conversation } from "../core";
+import { ApiError, conversations, listLines, saveDraft, send, setConversationFlag, setState, thread, TRASH_DAYS, views, type Conversation } from "../core";
 import { MAX_PICTURES, uploadPicture, type Attachment } from "../attachments";
 import { canAnswer } from "../lib";
 import { aiValues, pageOf, runAiSearch, streamOf } from "./ai";
@@ -106,6 +106,7 @@ async function ListPage(props: {
 										{!!count && !searching && <span class="count">{view?.unread ? `${count} unread` : count}</span>}
 										{searching && <a href={action}>Clear search</a>}
 									</div>
+									{ref.view === "trash" && <p class="muted small">Messages in the trash are deleted for good after {TRASH_DAYS} days.</p>}
 									{list.items.length === 0 ? (
 										<div class="empty">
 											<p>{searching ? "Nothing found." : "Nothing here."}</p>
