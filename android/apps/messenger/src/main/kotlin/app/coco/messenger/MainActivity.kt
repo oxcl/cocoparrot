@@ -20,6 +20,10 @@ import app.coco.core.auth.OtherAccountsData
 import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
 import app.coco.core.ui.CocoTheme
+import app.coco.messenger.data.PrefsStore
+import app.coco.core.ui.LocalShamsi
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import app.coco.core.ui.LockGate
 import app.coco.core.ui.UnseenCrashDialog
 import app.coco.core.update.NewVersionDialog
@@ -61,9 +65,12 @@ class MainActivity : ComponentActivity() {
           }
           UnseenCrashDialog(MessengerBrand.appName)
           NewVersionDialog(MessengerBrand.appName)
-          LockGate {
-            OnboardingGate(onboarding) {
-              ProvideMicrophone({ Cloud.api(this@MainActivity).voice }) { MainNavigation(navRequest, onboarding, onRequestHandled = { navRequest = null }) }
+          val prefs by PrefsStore.current.collectAsState()
+          CompositionLocalProvider(LocalShamsi provides prefs.shamsi) {
+            LockGate {
+              OnboardingGate(onboarding) {
+                ProvideMicrophone({ Cloud.api(this@MainActivity).voice }) { MainNavigation(navRequest, onboarding, onRequestHandled = { navRequest = null }) }
+              }
             }
           }
           // Over whichever page somebody signs in on.

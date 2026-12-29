@@ -18,7 +18,7 @@ enum class SwipeTo(val label: String) { Nothing("Nothing"), Archive("Archive"), 
 /**
  * How the person wants Messenger to be. [textSize]: of the messages, 1 as the phone has it. [background]: behind every chat ([Backgrounds]).
  * [undoSeconds]: how long a text waits before it goes out, 0 for not at all. [newSim]: the SIM card (its subscription) of a new
- * conversation, null to be asked; [answerSim]: that of an answer, null for the one they wrote to.
+ * conversation, null to be asked; [answerSim]: that of an answer, null for the one they wrote to. [shamsi]: dates can be chosen in that calendar too.
  */
 @Immutable
 data class Prefs(
@@ -33,6 +33,7 @@ data class Prefs(
   val answerSim: Int? = null,
   val copyButton: Boolean = true,
   val copyCodes: Boolean = false,
+  val shamsi: Boolean = false,
 )
 
 /** The [Prefs] kept on this phone. */
@@ -61,6 +62,7 @@ object PrefsStore {
       answerSim = store.getInt("answerSim"),
       copyButton = store.getBoolean("copyButton") != false,
       copyCodes = store.getBoolean("copyCodes") == true,
+      shamsi = store.getBoolean("shamsi") == true,
     )
   }
 
@@ -82,6 +84,7 @@ object PrefsStore {
       p.answerSim?.let { putInt("answerSim", it) } ?: remove("answerSim")
       putBoolean("copyButton", p.copyButton)
       putBoolean("copyCodes", p.copyCodes)
+      putBoolean("shamsi", p.shamsi)
     }
   }
 }

@@ -10,7 +10,7 @@ class PrefsTest {
     val kv = MemoryKeyValueStore()
     PrefsStore.init(kv)
     assertEquals(Prefs(), PrefsStore.current.value)
-    val all = Prefs(1.25f, "dots", BubbleShape.Square, true, SwipeTo.Archive, true, 5, 3, 4, copyButton = false, copyCodes = true)
+    val all = Prefs(1.25f, "dots", BubbleShape.Square, true, SwipeTo.Archive, true, 5, 3, 4, copyButton = false, copyCodes = true, shamsi = true)
     PrefsStore.change { all }
     PrefsStore.init(kv)
     assertEquals(all, PrefsStore.current.value)
