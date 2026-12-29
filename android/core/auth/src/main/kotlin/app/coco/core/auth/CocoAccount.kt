@@ -49,6 +49,8 @@ class CocoAccount(
   val app: String,
   /** Shown in the user's session list, e.g. "Pixel 9 (Coco Mail)". */
   private val clientName: String,
+  /** Where the app is on the server: `<address>/<place>`. */
+  val place: String = app,
   /** Debug builds may use http://10.0.2.2 or http://localhost. */
   val allowLocalHttp: Boolean = false,
   engine: HttpClientEngine = OkHttp.create(),

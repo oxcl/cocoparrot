@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.ai.TranslationSettingsSection
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.CloudRow
 import app.coco.core.cloud.CloudSync as SharedCloud
 import app.coco.core.items.TextFold
@@ -261,7 +260,7 @@ private fun SpamSwitch(registered: Boolean, onSetUp: () -> Unit) {
     wanted = on
   }
   val turnOn = rememberFeature(FilteringSpam, onSetUp) { want(true) }
-  val on = wanted && registered && cloud?.ai?.decide != AiChoice.Off
+  val on = wanted && registered && cloud?.ai?.decide != false
   SwitchRow("Spam filter", on, { if (it) turnOn() else want(false) }, note = "Checks texts from numbers you don't know. Spam goes to Spam without a sound.")
 }
 

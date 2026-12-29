@@ -89,6 +89,9 @@ val SkipAuth = AttributeKey<Boolean>("CocoSkipAuth")
  * requests are relative to it ("api/me") or absolute ("/api/me").
  */
 object CocoHttp {
+  /** `birthday/974759`: this app and its version code, said to its server with every request. CocoAuth.init sets it. */
+  @Volatile var app: String? = null
+
   fun client(
     baseUrl: () -> String,
     engine: HttpClientEngine = engine(),
@@ -133,12 +136,13 @@ object CocoHttp {
     on(Send) { request ->
       // The token goes to the client's own server and nowhere else.
       val anonymous = auth == null || request.attributes.getOrNull(SkipAuth) == true || !sameOrigin(request, baseUrl())
+      if (auth != null) app?.let { request.headers["Coco-App"] = it }
       val token = if (anonymous) null else auth!!.accessToken()
       token?.let { request.bearer(it) }
       suspend fun send() = try {
         proceed(request)
       } catch (e: IOException) {
-        throw generateSequence<Throwable>(e) { it.cause }.filterIsInstance<RefusedUpgrade>().firstOrNull()?.error ?: e
+        throw generateSequence<Throwable>(e) { it.cause }.filterIsInstance<RefusedUpgrade>().firstOrNull()?.error?.also(ServerRefusal::hear) ?: e
       }
       var call = send()
       if (token != null && call.response.status == HttpStatusCode.Unauthorized) {
@@ -161,7 +165,7 @@ object CocoHttp {
   private suspend fun HttpResponse.throwIfError() {
     // 101 (WebSocket upgrade) and 2xx are fine.
     if (status.value in 100..299) return
-    throw ApiException.from(status.value, runCatching { bodyAsText() }.getOrDefault(""))
+    throw ApiException.from(status.value, runCatching { bodyAsText() }.getOrDefault("")).also(ServerRefusal::hear)
   }
 }
 

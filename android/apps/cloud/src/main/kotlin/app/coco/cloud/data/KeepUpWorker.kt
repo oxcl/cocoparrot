@@ -14,10 +14,12 @@ import app.coco.core.network.ApiException
 import app.coco.cloud.CloudApp
 import java.util.concurrent.TimeUnit
 
-/** Registers once a day, so that the session doesn't end from lack of use; and once more as soon as there is a connection ([soon]). */
+/** Registers once a day, so that the session doesn't end from lack of use, and looks after the server; and once more as soon as there is a connection ([soon]). */
 class KeepUpWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result = try {
-    CloudApp.of(applicationContext).registration.run { if (WAKE in tags) sendWake() else register() }
+    val app = CloudApp.of(applicationContext)
+    app.registration.run { if (WAKE in tags) sendWake() else register() }
+    if (DAILY in tags) app.server.keepUp()
     Result.success()
   } catch (e: ApiException) {
     if (e.status in 400..499) Result.failure() else Result.retry()
@@ -27,11 +29,12 @@ class KeepUpWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
   companion object {
     private const val WAKE = "wake"
+    private const val DAILY = "daily"
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
     fun schedule(context: Context) = WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-      "keep-up", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<KeepUpWorker>(1, TimeUnit.DAYS).setConstraints(online).build(),
+      "keep-up", ExistingPeriodicWorkPolicy.UPDATE, PeriodicWorkRequestBuilder<KeepUpWorker>(1, TimeUnit.DAYS).addTag(DAILY).setConstraints(online).build(),
     )
 
     fun soon(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork(

@@ -87,7 +87,7 @@ class BirthdayApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
-    CloudSync.init(this, account, APP_ID).check()
+    CloudSync.init(this, account).check()
     // Signed in to the same account, Calendar has the dates from the servers.
     CloudReminders.install(this, DateReminders({ birthdays }) { PhoneApps(this).state(CALENDAR_APP, account) == PhoneAppState.READY })
     SyncWorker.schedule(this)

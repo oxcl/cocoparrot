@@ -1,7 +1,7 @@
 package app.coco.cloud.cloudflare
 
 import android.util.Log
-import app.coco.core.cloud.SetupException
+import app.coco.cloud.server.SetupException
 import app.coco.core.network.CocoJson
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine

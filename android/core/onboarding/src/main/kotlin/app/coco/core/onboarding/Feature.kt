@@ -14,12 +14,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.AiPart
 import app.coco.core.cloud.CloudState
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.CocoCloud
-import app.coco.core.common.CocoApps
+import app.coco.core.cloud.openCloud
 import app.coco.core.ui.FeatureSheet
 
 /**
@@ -35,11 +34,11 @@ internal enum class Missing(val needs: String, val button: String) {
   Ai("Choose once in Coco Cloud which AI does it, for all Coco apps.", "Choose an AI"),
 }
 
-/** Null when nothing is, as far as the app can tell: on a server that was set up by hand it can't look, and the server says it. */
+/** Null when nothing is, as far as the app can tell: what the server hasn't said yet, it says when it is asked for it. */
 internal fun missing(ai: AiPart?, signedIn: Boolean, cloud: CloudState?): Missing? = when {
   !signedIn -> Missing.Server
-  ai == null || cloud?.access == null || cloud.ai == null -> null
-  (cloud.ai!![ai] ?: AiChoice.Off) == AiChoice.Off -> Missing.Ai
+  ai == null -> null
+  cloud?.ai?.get(ai) == false -> Missing.Ai
   else -> null
 }
 
@@ -76,7 +75,7 @@ fun rememberFeature(feature: Feature, onSetUp: () -> Unit, onReady: () -> Unit):
     }
   }
   LifecycleResumeEffect(settingUp) {
-    if (settingUp == Missing.Ai) sync?.lookAgain()
+    if (settingUp == Missing.Ai) sync?.check()
     onPauseOrDispose {}
   }
 
@@ -87,7 +86,7 @@ fun rememberFeature(feature: Feature, onSetUp: () -> Unit, onReady: () -> Unit):
       settingUp = missing
       when (missing) {
         Missing.Server -> onSetUp()
-        Missing.Ai -> CocoCloud(context.applicationContext).let { if (it.isHere()) it.open(context, CocoCloud.AI) else CocoApps.getCloud(context) }
+        Missing.Ai -> openCloud(context, CocoCloud.AI)
       }
     },
     onDismiss = { asking = false },

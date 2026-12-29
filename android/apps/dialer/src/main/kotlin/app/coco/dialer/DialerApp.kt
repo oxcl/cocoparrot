@@ -78,7 +78,7 @@ class DialerApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
-    CloudSync.init(this, account, APP_ID).check()
+    CloudSync.init(this, account).check()
     CallNotifications.createChannels(this)
     scope.launch { contactsChanged.debounce(400).collect { data.readPeople() } }
     scope.launch { contactsChanged.debounce(3_000).collect { data.syncContacts() } }

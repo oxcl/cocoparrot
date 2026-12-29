@@ -52,17 +52,16 @@ internal fun ServerRow(servers: ServerUrls, onClick: () -> Unit) {
 private fun shown(url: String) = url.removePrefix("https://").replace(".", ".\u200B")
 
 /**
- * The two servers of an app: Coco Auth and the product's own. They are kept once [ServerCheck] found both; otherwise each
- * field says what is wrong with it. [onCancel] is null when there is nothing to go back to (no servers yet).
+ * The address of the person's server, which has Coco Auth and every app below it. It is kept once [ServerCheck] found it;
+ * otherwise the field says what is wrong. [onCancel] is null when there is nothing to go back to (no server yet).
  */
 @Composable
 internal fun ServerForm(account: CocoAccount, appName: String, onSaved: (ServerUrls) -> Unit, onCancel: (() -> Unit)?) {
   val scope = rememberCoroutineScope()
   val check = remember(account) { ServerCheck(account.allowLocalHttp) }
   DisposableEffect(check) { onDispose { check.close() } }
-  var auth by rememberSaveable { mutableStateOf(account.servers.authUrl) }
-  var server by rememberSaveable { mutableStateOf(account.servers.serverUrl) }
-  var result by remember { mutableStateOf(ServerCheck.Result()) }
+  var address by rememberSaveable { mutableStateOf(account.servers.serverUrl.removeSuffix("/${account.place}")) }
+  var error by remember { mutableStateOf<String?>(null) }
   var busy by remember { mutableStateOf(false) }
 
   fun save() {
@@ -70,7 +69,8 @@ internal fun ServerForm(account: CocoAccount, appName: String, onSaved: (ServerU
     busy = true
     scope.launch {
       try {
-        result = check.check(auth, server)
+        val result = check.check(address, account.place)
+        error = result.error
         result.servers?.let {
           account.servers = it
           onSaved(account.servers)
@@ -83,12 +83,10 @@ internal fun ServerForm(account: CocoAccount, appName: String, onSaved: (ServerU
 
   Text("Your server", style = MaterialTheme.typography.titleLarge)
   Text(
-    "$appName works with a server that you or someone you trust runs on Cloudflare. It has two addresses: one for the Coco " +
-      "account you sign in with, and one for $appName itself.",
+    "$appName works with a server that you or someone you trust runs on Cloudflare. All Coco apps use the same one. Its address is in Coco Cloud, under Server.",
     style = MaterialTheme.typography.bodyMedium,
   )
-  UrlField(auth, { auth = it; result = result.copy(authError = null) }, "Coco account server", "auth.example.com", result.authError, ImeAction.Next) {}
-  UrlField(server, { server = it; result = result.copy(serverError = null) }, "$appName server", "app.example.com", result.serverError, ImeAction.Done) { save() }
+  UrlField(address, { address = it; error = null }, "Address", "coco.example.workers.dev", error, ImeAction.Done) { save() }
   PrimaryButton(onClick = ::save, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
     if (busy) Busy() else Text("Use this server")
   }

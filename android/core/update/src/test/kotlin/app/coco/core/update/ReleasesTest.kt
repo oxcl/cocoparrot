@@ -26,7 +26,7 @@ class ReleasesTest {
     assertEquals("https://api.github.com/repos/oxcl/cocoparrot/releases/tags/$release", req.url.toString())
     respond("""{"name":"$title","assets":[]}""", status, headersOf(HttpHeaders.ContentType, "application/json"))
   }
-  private fun app(installed: Long?) = Releases("birthday", installed, kv, github) { clock }
+  private fun app(installed: Long?) = Releases("birthday", installed, kv, github, { clock })
 
   @Test fun aNewerBuild_isFound_onceADay_andRemembered() = runTest {
     val new = NewVersion("0.1.900", "https://github.com/oxcl/cocoparrot/releases/download/birthday/coco-birthday.apk")
@@ -55,7 +55,7 @@ class ReleasesTest {
     assertEquals(listOf("birthday", "mail", "cloud"), listOf("birthday", "cocomail", "cloud").map { Releases.releaseOf("com.cocoparrot.$it") })
     release = "cloud"
     title = "Coco Cloud 0.1.900"
-    assertEquals("https://github.com/oxcl/cocoparrot/releases/download/cloud/coco-cloud.apk", Releases("cloud", 800, kv, github) { clock }.look()?.download)
+    assertEquals("https://github.com/oxcl/cocoparrot/releases/download/cloud/coco-cloud.apk", Releases("cloud", 800, kv, github, { clock }).look()?.download)
   }
 
   @Test fun aNameWithoutAVersion_isNoNews() = runTest {

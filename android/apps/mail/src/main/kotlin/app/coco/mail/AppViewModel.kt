@@ -16,6 +16,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
 import app.coco.core.ai.DocumentTranslation
 import app.coco.core.common.CocoTime
+import app.coco.core.cloud.CloudSync
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.items.CocoItem
@@ -373,6 +374,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     box.hasUnsaved() // what was written goes to the server; it doesn't stay here
     MailDelivery.letGo(getApplication(), api)
     account.signOut()
+    CloudSync.shared.forget()
     box.clear()
     clearSignedInState()
   }

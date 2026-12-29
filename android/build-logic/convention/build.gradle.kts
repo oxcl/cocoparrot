@@ -31,10 +31,6 @@ gradlePlugin {
       id = "coco.android.compose"
       implementationClass = "CocoAndroidComposePlugin"
     }
-    register("server") {
-      id = "coco.server"
-      implementationClass = "CocoServerPlugin"
-    }
     register("rust") {
       id = "coco.rust"
       implementationClass = "CocoRustPlugin"

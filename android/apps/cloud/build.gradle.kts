@@ -1,12 +1,6 @@
 plugins {
   alias(libs.plugins.coco.android.application)
   alias(libs.plugins.coco.android.compose)
-  alias(libs.plugins.coco.server)
-}
-
-cocoServer {
-  worker = "push"
-  ai = true // the choice of what answers is made here, for all apps
 }
 
 android {

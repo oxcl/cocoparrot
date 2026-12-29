@@ -3,6 +3,7 @@ package app.coco.mail
 import android.app.Application
 import android.content.Context
 import app.coco.core.ai.TranslationPrefs
+import app.coco.core.cloud.CloudSync
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
@@ -125,7 +126,7 @@ class MailApp : Application() {
 
   override fun onCreate() {
     super.onCreate()
-    CocoAuth.init(
+    val account = CocoAuth.init(
       this,
       CocoAuthConfig(
         app = "mail",
@@ -133,6 +134,7 @@ class MailApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
+    CloudSync.init(this, account).check()
     Mail.init(this)
     CocoNotifier.install(this, mailItemApp())
     CocoPush.init(this, MailPush, own = MailDelivery.transports(CocoAuth.account), safeMode = CrashReporter.crashedRecently(this))
