@@ -9,18 +9,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.security.MessageDigest
-import kotlin.coroutines.coroutineContext
 
 /** Whether the user's voice is known. [Loading]: what recognises it is being downloaded. */
 sealed interface VoiceState {
@@ -83,31 +79,7 @@ class VoiceStore(private val folder: File, private val scope: CoroutineScope, pr
     }
   }
 
-  private suspend fun download() {
-    val part = File(folder, "model.part")
-    val hash = MessageDigest.getInstance("SHA-256")
-    open(MODEL).use { from ->
-      part.outputStream().use { to ->
-        val buffer = ByteArray(64 * 1024)
-        var done = 0L
-        while (true) {
-          coroutineContext.ensureActive()
-          val n = from.read(buffer)
-          if (n < 0) break
-          done += n
-          if (done > MODEL_BYTES) throw IOException("The voice model is too large")
-          hash.update(buffer, 0, n)
-          to.write(buffer, 0, n)
-          _state.value = VoiceState.Loading((done * 100 / MODEL_BYTES).toInt())
-        }
-      }
-    }
-    if (hash.digest().joinToString("") { "%02x".format(it) } != MODEL_SHA256) {
-      part.delete()
-      throw IOException("The voice model isn't the right one")
-    }
-    if (!part.renameTo(model)) throw IOException("The voice model couldn't be kept")
-  }
+  private suspend fun download() = fetch(MODEL, model, open) { _state.value = VoiceState.Loading((it * 100 / MODEL.bytes).toInt()) }
 
   /** How alike the user's a voice is; null if theirs isn't known. The first time takes a moment longer. */
   fun recogniser(): ((ShortArray) -> Heard)? = if (_state.value != VoiceState.Known) null else { sound -> print().compare(sound) }
@@ -129,8 +101,9 @@ class VoiceStore(private val folder: File, private val scope: CoroutineScope, pr
 
   private companion object {
     /** WeSpeaker's CAM++, trained on VoxCeleb (Apache 2.0), as sherpa-onnx offers it. */
-    const val MODEL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx"
-    const val MODEL_BYTES = 29_281_675L
-    const val MODEL_SHA256 = "00eddc01af58afef93d870df1138e41711619b4b7c1c505b48106ee003daa833"
+    val MODEL = ModelFile(
+      "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx",
+      29_281_675, "00eddc01af58afef93d870df1138e41711619b4b7c1c505b48106ee003daa833",
+    )
   }
 }

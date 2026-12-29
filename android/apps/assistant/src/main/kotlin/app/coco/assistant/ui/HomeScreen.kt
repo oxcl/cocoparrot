@@ -46,6 +46,7 @@ import app.coco.core.ui.ConfirmDelete
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SelectionAction
 import app.coco.core.ui.SelectionTopBar
+import app.coco.core.ui.SettingsLink
 import app.coco.core.ui.SettingsNote
 import app.coco.core.ui.SettingsScaffold
 import app.coco.core.ui.SettingsSection
@@ -57,7 +58,7 @@ import app.coco.core.update.AboutSection
 
 /** What was talked about, the settings, and between them the button to talk. */
 @Composable
-fun HomeScreen(app: AssistantApp, onOpen: (Conversation) -> Unit, onRecordVoice: () -> Unit) {
+fun HomeScreen(app: AssistantApp, onOpen: (Conversation) -> Unit, onRecordVoice: () -> Unit, onTestSpeed: () -> Unit) {
   val context = LocalContext.current
   val all by app.history.all.collectAsStateWithLifecycle()
   var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -82,7 +83,7 @@ fun HomeScreen(app: AssistantApp, onOpen: (Conversation) -> Unit, onRecordVoice:
           snippet = it.lines.lastOrNull { line -> !line.mine }?.said, selected = selection.tick(it.id), onLongClick = { selection.toggle(it.id) },
         )
       }
-    } else SettingsTab(app, onRecordVoice)
+    } else SettingsTab(app, onRecordVoice, onTestSpeed)
   }
   if (deleting.isNotEmpty()) ConfirmDelete(
     if (deleting.size == 1) "Delete this conversation?" else "Delete ${deleting.size} conversations?", "This can't be undone.", { deleting = emptySet() },
@@ -93,7 +94,7 @@ fun HomeScreen(app: AssistantApp, onOpen: (Conversation) -> Unit, onRecordVoice:
 }
 
 @Composable
-private fun SettingsTab(app: AssistantApp, onRecordVoice: () -> Unit) = SettingsScaffold(onBack = null) {
+private fun SettingsTab(app: AssistantApp, onRecordVoice: () -> Unit, onTestSpeed: () -> Unit) = SettingsScaffold(onBack = null) {
   val context = LocalContext.current
   ChatGptSection(app.chatGpt)
   YourVoiceSection(app.voice, onRecordVoice)
@@ -106,6 +107,7 @@ private fun SettingsTab(app: AssistantApp, onRecordVoice: () -> Unit) = Settings
     SettingsNote("Make it the phone's assistant, and holding the power button or swiping from a corner starts a conversation, also over the lock screen.")
     SecondaryButton({ openAssistantSettings(context) }) { Text("Choose the phone's assistant") }
   }
+  SettingsLink("Speed test", onTestSpeed) { SettingsNote("An experiment: how fast the phone itself writes down what you say, next to GPT Live.") }
   AboutSection(AssistantBrand.appName, BuildConfig.VERSION_NAME)
 }
 

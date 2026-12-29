@@ -27,6 +27,17 @@ decides, every 10 ms, what the model hears and what sounds:
 
 The numbers were found on the owner's recordings in the lab ([`LAB.md`](LAB.md)); `TalkTest` holds the behaviour.
 
+## The speed test (an experiment)
+
+Settings → **Speed test** (`quick/`): one press, one sentence in English, written down by Kirinki-110M on the phone and by GPT Live from the same
+sound. The question is whether a model on the phone is quick enough to bridge the time until GPT Live is connected, to work offline, and
+for commands that need no thinking ("turn on the flashlight" already works there). It isn't part of a conversation yet.
+
+- `KirinkiStore` downloads the ONNX version (193 MB) when asked, and `Kirinki.prepare` has ONNX Runtime optimise it once on the phone: that halves
+  the time to load it. The makers' own 76 MB version needs their Android library, which isn't on Maven.
+- The model only knows whole sounds. `QuickEar` reads the sentence again every 60 ms while it grows, and begins anew after a pause.
+- GPT Live gets the sound as in a real conversation (`Talk`, `VoiceLink`), but is told to be silent, and isn't played.
+
 ## Not there yet
 
 Seeing and using other apps, remembering things between conversations, and going on while another app is open. The app before

@@ -36,7 +36,7 @@ fun interface VoiceModel {
 
 const val BANDS = 80
 private const val WINDOW = 400
-private const val SIZE = 512
+internal const val SIZE = 512
 
 /** More than this at once tells little more, and takes longer. */
 private const val MOST = RATE * 3
@@ -129,7 +129,7 @@ private val FILTERS: List<Pair<Int, DoubleArray>> = run {
 }
 
 /** In place, for [SIZE] numbers. */
-private fun fourier(re: DoubleArray, im: DoubleArray) {
+internal fun fourier(re: DoubleArray, im: DoubleArray) {
   var j = 0
   for (i in 1 until SIZE) {
     var bit = SIZE shr 1

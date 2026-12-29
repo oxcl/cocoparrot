@@ -18,9 +18,9 @@ class MicrophoneBusy : Exception()
 /**
  * The microphone and loudspeaker of a call, with [talk] in between: WebRTC sends what that gives back for each piece of the microphone,
  * and the model's voice sounds here, not from WebRTC itself, so that it can be held back. Both the way of a phone call, for the
- * phone to take that voice out of the microphone.
+ * phone to take that voice out of the microphone. [silent]: the model isn't heard. [onPiece]: everything the microphone hears, on its thread.
  */
-class CallAudio(context: Context, private val talk: Talk) {
+class CallAudio(context: Context, private val talk: Talk, private val silent: Boolean = false, private val onPiece: (ShortArray) -> Unit = {}) {
   // By itself it uses the phone's own echo canceller and noise suppressor.
   val module: JavaAudioDeviceModule = JavaAudioDeviceModule.builder(context.applicationContext)
     .setAudioAttributes(VOICE_SOUND)
@@ -29,6 +29,7 @@ class CallAudio(context: Context, private val talk: Talk) {
     .setAudioBufferCallback { buffer, _, _, _, _, time ->
       val view = shorts(buffer)
       val piece = ShortArray(view.remaining()).also { view.duplicate().get(it) }
+      onPiece(piece)
       view.put(talk.hear(piece))
       time
     }
@@ -45,6 +46,7 @@ class CallAudio(context: Context, private val talk: Talk) {
 
   /** 10 ms of the model's voice, on WebRTC's thread for the loudspeaker. */
   fun play(sound: ByteBuffer, rate: Int, channels: Int) {
+    if (silent) return
     val view = shorts(sound)
     val piece = ShortArray(view.remaining() / channels) { view.get(it * channels) }
     val out = talk.say(piece, rate)
