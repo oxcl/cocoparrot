@@ -169,7 +169,7 @@ export function agentPages(web: Web): void {
 		const values = await readForm(c);
 		try {
 			const { agent, key } = await createAgent(c.env, c.var.owner, readAgent(values));
-			const message = await briefing(c.env, agent, key, ROUTES, apiBase(c.req.url));
+			const message = await briefing(c.env, agent, key, ROUTES, apiBase(c.env.BASE_URL));
 			return show(
 				c,
 				{ title: agent.name, path: "/control/agents", ...IN_CONTROL, head: { ...TO_AGENTS, lead: <IconTile name="robot" tone={toneOf(agent.name)} /> } },
@@ -184,7 +184,7 @@ export function agentPages(web: Web): void {
 						<Copyable text={message} />
 					</Section>
 					<Section title="Or as an MCP server with this key">
-						<Copyable text={mcpWithKey(c.req.url, key)} />
+						<Copyable text={mcpWithKey(c.env.BASE_URL, key)} />
 					</Section>
 				</>,
 			);

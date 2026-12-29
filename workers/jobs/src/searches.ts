@@ -40,7 +40,7 @@ const JSONS = ["kinds", "countries", "pay", "languages"] as const;
 
 export const searchTarget: Target = {
 	type: "search",
-	table: "searches",
+	table: "jobs_searches",
 	fields: { ...Object.fromEntries(SEARCH_FIELDS.map((f) => [f, (JSONS as readonly string[]).includes(f) ? json(f) : plain(f)])), deleted },
 	stamped: false,
 };
@@ -93,11 +93,11 @@ const fromRow = (r: Row): SavedSearch =>
 	({ ...r, ...Object.fromEntries(JSONS.map((f) => [f, JSON.parse(r[f] as string)])), sponsor: !!r.sponsor, enabled: !!r.enabled }) as unknown as SavedSearch;
 
 export async function listSearches(env: AppEnv): Promise<SavedSearch[]> {
-	return (await env.DB.prepare(`SELECT ${COLUMNS} FROM searches WHERE deleted_at IS NULL ORDER BY created_at, id`).all<Row>()).results.map(fromRow);
+	return (await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_searches WHERE deleted_at IS NULL ORDER BY created_at, id`).all<Row>()).results.map(fromRow);
 }
 
 async function find(env: AppEnv, id: string): Promise<SavedSearch | null> {
-	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM searches WHERE id = ? AND deleted_at IS NULL`).bind(id).first<Row>();
+	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_searches WHERE id = ? AND deleted_at IS NULL`).bind(id).first<Row>();
 	return row && fromRow(row);
 }
 
@@ -130,10 +130,10 @@ export function addSearch(env: AppEnv, caller: Caller, body: Fields, runId: stri
 	const id = requestedId(caller, body.id);
 	const fields = { title: "", kinds: [], workplace: "any" as const, countries: [], pay: null, languages: [], sponsor: false, note: "", enabled: true, ...read(body) };
 	return once(
-		() => usedId(env, "searches", id, () => find(env, id)),
+		() => usedId(env, "jobs_searches", id, () => find(env, id)),
 		async () => {
 			const stored = { ...fields, ...Object.fromEntries(JSONS.map((f) => [f, JSON.stringify(fields[f])])), sponsor: Number(fields.sponsor), enabled: Number(fields.enabled) };
-			await add(env, caller, searchTarget, id, insert(env, "searches", { id, ...stored, created_at: now() }), fields, { summary: `Added the search ${searchTitle(fields)}`, runId });
+			await add(env, caller, searchTarget, id, insert(env, "jobs_searches", { id, ...stored, created_at: now() }), fields, { summary: `Added the search ${searchTitle(fields)}`, runId });
 			return { id, ...fields };
 		},
 	);

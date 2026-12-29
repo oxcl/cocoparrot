@@ -40,7 +40,7 @@ const LETTER_MAX = 4000;
 
 /** Form answers in the owner's own words, newest first, except those that rest on material that is gone. */
 async function ownAnswers(env: AppEnv): Promise<{ question: string; text: string; sources: string[] }[]> {
-	const { results } = await env.DB.prepare(`SELECT question, text, sources FROM answers WHERE author = 'owner' AND ${WELL_FOUNDED} ORDER BY updated_at DESC, id LIMIT 100`).all<{
+	const { results } = await env.DB.prepare(`SELECT question, text, sources FROM jobs_answers WHERE author = 'owner' AND ${WELL_FOUNDED} ORDER BY updated_at DESC, id LIMIT 100`).all<{
 		question: string;
 		text: string;
 		sources: string;
@@ -50,14 +50,14 @@ async function ownAnswers(env: AppEnv): Promise<{ question: string; text: string
 
 /** The answers this job has from the round before. */
 const previousAnswers = async (env: AppEnv, jobId: string) =>
-	(await env.DB.prepare(`SELECT question, text, author FROM answers WHERE job_id = ? AND ${WELL_FOUNDED} ORDER BY position, id`).bind(jobId).all<{ question: string; text: string; author: string }>()).results;
+	(await env.DB.prepare(`SELECT question, text, author FROM jobs_answers WHERE job_id = ? AND ${WELL_FOUNDED} ORDER BY position, id`).bind(jobId).all<{ question: string; text: string; author: string }>()).results;
 
 /** What the owner was asked for this job, with the answer. */
 const asked = async (env: AppEnv, jobId: string) =>
 	(
 		await env.DB.prepare(
-			`SELECT items.data ->> '$.question' AS question, (SELECT text FROM material WHERE material.id = items.ref_id AND ${partExists("material")}) AS answer
-			 FROM items WHERE items.type = 'answer' AND items.job_id = ? AND items.state <> 'cancelled' ORDER BY items.created_at, items.rowid`,
+			`SELECT jobs_items.data ->> '$.question' AS question, (SELECT text FROM jobs_material WHERE jobs_material.id = jobs_items.ref_id AND ${partExists("jobs_material")}) AS answer
+			 FROM jobs_items WHERE jobs_items.type = 'answer' AND jobs_items.job_id = ? AND jobs_items.state <> 'cancelled' ORDER BY jobs_items.created_at, jobs_items.rowid`,
 		)
 			.bind(jobId)
 			.all<{ question: string; answer: string | null }>()
@@ -99,7 +99,7 @@ async function readCv(env: AppEnv, agent: Agent, jobId: string, v: unknown, draf
 		generalResume(env),
 		listEntries(env, agent),
 		listBullets(env),
-		env.DB.prepare("SELECT id FROM bullets WHERE draft_job_id = ? AND deleted_at IS NULL").bind(jobId).all<{ id: string }>(),
+		env.DB.prepare("SELECT id FROM jobs_bullets WHERE draft_job_id = ? AND deleted_at IS NULL").bind(jobId).all<{ id: string }>(),
 	]);
 	// What isn't said is as on the general resume.
 	const rest = {
@@ -170,7 +170,7 @@ async function onOnePage(env: AppEnv, selection: Selection, drafts: readonly { i
 /** The address this application shows, which goes with its name from now on. */
 async function emailFor(env: AppEnv, jobId: string): Promise<string> {
 	await nameFor(env, "job_id", jobId);
-	return (await env.DB.prepare(`SELECT ${emailOf("names.job_id = ?")} AS email`).bind(jobId).first<string>("email"))!;
+	return (await env.DB.prepare(`SELECT ${emailOf("jobs_names.job_id = ?")} AS email`).bind(jobId).first<string>("email"))!;
 }
 
 async function readAnswers(env: AppEnv, jobId: string, v: unknown) {
@@ -197,7 +197,7 @@ async function readAnswers(env: AppEnv, jobId: string, v: unknown) {
 		return { what, question, author: "basics", text: basics[from], basics: from, sources: [] };
 	});
 	const ids = JSON.stringify(answers.flatMap((a) => a.sources));
-	const { results } = await env.DB.prepare(`SELECT id FROM material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("material")}`).bind(ids).all<{ id: string }>();
+	const { results } = await env.DB.prepare(`SELECT id FROM jobs_material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("jobs_material")}`).bind(ids).all<{ id: string }>();
 	for (const a of answers) {
 		const missing = a.sources.find((id) => !results.some((m) => m.id === id));
 		if (missing) throw new HttpError(400, `${a.what}.sources: there is no material ${missing}`);
@@ -241,13 +241,13 @@ async function readQuestions(env: AppEnv, agent: Agent, v: unknown) {
 
 /** One notice for all there is to write now. When nothing is, the job is ready and that is the news. A further round was asked for, so its end is always news. */
 async function tellWhatToWrite(env: AppEnv, jobId: string, name: string): Promise<void> {
-	const row = await env.DB.prepare("SELECT COALESCE(SUM(type = 'rewrite'), 0) AS texts, COALESCE(SUM(type = 'answer'), 0) AS questions FROM items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')")
+	const row = await env.DB.prepare("SELECT COALESCE(SUM(type = 'rewrite'), 0) AS texts, COALESCE(SUM(type = 'answer'), 0) AS questions FROM jobs_items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')")
 		.bind(jobId)
 		.first<{ texts: number; questions: number }>();
 	const { texts, questions } = row!;
 	const said = [texts && `${texts} ${texts === 1 ? "text" : "texts"} to rewrite`, questions && `${questions} ${questions === 1 ? "question" : "questions"} to answer`].filter(Boolean);
 	if (!said.length) return;
-	const again = await env.DB.prepare("SELECT COUNT(*) AS n FROM work WHERE kind = 'write' AND status = 'done' AND job_id = ?").bind(jobId).first<number>("n");
+	const again = await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs_work WHERE kind = 'write' AND status = 'done' AND job_id = ?").bind(jobId).first<number>("n");
 	await (again! > 1 ? tell : tellNowAndThen)(env, "write", `${name}: ${said.join(" and ")}.`);
 }
 
@@ -256,7 +256,7 @@ export const write: Kind = {
 	gives:
 		"in the piece job (with posting, notes and form: what the application form asks for, or null when nobody saw it), email (the address of the owner for this application: use it, not the one in basics, wherever one is needed), research, contacts, and from earlier rounds for this job, else null or empty: previousCv (then start from that), previousAnswers, asked (what the owner was asked, with the answer or null); beside it profile (entries with material and bullets, basics, general material), resumes (the owner's own, the general one first: your starting point), ownAnswers (form answers the owner wrote for any job, with their sources) and rules (what the owner said holds for all applications, or \"\")",
 	fields: {
-		cv: `{ headline? (the title under the owner's name, like Backend Developer), introId? (one of basics.intros), entries: [{ id, bullets: [id of a bullet, or key of a draft], coursework? (names of an education's, left out: all) }], skillGroups? ([{ id, items: [ids of skills] }] of basics.skillGroups), sections? (their order, of ${SECTIONS.join(", ")}), photo? (true: with the owner's photo; left out: without) }, everything in the order it appears. Without headline, skillGroups or sections they are as on the general resume`,
+		cv: `{ headline? (the title under the owner's name, like Backend Developer), introId? (one of basics.intros), entries: [{ id, bullets: [id of a bullet, or key of a draft], coursework? (names of an education's, left out: all) }], skillGroups? ([{ id, items: [ids of skills] }] of jobs_basics.skillGroups), sections? (their order, of ${SECTIONS.join(", ")}), photo? (true: with the owner's photo; left out: without) }, everything in the order it appears. Without headline, skillGroups or sections they are as on the general resume`,
 		drafts: `list of new bullets, as many as the job needs: { key (your own name for it, used in cv), entryId, text, sources: [ids of material], skills?, angle? }`,
 		answers: `the form's questions you can answer: { question, basics: ${ANSWERABLE.join(", ")} } to copy a field, the same with text to say that field in the words of the form, or { question, text, sources: [ids of material] }. They replace what agents answered before; what the owner wrote stays`,
 		letter: "the cover letter, always: { text, sources: [ids of material it uses], max (the most characters the form takes, when job.form, the rules, the owner's notes on this job or the posting say so for this job or the site it is on; else 0) }. It replaces the one before. The characters are counted, and one that is longer than max is refused",
@@ -330,37 +330,37 @@ export const write: Kind = {
 			result: { job: { id: jobId }, drafts: drafts.map(({ key, id }) => ({ key, id })) },
 			statements: [
 				// What the checks above were made for is still so.
-				all("entries", "entries.deleted_at IS NULL AND entries.on_cv = 1", onCv),
-				all("entries", "entries.deleted_at IS NULL", askedAbout),
-				all("bullets", `${partExists("bullets")} AND (bullets.author = 'owner' OR bullets.draft_job_id = ?)`, chosen, jobId),
-				all("material", partExists("material"), materialIds),
+				all("jobs_entries", "jobs_entries.deleted_at IS NULL AND jobs_entries.on_cv = 1", onCv),
+				all("jobs_entries", "jobs_entries.deleted_at IS NULL", askedAbout),
+				all("jobs_bullets", `${partExists("jobs_bullets")} AND (jobs_bullets.author = 'owner' OR jobs_bullets.draft_job_id = ?)`, chosen, jobId),
+				all("jobs_material", partExists("jobs_material"), materialIds),
 				env.DB.prepare(
-					`INSERT INTO bullets (id, entry_id, text, author, draft_job_id, sources, skills, angle, created_at, updated_at)
+					`INSERT INTO jobs_bullets (id, entry_id, text, author, draft_job_id, sources, skills, angle, created_at, updated_at)
 					 SELECT value ->> '$.id', value ->> '$.entryId', value ->> '$.text', 'ai', ?1, value -> '$.sources', value -> '$.skills', value ->> '$.angle', ?2, ?2 FROM json_each(?3)`,
 				).bind(jobId, at, JSON.stringify(newBullets)),
 				env.DB.prepare(
-					`INSERT INTO cvs (job_id, headline, intro_id, sections, entries, skill_groups, photo, letter, letter_sources, mail, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					`INSERT INTO jobs_cvs (job_id, headline, intro_id, sections, entries, skill_groups, photo, letter, letter_sources, mail, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 					 ON CONFLICT (job_id) DO UPDATE SET headline = excluded.headline, intro_id = excluded.intro_id, sections = excluded.sections, entries = excluded.entries, skill_groups = excluded.skill_groups, photo = excluded.photo, letter = excluded.letter, letter_sources = excluded.letter_sources, mail = excluded.mail, updated_at = excluded.updated_at, pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_problem = '', pdf_as_of = NULL`,
 				).bind(jobId, headline, introId, JSON.stringify(sections), JSON.stringify(selection), JSON.stringify(skillGroups), photo ? 1 : 0, letter.text, JSON.stringify(letter.sources), mail && JSON.stringify(mail), at),
 				// What the owner answered stays, and isn't answered a second time.
-				env.DB.prepare("UPDATE answers SET deleted_at = ? WHERE job_id = ? AND author <> 'owner' AND deleted_at IS NULL").bind(at, jobId),
+				env.DB.prepare("UPDATE jobs_answers SET deleted_at = ? WHERE job_id = ? AND author <> 'owner' AND deleted_at IS NULL").bind(at, jobId),
 				env.DB.prepare(
-					`INSERT INTO answers (id, job_id, position, question, text, author, basics, sources, updated_at)
+					`INSERT INTO jobs_answers (id, job_id, position, question, text, author, basics, sources, updated_at)
 					 SELECT value ->> '$.id', ?1, key, value ->> '$.question', value ->> '$.text', value ->> '$.author', value ->> '$.basics', value -> '$.sources', ?2 FROM json_each(?3)
-					 WHERE NOT EXISTS (SELECT 1 FROM answers WHERE job_id = ?1 AND deleted_at IS NULL AND author = 'owner' AND question = value ->> '$.question' COLLATE NOCASE)`,
+					 WHERE NOT EXISTS (SELECT 1 FROM jobs_answers WHERE job_id = ?1 AND deleted_at IS NULL AND author = 'owner' AND question = value ->> '$.question' COLLATE NOCASE)`,
 				).bind(jobId, at, JSON.stringify(answers.map(({ what: _, ...a }) => ({ id: newId(), ...a })))),
 				openItems(
 					env,
 					"rewrite",
 					"todo",
 					{
-						sql: `SELECT bullets.id AS about, cvs.job_id AS job_id, bullets.id AS ref_id, '{"kind":"bullet"}' AS data
-						      FROM cvs, json_each(cvs.entries) s, json_each(s.value, '$.bullets') b JOIN bullets ON bullets.id = b.value WHERE cvs.job_id = ? AND bullets.author = 'ai'`,
+						sql: `SELECT jobs_bullets.id AS about, jobs_cvs.job_id AS job_id, jobs_bullets.id AS ref_id, '{"kind":"bullet"}' AS data
+						      FROM jobs_cvs, json_each(jobs_cvs.entries) s, json_each(s.value, '$.bullets') b JOIN jobs_bullets ON jobs_bullets.id = b.value WHERE jobs_cvs.job_id = ? AND jobs_bullets.author = 'ai'`,
 						binds: [jobId],
 					},
 					at,
 				),
-				openItems(env, "rewrite", "todo", { sql: `SELECT id AS about, job_id, id AS ref_id, '{"kind":"answer"}' AS data FROM answers WHERE job_id = ? AND author = 'ai' AND deleted_at IS NULL`, binds: [jobId] }, at),
+				openItems(env, "rewrite", "todo", { sql: `SELECT id AS about, job_id, id AS ref_id, '{"kind":"answer"}' AS data FROM jobs_answers WHERE job_id = ? AND author = 'ai' AND deleted_at IS NULL`, binds: [jobId] }, at),
 				openItems(
 					env,
 					"answer",
@@ -372,8 +372,8 @@ export const write: Kind = {
 					at,
 				),
 				// Drafts and answers that this round let go of need nothing any more.
-				syncRewrites(env, "bullets", "items.job_id = ?", [jobId], at),
-				syncRewrites(env, "answers", "items.job_id = ?", [jobId], at),
+				syncRewrites(env, "jobs_bullets", "jobs_items.job_id = ?", [jobId], at),
+				syncRewrites(env, "jobs_answers", "jobs_items.job_id = ?", [jobId], at),
 				startNextRound(env, "?", [jobId], at),
 				record(
 					env,

@@ -191,6 +191,10 @@ small,
 	order: 1;
 	flex: 1 0 100%;
 }
+/* Without a search box the account keeps its corner. */
+.top > .menu {
+	margin-left: auto;
+}
 .top.searching .search {
 	display: flex;
 }

@@ -23,7 +23,7 @@ type Row = ItemRow & { posted_on: string | null; found_at: number; submitted_at:
 
 export async function getToday(env: AppEnv, owner: Owner): Promise<Today> {
 	const [{ results: all }, assisted, due, coco] = await Promise.all([
-		env.DB.prepare(`SELECT ${ITEM_COLUMNS}, jobs.posted_on, jobs.created_at AS found_at, jobs.submitted_at, jobs.priority FROM items LEFT JOIN jobs ON jobs.id = items.job_id WHERE items.state = 'open' ORDER BY items.created_at, items.rowid`).all<Row>(),
+		env.DB.prepare(`SELECT ${ITEM_COLUMNS}, jobs_jobs.posted_on, jobs_jobs.created_at AS found_at, jobs_jobs.submitted_at, jobs_jobs.priority FROM jobs_items LEFT JOIN jobs_jobs ON jobs_jobs.id = jobs_items.job_id WHERE jobs_items.state = 'open' ORDER BY jobs_items.created_at, jobs_items.rowid`).all<Row>(),
 		isAssisted(env),
 		dueItems(env),
 		cocoAtWork(env),

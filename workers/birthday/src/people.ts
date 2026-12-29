@@ -132,8 +132,8 @@ const toEvent = (e: EventRow): PersonEvent => ({ id: e.id, kind: e.kind, label: 
 /** Everyone of a user, by name, each with their dates. */
 export async function listPeople(env: AppEnv, userId: number): Promise<Person[]> {
 	const [people, events] = await env.DB.batch([
-		env.DB.prepare("SELECT id, name, starred, contact_key, notes, presents, created_at, updated_at FROM people WHERE user_id = ? ORDER BY name COLLATE NOCASE, id").bind(userId),
-		env.DB.prepare("SELECT id, person_id, kind, label, calendar, month, day, year FROM events WHERE user_id = ? ORDER BY calendar, month, day, kind, label").bind(userId),
+		env.DB.prepare("SELECT id, name, starred, contact_key, notes, presents, created_at, updated_at FROM birthday_people WHERE user_id = ? ORDER BY name COLLATE NOCASE, id").bind(userId),
+		env.DB.prepare("SELECT id, person_id, kind, label, calendar, month, day, year FROM birthday_events WHERE user_id = ? ORDER BY calendar, month, day, kind, label").bind(userId),
 	]);
 	const byPerson = new Map<string, PersonEvent[]>();
 	for (const e of events.results as EventRow[]) byPerson.set(e.person_id, [...(byPerson.get(e.person_id) ?? []), toEvent(e)]);
@@ -141,17 +141,17 @@ export async function listPeople(env: AppEnv, userId: number): Promise<Person[]>
 }
 
 export async function getPerson(env: AppEnv, userId: number, id: string): Promise<Person> {
-	const row = await env.DB.prepare("SELECT id, name, starred, contact_key, notes, presents, created_at, updated_at FROM people WHERE id = ? AND user_id = ?")
+	const row = await env.DB.prepare("SELECT id, name, starred, contact_key, notes, presents, created_at, updated_at FROM birthday_people WHERE id = ? AND user_id = ?")
 		.bind(id, userId)
 		.first<PersonRow>();
 	if (!row) throw new HttpError(404, "No such person");
-	const { results } = await env.DB.prepare("SELECT id, person_id, kind, label, calendar, month, day, year FROM events WHERE person_id = ? ORDER BY calendar, month, day, kind, label").bind(id).all<EventRow>();
+	const { results } = await env.DB.prepare("SELECT id, person_id, kind, label, calendar, month, day, year FROM birthday_events WHERE person_id = ? ORDER BY calendar, month, day, kind, label").bind(id).all<EventRow>();
 	return toPerson(row, results.map(toEvent));
 }
 
 export const insertEvents = (env: AppEnv, userId: number, personId: string, events: PersonInput["events"]) =>
 	events.map((e) =>
-		env.DB.prepare("INSERT INTO events (id, person_id, user_id, kind, label, calendar, month, day, year) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
+		env.DB.prepare("INSERT INTO birthday_events (id, person_id, user_id, kind, label, calendar, month, day, year) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
 			crypto.randomUUID(),
 			personId,
 			userId,
@@ -166,7 +166,7 @@ export const insertEvents = (env: AppEnv, userId: number, personId: string, even
 
 export const insertPerson = (env: AppEnv, userId: number, id: string, p: PersonInput, t: number, createdAt = t) =>
 	env.DB.prepare(
-		"INSERT INTO people (id, user_id, name, starred, contact_key, notes, presents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"INSERT INTO birthday_people (id, user_id, name, starred, contact_key, notes, presents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 	).bind(id, userId, p.name, p.starred ? 1 : 0, p.contactKey, p.notes, JSON.stringify(p.presents), createdAt, t);
 
 /** The unique index on (user, contact) says one phone contact is one person. */
@@ -191,7 +191,7 @@ export async function replacePerson(env: AppEnv, userId: number, id: string, inp
 	await getPerson(env, userId, id); // 404 before anything is touched
 	try {
 		await env.DB.batch([
-			env.DB.prepare("UPDATE people SET name = ?, starred = ?, contact_key = ?, notes = ?, presents = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(
+			env.DB.prepare("UPDATE birthday_people SET name = ?, starred = ?, contact_key = ?, notes = ?, presents = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(
 				input.name,
 				input.starred ? 1 : 0,
 				input.contactKey,
@@ -201,7 +201,7 @@ export async function replacePerson(env: AppEnv, userId: number, id: string, inp
 				id,
 				userId,
 			),
-			env.DB.prepare("DELETE FROM events WHERE person_id = ?").bind(id),
+			env.DB.prepare("DELETE FROM birthday_events WHERE person_id = ?").bind(id),
 			...insertEvents(env, userId, id, input.events),
 		]);
 	} catch (err) {
@@ -213,7 +213,7 @@ export async function replacePerson(env: AppEnv, userId: number, id: string, inp
 
 /** The star alone, without touching anything else about them. Says how many of these people there are. */
 export async function setStarred(env: AppEnv, userId: number, ids: string[], starred: boolean): Promise<number> {
-	const { meta } = await env.DB.prepare("UPDATE people SET starred = ?, updated_at = ? WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))")
+	const { meta } = await env.DB.prepare("UPDATE birthday_people SET starred = ?, updated_at = ? WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))")
 		.bind(starred ? 1 : 0, now(), userId, JSON.stringify(ids))
 		.run();
 	tellCalendar(env, userId);
@@ -222,7 +222,7 @@ export async function setStarred(env: AppEnv, userId: number, ids: string[], sta
 
 /** The planned presents alone, without touching anything else about them. */
 export async function setPresents(env: AppEnv, userId: number, id: string, presents: string[]): Promise<void> {
-	await env.DB.prepare("UPDATE people SET presents = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(JSON.stringify(parsePresents(presents)), now(), id, userId).run();
+	await env.DB.prepare("UPDATE birthday_people SET presents = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(JSON.stringify(parsePresents(presents)), now(), id, userId).run();
 	tellCalendar(env, userId);
 }
 
@@ -230,8 +230,8 @@ export async function setPresents(env: AppEnv, userId: number, id: string, prese
 export async function deletePeople(env: AppEnv, userId: number, ids: string[]): Promise<number> {
 	const list = JSON.stringify(ids);
 	const [, gone] = await env.DB.batch([
-		env.DB.prepare("DELETE FROM events WHERE user_id = ? AND person_id IN (SELECT value FROM json_each(?))").bind(userId, list),
-		env.DB.prepare("DELETE FROM people WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))").bind(userId, list),
+		env.DB.prepare("DELETE FROM birthday_events WHERE user_id = ? AND person_id IN (SELECT value FROM json_each(?))").bind(userId, list),
+		env.DB.prepare("DELETE FROM birthday_people WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))").bind(userId, list),
 	]);
 	if (gone.meta.changes) tellCalendar(env, userId);
 	return gone.meta.changes;

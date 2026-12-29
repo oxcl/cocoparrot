@@ -8,8 +8,8 @@ import { pushTo } from "./push";
 import { ITEM_APP } from "./search";
 
 /** SQL: whether the user `u` can read the line `line`. */
-const canRead = (line: string) => `(u.kind = 'owner' OR EXISTS (SELECT 1 FROM grants g WHERE g.user_id = u.id AND g.line_id IN (0, ${line}) AND g.can_read = 1)
-	OR (u.kind = 'member' AND EXISTS (SELECT 1 FROM lines l JOIN devices o ON o.id = l.device_id WHERE l.id = ${line} AND o.user_id = u.id)))`;
+const canRead = (line: string) => `(u.kind = 'owner' OR EXISTS (SELECT 1 FROM messenger_grants g WHERE g.user_id = u.id AND g.line_id IN (0, ${line}) AND g.can_read = 1)
+	OR (u.kind = 'member' AND EXISTS (SELECT 1 FROM messenger_lines l JOIN messenger_devices o ON o.id = l.device_id WHERE l.id = ${line} AND o.user_id = u.id)))`;
 
 /** Something only this user has (a draft) changed: their open screens. */
 export const showUser = (env: AppEnv, userId: number) => changed(env, [userId]);
@@ -20,7 +20,7 @@ export async function showLines(env: AppEnv, lineIds: Iterable<number>) {
 	if (!ids.length) return;
 	// Agents have API keys, not screens.
 	const { results } = await env.DB.prepare(
-		`SELECT DISTINCT u.id FROM json_each(?) line JOIN users u ON u.kind <> 'agent' AND ${canRead("line.value")}`,
+		`SELECT DISTINCT u.id FROM json_each(?) line JOIN messenger_users u ON u.kind <> 'agent' AND ${canRead("line.value")}`,
 	)
 		.bind(JSON.stringify(ids))
 		.all<{ id: number }>();
@@ -29,14 +29,14 @@ export async function showLines(env: AppEnv, lineIds: Iterable<number>) {
 
 /** The same for every line of a phone. */
 export async function showLinesOf(env: AppEnv, deviceId: string) {
-	const { results } = await env.DB.prepare("SELECT id FROM lines WHERE device_id = ?").bind(deviceId).all<{ id: number }>();
+	const { results } = await env.DB.prepare("SELECT id FROM messenger_lines WHERE device_id = ?").bind(deviceId).all<{ id: number }>();
 	await showLines(env, results.map((l) => l.id));
 }
 
 /** A user's read state etc. changed: their open screens, and their other phones pull /changes. */
 export async function tellUser(env: AppEnv, userId: number, exceptDevice: string | null) {
 	const phones = async () => {
-		const { results } = await env.DB.prepare("SELECT id FROM devices WHERE user_id = ? AND push_transport <> 'none' AND id <> ?")
+		const { results } = await env.DB.prepare("SELECT id FROM messenger_devices WHERE user_id = ? AND push_transport <> 'none' AND id <> ?")
 			.bind(userId, exceptDevice ?? "")
 			.all<{ id: string }>();
 		await pushTo(env, results.map((r) => r.id), syncPush(ITEM_APP));
@@ -52,7 +52,7 @@ export async function tellLine(env: AppEnv, lineId: number, exceptDevice: string
 
 export async function phonesThatCanRead(env: AppEnv, lineId: number, exceptDevice: string | null): Promise<string[]> {
 	const { results } = await env.DB.prepare(
-		`SELECT d.id FROM devices d JOIN users u ON u.id = d.user_id
+		`SELECT d.id FROM messenger_devices d JOIN messenger_users u ON u.id = d.user_id
 		 WHERE d.push_transport <> 'none' AND d.session_id IS NOT NULL AND d.id <> ?1 AND ${canRead("?2")}`,
 	)
 		.bind(exceptDevice ?? "", lineId)

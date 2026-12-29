@@ -102,7 +102,7 @@ describe("activity", () => {
 	it("can be narrowed to a kind, a job or a run", async () => {
 		const job = uuid();
 		const add = (kind: string, jobId: string | null) =>
-			env.DB.prepare("INSERT INTO activity (at, actor, action, kind, target_type, target_id, job_id, summary) VALUES (1, 'system', 'job.x', ?, 'job', 'x', ?, 's')").bind(kind, jobId).run();
+			env.DB.prepare("INSERT INTO jobs_activity (at, actor, action, kind, target_type, target_id, job_id, summary) VALUES (1, 'system', 'job.x', ?, 'job', 'x', ?, 's')").bind(kind, jobId).run();
 		for (const kind of ["run", "found", "skipped", "email", "error"]) await add(kind, job);
 		for (const [filter, kind] of Object.entries({ runs: "run", found: "found", skipped: "skipped", emails: "email", errors: "error" })) {
 			const { activity } = await ok(t, "GET", `/activity?filter=${filter}`);
@@ -117,8 +117,8 @@ describe("activity", () => {
 describe("a batch", () => {
 	it("writes nothing at all when one of its conditions doesn't hold", async () => {
 		const e = env as unknown as AppEnv;
-		const change = (name: string) => env.DB.prepare("UPDATE basics SET visa = ?").bind(name);
-		const visa = () => env.DB.prepare("SELECT visa FROM basics").first("visa");
+		const change = (name: string) => env.DB.prepare("UPDATE jobs_basics SET visa = ?").bind(name);
+		const visa = () => env.DB.prepare("SELECT visa FROM jobs_basics").first("visa");
 		await commit(e, [change("one"), must(e, "changes() = 1"), must(e, "1")]);
 		await expect(commit(e, [change("two"), must(e, "0")])).rejects.toBeInstanceOf(Conflict);
 		await expect(commit(e, [change("two"), env.DB.prepare("SELECT nonsense")])).rejects.not.toBeInstanceOf(Conflict);

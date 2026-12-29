@@ -46,7 +46,7 @@ describe("the tools", () => {
 		const name = `Mcp ${unique()}`;
 		const added = await use("add_person", { name, notes: "likes tea", events: [{ kind: "birthday", calendar: "jalali", month: 4, day: 23, year: 1369 }] });
 		expect(added).toMatchObject({ name, starred: false, events: [{ kind: "birthday", calendar: "jalali", daysAway: expect.any(Number) }] });
-		await env.DB.prepare("UPDATE people SET contact_key = 'k-mcp' WHERE id = ?").bind(added.id).run();
+		await env.DB.prepare("UPDATE birthday_people SET contact_key = 'k-mcp' WHERE id = ?").bind(added.id).run();
 
 		await use("update_person", { id: added.id, presents: ["A scarf"], starred: true });
 		expect(await getPerson(env as unknown as AppEnv, OWNER, added.id)).toMatchObject({

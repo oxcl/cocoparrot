@@ -41,7 +41,7 @@ async function settle(env: AppEnv, job: Unsettled): Promise<void> {
 	const to = job.open || problem ? "preparing" : "ready";
 	const moved = to !== job.status && (await move(env, job, to));
 	// What was touched meanwhile is looked at again. So is a CV whose file couldn't be made for a reason that isn't on it.
-	await env.DB.prepare(`UPDATE cvs SET settled = ? WHERE job_id = ? AND (? OR ${FILE_FRESH})`).bind(job.touched, job.id, job.open).run();
+	await env.DB.prepare(`UPDATE jobs_cvs SET settled = ? WHERE job_id = ? AND (? OR ${FILE_FRESH})`).bind(job.touched, job.id, job.open).run();
 	if (moved && to === "ready") await tellNowAndThen(env, "ready", `${jobName(await jobRow(env, job.id))} is ready to submit.`);
 	if (problem && problem !== job.problem) await tell(env, "cv", `The CV for ${jobName(await jobRow(env, job.id))} can't be made. ${problem}.`);
 }
@@ -49,12 +49,12 @@ async function settle(env: AppEnv, job: Unsettled): Promise<void> {
 /** `patient`: leaves out the CVs whose making was cut off, which would end this request too, and those that can't be made here. */
 export async function settleApplications(env: AppEnv, patient = false): Promise<void> {
 	const { results } = await env.DB.prepare(
-		`SELECT cvs.job_id AS id, jobs.status, cvs.touched, cvs.pdf_problem AS problem, CASE WHEN jobs.status IN ('preparing', 'ready') THEN ${unfinished("jobs.id")} END AS open
-		 FROM cvs CROSS JOIN jobs ON jobs.id = cvs.job_id WHERE cvs.settled < cvs.touched AND NOT (? AND cvs.pdf_problem IN (?, ?))`,
+		`SELECT jobs_cvs.job_id AS id, jobs_jobs.status, jobs_cvs.touched, jobs_cvs.pdf_problem AS problem, CASE WHEN jobs_jobs.status IN ('preparing', 'ready') THEN ${unfinished("jobs_jobs.id")} END AS open
+		 FROM jobs_cvs CROSS JOIN jobs_jobs ON jobs_jobs.id = jobs_cvs.job_id WHERE jobs_cvs.settled < jobs_cvs.touched AND NOT (? AND jobs_cvs.pdf_problem IN (?, ?))`,
 	).bind(patient ? 1 : 0, UNFINISHED, NO_FILES).all<Unsettled>();
 	// There is nothing to settle about a job that is somewhere else. Should it come back, that touches it.
 	if (results.some((job) => job.open === null)) {
-		await env.DB.prepare("UPDATE cvs SET settled = touched WHERE settled < touched AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.id = cvs.job_id AND jobs.status IN ('preparing', 'ready'))").run();
+		await env.DB.prepare("UPDATE jobs_cvs SET settled = touched WHERE settled < touched AND NOT EXISTS (SELECT 1 FROM jobs_jobs WHERE jobs_jobs.id = jobs_cvs.job_id AND jobs_jobs.status IN ('preparing', 'ready'))").run();
 	}
 	for (const job of results.filter((r) => r.open !== null)) {
 		await settle(env, job).catch((err) => {

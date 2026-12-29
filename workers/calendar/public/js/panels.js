@@ -1,5 +1,5 @@
 // The dialogs beside the calendar: importing a file, the date converter and the settings.
-import { describeRule, fromDayNumber, isTimeZone, parseRule, wallMinutes } from "/lib/calendar.js";
+import { describeRule, fromDayNumber, isTimeZone, parseRule, wallMinutes } from "../lib/calendar.js";
 import { ALARM_NOTE, alertsEditor } from "./alerts.js";
 import { bothDates, CALENDAR_NAMES, dateText, dayNumber, isoOf, monthPicker, readDate, whenLines } from "./dates.js";
 import { COLORS } from "./editor.js";
@@ -199,7 +199,7 @@ export function openSettings(app) {
 				toast(r.delivered ? `Sent to ${r.delivered} ${r.delivered === 1 ? "phone" : "phones"}` : "No phone could be reached");
 			}) }, "Send a test notification"),
 			h("h3", {}, "Account"),
-			h("form", { method: "post", action: "/logout", class: "line" }, h("span", {}, `Signed in as ${app.user}`), h("button", { class: "btn" }, "Sign out")),
+			h("form", { method: "post", action: "logout", class: "line" }, h("span", {}, `Signed in as ${app.user}`), h("button", { class: "btn" }, "Sign out")),
 		);
 		drawPhones();
 	};

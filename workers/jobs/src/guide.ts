@@ -71,7 +71,7 @@ const FORMS_AT_ONCE = 25;
 
 /** What agents have to know about application forms, with the jobs whose form nobody looked at yet, the best first. */
 async function forms(env: AppEnv): Promise<string> {
-	const which = "FROM jobs INDEXED BY jobs_formless WHERE deleted_at IS NULL AND form IS NULL AND url IS NOT NULL AND status IN ('found', 'shortlisted', 'preparing', 'ready')";
+	const which = "FROM jobs_jobs INDEXED BY jobs_formless WHERE deleted_at IS NULL AND form IS NULL AND url IS NOT NULL AND status IN ('found', 'shortlisted', 'preparing', 'ready')";
 	const { results } = await env.DB.prepare(`SELECT id, title, url, COUNT(*) OVER () AS n ${which} ORDER BY ${priorityOf()} DESC, created_at DESC LIMIT ${FORMS_AT_ONCE}`).all<{ id: string; title: string; url: string; n: number }>();
 	const parts = [
 		"## The application form",
@@ -121,7 +121,7 @@ async function guideFor(env: AppEnv, agent: Agent, routes: readonly Route[], bas
 
 /** An agent as the owner may look at the guide through it. */
 async function agentById(env: AppEnv, id: string): Promise<Agent> {
-	const row = await env.DB.prepare("SELECT name, rights FROM agents WHERE id = ?").bind(id).first<{ name: string; rights: string }>();
+	const row = await env.DB.prepare("SELECT name, rights FROM jobs_agents WHERE id = ?").bind(id).first<{ name: string; rights: string }>();
 	if (!row) throw new HttpError(404, "No such agent");
 	return { kind: "agent", id, name: row.name, rights: effectiveRights(JSON.parse(row.rights)) };
 }

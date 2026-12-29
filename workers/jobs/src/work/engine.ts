@@ -65,7 +65,7 @@ const jobTools = (env: AppEnv): Tool[] => [
 /** The page of the job as it is today; `gone` when its site says that there is none. Only before anything is written for it. */
 async function postingNow(env: AppEnv, ai: AiBinding, w: WorkRow): Promise<{ gone: boolean; text?: string }> {
 	if (!w.job_url || (w.kind !== "judge" && w.kind !== "write")) return { gone: false };
-	if (await env.DB.prepare("SELECT 1 FROM cvs WHERE job_id = ?").bind(w.job_id).first()) return { gone: false };
+	if (await env.DB.prepare("SELECT 1 FROM jobs_cvs WHERE job_id = ?").bind(w.job_id).first()) return { gone: false };
 	const page = await ai.read({ userId: 0, url: w.job_url });
 	if (isAiError(page)) return { gone: page.error === "page_gone" };
 	return { gone: false, text: page.text.slice(0, PAGE_CHARS) };
@@ -77,7 +77,7 @@ const close = (env: AppEnv, w: WorkRow, reason: string) => setStatus(env, COCO, 
 async function rest(env: AppEnv, w: WorkRow, why: AiErrorCode, retryAt?: number): Promise<void> {
 	const longest = RESTS[why] ?? RESTS.ai_unavailable!;
 	const at = now();
-	await env.DB.batch([giveBack(env, w), env.DB.prepare("UPDATE settings SET rests_until = ?, rests_why = ? WHERE id = 1").bind(Math.min(Math.max(retryAt ?? at + longest, at + 60_000), at + longest), why)]);
+	await env.DB.batch([giveBack(env, w), env.DB.prepare("UPDATE jobs_settings SET rests_until = ?, rests_why = ? WHERE id = 1").bind(Math.min(Math.max(retryAt ?? at + longest, at + 60_000), at + longest), why)]);
 }
 
 /** Does one piece that Coco holds. It is over afterwards in any case: done, given back, or waiting for the AI. */

@@ -138,7 +138,7 @@ async function understand(env: AppEnv, said: Said, waitMs: number): Promise<Hear
 		getBasics(env),
 		getSettings(env),
 		listEntries(env, COCO),
-		env.DB.prepare(`${selectJobBy("jobs_running")} WHERE ${FILTERS.running.is} AND jobs.status IN ('preparing', 'ready') ORDER BY jobs.created_at, jobs.id LIMIT 60`).all<JobRow>(),
+		env.DB.prepare(`${selectJobBy("jobs_running")} WHERE ${FILTERS.running.is} AND jobs_jobs.status IN ('preparing', 'ready') ORDER BY jobs_jobs.created_at, jobs_jobs.id LIMIT 60`).all<JobRow>(),
 	]);
 	const about = {
 		said: said.text,

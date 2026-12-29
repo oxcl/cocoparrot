@@ -14,7 +14,7 @@ async function counts(env: AppEnv): Promise<(id: string) => { material: number; 
 		const { results } = await env.DB.prepare(`SELECT entry_id, COUNT(*) AS n FROM ${table} WHERE deleted_at IS NULL AND entry_id IS NOT NULL GROUP BY entry_id`).all<{ entry_id: string; n: number }>();
 		return new Map(results.map((r) => [r.entry_id, r.n]));
 	};
-	const [material, bullets, documents] = await Promise.all([per("material"), per("bullets"), per("documents")]);
+	const [material, bullets, documents] = await Promise.all([per("jobs_material"), per("jobs_bullets"), per("jobs_documents")]);
 	return (id) => ({ material: material.get(id) ?? 0, bullets: bullets.get(id) ?? 0, documents: documents.get(id) ?? 0 });
 }
 

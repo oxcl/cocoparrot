@@ -46,7 +46,7 @@ export interface ItemRow {
 	created_at: number;
 	done_with: string | null;
 }
-export const ITEM_COLUMNS = "items.id, items.type, items.section, items.job_id, items.ref_id, items.data, items.state, items.created_at, items.done_with";
+export const ITEM_COLUMNS = "jobs_items.id, jobs_items.type, jobs_items.section, jobs_items.job_id, jobs_items.ref_id, jobs_items.data, jobs_items.state, jobs_items.created_at, jobs_items.done_with";
 
 /** All that these items need, read once for all of them: the number of queries doesn't grow with the list. */
 async function readFor(env: AppEnv, owner: Owner, items: readonly ItemRow[]) {
@@ -55,22 +55,22 @@ async function readFor(env: AppEnv, owner: Owner, items: readonly ItemRow[]) {
 	const jobIds = (type: ItemType) => of(type).map((i) => i.job_id!);
 	const messaging = of("message");
 	const [jobs, bullets, answers, entries, sending, contacts, messages, people, assisted, drafting] = await Promise.all([
-		rowsFor<JobRow>(env, `${SELECT_JOB} WHERE jobs.id IN (SELECT value FROM json_each(?))`, items.map((i) => i.job_id)),
+		rowsFor<JobRow>(env, `${SELECT_JOB} WHERE jobs_jobs.id IN (SELECT value FROM json_each(?))`, items.map((i) => i.job_id)),
 		bulletsOf(env, texts("bullet")),
-		rowsFor<{ id: string; question: string; text: string; sources: string }>(env, "SELECT id, question, text, sources FROM answers WHERE id IN (SELECT value FROM json_each(?))", texts("answer")),
+		rowsFor<{ id: string; question: string; text: string; sources: string }>(env, "SELECT id, question, text, sources FROM jobs_answers WHERE id IN (SELECT value FROM json_each(?))", texts("answer")),
 		texts("bullet").length ? listEntries(env, owner) : [],
 		toSend(env, jobIds("submit")),
 		// Those of a message, and all of a company to follow up at.
 		rowsFor<Contact & { company_id: string; current: number }>(
 			env,
-			`SELECT id, name, role, link, facts, matching, company_id, current FROM contacts
-			 WHERE id IN (SELECT value FROM json_each(?1)) OR current = 1 AND company_id IN (SELECT company_id FROM jobs WHERE id IN (SELECT value FROM json_each(?1))) ORDER BY rowid`,
+			`SELECT id, name, role, link, facts, matching, company_id, current FROM jobs_contacts
+			 WHERE id IN (SELECT value FROM json_each(?1)) OR current = 1 AND company_id IN (SELECT company_id FROM jobs_jobs WHERE id IN (SELECT value FROM json_each(?1))) ORDER BY rowid`,
 			[...messaging.map((i) => i.ref_id), ...jobIds("followup")],
 		),
 		getMessages(env, messaging.map((i) => i.id)),
-		rowsFor<Person & { job_id: string }>(env, "SELECT id, name, role, link, facts, job_id FROM people WHERE deleted_at IS NULL AND job_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid", jobIds("followup")),
+		rowsFor<Person & { job_id: string }>(env, "SELECT id, name, role, link, facts, job_id FROM jobs_people WHERE deleted_at IS NULL AND job_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid", jobIds("followup")),
 		messaging.length > 0 && isAssisted(env),
-		rowsFor<{ job_id: string }>(env, `SELECT job_id FROM work WHERE kind = 'message' AND ${OPEN} AND status <> 'failed' AND job_id IN (SELECT value FROM json_each(?))`, jobIds("message")),
+		rowsFor<{ job_id: string }>(env, `SELECT job_id FROM jobs_work WHERE kind = 'message' AND ${OPEN} AND status <> 'failed' AND job_id IN (SELECT value FROM json_each(?))`, jobIds("message")),
 	]);
 	const sources = [...bullets.flatMap((b) => b.sources), ...answers.flatMap((a): string[] => JSON.parse(a.sources)), ...[...messages.values()].flatMap((m) => m.sources)];
 	const material = sources.length ? await materialOf(env, sources) : [];
@@ -156,7 +156,7 @@ export async function readItems(env: AppEnv, owner: Owner, items: readonly ItemR
 
 /** The open items of a job, oldest first. */
 export async function jobItems(env: AppEnv, owner: Owner, jobId: string): Promise<Item[]> {
-	const { results } = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE job_id = ? AND state = 'open' ORDER BY created_at, rowid`).bind(jobId).all<ItemRow>();
+	const { results } = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM jobs_items WHERE job_id = ? AND state = 'open' ORDER BY created_at, rowid`).bind(jobId).all<ItemRow>();
 	const assisted = await isAssisted(env);
 	const kept = await readItems(env, owner, results.filter((row) => assisted || !OF_ASSISTANTS.includes(row.type)));
 	return [...(await dueItems(env, jobId)), ...kept];

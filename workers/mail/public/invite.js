@@ -1,6 +1,6 @@
 // The invitation card of a message (docs/mail/API.md "Calendar invitations") and what its buttons do. Everything in it was
 // written by a stranger: `coco.h` puts it in as text, never as markup.
-import { monthName } from "/calendar.js";
+import { monthName } from "./calendar.js";
 
 const { h, icon } = coco;
 

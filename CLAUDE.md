@@ -85,13 +85,12 @@ Read these before changing anything in this repository. They apply to the whole 
   that throws those away, builds what didn't change, or makes one machine wait for work it doesn't need.
 - **Every app is signed with the same key**; never create a key for an app. Only CI has it (the secret
   `COCO_KEYSTORE_BASE64`). See "Keystores" and "Secrets" in `android/README.md`.
-- **Claude owns the deployments too** (the owner's decision): the workers, their D1 migrations and the repo. Whoever
-  changes a worker deploys it after pushing to `main`, without asking and without leaving commands for the owner:
-  1. be on the current `main`, and look at what is live (`npx wrangler deployments list` in `workers/<name>`), so nothing
-     newer is overwritten;
-  2. note the database's restore point (`npx wrangler d1 time-travel info <db>`), then apply its migrations with
-     `--remote` and deploy right after; order: Auth, AI, then the products (`docs/DEPLOY.md`);
-  3. check that it answers, and push what the apps need (CI releases them).
+- **All of Coco is one server** ([`docs/ONE_SERVER.md`](docs/ONE_SERVER.md)): one worker, `coco`, with one database. `workers/<app>` are its parts and are never
+  deployed by themselves; the old workers of that name are stopped and would take the addresses back.
+- **Claude owns the deployments too** (the owner's decision): the server, its D1 migrations and the repo. Whoever
+  changes the server deploys it after pushing to `main`, without asking and without leaving commands for the owner
+  ([`docs/DEPLOY.md`](docs/DEPLOY.md)). A deploy ships **every app's** server at once, so: from the current `main`, clean and tested, never
+  from a branch; look at what is live, note the restore point, `npm run deploy` in `workers/coco`, and check that every app answers.
 - **Wrangler has to be signed in once per container.** Run
   `npx wrangler login --device --browser=false --scopes account:read user:read pages:write workers:write
   workers_scripts:write workers_routes:write workers_tail:read d1:write queues:write zone:read` (one line) in the

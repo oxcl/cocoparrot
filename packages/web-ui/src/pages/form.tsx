@@ -116,7 +116,9 @@ interface LineProps extends FieldProps {
 }
 
 export function Line({ name, label, value, hint, wraps, ...rest }: LineProps) {
-	const text = useValue(name, value);
+	const kept = useValue(name, value);
+	// A password or key that was refused is typed again rather than sent back in the page.
+	const text = rest.type === "password" ? "" : kept;
 	return (
 		<label class="field">
 			<span class="label">{label}</span>

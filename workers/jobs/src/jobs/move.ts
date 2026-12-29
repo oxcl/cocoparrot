@@ -62,7 +62,7 @@ function readJob(body: Fields) {
 export async function moveJob(env: AppEnv, owner: Owner, body: Fields): Promise<void> {
 	const job = readJob(body);
 	const key = job.url ? urlKey(job.url) : null;
-	const there = () => env.DB.prepare("SELECT id FROM jobs WHERE id = ? OR url_key = ? ORDER BY id = ? DESC").bind(job.id, key, job.id).first<string>("id");
+	const there = () => env.DB.prepare("SELECT id FROM jobs_jobs WHERE id = ? OR url_key = ? ORDER BY id = ? DESC").bind(job.id, key, job.id).first<string>("id");
 	const found = await there();
 	if (found === job.id) return;
 	try {
@@ -78,13 +78,13 @@ type Moved = ReturnType<typeof readJob>;
 /** What was written about it. Nobody is to answer that: it was said before there was a server. */
 const addNotes = (env: AppEnv, owner: Owner, jobId: string, words: Words[], at: number): D1PreparedStatement =>
 	env.DB.prepare(
-		`INSERT INTO notes (id, job_id, text, added_by, hash, heard_at, created_at, updated_at)
+		`INSERT INTO jobs_notes (id, job_id, text, added_by, hash, heard_at, created_at, updated_at)
 		 SELECT value ->> '$.id', ?, value ->> '$.text', ?, '', ?, value ->> '$.at', value ->> '$.at' FROM json_each(?) WHERE 1 ON CONFLICT DO NOTHING`,
 	).bind(jobId, owner.name, at, JSON.stringify(words));
 
 const addPeople = (env: AppEnv, jobId: string, people: Person[], at: number): D1PreparedStatement =>
 	env.DB.prepare(
-		`INSERT INTO people (id, job_id, name, role, link, facts, created_at, updated_at)
+		`INSERT INTO jobs_people (id, job_id, name, role, link, facts, created_at, updated_at)
 		 SELECT value ->> '$.id', ?, value ->> '$.name', value ->> '$.role', value ->> '$.link', value ->> '$.facts', ?, ? FROM json_each(?) WHERE 1 ORDER BY key ON CONFLICT DO NOTHING`,
 	).bind(jobId, at, at, JSON.stringify(people));
 
@@ -97,10 +97,10 @@ const history = (env: AppEnv, owner: Owner, id: string, job: Moved, last: string
 
 async function add(env: AppEnv, owner: Owner, key: string | null, job: Moved): Promise<void> {
 	const stored = await storeFacts(env, { company: job.company, posting: job.posting });
-	const companyId = job.company ? await env.DB.prepare("SELECT id FROM companies WHERE name_key = ?").bind(companyKey(job.company)).first<string>("id") : null;
+	const companyId = job.company ? await env.DB.prepare("SELECT id FROM jobs_companies WHERE name_key = ?").bind(companyKey(job.company)).first<string>("id") : null;
 	const at = now();
 	await commitChange(env, owner, [
-		insert(env, "jobs", {
+		insert(env, "jobs_jobs", {
 			id: job.id,
 			url: job.url,
 			url_key: key,
@@ -133,7 +133,7 @@ async function add(env: AppEnv, owner: Owner, key: string | null, job: Moved): P
 /** The server has this job already, by its address. It stays as it is; what the phone knew besides is written down on it. */
 async function join(env: AppEnv, owner: Owner, id: string, job: Moved): Promise<void> {
 	// The note with the phone's id of the job says that it came before.
-	if (await env.DB.prepare("SELECT 1 FROM notes WHERE id = ?").bind(job.id).first()) return;
+	if (await env.DB.prepare("SELECT 1 FROM jobs_notes WHERE id = ?").bind(job.id).first()) return;
 	const day = (ms: number | null) => ms && new Date(ms).toISOString().slice(0, 10);
 	const lines: [string, string | number | null][] = [
 		["Title", job.title],

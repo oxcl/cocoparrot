@@ -110,7 +110,7 @@ describe("GET /api/v1/search", () => {
 		const cookie = await login();
 		const { status, data } = await find(cookie, `resume ${w}`);
 		expect(status).toBe(200);
-		const deviceId = (await env.DB.prepare("SELECT device_id FROM messages WHERE body = ?").bind(`Résumé ${w}`).first<{ device_id: string }>())!.device_id;
+		const deviceId = (await env.DB.prepare("SELECT device_id FROM messenger_messages WHERE body = ?").bind(`Résumé ${w}`).first<{ device_id: string }>())!.device_id;
 		expect(data).toEqual({
 			q: `resume ${w}`,
 			tier: "index",

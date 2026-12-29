@@ -287,19 +287,19 @@ describe("uploads", () => {
 		await upload(a.token, [incoming(1, old, t0), incoming(2, recent, t0), incoming(3, kept, t0)]);
 		for (const k of [old, recent]) await v1(a.token, `/conversations/${a.lineId}/${k}/trash`, { method: "POST", body: { trashed: true } });
 		const age = (days: number, k: string) =>
-			env.DB.prepare("UPDATE messages SET updated_at = ? WHERE line_id = ? AND address_key = ?").bind(Date.now() - days * 24 * 3600_000, a.lineId, k).run();
+			env.DB.prepare("UPDATE messenger_messages SET updated_at = ? WHERE line_id = ? AND address_key = ?").bind(Date.now() - days * 24 * 3600_000, a.lineId, k).run();
 		await Promise.all([age(31, old), age(29, recent), age(90, kept)]);
-		const { device_id } = (await env.DB.prepare("SELECT device_id FROM messages WHERE address_key = ?").bind(old).first<{ device_id: string }>())!;
+		const { device_id } = (await env.DB.prepare("SELECT device_id FROM messenger_messages WHERE address_key = ?").bind(old).first<{ device_id: string }>())!;
 		const file = crypto.randomUUID();
 		await env.DB.batch([
-			env.DB.prepare("INSERT INTO attachments (id, device_id, local_id, type, state, date) VALUES (?, ?, 1, 'image/png', 'stored', 0)").bind(file, device_id),
-			env.DB.prepare("INSERT INTO attachment_data (id, n, data) VALUES (?, 0, '')").bind(file),
+			env.DB.prepare("INSERT INTO messenger_attachments (id, device_id, local_id, type, state, date) VALUES (?, ?, 1, 'image/png', 'stored', 0)").bind(file, device_id),
+			env.DB.prepare("INSERT INTO messenger_attachment_data (id, n, data) VALUES (?, 0, '')").bind(file),
 		]);
 		const trash = await list(a.token, "trash");
 		expect(conv(trash, old)).toBeUndefined();
 		expect(conv(trash, recent)).toBeTruthy();
 		expect(conv(await list(a.token, "all"), kept)).toBeTruthy();
-		const left = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM messages WHERE address_key = ?) + (SELECT COUNT(*) FROM attachments WHERE id = ?) + (SELECT COUNT(*) FROM attachment_data WHERE id = ?) AS n").bind(old, file, file).first<{ n: number }>();
+		const left = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM messenger_messages WHERE address_key = ?) + (SELECT COUNT(*) FROM messenger_attachments WHERE id = ?) + (SELECT COUNT(*) FROM messenger_attachment_data WHERE id = ?) AS n").bind(old, file, file).first<{ n: number }>();
 		expect(left!.n).toBe(0);
 	});
 
@@ -661,7 +661,7 @@ describe("changes feed", () => {
 		const before = Date.now();
 		const r = (await v1(a.token, "/changes?since=0")).data;
 		// A state write that took its timestamp before the poll read, but committed after it (another isolate).
-		await env.DB.prepare("INSERT INTO conv_state (user_id, line_id, address_key, read_until, starred, updated_at) VALUES (1, ?, ?, 0, 1, ?)")
+		await env.DB.prepare("INSERT INTO messenger_conv_state (user_id, line_id, address_key, read_until, starred, updated_at) VALUES (1, ?, ?, 0, 1, ?)")
 			.bind(a.lineId, k, before - 1)
 			.run();
 		const next = (await v1(a.token, `/changes?since=${r.cursor}`)).data;
@@ -694,7 +694,7 @@ describe("changes feed", () => {
 
 		// The same bulk write seen later (outside the lag window): one page with all of it, then the cursor moves past it.
 		const old = Date.now() - 60_000;
-		await env.DB.prepare("UPDATE messages SET updated_at = ? WHERE line_id = ? AND address_key = ?").bind(old, a.lineId, k).run();
+		await env.DB.prepare("UPDATE messenger_messages SET updated_at = ? WHERE line_id = ? AND address_key = ?").bind(old, a.lineId, k).run();
 		const first = (await v1(b.token, `/changes?since=${old - 1}`)).data;
 		expect(first.messages.filter((m: any) => m.addressKey === k)).toHaveLength(1200);
 		expect(first.cursor).toBe(old);
@@ -826,7 +826,7 @@ describe("consistency details", () => {
 		const cookie = await login();
 		const u = await createUser(cookie, "agent", [{ line: 0, read: true }]);
 		const stamp = Date.now() - 86_400_000;
-		const stmt = env.DB.prepare("INSERT INTO conv_state (user_id, line_id, address_key, read_until, updated_at) VALUES (?, 1, ?, 0, ?)");
+		const stmt = env.DB.prepare("INSERT INTO messenger_conv_state (user_id, line_id, address_key, read_until, updated_at) VALUES (?, 1, ?, 0, ?)");
 		const keys = Array.from({ length: 1500 }, (_, i) => `migrated${i}`);
 		for (let i = 0; i < keys.length; i += 500) await env.DB.batch(keys.slice(i, i + 500).map((k) => stmt.bind(u.id, k, stamp)));
 		const got = new Set<string>();
@@ -892,7 +892,7 @@ describe("retries and lost responses", () => {
 		const claim = async () => (await (await device(a.token, "/outbox")).json<{ items: { id: string }[] }>()).items.map((i) => i.id);
 		expect(await claim()).toEqual([data.id]);
 		expect(await claim()).toEqual([]); // still leased
-		const age = () => env.DB.prepare("UPDATE outbox SET updated_at = updated_at - 11 * 60000 WHERE id = ?").bind(data.id).run();
+		const age = () => env.DB.prepare("UPDATE messenger_outbox SET updated_at = updated_at - 11 * 60000 WHERE id = ?").bind(data.id).run();
 		for (let i = 2; i <= 4; i++) {
 			await age();
 			expect(await claim()).toEqual([data.id]);
@@ -912,7 +912,7 @@ describe("retries and lost responses", () => {
 		const cookie = await login();
 		const { data } = await v1(cookie, "/send", { method: "POST", body: { line: a.lineId, to: unique(), body: "hi" } });
 		await device(a.token, "/outbox");
-		await env.DB.prepare("UPDATE outbox SET updated_at = updated_at - 11 * 60000 WHERE id = ?").bind(data.id).run();
+		await env.DB.prepare("UPDATE messenger_outbox SET updated_at = updated_at - 11 * 60000 WHERE id = ?").bind(data.id).run();
 		const items = (await (await device(b.token, "/outbox")).json<{ items: { id: string }[] }>()).items;
 		expect(items.map((i) => i.id)).not.toContain(data.id);
 	});

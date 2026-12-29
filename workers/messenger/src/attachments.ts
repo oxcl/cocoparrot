@@ -75,9 +75,9 @@ export async function readFile(c: Context): Promise<Uint8Array> {
 
 /** One piece after the other, so that only one is in memory twice. */
 async function keepData(env: AppEnv, id: string, file: Uint8Array) {
-	await env.DB.prepare("DELETE FROM attachment_data WHERE id = ?").bind(id).run();
+	await env.DB.prepare("DELETE FROM messenger_attachment_data WHERE id = ?").bind(id).run();
 	for (let n = 0; n * PIECE < file.length; n++) {
-		await env.DB.prepare("INSERT OR REPLACE INTO attachment_data (id, n, data) VALUES (?, ?, ?)")
+		await env.DB.prepare("INSERT OR REPLACE INTO messenger_attachment_data (id, n, data) VALUES (?, ?, ?)")
 			.bind(id, n, Buffer.from(file.subarray(n * PIECE, (n + 1) * PIECE)).toString("base64"))
 			.run();
 	}
@@ -85,8 +85,8 @@ async function keepData(env: AppEnv, id: string, file: Uint8Array) {
 
 /** Deletes the files of the attachments that match `where`, which are then `gone`. */
 const dropFiles = (env: AppEnv, where: string, ...binds: unknown[]) => [
-	env.DB.prepare(`DELETE FROM attachment_data WHERE id IN (SELECT id FROM attachments WHERE ${where})`).bind(...binds),
-	env.DB.prepare(`UPDATE attachments SET state = 'gone' WHERE ${where}`).bind(...binds),
+	env.DB.prepare(`DELETE FROM messenger_attachment_data WHERE id IN (SELECT id FROM messenger_attachments WHERE ${where})`).bind(...binds),
+	env.DB.prepare(`UPDATE messenger_attachments SET state = 'gone' WHERE ${where}`).bind(...binds),
 ];
 
 /** The files as a response. */
@@ -94,7 +94,7 @@ function fileResponse(env: AppEnv, r: Row): Response {
 	let n = 0;
 	const stream = new ReadableStream<Uint8Array>({
 		async pull(out) {
-			const row = await env.DB.prepare("SELECT data FROM attachment_data WHERE id = ? AND n = ?").bind(r.id, n++).first<{ data: string }>();
+			const row = await env.DB.prepare("SELECT data FROM messenger_attachment_data WHERE id = ? AND n = ?").bind(r.id, n++).first<{ data: string }>();
 			if (row) out.enqueue(Buffer.from(row.data, "base64"));
 			else out.close();
 		},
@@ -127,9 +127,9 @@ export async function attachmentsOf(env: AppEnv, kind: "message" | "outbox", ids
 	const { results } = await (kind === "message"
 		? env.DB.prepare(
 				`SELECT a.*, a.device_id || ':' || a.local_id AS of FROM json_each(?) j
-				 JOIN attachments a ON a.device_id = j.value ->> 0 AND a.local_id = j.value ->> 1 ORDER BY a.n`,
+				 JOIN messenger_attachments a ON a.device_id = j.value ->> 0 AND a.local_id = j.value ->> 1 ORDER BY a.n`,
 			).bind(JSON.stringify(ids.map((id) => [id.slice(0, id.lastIndexOf(":")), Number(id.slice(id.lastIndexOf(":") + 1))])))
-		: env.DB.prepare("SELECT *, outbox_id AS of FROM attachments WHERE outbox_id IN (SELECT value FROM json_each(?)) ORDER BY n").bind(JSON.stringify(ids))
+		: env.DB.prepare("SELECT *, outbox_id AS of FROM messenger_attachments WHERE outbox_id IN (SELECT value FROM json_each(?)) ORDER BY n").bind(JSON.stringify(ids))
 	).all<Row & { of: string }>();
 	for (const r of results) by.set(r.of, [...(by.get(r.of) ?? []), shown(r)]);
 	return by;
@@ -138,9 +138,9 @@ export async function attachmentsOf(env: AppEnv, kind: "message" | "outbox", ids
 /** A file for somebody who can read its line, or who uploaded it. */
 export async function download(env: AppEnv, p: Principal, id: string): Promise<Response> {
 	const row = await env.DB.prepare(
-		`SELECT a.*, COALESCE(m.line_id, o.line_id) AS line_id FROM attachments a
-		 LEFT JOIN messages m ON m.device_id = a.device_id AND m.local_id = a.local_id
-		 LEFT JOIN outbox o ON o.id = a.outbox_id WHERE a.id = ?`,
+		`SELECT a.*, COALESCE(m.line_id, o.line_id) AS line_id FROM messenger_attachments a
+		 LEFT JOIN messenger_messages m ON m.device_id = a.device_id AND m.local_id = a.local_id
+		 LEFT JOIN messenger_outbox o ON o.id = a.outbox_id WHERE a.id = ?`,
 	)
 		.bind(id)
 		.first<Row & { line_id: number | null }>();
@@ -160,17 +160,17 @@ export async function uploadPicture(env: AppEnv, p: Principal, file: Uint8Array)
 	// What never went with a message, and what failed long ago.
 	const old = `device_id IS NULL AND ((outbox_id IS NULL AND date < ${t - DAY}) OR (state = 'stored' AND date < ${t - 7 * DAY}))`;
 	await env.DB.batch([
-		env.DB.prepare(`DELETE FROM attachment_data WHERE id IN (SELECT id FROM attachments WHERE ${old})`),
-		env.DB.prepare(`DELETE FROM attachments WHERE outbox_id IS NULL AND ${old}`),
-		env.DB.prepare(`UPDATE attachments SET state = 'gone' WHERE ${old}`),
+		env.DB.prepare(`DELETE FROM messenger_attachment_data WHERE id IN (SELECT id FROM messenger_attachments WHERE ${old})`),
+		env.DB.prepare(`DELETE FROM messenger_attachments WHERE outbox_id IS NULL AND ${old}`),
+		env.DB.prepare(`UPDATE messenger_attachments SET state = 'gone' WHERE ${old}`),
 	]);
-	const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM attachments WHERE user_id = ? AND outbox_id IS NULL").bind(p.user.id).first<{ n: number }>();
+	const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM messenger_attachments WHERE user_id = ? AND outbox_id IS NULL").bind(p.user.id).first<{ n: number }>();
 	if (waiting!.n >= 50) throw new ApiError(429, "Too many pictures that weren't sent");
 	const id = crypto.randomUUID();
 	await makeRoom(env, file.length, t);
-	await env.DB.prepare("INSERT INTO attachments (id, user_id, type, size, state, date) VALUES (?, ?, ?, ?, 'waiting', ?)").bind(id, p.user.id, type, file.length, t).run();
+	await env.DB.prepare("INSERT INTO messenger_attachments (id, user_id, type, size, state, date) VALUES (?, ?, ?, ?, 'waiting', ?)").bind(id, p.user.id, type, file.length, t).run();
 	await keepData(env, id, file);
-	await env.DB.prepare("UPDATE attachments SET state = 'stored' WHERE id = ?").bind(id).run();
+	await env.DB.prepare("UPDATE messenger_attachments SET state = 'stored' WHERE id = ?").bind(id).run();
 	return { id, type, size: file.length };
 }
 
@@ -181,12 +181,12 @@ export async function picturesFor(env: AppEnv, p: Principal, ids: unknown, outbo
 	const unique = [...new Set(ids as string[])];
 	if (unique.length > MAX_PICTURES) throw new ApiError(400, `At most ${MAX_PICTURES} pictures in one message`);
 	const { results } = await env.DB.prepare(
-		"SELECT id FROM attachments WHERE id IN (SELECT value FROM json_each(?)) AND user_id = ? AND outbox_id IS NULL AND state = 'stored'",
+		"SELECT id FROM messenger_attachments WHERE id IN (SELECT value FROM json_each(?)) AND user_id = ? AND outbox_id IS NULL AND state = 'stored'",
 	)
 		.bind(JSON.stringify(unique), p.user.id)
 		.all<{ id: string }>();
 	if (results.length !== unique.length) throw new ApiError(400, "Upload the pictures first: POST /api/v1/attachments");
-	return unique.map((id, n) => env.DB.prepare("UPDATE attachments SET outbox_id = ?, n = ? WHERE id = ? AND outbox_id IS NULL").bind(outboxId, n, id));
+	return unique.map((id, n) => env.DB.prepare("UPDATE messenger_attachments SET outbox_id = ?, n = ? WHERE id = ? AND outbox_id IS NULL").bind(outboxId, n, id));
 }
 
 /** Once a message is sent, the phone uploads it with its pictures: the ones it was sent with aren't needed any more. */
@@ -206,7 +206,7 @@ const clean = (a: UploadedAttachment) => ({
 /** A phone's messages have exactly these files now. Those it said before stay; one that came anew is asked for. Returns whether anything changed. */
 export async function keepAttachments(env: AppEnv, deviceId: string, messages: { localId: number; date: number; attachments?: unknown }[]): Promise<boolean> {
 	const { results } = await env.DB.prepare(
-		"SELECT * FROM attachments WHERE device_id = ? AND local_id IN (SELECT value FROM json_each(?)) ORDER BY n",
+		"SELECT * FROM messenger_attachments WHERE device_id = ? AND local_id IN (SELECT value FROM json_each(?)) ORDER BY n",
 	)
 		.bind(deviceId, JSON.stringify(messages.map((m) => m.localId)))
 		.all<Row>();
@@ -225,10 +225,10 @@ export async function keepAttachments(env: AppEnv, deviceId: string, messages: {
 	if (!changed.length) return false;
 	const old = "device_id = ?1 AND local_id IN (SELECT value FROM json_each(?2))";
 	await env.DB.batch([
-		env.DB.prepare(`DELETE FROM attachment_data WHERE id IN (SELECT id FROM attachments WHERE ${old})`).bind(deviceId, JSON.stringify(changed)),
-		env.DB.prepare(`DELETE FROM attachments WHERE ${old}`).bind(deviceId, JSON.stringify(changed)),
+		env.DB.prepare(`DELETE FROM messenger_attachment_data WHERE id IN (SELECT id FROM messenger_attachments WHERE ${old})`).bind(deviceId, JSON.stringify(changed)),
+		env.DB.prepare(`DELETE FROM messenger_attachments WHERE ${old}`).bind(deviceId, JSON.stringify(changed)),
 		env.DB.prepare(
-			`INSERT INTO attachments (id, device_id, local_id, n, type, name, state, date)
+			`INSERT INTO messenger_attachments (id, device_id, local_id, n, type, name, state, date)
 			 SELECT value ->> 0, ?1, value ->> 1, value ->> 2, value ->> 3, value ->> 4, 'waiting', value ->> 5 FROM json_each(?2)`,
 		).bind(deviceId, JSON.stringify(rows)),
 	]);
@@ -239,9 +239,9 @@ export async function keepAttachments(env: AppEnv, deviceId: string, messages: {
 export async function wanted(env: AppEnv, deviceId: string) {
 	const { full, oldest } = await room(env, 0);
 	// Older than what is kept already: there is no room for it.
-	if (full && oldest !== null) await env.DB.prepare("UPDATE attachments SET state = 'gone' WHERE device_id = ? AND state = 'waiting' AND date <= ?").bind(deviceId, oldest).run();
+	if (full && oldest !== null) await env.DB.prepare("UPDATE messenger_attachments SET state = 'gone' WHERE device_id = ? AND state = 'waiting' AND date <= ?").bind(deviceId, oldest).run();
 	const { results } = await env.DB.prepare(
-		"SELECT id, local_id AS localId, n FROM attachments WHERE device_id = ? AND state = 'waiting' ORDER BY date DESC, local_id, n LIMIT 50",
+		"SELECT id, local_id AS localId, n FROM messenger_attachments WHERE device_id = ? AND state = 'waiting' ORDER BY date DESC, local_id, n LIMIT 50",
 	)
 		.bind(deviceId)
 		.all<{ id: string; localId: number; n: number }>();
@@ -251,7 +251,7 @@ export async function wanted(env: AppEnv, deviceId: string) {
 /** The phone brings a file. Returns the line it is on, or null when it isn't asked for (any more). */
 export async function bring(env: AppEnv, deviceId: string, id: string, file: Uint8Array | null): Promise<number | null> {
 	const row = await env.DB.prepare(
-		`SELECT a.date, m.line_id FROM attachments a JOIN messages m ON m.device_id = a.device_id AND m.local_id = a.local_id
+		`SELECT a.date, m.line_id FROM messenger_attachments a JOIN messenger_messages m ON m.device_id = a.device_id AND m.local_id = a.local_id
 		 WHERE a.id = ? AND a.device_id = ? AND a.state = 'waiting'`,
 	)
 		.bind(id, deviceId)
@@ -260,15 +260,15 @@ export async function bring(env: AppEnv, deviceId: string, id: string, file: Uin
 	const keep = file !== null && (await makeRoom(env, file.length, row.date));
 	if (keep) await keepData(env, id, file);
 	// Only if the message still has it: otherwise its data goes again.
-	const r = await env.DB.prepare("UPDATE attachments SET state = ?, size = COALESCE(?, size) WHERE id = ?").bind(keep ? "stored" : "gone", file?.length ?? null, id).run();
-	if (!r.meta.changes) await env.DB.prepare("DELETE FROM attachment_data WHERE id = ?").bind(id).run();
+	const r = await env.DB.prepare("UPDATE messenger_attachments SET state = ?, size = COALESCE(?, size) WHERE id = ?").bind(keep ? "stored" : "gone", file?.length ?? null, id).run();
+	if (!r.meta.changes) await env.DB.prepare("DELETE FROM messenger_attachment_data WHERE id = ?").bind(id).run();
 	return row.line_id;
 }
 
 /** The files of messages this phone is to send. */
 export async function downloadToSend(env: AppEnv, deviceId: string, id: string): Promise<Response> {
 	const row = await env.DB.prepare(
-		`SELECT a.* FROM attachments a JOIN outbox o ON o.id = a.outbox_id JOIN lines l ON l.id = o.line_id
+		`SELECT a.* FROM messenger_attachments a JOIN messenger_outbox o ON o.id = a.outbox_id JOIN messenger_lines l ON l.id = o.line_id
 		 WHERE a.id = ? AND l.device_id = ?`,
 	)
 		.bind(id, deviceId)
@@ -278,12 +278,12 @@ export async function downloadToSend(env: AppEnv, deviceId: string, id: string):
 
 /** A phone that is removed brings nothing any more. */
 export const nothingMoreFrom = (env: AppEnv, deviceId: string) =>
-	env.DB.prepare("UPDATE attachments SET state = 'gone' WHERE device_id = ? AND state = 'waiting'").bind(deviceId);
+	env.DB.prepare("UPDATE messenger_attachments SET state = 'gone' WHERE device_id = ? AND state = 'waiting'").bind(deviceId);
 
 // ---------- Room ----------
 
 async function room(env: AppEnv, size: number) {
-	const r = await env.DB.prepare("SELECT COALESCE(SUM(size), 0) AS used, MIN(date) AS oldest FROM attachments WHERE state = 'stored'").first<{ used: number; oldest: number | null }>();
+	const r = await env.DB.prepare("SELECT COALESCE(SUM(size), 0) AS used, MIN(date) AS oldest FROM messenger_attachments WHERE state = 'stored'").first<{ used: number; oldest: number | null }>();
 	return { full: r!.used + size > STORE.max * 0.98, over: r!.used + size - STORE.max, oldest: r!.oldest };
 }
 
@@ -291,7 +291,7 @@ async function room(env: AppEnv, size: number) {
 async function makeRoom(env: AppEnv, size: number, date: number): Promise<boolean> {
 	let { over } = await room(env, size);
 	if (over <= 0) return true;
-	const { results } = await env.DB.prepare("SELECT id, size FROM attachments WHERE state = 'stored' AND device_id IS NOT NULL AND date < ? ORDER BY date LIMIT 500")
+	const { results } = await env.DB.prepare("SELECT id, size FROM messenger_attachments WHERE state = 'stored' AND device_id IS NOT NULL AND date < ? ORDER BY date LIMIT 500")
 		.bind(date)
 		.all<{ id: string; size: number }>();
 	const go: string[] = [];

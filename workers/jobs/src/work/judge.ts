@@ -102,7 +102,7 @@ export const judge: Kind = {
 			result: { job: { id: job.id, verdict, status: moves[0].to.status } },
 			statements: [
 				...editing(env, agent, jobTarget, job.id, from, details, { summary: `Filled in what was missing about ${name}`, jobId: job.id, runId }, at),
-				env.DB.prepare("UPDATE jobs SET verdict = ?, verdict_line = ?, reasons = ?, priority = ?, updated_at = ? WHERE id = ? AND status = 'found'").bind(verdict, line, JSON.stringify(reasons), priority, at, job.id),
+				env.DB.prepare("UPDATE jobs_jobs SET verdict = ?, verdict_line = ?, reasons = ?, priority = ?, updated_at = ? WHERE id = ? AND status = 'found'").bind(verdict, line, JSON.stringify(reasons), priority, at, job.id),
 				mustChange(env),
 				...apply(env, agent, moves, at),
 				recordMoves(env, agent, moves, runId, at, () => summary),

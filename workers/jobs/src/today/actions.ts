@@ -87,7 +87,7 @@ export const ACTIONS = {
 		stays: true,
 		async run({ env, owner, item, body, at }) {
 			const words = await proofread(env, requiredText(body.text, "text", MESSAGE_MAX));
-			return wording(env, owner, item, (await env.DB.prepare("SELECT name FROM contacts WHERE id = ?").bind(item.ref_id).first<string>("name"))!, words, at);
+			return wording(env, owner, item, (await env.DB.prepare("SELECT name FROM jobs_contacts WHERE id = ?").bind(item.ref_id).first<string>("name"))!, words, at);
 		},
 	},
 	answer: {
@@ -95,10 +95,10 @@ export const ACTIONS = {
 		takes: ["text"],
 		async run({ env, owner, item, body, at }) {
 			const { id, statements } = await answering(env, owner, JSON.parse(item.data), body, item.job_id, at);
-			return [...statements, env.DB.prepare("UPDATE items SET ref_id = ? WHERE id = ?").bind(id, item.id), startNextRound(env, "?", [item.job_id], at)];
+			return [...statements, env.DB.prepare("UPDATE jobs_items SET ref_id = ? WHERE id = ?").bind(id, item.id), startNextRound(env, "?", [item.job_id], at)];
 		},
 		// Where it is kept now, which the owner may have changed when this is asked again.
-		gives: async (env, id) => ({ entryId: await env.DB.prepare("SELECT material.entry_id FROM items JOIN material ON material.id = items.ref_id WHERE items.id = ?").bind(id).first<string | null>("entry_id") }),
+		gives: async (env, id) => ({ entryId: await env.DB.prepare("SELECT jobs_material.entry_id FROM jobs_items JOIN jobs_material ON jobs_material.id = jobs_items.ref_id WHERE jobs_items.id = ?").bind(id).first<string | null>("entry_id") }),
 	},
 	dismiss: {
 		for: ["answer", "message", "followup"],
@@ -106,7 +106,7 @@ export const ACTIONS = {
 		async run(doing) {
 			const { env, item, at } = doing;
 			// It may have been answered before, and the answer taken back.
-			const unanswered = env.DB.prepare("UPDATE items SET ref_id = NULL WHERE id = ? AND type = 'answer'").bind(item.id);
+			const unanswered = env.DB.prepare("UPDATE jobs_items SET ref_id = NULL WHERE id = ? AND type = 'answer'").bind(item.id);
 			return [await noting(doing, "dismiss", "Not needed"), ...(item.type === "answer" ? [unanswered, startNextRound(env, "?", [item.job_id], at)] : []), ...syncMessages(env, "?", [item.job_id], at)];
 		},
 	},
@@ -122,7 +122,7 @@ export const ACTIONS = {
 		async run(doing) {
 			const { env, item, at } = doing;
 			return [
-				env.DB.prepare("UPDATE jobs SET follow_up_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL").bind(at + FOLLOW_UP_MS, at, item.job_id),
+				env.DB.prepare("UPDATE jobs_jobs SET follow_up_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL").bind(at + FOLLOW_UP_MS, at, item.job_id),
 				mustChange(env),
 				await noting(doing, "later", "In a week again"),
 			];
@@ -133,7 +133,7 @@ export const ACTIONS = {
 		takes: [],
 		async run(doing) {
 			const { env, item, at } = doing;
-			return [must(env, "(SELECT status FROM work WHERE id = ?) = 'failed'", item.ref_id), ...restartWork(env, "id = ?", [item.ref_id], at), await noting(doing, "retry", "Started again")];
+			return [must(env, "(SELECT status FROM jobs_work WHERE id = ?) = 'failed'", item.ref_id), ...restartWork(env, "id = ?", [item.ref_id], at), await noting(doing, "retry", "Started again")];
 		},
 	},
 } as const satisfies Record<string, Action>;
@@ -153,7 +153,7 @@ export async function act(env: AppEnv, owner: Owner, id: string, name: ActionNam
 	const action: Action = ACTIONS[name];
 	const doneWith = JSON.stringify({ action: name, ...body });
 	await again(async () => {
-		const item = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ?`).bind(id).first<ItemRow>();
+		const item = await env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM jobs_items WHERE id = ?`).bind(id).first<ItemRow>();
 		if (!item) throw new HttpError(404, "No such item");
 		if (!action.for.includes(item.type)) throw new HttpError(400, `This isn't something to ${name}: the item is of the type ${item.type}`);
 		if (item.state !== "open") {
@@ -163,8 +163,8 @@ export async function act(env: AppEnv, owner: Owner, id: string, name: ActionNam
 		const at = now();
 		await commitChange(env, owner, [
 			...(action.stays
-				? [must(env, "(SELECT state FROM items WHERE id = ?) = 'open'", id)]
-				: [env.DB.prepare("UPDATE items SET state = 'done', closed_at = ?, done_with = ? WHERE id = ? AND state = 'open'").bind(at, doneWith, id), mustChange(env)]),
+				? [must(env, "(SELECT state FROM jobs_items WHERE id = ?) = 'open'", id)]
+				: [env.DB.prepare("UPDATE jobs_items SET state = 'done', closed_at = ?, done_with = ? WHERE id = ? AND state = 'open'").bind(at, doneWith, id), mustChange(env)]),
 			...(await action.run({ env, owner, item, body, at })),
 		]);
 	});

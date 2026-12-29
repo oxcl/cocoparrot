@@ -116,12 +116,12 @@ async function run(env: AppEnv, budget: Budget, userId?: number): Promise<Set<nu
 	// accounts the events get their turn as well. A person who refreshes waits for them: up to half of the calls.
 	const forLists = userId === undefined ? budget.calls - 1 : budget.calls / 2;
 	while (budget.enoughAfter(LIST_QUERIES) && budget.calls > forLists) {
-		const account = await take<AccountRow>(env, budget, "accounts", "account_id", "ok = 1", LIST_EVERY + HOUR, userId);
+		const account = await take<AccountRow>(env, budget, "calendar_accounts", "account_id", "ok = 1", LIST_EVERY + HOUR, userId);
 		if (!account) break;
 		note(account.user_id, await refreshCalendars(env, budget, account));
 	}
 	while (budget.left) {
-		const source = await take<SourceRow>(env, budget, "sources", "calendar_id", "true", POLL_EVERY, userId);
+		const source = await take<SourceRow>(env, budget, "calendar_sources", "calendar_id", "true", POLL_EVERY, userId);
 		if (!source) break;
 		note(source.user_id, await refreshSource(env, budget, source));
 	}
@@ -141,7 +141,7 @@ export async function runCron(env: AppEnv): Promise<{ changed: number; callsLeft
  * one request can't do is left to the next runs of the cron.
  */
 export async function refreshNow(env: AppEnv, userId: number): Promise<boolean> {
-	await env.DB.prepare("UPDATE settings SET accounts_due = 0 WHERE user_id = ?").bind(userId).run();
+	await env.DB.prepare("UPDATE calendar_settings SET accounts_due = 0 WHERE user_id = ?").bind(userId).run();
 	await makeDue(env, userId);
 	return (await run(env, new Budget(10, 38), userId)).size > 0;
 }
@@ -151,7 +151,7 @@ export async function refreshNow(env: AppEnv, userId: number): Promise<boolean> 
  * Accounts that have to be connected again stay out.
  */
 const makeDue = (env: AppEnv, userId: number) =>
-	env.DB.prepare(`UPDATE sources SET due = MIN(due, CASE WHEN remote_id LIKE '%${HOLIDAYS}' THEN ?2 ELSE read_at END) WHERE user_id = ?1 AND account_id IN (SELECT account_id FROM accounts WHERE user_id = ?1 AND ok = 1)`)
+	env.DB.prepare(`UPDATE calendar_sources SET due = MIN(due, CASE WHEN remote_id LIKE '%${HOLIDAYS}' THEN ?2 ELSE read_at END) WHERE user_id = ?1 AND account_id IN (SELECT account_id FROM calendar_accounts WHERE user_id = ?1 AND ok = 1)`)
 		.bind(userId, now())
 		.run();
 
@@ -160,8 +160,8 @@ async function takeUser(env: AppEnv, budget: Budget, userId?: number): Promise<n
 	const at = now();
 	budget.queries--;
 	const row = await env.DB.prepare(
-		`UPDATE settings SET accounts_lease = ?1, accounts_due = ?2 WHERE user_id = (
-			SELECT user_id FROM settings WHERE accounts_due <= ?3 AND accounts_lease < ?3 AND (?4 IS NULL OR user_id = ?4) ORDER BY accounts_due LIMIT 1
+		`UPDATE calendar_settings SET accounts_lease = ?1, accounts_due = ?2 WHERE user_id = (
+			SELECT user_id FROM calendar_settings WHERE accounts_due <= ?3 AND accounts_lease < ?3 AND (?4 IS NULL OR user_id = ?4) ORDER BY accounts_due LIMIT 1
 		) RETURNING user_id`,
 	)
 		.bind(at + LEASE, at + LIST_EVERY, at, userId ?? null)
@@ -170,13 +170,13 @@ async function takeUser(env: AppEnv, budget: Budget, userId?: number): Promise<n
 }
 
 /** Takes the row of `accounts` or `sources` that is longest due. */
-async function take<T>(env: AppEnv, budget: Budget, table: "accounts" | "sources", key: string, which: string, again: number, userId?: number): Promise<T | null> {
+async function take<T>(env: AppEnv, budget: Budget, table: "calendar_accounts" | "calendar_sources", key: string, which: string, again: number, userId?: number): Promise<T | null> {
 	const at = now();
 	budget.queries--;
 	return env.DB.prepare(
 		`UPDATE ${table} SET lease = ?1, read_at = ?3, due = ?2 WHERE (user_id, ${key}) = (
 			SELECT user_id, ${key} FROM ${table} WHERE due <= ?3 AND lease < ?3 AND ${which} AND (?4 IS NULL OR user_id = ?4) ORDER BY due LIMIT 1
-		) RETURNING *${table === "sources" ? ", (SELECT account_email FROM calendars c WHERE c.user_id = sources.user_id AND c.id = sources.calendar_id) AS email" : ""}`,
+		) RETURNING *${table === "calendar_sources" ? ", (SELECT account_email FROM calendar_calendars c WHERE c.user_id = calendar_sources.user_id AND c.id = calendar_sources.calendar_id) AS email" : ""}`,
 	)
 		.bind(at + LEASE, at + again, at, userId ?? null)
 		.first<T>();
@@ -209,52 +209,52 @@ async function refreshAccounts(env: AppEnv, budget: Budget, userId: number): Pro
 		const ids = JSON.stringify(accounts.map((a) => a.id));
 		const changes = new Changes(env, userId);
 		removeCalendars(changes, at, "account_id NOT IN (SELECT value FROM json_each(?3))", ids);
-		changes.add("DELETE FROM accounts WHERE user_id = ?1 AND account_id NOT IN (SELECT value FROM json_each(?2))", ids);
+		changes.add("DELETE FROM calendar_accounts WHERE user_id = ?1 AND account_id NOT IN (SELECT value FROM json_each(?2))", ids);
 		if (accounts.length) {
 			const list = JSON.stringify(accounts);
 			// One that was connected again starts at once, without what was said about it.
-			const back = (list: string) => `(SELECT a.account_id FROM accounts a JOIN json_each(${list}) j ON a.account_id = j.value ->> '$.id' WHERE a.user_id = ?1 AND a.ok = 0 AND j.value ->> '$.ok' = 1)`;
-			changes.add(`UPDATE sources SET due = 0, failures = 0 WHERE user_id = ?1 AND account_id IN ${back("?2")}`, list);
+			const back = (list: string) => `(SELECT a.account_id FROM calendar_accounts a JOIN json_each(${list}) j ON a.account_id = j.value ->> '$.id' WHERE a.user_id = ?1 AND a.ok = 0 AND j.value ->> '$.ok' = 1)`;
+			changes.add(`UPDATE calendar_sources SET due = 0, failures = 0 WHERE user_id = ?1 AND account_id IN ${back("?2")}`, list);
 			setError(changes, null, `account_id IN ${back("?3")}`, list);
 			changes.add(
-				`INSERT INTO accounts (user_id, account_id, email, provider, ok) SELECT ?1, value ->> '$.id', value ->> '$.email', value ->> '$.provider', value ->> '$.ok' FROM json_each(?2) WHERE true
-				 ON CONFLICT (user_id, account_id) DO UPDATE SET email = excluded.email, provider = excluded.provider, ok = excluded.ok, failures = 0, due = MIN(accounts.due, accounts.read_at)`,
+				`INSERT INTO calendar_accounts (user_id, account_id, email, provider, ok) SELECT ?1, value ->> '$.id', value ->> '$.email', value ->> '$.provider', value ->> '$.ok' FROM json_each(?2) WHERE true
+				 ON CONFLICT (user_id, account_id) DO UPDATE SET email = excluded.email, provider = excluded.provider, ok = excluded.ok, failures = 0, due = MIN(calendar_accounts.due, calendar_accounts.read_at)`,
 				list,
 			);
 		}
 		const broken = accounts.filter((a) => !a.ok).map((a) => a.id);
 		if (broken.length) setError(changes, RECONNECT, "account_id IN (SELECT value FROM json_each(?3))", JSON.stringify(broken));
-		changes.add("UPDATE settings SET accounts_lease = 0 WHERE user_id = ?1");
+		changes.add("UPDATE calendar_settings SET accounts_lease = 0 WHERE user_id = ?1");
 		return await commit(changes, budget);
 	} catch (err) {
 		console.error("accounts failed", userId, String(err));
 		budget.queries--;
-		await env.DB.prepare("UPDATE settings SET accounts_lease = 0, accounts_due = ? WHERE user_id = ?").bind(at + 10 * MINUTE, userId).run();
+		await env.DB.prepare("UPDATE calendar_settings SET accounts_lease = 0, accounts_due = ? WHERE user_id = ?").bind(at + 10 * MINUTE, userId).run();
 		return false;
 	}
 }
 
 /** Takes away the external calendars that `where` finds (?3 is its value), with everything read from them. */
 function removeCalendars(changes: Changes, at: number, where: string, value: unknown): void {
-	const gone = `(SELECT id FROM calendars WHERE user_id = ?1 AND kind = 'external' AND deleted = 1)`;
+	const gone = `(SELECT id FROM calendar_calendars WHERE user_id = ?1 AND kind = 'external' AND deleted = 1)`;
 	changes.add(
-		`UPDATE calendars SET deleted = 1, error = NULL, updated_at = MAX(updated_at, ?2), rev = (SELECT rev + 1 FROM settings WHERE user_id = ?1) WHERE user_id = ?1 AND kind = 'external' AND deleted = 0 AND ${where}`,
+		`UPDATE calendar_calendars SET deleted = 1, error = NULL, updated_at = MAX(updated_at, ?2), rev = (SELECT rev + 1 FROM calendar_settings WHERE user_id = ?1) WHERE user_id = ?1 AND kind = 'external' AND deleted = 0 AND ${where}`,
 		at,
 		value,
 	);
 	changes.clearEvents(at, `calendar_id IN ${gone}`);
-	changes.add(`DELETE FROM sources WHERE user_id = ?1 AND calendar_id IN ${gone}`);
-	changes.add(`DELETE FROM remote_series WHERE user_id = ?1 AND calendar_id IN ${gone}`);
+	changes.add(`DELETE FROM calendar_sources WHERE user_id = ?1 AND calendar_id IN ${gone}`);
+	changes.add(`DELETE FROM calendar_remote_series WHERE user_id = ?1 AND calendar_id IN ${gone}`);
 }
 
 /** Says on the external calendars that `where` finds (?3 is its value) why they can't be refreshed; null takes it back. */
 const setError = (changes: Changes, error: string | null, where: string, value: unknown) =>
-	changes.add(`UPDATE calendars SET error = ?2, rev = (SELECT rev + 1 FROM settings WHERE user_id = ?1) WHERE user_id = ?1 AND kind = 'external' AND deleted = 0 AND error IS NOT ?2 AND ${where}`, error, value);
+	changes.add(`UPDATE calendar_calendars SET error = ?2, rev = (SELECT rev + 1 FROM calendar_settings WHERE user_id = ?1) WHERE user_id = ?1 AND kind = 'external' AND deleted = 0 AND error IS NOT ?2 AND ${where}`, error, value);
 
 /** Mail or the provider doesn't let us in any more: nothing of this account is tried until Mail says it works again. */
 function accountBroken(changes: Changes, accountId: number): void {
-	changes.add("UPDATE accounts SET ok = 0, lease = 0 WHERE user_id = ?1 AND account_id = ?2", accountId);
-	changes.add("UPDATE sources SET lease = 0, due = ?3 WHERE user_id = ?1 AND account_id = ?2", accountId, now() + LIST_EVERY + HOUR);
+	changes.add("UPDATE calendar_accounts SET ok = 0, lease = 0 WHERE user_id = ?1 AND account_id = ?2", accountId);
+	changes.add("UPDATE calendar_sources SET lease = 0, due = ?3 WHERE user_id = ?1 AND account_id = ?2", accountId, now() + LIST_EVERY + HOUR);
 	setError(changes, RECONNECT, "account_id = ?3", accountId);
 }
 
@@ -270,7 +270,7 @@ async function refreshCalendars(env: AppEnv, budget: Budget, account: AccountRow
 		budget.queries -= 2;
 		const [known, sources] = await Promise.all([
 			calendarRows(env, userId, true),
-			env.DB.prepare("SELECT calendar_id, remote_name, remote_color FROM sources WHERE user_id = ? AND account_id = ?").bind(userId, accountId).all<{ calendar_id: string; remote_name: string; remote_color: string }>(),
+			env.DB.prepare("SELECT calendar_id, remote_name, remote_color FROM calendar_sources WHERE user_id = ? AND account_id = ?").bind(userId, accountId).all<{ calendar_id: string; remote_name: string; remote_color: string }>(),
 		]);
 		const before = new Map(known.map((c) => [c.id, c]));
 		const last = new Map(sources.results.map((s) => [s.calendar_id, s]));
@@ -299,20 +299,20 @@ async function refreshCalendars(env: AppEnv, budget: Budget, account: AccountRow
 		removeCalendars(changes, at, "account_id = ?3 ->> '$.account' AND id NOT IN (SELECT value FROM json_each(?3, '$.ids'))", JSON.stringify({ account: accountId, ids: rows.map((r) => r.id) }));
 		changes.putForeignCalendars(rows);
 		changes.add(
-			`INSERT INTO sources (user_id, calendar_id, account_id, provider, remote_id, remote_name, remote_color, time_zone, mine)
+			`INSERT INTO calendar_sources (user_id, calendar_id, account_id, provider, remote_id, remote_name, remote_color, time_zone, mine)
 			 SELECT ?1, value ->> '$.id', ?3, ?4, value ->> '$.remoteId', value ->> '$.name', value ->> '$.color', value ->> '$.timeZone', value ->> '$.mine' FROM json_each(?2) WHERE true
 			 ON CONFLICT (user_id, calendar_id) DO UPDATE SET account_id = excluded.account_id, remote_name = excluded.remote_name, remote_color = excluded.remote_color, time_zone = excluded.time_zone, mine = excluded.mine`,
 			JSON.stringify(read),
 			accountId,
 			account.provider,
 		);
-		changes.add("UPDATE accounts SET lease = 0, failures = 0 WHERE user_id = ?1 AND account_id = ?2", accountId);
+		changes.add("UPDATE calendar_accounts SET lease = 0, failures = 0 WHERE user_id = ?1 AND account_id = ?2", accountId);
 		return await commit(changes, budget);
 	} catch (err) {
 		console.error("calendar list failed", userId, accountId, String(err));
 		const failed = new Changes(env, userId);
 		if (err instanceof ProviderError && err.status === 401) accountBroken(failed, accountId);
-		else failed.add("UPDATE accounts SET lease = 0, failures = failures + 1, due = ?3 WHERE user_id = ?1 AND account_id = ?2", accountId, at + backoff(account.failures));
+		else failed.add("UPDATE calendar_accounts SET lease = 0, failures = failures + 1, due = ?3 WHERE user_id = ?1 AND account_id = ?2", accountId, at + backoff(account.failures));
 		return commit(failed, budget);
 	}
 }
@@ -363,7 +363,7 @@ async function writePage(env: AppEnv, budget: Budget, source: SourceRow, page: P
 	if (removed.length) {
 		const ids = JSON.stringify(removed);
 		changes.clearEvents(at, "calendar_id = ?3 AND (remote_id IN (SELECT value FROM json_each(?4)) OR remote_series_id IN (SELECT value FROM json_each(?4)))", calendarId, ids);
-		if (source.provider === "microsoft") changes.add("DELETE FROM remote_series WHERE user_id = ?1 AND calendar_id = ?2 AND remote_id IN (SELECT value FROM json_each(?3))", calendarId, ids);
+		if (source.provider === "microsoft") changes.add("DELETE FROM calendar_remote_series WHERE user_id = ?1 AND calendar_id = ?2 AND remote_id IN (SELECT value FROM json_each(?3))", calendarId, ids);
 	}
 
 	const events = page.events.filter(inWindow);
@@ -378,7 +378,7 @@ async function writePage(env: AppEnv, budget: Budget, source: SourceRow, page: P
 		if (source.reading_full) {
 			// What a whole read didn't see isn't there any more, or has left the window.
 			changes.clearEvents(at, "calendar_id = ?3 AND run <> ?4", calendarId, source.run);
-			changes.add("DELETE FROM remote_series WHERE user_id = ?1 AND calendar_id = ?2 AND run <> ?3", calendarId, source.run);
+			changes.add("DELETE FROM calendar_remote_series WHERE user_id = ?1 AND calendar_id = ?2 AND run <> ?3", calendarId, source.run);
 			source.full_at = at;
 			source.reading_full = 0;
 		}
@@ -388,9 +388,9 @@ async function writePage(env: AppEnv, budget: Budget, source: SourceRow, page: P
 	if (source.failures) setError(changes, null, "id = ?3", calendarId);
 	source.failures = 0;
 	// The calendar may have gone while its page was on its way.
-	if (events.length) changes.clearEvents(at, "calendar_id = ?3 AND EXISTS (SELECT 1 FROM calendars c WHERE c.user_id = ?1 AND c.id = ?3 AND c.deleted = 1)", calendarId);
+	if (events.length) changes.clearEvents(at, "calendar_id = ?3 AND EXISTS (SELECT 1 FROM calendar_calendars c WHERE c.user_id = ?1 AND c.id = ?3 AND c.deleted = 1)", calendarId);
 
-	const progress = `UPDATE sources SET cursor = ?3, page = ?4, run = ?5, reading_full = ?6, window_from = ?7, window_to = ?8, full_at = ?9, missing_series = ?10, failures = 0, lease = ?11, due = ?12 WHERE user_id = ?1 AND calendar_id = ?2`;
+	const progress = `UPDATE calendar_sources SET cursor = ?3, page = ?4, run = ?5, reading_full = ?6, window_from = ?7, window_to = ?8, full_at = ?9, missing_series = ?10, failures = 0, lease = ?11, due = ?12 WHERE user_id = ?1 AND calendar_id = ?2`;
 	const goesOn = !done && budget.enoughAfter(changes.size);
 	const state = [calendarId, source.cursor, source.page, source.run, source.reading_full, source.window_from, source.window_to, source.full_at, source.missing_series, goesOn ? at + LEASE : 0, done ? at + (holidays ? HOLIDAYS_EVERY : POLL_EVERY) : at];
 	if (changes.size === 1) {
@@ -412,7 +412,7 @@ async function joinSeries(env: AppEnv, budget: Budget, source: SourceRow, found:
 	if (!ids.length) return new Map();
 	const { user_id: userId, calendar_id: calendarId } = source;
 	budget.queries--;
-	const { results } = await env.DB.prepare("SELECT remote_id, fields FROM remote_series WHERE user_id = ? AND calendar_id = ? AND remote_id IN (SELECT value FROM json_each(?))")
+	const { results } = await env.DB.prepare("SELECT remote_id, fields FROM calendar_remote_series WHERE user_id = ? AND calendar_id = ? AND remote_id IN (SELECT value FROM json_each(?))")
 		.bind(userId, calendarId, JSON.stringify(ids))
 		.all<{ remote_id: string; fields: string }>();
 	const stored = new Map(results.map((r) => [r.remote_id, r.fields]));
@@ -421,7 +421,7 @@ async function joinSeries(env: AppEnv, budget: Budget, source: SourceRow, found:
 	for (const s of found) series.set(s.remoteId, s.fields);
 	if (found.length) {
 		changes.add(
-			`INSERT INTO remote_series (user_id, calendar_id, remote_id, fields, run) SELECT ?1, ?2, value ->> '$.id', value ->> '$.fields', ?4 FROM json_each(?3) WHERE true
+			`INSERT INTO calendar_remote_series (user_id, calendar_id, remote_id, fields, run) SELECT ?1, ?2, value ->> '$.id', value ->> '$.fields', ?4 FROM json_each(?3) WHERE true
 			 ON CONFLICT (user_id, calendar_id, remote_id) DO UPDATE SET fields = excluded.fields, run = excluded.run`,
 			calendarId,
 			JSON.stringify(found.map((s) => ({ id: s.remoteId, fields: JSON.stringify(s.fields) }))),
@@ -473,8 +473,8 @@ async function fetchSeries(env: AppEnv, budget: Budget, source: SourceRow, call:
 	const { user_id: userId, calendar_id: calendarId } = source;
 	budget.queries--;
 	const { results } = await env.DB.prepare(
-		`SELECT DISTINCT remote_series_id AS id FROM events e WHERE user_id = ?1 AND calendar_id = ?2 AND deleted = 0 AND inherits > 0
-		 AND NOT EXISTS (SELECT 1 FROM remote_series s WHERE s.user_id = ?1 AND s.calendar_id = ?2 AND s.remote_id = e.remote_series_id) LIMIT 5`,
+		`SELECT DISTINCT remote_series_id AS id FROM calendar_events e WHERE user_id = ?1 AND calendar_id = ?2 AND deleted = 0 AND inherits > 0
+		 AND NOT EXISTS (SELECT 1 FROM calendar_remote_series s WHERE s.user_id = ?1 AND s.calendar_id = ?2 AND s.remote_id = e.remote_series_id) LIMIT 5`,
 	)
 		.bind(userId, calendarId)
 		.all<{ id: string }>();
@@ -491,7 +491,7 @@ async function fetchSeries(env: AppEnv, budget: Budget, source: SourceRow, call:
 	}
 	const changes = new Changes(env, userId);
 	await joinSeries(env, budget, source, found, [], changes, now());
-	if (results.length < 5 && found.length === results.length) changes.add("UPDATE sources SET missing_series = 0 WHERE user_id = ?1 AND calendar_id = ?2", calendarId);
+	if (results.length < 5 && found.length === results.length) changes.add("UPDATE calendar_sources SET missing_series = 0 WHERE user_id = ?1 AND calendar_id = ?2", calendarId);
 	return commit(changes, budget);
 }
 
@@ -504,7 +504,7 @@ async function sourceFailed(env: AppEnv, budget: Budget, source: SourceRow, err:
 	const failures = source.failures + 1;
 	const { status, fromMail, message } = err instanceof ProviderError ? err : { status: 0, fromMail: true, message: String(err) };
 	const wait = (due: number, reset = false) =>
-		changes.add(`UPDATE sources SET failures = ?3, lease = 0, due = ?4 ${reset ? ", cursor = NULL, page = NULL, reading_full = 0" : ""} WHERE user_id = ?1 AND calendar_id = ?2`, calendarId, failures, due);
+		changes.add(`UPDATE calendar_sources SET failures = ?3, lease = 0, due = ?4 ${reset ? ", cursor = NULL, page = NULL, reading_full = 0" : ""} WHERE user_id = ?1 AND calendar_id = ?2`, calendarId, failures, due);
 
 	if (status === 401) {
 		accountBroken(changes, source.account_id);
@@ -515,8 +515,8 @@ async function sourceFailed(env: AppEnv, budget: Budget, source: SourceRow, err:
 		wait(at + backoff(source.failures));
 		const passing = status === 0 || status === 429 || status >= 500 || /limit|quota/i.test(message);
 		// The account or the calendar may be gone: the lists will tell.
-		if (fromMail && (status === 403 || status === 404)) changes.add("UPDATE settings SET accounts_due = 0 WHERE user_id = ?1");
-		else if (status === 404) changes.add("UPDATE accounts SET due = 0 WHERE user_id = ?1 AND account_id = ?2", source.account_id);
+		if (fromMail && (status === 403 || status === 404)) changes.add("UPDATE calendar_settings SET accounts_due = 0 WHERE user_id = ?1");
+		else if (status === 404) changes.add("UPDATE calendar_accounts SET due = 0 WHERE user_id = ?1 AND account_id = ?2", source.account_id);
 		else if (!passing) setError(changes, `${provider} doesn't let this calendar be read (${status})`, "id = ?3", calendarId);
 		else if (failures >= SHOW_AFTER) setError(changes, `${provider} could not be reached; it will be tried again`, "id = ?3", calendarId);
 	}

@@ -1,0 +1,38 @@
+{
+	"name": "@coco/server",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "node scripts/files.mjs",
+		"deploy": "node scripts/deploy.mjs",
+		"dev": "wrangler dev --ip 0.0.0.0",
+		"typecheck": "node scripts/files.mjs && tsc --noEmit && tsc --noEmit -p test",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@coco/ai-sdk": "*",
+		"@coco/ai-worker": "*",
+		"@coco/auth-sdk": "*",
+		"@coco/auth-worker": "*",
+		"@coco/birthday-worker": "*",
+		"@coco/calendar-worker": "*",
+		"@coco/dialer-worker": "*",
+		"@coco/jobs-worker": "*",
+		"@coco/live": "*",
+		"@coco/mail-worker": "*",
+		"@coco/messenger-worker": "*",
+		"@coco/pills-worker": "*",
+		"@coco/push": "*",
+		"@coco/push-worker": "*",
+		"@coco/web-ui": "*",
+		"@coco/worker-kit": "*",
+		"hono": "^5.0.3"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "^1.12.1",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.175.0"
+	}
+}

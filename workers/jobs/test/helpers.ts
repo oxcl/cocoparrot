@@ -67,7 +67,7 @@ const agents = new Map<string, Agent>();
 export async function given(key: string, id: string): Promise<any> {
 	const [e, by] = [env as unknown as AppEnv, agents.get(key)!];
 	await hold(e, by, [id]);
-	const row = (await e.DB.prepare(`${SELECT_WORK} WHERE work.id = ?`).bind(id).first<WorkRow>())!;
+	const row = (await e.DB.prepare(`${SELECT_WORK} WHERE jobs_work.id = ?`).bind(id).first<WorkRow>())!;
 	expect({ status: row.status, agent: row.agent_id }).toEqual({ status: "claimed", agent: by.id });
 	const { work, ...rest } = await handOut(e, by, [row]);
 	return { ...rest, ...(work as object[])[0] };
@@ -91,16 +91,16 @@ export const job = async (over: Record<string, unknown> = {}) => (await ok(signI
 
 /** The open or last work of a kind for a job (research: for its company). */
 export async function workFor(kind: string, jobId: string): Promise<{ id: string; status: string; attempts: number; claim: string | null }> {
-	const row = await env.DB.prepare("SELECT id, status, attempts, claim FROM work WHERE kind = ?1 AND (job_id = ?2 OR company_id = (SELECT company_id FROM jobs WHERE id = ?2)) ORDER BY created_at DESC, rowid DESC").bind(kind, jobId).first();
+	const row = await env.DB.prepare("SELECT id, status, attempts, claim FROM jobs_work WHERE kind = ?1 AND (job_id = ?2 OR company_id = (SELECT company_id FROM jobs_jobs WHERE id = ?2)) ORDER BY created_at DESC, rowid DESC").bind(kind, jobId).first();
 	expect(row, `${kind} work for ${jobId}`).not.toBeNull();
 	return row as { id: string; status: string; attempts: number; claim: string | null };
 }
 
 /** Marks the company of the job as researched, `days` ago, with this many contacts. */
 export async function researched(jobId: string, days = 1, contacts = 0): Promise<void> {
-	const { company_id } = (await env.DB.prepare("SELECT company_id FROM jobs WHERE id = ?").bind(jobId).first<{ company_id: string }>())!;
-	await env.DB.prepare("UPDATE companies SET research = '{\"product\":\"Maps\"}', researched_at = ? WHERE id = ?").bind(Date.now() - days * 86_400_000, company_id).run();
-	for (let i = 0; i < contacts; i++) await env.DB.prepare("INSERT INTO contacts (id, company_id, name, role, link, facts, matching) VALUES (?, ?, 'A. Example', 'Lead', 'https://example.com', 'f', 'm')").bind(uuid(), company_id).run();
+	const { company_id } = (await env.DB.prepare("SELECT company_id FROM jobs_jobs WHERE id = ?").bind(jobId).first<{ company_id: string }>())!;
+	await env.DB.prepare("UPDATE jobs_companies SET research = '{\"product\":\"Maps\"}', researched_at = ? WHERE id = ?").bind(Date.now() - days * 86_400_000, company_id).run();
+	for (let i = 0; i < contacts; i++) await env.DB.prepare("INSERT INTO jobs_contacts (id, company_id, name, role, link, facts, matching) VALUES (?, ?, 'A. Example', 'Lead', 'https://example.com', 'f', 'm')").bind(uuid(), company_id).run();
 }
 
 /** An application as Write starts it: an approved job, an entry with material and a bullet by the owner, and an agent that writes. */
@@ -141,7 +141,7 @@ export const undo = (id: number) => call<{ activity: Activity; error?: string }>
 /** An open run of the agent. */
 export async function run(agentId: string, closed = false): Promise<string> {
 	const id = uuid();
-	await env.DB.prepare("INSERT INTO runs (id, agent_id, key, purpose, opened_at, closed_at) VALUES (?, ?, ?, 'test', 1, ?)").bind(id, agentId, id, closed ? 2 : null).run();
+	await env.DB.prepare("INSERT INTO jobs_runs (id, agent_id, key, purpose, opened_at, closed_at) VALUES (?, ?, ?, 'test', 1, ?)").bind(id, agentId, id, closed ? 2 : null).run();
 	return id;
 }
 

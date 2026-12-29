@@ -116,7 +116,7 @@ mcp.use("*", bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json({ erro
 // The 401 says where to sign in (src/oauth.ts).
 const keyOnly = cocoAuth({ app: APP });
 mcp.use("*", async (c, next) => {
-	const refuse = () => c.json({ error: "unauthenticated" }, 401, { "WWW-Authenticate": `Bearer resource_metadata="${new URL(CHALLENGE_PATH, c.req.url)}"` });
+	const refuse = () => c.json({ error: "unauthenticated" }, 401, { "WWW-Authenticate": `Bearer resource_metadata="${c.env.BASE_URL}${CHALLENGE_PATH}"` });
 	if (!/^Bearer\s+\S+\s*$/i.test(c.req.header("Authorization") ?? "")) return refuse();
 	const res = await keyOnly(c as Context, next);
 	return res?.status === 401 ? refuse() : res;

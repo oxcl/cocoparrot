@@ -72,8 +72,8 @@ export const isPlainAddress = (s: string) => s.length <= 254 && /^[a-z0-9.!#$%&'
 
 async function loadMe(env: Env, accountId: number, msgId: string): Promise<Me | null> {
 	const row = await env.DB.prepare(
-		`SELECT a.email, a.provider, al.address FROM accounts a LEFT JOIN messages m ON m.account_id=a.id AND m.id=?
-		 LEFT JOIN aliases al ON al.account_id=a.id AND al.address=m.to_addr WHERE a.id=?`,
+		`SELECT a.email, a.provider, al.address FROM mail_accounts a LEFT JOIN mail_messages m ON m.account_id=a.id AND m.id=?
+		 LEFT JOIN mail_aliases al ON al.account_id=a.id AND al.address=m.to_addr WHERE a.id=?`,
 	).bind(msgId, accountId).first<{ email: string; provider: string; address: string | null }>();
 	return row && { accountId, accountEmail: row.email, address: row.provider === "domain" ? (row.address ?? "") : row.email, google: row.provider === "google" };
 }

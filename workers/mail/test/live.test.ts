@@ -15,7 +15,7 @@ const call = async (path: string, body?: unknown) => {
 	return res.json<any>();
 };
 const store = (account: number, id: string, labels: string[], date = 1000, tier: string | null = null) =>
-	env.DB.prepare("INSERT INTO messages (account_id,id,thread_id,internal_date,snippet,labels,unread,tier) VALUES (?,?,?,?,'s',?,?,?)").bind(account, id, id, date, JSON.stringify(labels), labels.includes("UNREAD") ? 1 : 0, tier);
+	env.DB.prepare("INSERT INTO mail_messages (account_id,id,thread_id,internal_date,snippet,labels,unread,tier) VALUES (?,?,?,?,'s',?,?,?)").bind(account, id, id, date, JSON.stringify(labels), labels.includes("UNREAD") ? 1 : 0, tier);
 
 const open: WebSocket[] = [];
 async function screen() {
@@ -30,14 +30,14 @@ const changed = (accountId: number) => ({ type: "mailbox", accountId });
 
 beforeAll(async () => {
 	await env.DB.batch([
-		env.DB.prepare("INSERT INTO accounts (id,email,refresh_token_enc,provider,tier) VALUES (?,'live.test','-','domain','important')").bind(DOMAIN),
-		env.DB.prepare("INSERT INTO accounts (id,email,refresh_token_enc,provider,tier,history_id) VALUES (?,'live@gmail.test',?,'google','normal','1')").bind(GMAIL, await encryptString(env.TOKEN_ENC_KEY, "refresh")),
+		env.DB.prepare("INSERT INTO mail_accounts (id,email,refresh_token_enc,provider,tier) VALUES (?,'live.test','-','domain','important')").bind(DOMAIN),
+		env.DB.prepare("INSERT INTO mail_accounts (id,email,refresh_token_enc,provider,tier,history_id) VALUES (?,'live@gmail.test',?,'google','normal','1')").bind(GMAIL, await encryptString(env.TOKEN_ENC_KEY, "refresh")),
 	]);
 });
 afterEach(async () => {
 	vi.restoreAllMocks();
 	for (const ws of open.splice(0)) ws.close();
-	await env.DB.prepare("DELETE FROM messages").run();
+	await env.DB.prepare("DELETE FROM mail_messages").run();
 });
 
 describe("live events", () => {
@@ -82,7 +82,7 @@ describe("live events", () => {
 		await call(`/api/messages/${GMAIL}/g1/seen`, { seen: true });
 		await web.told(changed(GMAIL));
 		expect(asked.some((p) => p.endsWith("/history"))).toBe(false);
-		expect(await env.DB.prepare("SELECT labels, unread FROM messages WHERE id='g1'").first()).toEqual({ labels: '["INBOX","STARRED"]', unread: 0 });
+		expect(await env.DB.prepare("SELECT labels, unread FROM mail_messages WHERE id='g1'").first()).toEqual({ labels: '["INBOX","STARRED"]', unread: 0 });
 		expect(await call(`/api/accounts/${GMAIL}/sync`, {})).toEqual({ changed: 0, deleted: 0 });
 	});
 });
@@ -97,17 +97,17 @@ describe("the counts", () => {
 		for (let i = 0; i < 300; i++) {
 			const account = pick(2) ? DOMAIN : GMAIL, id = `r${pick(40)}`, labels = some();
 			const what = pick(4);
-			if (what === 0) st.push(env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(account, id));
-			else if (what === 1) st.push(env.DB.prepare("UPDATE messages SET tier=? WHERE account_id=? AND id=?").bind(TIERS[pick(3)], account, id));
+			if (what === 0) st.push(env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id=?").bind(account, id));
+			else if (what === 1) st.push(env.DB.prepare("UPDATE mail_messages SET tier=? WHERE account_id=? AND id=?").bind(TIERS[pick(3)], account, id));
 			else st.push(env.DB.prepare(
-				`INSERT INTO messages (account_id,id,thread_id,internal_date,labels,unread) VALUES (?,?,?,1,?,?)
+				`INSERT INTO mail_messages (account_id,id,thread_id,internal_date,labels,unread) VALUES (?,?,?,1,?,?)
 				 ON CONFLICT(account_id,id) DO UPDATE SET labels=excluded.labels, unread=excluded.unread`).bind(account, id, id, JSON.stringify(labels), labels.includes("UNREAD") ? 1 : 0));
 		}
 		await env.DB.batch(st);
-		const { results: kept } = await env.DB.prepare("SELECT * FROM unread_counts WHERE inbox OR starred OR anywhere ORDER BY account_id, tier").all();
+		const { results: kept } = await env.DB.prepare("SELECT * FROM mail_unread_counts WHERE inbox OR starred OR anywhere ORDER BY account_id, tier").all();
 		const { results: counted } = await env.DB.prepare(
 			`SELECT * FROM (SELECT account_id, COALESCE(tier,'') AS tier, SUM(labels LIKE '%"INBOX"%') AS inbox, SUM(labels LIKE '%"STARRED"%') AS starred,
-			   SUM(labels NOT LIKE '%"SPAM"%' AND labels NOT LIKE '%"TRASH"%') AS anywhere FROM messages WHERE unread=1 GROUP BY 1, 2) WHERE inbox OR starred OR anywhere ORDER BY account_id, tier`).all();
+			   SUM(labels NOT LIKE '%"SPAM"%' AND labels NOT LIKE '%"TRASH"%') AS anywhere FROM mail_messages WHERE unread=1 GROUP BY 1, 2) WHERE inbox OR starred OR anywhere ORDER BY account_id, tier`).all();
 		expect(counted.length).toBeGreaterThan(3);
 		expect(kept).toEqual(counted);
 	});

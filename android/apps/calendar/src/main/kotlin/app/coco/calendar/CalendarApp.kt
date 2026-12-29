@@ -137,7 +137,7 @@ class CalendarApp : Application() {
     CocoPush.init(this, CalendarPush, own = pushTransports(account), safeMode = safeMode)
     SyncWorker.schedulePeriodic(this)
 
-    CloudSync.init(this, account, APP_ID).check()
+    CloudSync.init(this, account).check()
     scope.launch {
       repo.begin()
       account.state.collect {

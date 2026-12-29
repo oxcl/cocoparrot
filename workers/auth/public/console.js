@@ -36,7 +36,7 @@ async function raw(method, path, body, token) {
 }
 
 async function refresh() {
-	refreshing ??= raw("POST", "/v1/token", { refreshToken: tokens.refreshToken })
+	refreshing ??= raw("POST", "v1/token", { refreshToken: tokens.refreshToken })
 		.then((t) => (tokens = { accessToken: t.accessToken, refreshToken: t.refreshToken }))
 		.finally(() => (refreshing = null));
 	return refreshing;
@@ -116,7 +116,7 @@ function renderLogin(error) {
 				class: "stack",
 				onsubmit: guard(async (ev) => {
 					const f = ev.target;
-					const r = await raw("POST", "/v1/login", { username: field(f, "username"), password: field(f, "password"), app: APP, client: CLIENT });
+					const r = await raw("POST", "v1/login", { username: field(f, "username"), password: field(f, "password"), app: APP, client: CLIENT });
 					if (r.mfaRequired) return renderMfa(r.mfaToken);
 					await signedIn(r);
 				}),
@@ -145,9 +145,9 @@ function renderSetup(setupToken) {
 					const username = field(f, "username").trim().toLowerCase();
 					const pw = field(f, "password");
 					if (pw !== field(f, "confirm")) throw new Error("The two passwords differ.");
-					await raw("POST", "/v1/setup", { setupToken, username, password: pw });
+					await raw("POST", "v1/setup", { setupToken, username, password: pw });
 					history.replaceState(null, "", location.pathname);
-					const r = await raw("POST", "/v1/login", { username, password: pw, app: APP, client: CLIENT });
+					const r = await raw("POST", "v1/login", { username, password: pw, app: APP, client: CLIENT });
 					if (r.mfaRequired) return renderMfa(r.mfaToken);
 					section = "mfa";
 					await signedIn(r);
@@ -170,7 +170,7 @@ function renderMfa(mfaToken) {
 			{
 				class: "stack",
 				onsubmit: guard(async (ev) => {
-					await signedIn(await raw("POST", "/v1/login/mfa", { mfaToken, code: field(ev.target, "code") }));
+					await signedIn(await raw("POST", "v1/login/mfa", { mfaToken, code: field(ev.target, "code") }));
 				}),
 			},
 			labelled("Code", input("code", { autocomplete: "one-time-code", autofocus: true })),
@@ -186,7 +186,7 @@ async function signedIn(r) {
 
 const signOut = guard(async () => {
 	try {
-		if (tokens) await raw("POST", "/v1/logout", { refreshToken: tokens.refreshToken });
+		if (tokens) await raw("POST", "v1/logout", { refreshToken: tokens.refreshToken });
 	} finally {
 		signedOut();
 		coco.toast("Signed out.");
@@ -207,7 +207,7 @@ let section = "account";
 
 /** Draws the open section with fresh data; `notice` (a new key or password) stands at its top. */
 async function render(notice) {
-	me = await api("GET", "/v1/me");
+	me = await api("GET", "v1/me");
 	const cards = await SECTIONS[section].draw();
 	const navItem = (label, icon, attrs) => h("button", { type: "button", class: "nav-item", ...attrs }, coco.icon(icon), h("span", {}, label));
 	const nav = Object.entries(SECTIONS)
@@ -276,7 +276,7 @@ function accountSection() {
 			onsubmit: guard(async (ev) => {
 				const f = ev.target;
 				if (field(f, "newPassword") !== field(f, "repeat")) throw new Error("The new passwords don't match.");
-				await api("POST", "/v1/password", { currentPassword: field(f, "currentPassword"), newPassword: field(f, "newPassword") });
+				await api("POST", "v1/password", { currentPassword: field(f, "currentPassword"), newPassword: field(f, "newPassword") });
 				await render();
 				coco.toast("Password changed. Your other sessions were signed out.");
 			}),
@@ -300,7 +300,7 @@ function mfaSection() {
 				{
 					class: "stack divided",
 					onsubmit: guard(async (ev) => {
-						await api("POST", "/v1/mfa/totp/disable", { password: field(ev.target, "password"), code: field(ev.target, "code") });
+						await api("POST", "v1/mfa/totp/disable", { password: field(ev.target, "password"), code: field(ev.target, "code") });
 						await render();
 						coco.toast("Two-step verification is off.");
 					}),
@@ -320,13 +320,13 @@ function mfaSection() {
 }
 
 async function mfaSetup(sec) {
-	const s = await api("POST", "/v1/mfa/totp/setup");
+	const s = await api("POST", "v1/mfa/totp/setup");
 	const form = h(
 		"form",
 		{
 			class: "stack",
 			onsubmit: guard(async (ev) => {
-				const r = await api("POST", "/v1/mfa/totp/confirm", { code: field(ev.target, "code") });
+				const r = await api("POST", "v1/mfa/totp/confirm", { code: field(ev.target, "code") });
 				sec.replaceChildren(
 					h("h2", {}, "Two-step verification is on"),
 					h(
@@ -349,7 +349,7 @@ async function mfaSetup(sec) {
 }
 
 async function sessionsSection() {
-	const { sessions } = await api("GET", "/v1/sessions");
+	const { sessions } = await api("GET", "v1/sessions");
 	return card(
 		null,
 		sessions.map((s) =>
@@ -360,7 +360,7 @@ async function sessionsSection() {
 				button("Sign out", {
 					class: "btn danger",
 					onclick: guard(async () => {
-						await api("DELETE", `/v1/sessions/${encodeURIComponent(s.id)}`);
+						await api("DELETE", `v1/sessions/${encodeURIComponent(s.id)}`);
 						if (s.current) signedOut();
 						else await render();
 						coco.toast(s.current ? "Signed out." : `${s.clientName} is signed out.`);
@@ -373,7 +373,7 @@ async function sessionsSection() {
 
 async function keysSection() {
 	const isOwner = me.user.kind === "owner";
-	const [{ keys }, users] = await Promise.all([api("GET", "/v1/keys"), isOwner ? api("GET", "/v1/users").then((r) => r.users) : [me.user]]);
+	const [{ keys }, users] = await Promise.all([api("GET", "v1/keys"), isOwner ? api("GET", "v1/users").then((r) => r.users) : [me.user]]);
 	const nameOf = new Map(users.map((u) => [u.id, u.username]));
 	const owner = (k) => nameOf.get(k.userId) ?? `#${k.userId}`;
 	const rows = keys.map((k) =>
@@ -386,7 +386,7 @@ async function keysSection() {
 						class: "btn danger",
 						onclick: guard(async () => {
 							if (!(await coco.confirm(`Revoke the key ${k.name}? Whatever uses it stops working at once.`, "Revoke"))) return;
-							await api("DELETE", `/v1/keys/${k.id}`);
+							await api("DELETE", `v1/keys/${k.id}`);
 							await render();
 						}),
 					}),
@@ -400,7 +400,7 @@ async function keysSection() {
 				const f = ev.target;
 				const body = { name: field(f, "name") };
 				if (isOwner) body.userId = Number(field(f, "userId"));
-				const k = await api("POST", "/v1/keys", body);
+				const k = await api("POST", "v1/keys", body);
 				await render(once(`The new key ${body.name} for ${owner(k)}. It is not shown again.`, k.key));
 			}),
 		},
@@ -432,7 +432,7 @@ async function keysSection() {
 }
 
 async function usersSection() {
-	const { users } = await api("GET", "/v1/users");
+	const { users } = await api("GET", "v1/users");
 	const allApps = users.find((u) => u.kind === "owner")?.apps ?? [];
 	const appChecks = (selected) =>
 		h("div", { class: "actions apps" }, allApps.map((a) => h("label", { class: "check" }, h("input", { type: "checkbox", value: a, checked: selected.includes(a) }), a)));
@@ -452,7 +452,7 @@ async function usersSection() {
 					{ class: "actions" },
 					button("Save apps", {
 						onclick: guard(async () => {
-							await api("PATCH", `/v1/users/${u.id}`, { apps: checked(apps) });
+							await api("PATCH", `v1/users/${u.id}`, { apps: checked(apps) });
 							await render();
 							coco.toast(`Apps saved for ${u.username}.`);
 						}),
@@ -466,7 +466,7 @@ async function usersSection() {
 										action: "Set password",
 									});
 									if (!data) return;
-									await api("PATCH", `/v1/users/${u.id}`, { password: data.get("password") });
+									await api("PATCH", `v1/users/${u.id}`, { password: data.get("password") });
 									coco.toast(`Password set for ${u.username}.`);
 								}),
 							})
@@ -475,7 +475,7 @@ async function usersSection() {
 						class: u.disabled ? "btn" : "btn danger",
 						onclick: guard(async () => {
 							if (!u.disabled && !(await coco.confirm(`Disable ${u.username}? Their sessions and API keys are revoked.`, "Disable"))) return;
-							await api("PATCH", `/v1/users/${u.id}`, { disabled: !u.disabled });
+							await api("PATCH", `v1/users/${u.id}`, { disabled: !u.disabled });
 							await render();
 						}),
 					}),
@@ -493,7 +493,7 @@ async function usersSection() {
 				const body = { username: field(f, "username"), kind: field(f, "kind"), apps: checked(createApps) };
 				const pw = field(f, "password");
 				if (pw) body.password = pw;
-				const r = await api("POST", "/v1/users", body);
+				const r = await api("POST", "v1/users", body);
 				await render(r.password ? once(`Password for ${r.user.username}. Share it safely; it is not shown again.`, r.password) : null);
 				if (!r.password) coco.toast(`Created ${r.user.username}.`);
 			}),

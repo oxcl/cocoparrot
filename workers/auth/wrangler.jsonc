@@ -1,5 +1,7 @@
 {
 	"$schema": "../../node_modules/wrangler/config-schema.json",
+	// Only a part of the one server now (workers/coco), and here for its tests: with no account it can never be deployed over a live one.
+	"account_id": "00000000000000000000000000000000",
 	"name": "coco-auth",
 	// What an app set (its mark, the AI choice) stays (docs/OPEN.md §2).
 	"keep_vars": true,
@@ -30,7 +32,7 @@
 			"database_name": "coco-auth",
 			// PLACEHOLDER: create the database with `npx wrangler d1 create coco-auth` and paste its id here.
 			"database_id": "8d89fbf9-ffb4-4d45-8128-2765710cb67f",
-			"migrations_dir": "migrations",
+			"migrations_dir": "../coco/migrations",
 		},
 	],
 	// Secrets (`npx wrangler secret put NAME`; local dev reads .dev.vars, see .dev.vars.example).

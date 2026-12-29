@@ -1,0 +1,23 @@
+{
+	"hosts": {
+		"cloud.cocoparrot.com": "cloud",
+		"auth.cocoparrot.com": "auth",
+		"push.cocoparrot.com": "push",
+		"mail.cocoparrot.com": "mail",
+		"messenger.cocoparrot.com": "messenger",
+		"sms.cocoparrot.com": "messenger",
+		"jobs.cocoparrot.com": "jobs",
+		"calendar.cocoparrot.com": "calendar",
+		"birthday.cocoparrot.com": "birthday",
+		"pills.cocoparrot.com": "pills",
+		"dialer.cocoparrot.com": "dialer"
+	},
+	"address": "coco.cocoparrot.com",
+	"database_id": "cd63409e-4521-4522-8557-4231786b13bd",
+	"r2_buckets": [
+		{ "binding": "JOBS_FILES", "bucket_name": "coco-jobs" },
+		{ "binding": "MAIL_IMAGES", "bucket_name": "cocomail-images" }
+	],
+	"queues": { "consumers": [{ "queue": "cocomail-email-events", "max_batch_size": 10, "max_batch_timeout": 5 }] },
+	"send_email": [{ "name": "EMAIL" }]
+}

@@ -38,9 +38,9 @@ describe("app codes", () => {
 	it("end when the first sign-in would have", async () => {
 		const first = await signIn();
 		const until = Date.now() + 86_400_000;
-		await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?").bind(until, first.session.id).run();
+		await env.DB.prepare("UPDATE auth_sessions SET expires_at = ? WHERE id = ?").bind(until, first.session.id).run();
 		const second = await use((await ask(first.refreshToken)).json.code);
-		const row = await env.DB.prepare("SELECT expires_at FROM sessions WHERE id = ?").bind(second.json.session.id).first<{ expires_at: number }>();
+		const row = await env.DB.prepare("SELECT expires_at FROM auth_sessions WHERE id = ?").bind(second.json.session.id).first<{ expires_at: number }>();
 		expect(row!.expires_at).toBe(until);
 	});
 
@@ -58,7 +58,7 @@ describe("app codes", () => {
 		const first = await signIn();
 		await call("POST", "/v1/token", { body: { refreshToken: first.refreshToken } });
 		expect((await ask(first.refreshToken)).json.error).toBe("refresh_superseded");
-		await env.DB.prepare("UPDATE sessions SET rotated_at = rotated_at - 60000 WHERE id = ?").bind(first.session.id).run();
+		await env.DB.prepare("UPDATE auth_sessions SET rotated_at = rotated_at - 60000 WHERE id = ?").bind(first.session.id).run();
 		expect((await ask(first.refreshToken)).json.error).toBe("invalid_grant");
 		expect((await call("GET", "/v1/me", { token: first.accessToken })).status).toBe(401);
 	});
@@ -70,7 +70,7 @@ describe("app codes", () => {
 		expect((await use(wrongApp)).json.error).toBe("code_expired");
 
 		const late = (await ask(first.refreshToken)).json.code;
-		await env.DB.prepare("UPDATE app_codes SET expires_at = ?").bind(Date.now() - 1).run();
+		await env.DB.prepare("UPDATE auth_app_codes SET expires_at = ?").bind(Date.now() - 1).run();
 		expect((await use(late)).json.error).toBe("code_expired");
 
 		const ended = (await ask(first.refreshToken)).json.code;

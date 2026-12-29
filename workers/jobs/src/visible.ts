@@ -3,10 +3,10 @@
 import { isOwner, type Caller } from "./caller";
 
 /** SQL: there is an entry with the id `expr`. */
-export const entryExists = (expr = "?"): string => `EXISTS (SELECT 1 FROM entries e WHERE e.id = ${expr} AND e.deleted_at IS NULL)`;
+export const entryExists = (expr = "?"): string => `EXISTS (SELECT 1 FROM jobs_entries e WHERE e.id = ${expr} AND e.deleted_at IS NULL)`;
 
 /** SQL: this row of `material`, `bullets` or `documents` is there: it goes with its entry, or it is general. */
-export const partExists = (table: "material" | "bullets" | "documents"): string => `${table}.deleted_at IS NULL AND (${table}.entry_id IS NULL OR ${entryExists(`${table}.entry_id`)})`;
+export const partExists = (table: "jobs_material" | "jobs_bullets" | "jobs_documents"): string => `${table}.deleted_at IS NULL AND (${table}.entry_id IS NULL OR ${entryExists(`${table}.entry_id`)})`;
 
 /** Fields of an entry's data that no agent sees or sets. */
 export const OWNER_ONLY_DATA = ["reference"] as const;

@@ -121,7 +121,7 @@ describe("a CV without its file", () => {
 		expect(await a.get()).toMatchObject({ status: "ready", cv: { pdfLater: null } });
 
 		// A change whose request broke off before the file was made: the next minute makes it.
-		await env.DB.prepare("UPDATE bullets SET text = 'Other words' WHERE id = ?").bind(a.bullet.id).run();
+		await env.DB.prepare("UPDATE jobs_bullets SET text = 'Other words' WHERE id = ?").bind(a.bullet.id).run();
 		expect(await a.get()).toMatchObject({ cv: { pdf: null, pdfLater: { soon: true, says: expect.stringContaining("being made") } } });
 		expect((await a.item("submit")).data.pdfLater).toMatchObject({ soon: true });
 		await everyMinute(env as unknown as AppEnv, 60_000);

@@ -24,8 +24,8 @@ const NOT_PUBLIC = ["users", "reference"];
 /** The CVs of applications that are ready or were sent: each has a page that only who has its address finds. */
 async function applications(env: AppEnv) {
 	const { results } = await env.DB.prepare(
-		`SELECT ${SELECTION_COLUMNS}, names.name, ${emailOf("names.job_id = cvs.job_id")} AS email, COALESCE(companies.name, '') AS company, jobs.title, jobs.submitted_at
-		 FROM cvs JOIN names ON names.job_id = cvs.job_id JOIN jobs ON jobs.id = cvs.job_id LEFT JOIN companies ON companies.id = jobs.company_id WHERE jobs.deleted_at IS NULL AND (jobs.status = 'ready' OR jobs.submitted_at IS NOT NULL) ORDER BY names.name`,
+		`SELECT ${SELECTION_COLUMNS}, jobs_names.name, ${emailOf("jobs_names.job_id = jobs_cvs.job_id")} AS email, COALESCE(jobs_companies.name, '') AS company, jobs_jobs.title, jobs_jobs.submitted_at
+		 FROM jobs_cvs JOIN jobs_names ON jobs_names.job_id = jobs_cvs.job_id JOIN jobs_jobs ON jobs_jobs.id = jobs_cvs.job_id LEFT JOIN jobs_companies ON jobs_companies.id = jobs_jobs.company_id WHERE jobs_jobs.deleted_at IS NULL AND (jobs_jobs.status = 'ready' OR jobs_jobs.submitted_at IS NOT NULL) ORDER BY jobs_names.name`,
 	).all<SelectionRow & { name: string; email: string; company: string; title: string; submitted_at: number | null }>();
 	return results.map((r) => ({
 		// `application` is for the owner's dashboard; the website never shows it on the page.
@@ -70,7 +70,7 @@ async function publicProfile(env: AppEnv): Promise<object | null> {
 	return { name: basics.name, location: basics.location, links: basics.links, languages: basics.languages.map(({ language, level }) => ({ language, level })), pages };
 }
 
-const read = (env: AppEnv) => env.DB.prepare("SELECT url, secret, sent_hash, sent_at, problem, changed, sent_as_of FROM website_hook WHERE id = 1").first<{ url: string; secret: string; sent_hash: string | null; sent_at: number | null; problem: string | null; changed: number; sent_as_of: number }>();
+const read = (env: AppEnv) => env.DB.prepare("SELECT url, secret, sent_hash, sent_at, problem, changed, sent_as_of FROM jobs_website_hook WHERE id = 1").first<{ url: string; secret: string; sent_hash: string | null; sent_at: number | null; problem: string | null; changed: number; sent_as_of: number }>();
 
 export async function getWebsiteHook(env: AppEnv): Promise<WebsiteHook> {
 	const row = await read(env);
@@ -82,11 +82,11 @@ export async function setWebsiteHook(env: AppEnv, body: Record<string, unknown>)
 	const to = text(body.url, "url", 2000) && url(body.url, "url");
 	if (to && !to.startsWith("https://")) throw new HttpError(400, "The address must begin with https://");
 	const change = to
-		? env.DB.prepare("INSERT INTO website_hook (id, url, secret) VALUES (1, ?1, ?2) ON CONFLICT (id) DO UPDATE SET url = ?1, sent_hash = NULL, sent_at = NULL, problem = NULL, sent_as_of = 0 WHERE url <> ?1")
+		? env.DB.prepare("INSERT INTO jobs_website_hook (id, url, secret) VALUES (1, ?1, ?2) ON CONFLICT (id) DO UPDATE SET url = ?1, sent_hash = NULL, sent_at = NULL, problem = NULL, sent_as_of = 0 WHERE url <> ?1")
 				.bind(to, randomToken(32))
-		: env.DB.prepare("DELETE FROM website_hook");
+		: env.DB.prepare("DELETE FROM jobs_website_hook");
 	// CVs link to their own page only while there is one: those that aren't sent are made anew (the others aren't looked at).
-	await env.DB.batch([change, env.DB.prepare("UPDATE cvs SET printed = printed + 1, touched = touched + 1")]);
+	await env.DB.batch([change, env.DB.prepare("UPDATE jobs_cvs SET printed = printed + 1, touched = touched + 1")]);
 	return getWebsiteHook(env);
 }
 
@@ -115,20 +115,20 @@ export async function tellWebsite(env: AppEnv, anyway = false): Promise<void> {
 	if (!hook || (hook.sent_as_of === hook.changed && !anyway)) return;
 	const profile = await publicProfile(env);
 	if (!profile) {
-		await env.DB.prepare("UPDATE website_hook SET problem = ? WHERE url = ?").bind("Your general resume is empty, and it is the main page", hook.url).run();
+		await env.DB.prepare("UPDATE jobs_website_hook SET problem = ? WHERE url = ?").bind("Your general resume is empty, and it is the main page", hook.url).run();
 		return;
 	}
 	const body = JSON.stringify({ event: "profile", version: 3, profile });
 	const hash = await sha256Hex(body);
 	if (hash === hook.sent_hash && !anyway) {
-		await env.DB.prepare("UPDATE website_hook SET sent_as_of = ? WHERE url = ?").bind(hook.changed, hook.url).run();
+		await env.DB.prepare("UPDATE jobs_website_hook SET sent_as_of = ? WHERE url = ?").bind(hook.changed, hook.url).run();
 		return;
 	}
 	const problem = await post(hook.url, hook.secret, body);
 	// Unless the address became another one meanwhile.
 	await (problem
-		? env.DB.prepare("UPDATE website_hook SET problem = ? WHERE url = ?").bind(problem, hook.url)
-		: env.DB.prepare("UPDATE website_hook SET problem = NULL, sent_hash = ?, sent_at = ?, sent_as_of = ? WHERE url = ?").bind(hash, now(), hook.changed, hook.url)
+		? env.DB.prepare("UPDATE jobs_website_hook SET problem = ? WHERE url = ?").bind(problem, hook.url)
+		: env.DB.prepare("UPDATE jobs_website_hook SET problem = NULL, sent_hash = ?, sent_at = ?, sent_as_of = ? WHERE url = ?").bind(hash, now(), hook.changed, hook.url)
 	).run();
 }
 

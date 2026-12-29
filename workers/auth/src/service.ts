@@ -83,8 +83,8 @@ interface SessionRow {
 }
 
 const USER_COLUMNS = `u.id, u.username, u.kind, u.pw_hash, u.created_at, u.disabled_at,
-	(SELECT json_group_array(a.app) FROM user_apps a WHERE a.user_id = u.id) AS apps,
-	EXISTS (SELECT 1 FROM mfa_totp m WHERE m.user_id = u.id AND m.confirmed_at IS NOT NULL) AS mfa`;
+	(SELECT json_group_array(a.app) FROM auth_user_apps a WHERE a.user_id = u.id) AS apps,
+	EXISTS (SELECT 1 FROM auth_mfa_totp m WHERE m.user_id = u.id AND m.confirmed_at IS NOT NULL) AS mfa`;
 
 // Per-isolate caches of parsed secrets (re-parsed if the secret value changes).
 let ringCache: { raw: string; ring: Promise<KeyRing> } | undefined;
@@ -146,11 +146,11 @@ export class AuthCore {
 	}
 
 	private userById(id: number) {
-		return this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).bind(id).first<UserRow>();
+		return this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM auth_users u WHERE u.id = ?`).bind(id).first<UserRow>();
 	}
 
 	private userByName(username: string) {
-		return this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.username = ?`).bind(username).first<UserRow>();
+		return this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM auth_users u WHERE u.username = ?`).bind(username).first<UserRow>();
 	}
 
 	private mayUseApp(user: PublicUser, app: string) {
@@ -227,14 +227,14 @@ export class AuthCore {
 		if (!result.ok) return false;
 		if (result.needsRehash) {
 			const fresh = await hashPassword(this.pepper, password);
-			await this.env.DB.prepare("UPDATE users SET pw_hash = ? WHERE id = ?").bind(fresh, user.id).run();
+			await this.env.DB.prepare("UPDATE auth_users SET pw_hash = ? WHERE id = ?").bind(fresh, user.id).run();
 		}
 		return true;
 	}
 
 	private async setPassword(userId: number, password: string) {
 		const hash = await hashPassword(this.pepper, password);
-		await this.env.DB.prepare("UPDATE users SET pw_hash = ?, pw_changed_at = ? WHERE id = ?").bind(hash, this.now(), userId).run();
+		await this.env.DB.prepare("UPDATE auth_users SET pw_hash = ?, pw_changed_at = ? WHERE id = ?").bind(hash, this.now(), userId).run();
 	}
 
 	// ---------------------------------------------------------------- setup
@@ -246,14 +246,14 @@ export class AuthCore {
 			await this.recordFailure(ip, "#setup");
 			throw new AuthFailure(403, "invalid_setup_token", "Wrong setup token.");
 		}
-		const existing = await this.env.DB.prepare("SELECT id FROM users WHERE kind = 'owner'").first();
+		const existing = await this.env.DB.prepare("SELECT id FROM auth_users WHERE kind = 'owner'").first();
 		if (existing) throw new AuthFailure(409, "already_set_up", "The owner already exists.");
 		const username = this.validateUsername(body.username);
 		checkPasswordPolicy(body.password, username);
 		const hash = await hashPassword(this.pepper, body.password);
 		const now = this.now();
 		try {
-			const r = await this.env.DB.prepare("INSERT INTO users (username, kind, pw_hash, pw_changed_at, created_at) VALUES (?, 'owner', ?, ?, ?)")
+			const r = await this.env.DB.prepare("INSERT INTO auth_users (username, kind, pw_hash, pw_changed_at, created_at) VALUES (?, 'owner', ?, ?, ?)")
 				.bind(username, hash, now, now)
 				.run();
 			return this.toPublic((await this.userById(Number(r.meta.last_row_id)))!);
@@ -312,7 +312,7 @@ export class AuthCore {
 		const token = `mfa_${randomToken(32)}`;
 		const now = this.now();
 		await this.env.DB.prepare(
-			`INSERT INTO mfa_challenges (id, user_id, app, client_kind, client_name, ip, user_agent, created_at, expires_at)
+			`INSERT INTO auth_mfa_challenges (id, user_id, app, client_kind, client_name, ip, user_agent, created_at, expires_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 			.bind(await sha256Hex(token), user.id, app, client.kind, client.name, client.ip ?? null, client.userAgent ?? null, now, now + MFA_CHALLENGE_TTL_MS)
@@ -325,7 +325,7 @@ export class AuthCore {
 		if (typeof req.mfaToken !== "string" || !req.mfaToken.startsWith("mfa_") || req.mfaToken.length > 200) throw expired();
 		if (typeof req.code !== "string" || req.code.length > 64) throw badRequest("code is required.");
 		const id = await sha256Hex(req.mfaToken);
-		const ch = await this.env.DB.prepare("SELECT * FROM mfa_challenges WHERE id = ?").bind(id).first<{
+		const ch = await this.env.DB.prepare("SELECT * FROM auth_mfa_challenges WHERE id = ?").bind(id).first<{
 			id: string;
 			user_id: number;
 			app: string;
@@ -345,14 +345,14 @@ export class AuthCore {
 		if (!(await this.checkSecondFactor(row.id, req.code))) {
 			await this.env.DB.batch([
 				this.env.DB.prepare(
-					`UPDATE mfa_challenges SET attempts = attempts + 1,
+					`UPDATE auth_mfa_challenges SET attempts = attempts + 1,
 					 used_at = CASE WHEN attempts + 1 >= ? THEN ? ELSE used_at END WHERE id = ?`,
 				).bind(MFA_MAX_TRIES, this.now(), id),
 			]);
 			await this.recordFailure(clientIp, row.username);
 			throw new AuthFailure(401, "invalid_code", "Wrong code.");
 		}
-		const claimed = await this.env.DB.prepare("UPDATE mfa_challenges SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(this.now(), id).run();
+		const claimed = await this.env.DB.prepare("UPDATE auth_mfa_challenges SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(this.now(), id).run();
 		if (!claimed.meta.changes) throw expired();
 		await this.clearUserFailures(row.username);
 		const client: ClientInfo = { kind: ch.client_kind, name: ch.client_name, ip: clientIp, userAgent: ch.user_agent ?? undefined };
@@ -362,7 +362,7 @@ export class AuthCore {
 	/** A 6-digit TOTP code (each time step works once) or an unused recovery code (works once). */
 	private async checkSecondFactor(userId: number, rawCode: string, requireConfirmed = true): Promise<boolean> {
 		const code = rawCode.replace(/[\s-]/g, "").toLowerCase();
-		const totp = await this.env.DB.prepare("SELECT secret_sealed, confirmed_at FROM mfa_totp WHERE user_id = ?")
+		const totp = await this.env.DB.prepare("SELECT secret_sealed, confirmed_at FROM auth_mfa_totp WHERE user_id = ?")
 			.bind(userId)
 			.first<{ secret_sealed: string; confirmed_at: number | null }>();
 		if (!totp || (requireConfirmed && totp.confirmed_at === null)) return false;
@@ -371,7 +371,7 @@ export class AuthCore {
 			return this.useTotpCode(userId, secret, code);
 		}
 		if (!/^[a-z2-7]{16}$/.test(code) || totp.confirmed_at === null) return false;
-		const r = await this.env.DB.prepare("UPDATE recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL")
+		const r = await this.env.DB.prepare("UPDATE auth_recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL")
 			.bind(this.now(), userId, await sha256Hex(code))
 			.run();
 		return r.meta.changes === 1;
@@ -381,8 +381,8 @@ export class AuthCore {
 		const step = await matchTotp(secret, code, this.now());
 		if (step === null) return false;
 		const [, inserted] = await this.env.DB.batch([
-			this.env.DB.prepare("DELETE FROM totp_used_steps WHERE user_id = ? AND step < ?").bind(userId, totpStep(this.now()) - 10),
-			this.env.DB.prepare("INSERT INTO totp_used_steps (user_id, step, used_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(userId, step, this.now()),
+			this.env.DB.prepare("DELETE FROM auth_totp_used_steps WHERE user_id = ? AND step < ?").bind(userId, totpStep(this.now()) - 10),
+			this.env.DB.prepare("INSERT INTO auth_totp_used_steps (user_id, step, used_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(userId, step, this.now()),
 		]);
 		return inserted.meta.changes === 1;
 	}
@@ -410,7 +410,7 @@ export class AuthCore {
 		const secret = randomToken(32);
 		const now = this.now();
 		await this.env.DB.prepare(
-			`INSERT INTO sessions (id, user_id, app, client_kind, client_name, refresh_hash, created_at, last_used_at, expires_at, ip, user_agent)
+			`INSERT INTO auth_sessions (id, user_id, app, client_kind, client_name, refresh_hash, created_at, last_used_at, expires_at, ip, user_agent)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 			.bind(id, user.id, app, client.kind, client.name, await sha256Hex(secret), now, now, expiresAt, client.ip ?? null, client.userAgent ?? null)
@@ -437,7 +437,7 @@ export class AuthCore {
 		const parsed = this.parseRefreshToken(refreshToken);
 		if (!parsed) throw invalid();
 		const s = await this.env.DB.prepare(
-			`SELECT s.*, u.username, u.kind, u.disabled_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
+			`SELECT s.*, u.username, u.kind, u.disabled_at FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id WHERE s.id = ?`,
 		)
 			.bind(parsed.sessionId)
 			.first<SessionRow & { username: string; kind: UserKind; disabled_at: number | null }>();
@@ -450,7 +450,7 @@ export class AuthCore {
 		}
 		// A secret this session already rotated away from: the token was copied. End the session for everyone holding it.
 		// A secret that was never issued (a guess built from a known session id) is only rejected.
-		const used = await this.env.DB.prepare("SELECT 1 FROM used_refresh_hashes WHERE session_id = ? AND hash = ?").bind(s.id, hash).first();
+		const used = await this.env.DB.prepare("SELECT 1 FROM auth_used_refresh_hashes WHERE session_id = ? AND hash = ?").bind(s.id, hash).first();
 		if (used) await this.revokeSessions("id = ?", [s.id], "refresh_reuse");
 		throw invalid();
 	}
@@ -461,11 +461,11 @@ export class AuthCore {
 		const secret = randomToken(32);
 		const [r] = await this.env.DB.batch([
 			this.env.DB.prepare(
-				`UPDATE sessions SET prev_refresh_hash = refresh_hash, refresh_hash = ?, rotated_at = ?, last_used_at = ?, ip = COALESCE(?, ip)
+				`UPDATE auth_sessions SET prev_refresh_hash = refresh_hash, refresh_hash = ?, rotated_at = ?, last_used_at = ?, ip = COALESCE(?, ip)
 				 WHERE id = ? AND refresh_hash = ? AND revoked_at IS NULL`,
 			).bind(await sha256Hex(secret), now, now, client?.ip ?? null, s.id, s.refresh_hash),
 			// Remember the secret just used up, so presenting it again is recognised as reuse.
-			this.env.DB.prepare("INSERT INTO used_refresh_hashes (session_id, hash, used_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(
+			this.env.DB.prepare("INSERT INTO auth_used_refresh_hashes (session_id, hash, used_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(
 				s.id,
 				s.refresh_hash,
 				now,
@@ -494,7 +494,7 @@ export class AuthCore {
 		const row = await this.userById(s.user_id);
 		this.checkMayOpen(this.toPublic(row!), req.app);
 		const code = `hop_${randomToken(32)}`;
-		await this.env.DB.prepare("INSERT INTO app_codes (id, session_id, app, expires_at) VALUES (?, ?, ?, ?)")
+		await this.env.DB.prepare("INSERT INTO auth_app_codes (id, session_id, app, expires_at) VALUES (?, ?, ?, ?)")
 			.bind(await sha256Hex(code), s.id, req.app, this.now() + APP_CODE_TTL_MS)
 			.run();
 		return { code, expiresIn: APP_CODE_TTL_MS / 1000 };
@@ -505,11 +505,11 @@ export class AuthCore {
 		const expired = () => new AuthFailure(401, "code_expired", "That took too long. Try again.");
 		if (typeof req.code !== "string" || !req.code.startsWith("hop_") || req.code.length > 200) throw expired();
 		const client = this.validateClient(req.client);
-		const c = await this.env.DB.prepare("DELETE FROM app_codes WHERE id = ? RETURNING session_id, app, expires_at")
+		const c = await this.env.DB.prepare("DELETE FROM auth_app_codes WHERE id = ? RETURNING session_id, app, expires_at")
 			.bind(await sha256Hex(req.code))
 			.first<{ session_id: string; app: string; expires_at: number }>();
 		if (!c || c.expires_at <= this.now() || c.app !== req.app) throw expired();
-		const s = await this.env.DB.prepare("SELECT user_id, expires_at FROM sessions WHERE id = ? AND revoked_at IS NULL AND expires_at > ?")
+		const s = await this.env.DB.prepare("SELECT user_id, expires_at FROM auth_sessions WHERE id = ? AND revoked_at IS NULL AND expires_at > ?")
 			.bind(c.session_id, this.now())
 			.first<{ user_id: number; expires_at: number }>();
 		const row = s && (await this.userById(s.user_id));
@@ -530,7 +530,7 @@ export class AuthCore {
 	async logoutRefreshToken(refreshToken: unknown): Promise<void> {
 		const parsed = this.parseRefreshToken(refreshToken);
 		if (!parsed) return;
-		const s = await this.env.DB.prepare("SELECT refresh_hash, prev_refresh_hash FROM sessions WHERE id = ? AND revoked_at IS NULL")
+		const s = await this.env.DB.prepare("SELECT refresh_hash, prev_refresh_hash FROM auth_sessions WHERE id = ? AND revoked_at IS NULL")
 			.bind(parsed.sessionId)
 			.first<{ refresh_hash: string; prev_refresh_hash: string | null }>();
 		if (!s) return;
@@ -540,7 +540,7 @@ export class AuthCore {
 	}
 
 	private async revokeSessions(where: string, params: unknown[], reason: string) {
-		await this.env.DB.prepare(`UPDATE sessions SET revoked_at = ?, revoke_reason = ? WHERE revoked_at IS NULL AND ${where}`)
+		await this.env.DB.prepare(`UPDATE auth_sessions SET revoked_at = ?, revoke_reason = ? WHERE revoked_at IS NULL AND ${where}`)
 			.bind(this.now(), reason, ...params)
 			.run();
 	}
@@ -554,13 +554,13 @@ export class AuthCore {
 		if (token.startsWith("ck_")) {
 			const k = await this.env.DB.prepare(
 				`SELECT k.id AS key_id, k.name AS key_name, k.last_used_at AS key_last_used, ${USER_COLUMNS}
-				 FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ? AND k.revoked_at IS NULL AND u.disabled_at IS NULL`,
+				 FROM auth_api_keys k JOIN auth_users u ON u.id = k.user_id WHERE k.key_hash = ? AND k.revoked_at IS NULL AND u.disabled_at IS NULL`,
 			)
 				.bind(await sha256Hex(token))
 				.first<UserRow & { key_id: number; key_name: string; key_last_used: number | null }>();
 			if (!k) return null;
 			if (!k.key_last_used || k.key_last_used < now - 60_000) {
-				this.waitUntil(this.env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?").bind(now, k.key_id).run());
+				this.waitUntil(this.env.DB.prepare("UPDATE auth_api_keys SET last_used_at = ? WHERE id = ?").bind(now, k.key_id).run());
 			}
 			const user = this.toPublic(k);
 			return { userId: user.id, username: user.username, kind: user.kind, apps: user.apps, via: "key", keyId: k.key_id, clientName: k.key_name };
@@ -569,14 +569,14 @@ export class AuthCore {
 		if (!claims) return null;
 		const s = await this.env.DB.prepare(
 			`SELECT s.id AS session_id, s.app AS session_app, s.client_name, s.last_used_at, ${USER_COLUMNS}
-			 FROM sessions s JOIN users u ON u.id = s.user_id
+			 FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id
 			 WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.disabled_at IS NULL`,
 		)
 			.bind(claims.sid, Number(claims.sub), now)
 			.first<UserRow & { session_id: string; session_app: string; client_name: string; last_used_at: number }>();
 		if (!s) return null;
 		if (s.last_used_at < now - 5 * 60_000) {
-			this.waitUntil(this.env.DB.prepare("UPDATE sessions SET last_used_at = MAX(last_used_at, ?) WHERE id = ?").bind(now, s.session_id).run());
+			this.waitUntil(this.env.DB.prepare("UPDATE auth_sessions SET last_used_at = MAX(last_used_at, ?) WHERE id = ?").bind(now, s.session_id).run());
 		}
 		const user = this.toPublic(s);
 		return {
@@ -601,13 +601,13 @@ export class AuthCore {
 		let ok: unknown = null;
 		if (actor.via === "session" && typeof actor.sessionId === "string") {
 			ok = await this.env.DB.prepare(
-				"SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.disabled_at IS NULL",
+				"SELECT 1 FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.disabled_at IS NULL",
 			)
 				.bind(actor.sessionId, actor.userId, this.now())
 				.first();
 		} else if (actor.via === "key" && typeof actor.keyId === "number") {
 			ok = await this.env.DB.prepare(
-				"SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.id = ? AND k.user_id = ? AND k.revoked_at IS NULL AND u.disabled_at IS NULL",
+				"SELECT 1 FROM auth_api_keys k JOIN auth_users u ON u.id = k.user_id WHERE k.id = ? AND k.user_id = ? AND k.revoked_at IS NULL AND u.disabled_at IS NULL",
 			)
 				.bind(actor.keyId, actor.userId)
 				.first();
@@ -643,7 +643,7 @@ export class AuthCore {
 		if (!row) throw notFound();
 		let session: SessionInfo | null = null;
 		if (actor.via === "session" && actor.sessionId) {
-			const s = await this.env.DB.prepare("SELECT * FROM sessions WHERE id = ?").bind(actor.sessionId).first<SessionRow>();
+			const s = await this.env.DB.prepare("SELECT * FROM auth_sessions WHERE id = ?").bind(actor.sessionId).first<SessionRow>();
 			if (s) session = toSessionInfo(s);
 		}
 		return { user: this.toPublic(row), session };
@@ -653,7 +653,7 @@ export class AuthCore {
 		this.requireSession(actor);
 		const now = this.now();
 		const { results } = await this.env.DB.prepare(
-			"SELECT * FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? AND last_used_at > ? ORDER BY last_used_at DESC",
+			"SELECT * FROM auth_sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? AND last_used_at > ? ORDER BY last_used_at DESC",
 		)
 			.bind(actor.userId, now, now - REFRESH_IDLE_MS)
 			.all<SessionRow>();
@@ -662,7 +662,7 @@ export class AuthCore {
 
 	async revokeSession(actor: Identity, sessionId: string): Promise<void> {
 		this.requireSession(actor);
-		const s = await this.env.DB.prepare("SELECT user_id FROM sessions WHERE id = ? AND revoked_at IS NULL").bind(sessionId).first<{ user_id: number }>();
+		const s = await this.env.DB.prepare("SELECT user_id FROM auth_sessions WHERE id = ? AND revoked_at IS NULL").bind(sessionId).first<{ user_id: number }>();
 		if (!s || (s.user_id !== actor.userId && actor.kind !== "owner")) throw notFound("No such session.");
 		await this.revokeSessions("id = ?", [sessionId], "revoked");
 	}
@@ -685,12 +685,12 @@ export class AuthCore {
 
 	async totpSetup(actor: Identity): Promise<{ secret: string; otpauthUri: string }> {
 		this.requireSession(actor);
-		const existing = await this.env.DB.prepare("SELECT confirmed_at FROM mfa_totp WHERE user_id = ?").bind(actor.userId).first<{ confirmed_at: number | null }>();
+		const existing = await this.env.DB.prepare("SELECT confirmed_at FROM auth_mfa_totp WHERE user_id = ?").bind(actor.userId).first<{ confirmed_at: number | null }>();
 		if (existing?.confirmed_at) throw new AuthFailure(409, "mfa_already_enabled", "Two-step verification is already on.");
 		const secret = newTotpSecret();
 		const sealed = await seal(this.pepper, secret, `totp:${actor.userId}`);
 		await this.env.DB.prepare(
-			`INSERT INTO mfa_totp (user_id, secret_sealed, created_at, confirmed_at) VALUES (?, ?, ?, NULL)
+			`INSERT INTO auth_mfa_totp (user_id, secret_sealed, created_at, confirmed_at) VALUES (?, ?, ?, NULL)
 			 ON CONFLICT (user_id) DO UPDATE SET secret_sealed = excluded.secret_sealed, created_at = excluded.created_at, confirmed_at = NULL`,
 		)
 			.bind(actor.userId, sealed, this.now())
@@ -700,7 +700,7 @@ export class AuthCore {
 
 	async totpConfirm(actor: Identity, body: { code?: unknown }): Promise<{ recoveryCodes: string[] }> {
 		this.requireSession(actor);
-		const row = await this.env.DB.prepare("SELECT secret_sealed, confirmed_at FROM mfa_totp WHERE user_id = ?")
+		const row = await this.env.DB.prepare("SELECT secret_sealed, confirmed_at FROM auth_mfa_totp WHERE user_id = ?")
 			.bind(actor.userId)
 			.first<{ secret_sealed: string; confirmed_at: number | null }>();
 		if (!row) throw new AuthFailure(400, "mfa_not_started", "Start with /v1/mfa/totp/setup.");
@@ -711,11 +711,11 @@ export class AuthCore {
 		const codes = Array.from({ length: RECOVERY_CODE_COUNT }, newRecoveryCode);
 		const now = this.now();
 		await this.env.DB.batch([
-			this.env.DB.prepare("UPDATE mfa_totp SET confirmed_at = ? WHERE user_id = ?").bind(now, actor.userId),
-			this.env.DB.prepare("DELETE FROM recovery_codes WHERE user_id = ?").bind(actor.userId),
+			this.env.DB.prepare("UPDATE auth_mfa_totp SET confirmed_at = ? WHERE user_id = ?").bind(now, actor.userId),
+			this.env.DB.prepare("DELETE FROM auth_recovery_codes WHERE user_id = ?").bind(actor.userId),
 			...(await Promise.all(
 				codes.map(async (c) =>
-					this.env.DB.prepare("INSERT INTO recovery_codes (user_id, code_hash, created_at) VALUES (?, ?, ?)").bind(
+					this.env.DB.prepare("INSERT INTO auth_recovery_codes (user_id, code_hash, created_at) VALUES (?, ?, ?)").bind(
 						actor.userId,
 						await sha256Hex(c.replace(/-/g, "")),
 						now,
@@ -745,9 +745,9 @@ export class AuthCore {
 			throw new AuthFailure(400, "invalid_code", "Wrong code.");
 		}
 		await this.env.DB.batch([
-			this.env.DB.prepare("DELETE FROM mfa_totp WHERE user_id = ?").bind(row.id),
-			this.env.DB.prepare("DELETE FROM recovery_codes WHERE user_id = ?").bind(row.id),
-			this.env.DB.prepare("DELETE FROM totp_used_steps WHERE user_id = ?").bind(row.id),
+			this.env.DB.prepare("DELETE FROM auth_mfa_totp WHERE user_id = ?").bind(row.id),
+			this.env.DB.prepare("DELETE FROM auth_recovery_codes WHERE user_id = ?").bind(row.id),
+			this.env.DB.prepare("DELETE FROM auth_totp_used_steps WHERE user_id = ?").bind(row.id),
 		]);
 	}
 
@@ -755,7 +755,7 @@ export class AuthCore {
 
 	async listUsers(actor: Identity): Promise<PublicUser[]> {
 		this.requireOwner(actor);
-		const { results } = await this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u ORDER BY u.id`).all<UserRow>();
+		const { results } = await this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM auth_users u ORDER BY u.id`).all<UserRow>();
 		return results.map((r) => this.toPublic(r));
 	}
 
@@ -763,7 +763,7 @@ export class AuthCore {
 		if (!Array.isArray(ids)) return [];
 		const clean = [...new Set(ids.filter((i): i is number => Number.isInteger(i)))].slice(0, 500);
 		if (!clean.length) return [];
-		const { results } = await this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id IN (SELECT value FROM json_each(?))`)
+		const { results } = await this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM auth_users u WHERE u.id IN (SELECT value FROM json_each(?))`)
 			.bind(JSON.stringify(clean))
 			.all<UserRow>();
 		return results.map((r) => this.toPublic(r));
@@ -778,7 +778,7 @@ export class AuthCore {
 		const [sessions, keys] = await Promise.all([
 			sids.length
 				? this.env.DB.prepare(
-						`SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id
+						`SELECT s.id FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id
 						 WHERE s.id IN (SELECT value FROM json_each(?)) AND s.revoked_at IS NULL AND s.expires_at > ?
 						   AND s.last_used_at + ? > ? AND u.disabled_at IS NULL`,
 					)
@@ -787,7 +787,7 @@ export class AuthCore {
 				: { results: [] as { id: string }[] },
 			kids.length
 				? this.env.DB.prepare(
-						`SELECT k.id FROM api_keys k JOIN users u ON u.id = k.user_id
+						`SELECT k.id FROM auth_api_keys k JOIN auth_users u ON u.id = k.user_id
 						 WHERE k.id IN (SELECT value FROM json_each(?)) AND k.revoked_at IS NULL AND u.disabled_at IS NULL`,
 					)
 						.bind(JSON.stringify(kids))
@@ -819,14 +819,14 @@ export class AuthCore {
 		const hash = password ? await hashPassword(this.pepper, password) : null;
 		let id: number;
 		try {
-			const r = await this.env.DB.prepare("INSERT INTO users (username, kind, pw_hash, pw_changed_at, created_at) VALUES (?, ?, ?, ?, ?)")
+			const r = await this.env.DB.prepare("INSERT INTO auth_users (username, kind, pw_hash, pw_changed_at, created_at) VALUES (?, ?, ?, ?, ?)")
 				.bind(username, req.kind, hash, hash ? now : null, now)
 				.run();
 			id = Number(r.meta.last_row_id);
 		} catch {
 			throw new AuthFailure(409, "username_taken", "That username is taken.");
 		}
-		if (apps.length) await this.env.DB.batch(apps.map((a) => this.env.DB.prepare("INSERT INTO user_apps (user_id, app) VALUES (?, ?)").bind(id, a)));
+		if (apps.length) await this.env.DB.batch(apps.map((a) => this.env.DB.prepare("INSERT INTO auth_user_apps (user_id, app) VALUES (?, ?)").bind(id, a)));
 		const user = this.toPublic((await this.userById(id))!);
 		return generated ? { user, password: generated } : { user };
 	}
@@ -848,17 +848,17 @@ export class AuthCore {
 		}
 		if (patch.apps !== undefined) {
 			const apps = this.validateApps(patch.apps);
-			stmts.push(this.env.DB.prepare("DELETE FROM user_apps WHERE user_id = ?").bind(id));
-			for (const a of apps) stmts.push(this.env.DB.prepare("INSERT INTO user_apps (user_id, app) VALUES (?, ?)").bind(id, a));
+			stmts.push(this.env.DB.prepare("DELETE FROM auth_user_apps WHERE user_id = ?").bind(id));
+			for (const a of apps) stmts.push(this.env.DB.prepare("INSERT INTO auth_user_apps (user_id, app) VALUES (?, ?)").bind(id, a));
 		}
 		if (patch.disabled === true) {
 			stmts.push(
-				this.env.DB.prepare("UPDATE users SET disabled_at = COALESCE(disabled_at, ?) WHERE id = ?").bind(now, id),
-				this.env.DB.prepare("UPDATE sessions SET revoked_at = ?, revoke_reason = 'user_disabled' WHERE user_id = ? AND revoked_at IS NULL").bind(now, id),
-				this.env.DB.prepare("UPDATE api_keys SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, id),
+				this.env.DB.prepare("UPDATE auth_users SET disabled_at = COALESCE(disabled_at, ?) WHERE id = ?").bind(now, id),
+				this.env.DB.prepare("UPDATE auth_sessions SET revoked_at = ?, revoke_reason = 'user_disabled' WHERE user_id = ? AND revoked_at IS NULL").bind(now, id),
+				this.env.DB.prepare("UPDATE auth_api_keys SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, id),
 			);
 		} else if (patch.disabled === false) {
-			stmts.push(this.env.DB.prepare("UPDATE users SET disabled_at = NULL WHERE id = ?").bind(id));
+			stmts.push(this.env.DB.prepare("UPDATE auth_users SET disabled_at = NULL WHERE id = ?").bind(id));
 		} else if (patch.disabled !== undefined) {
 			throw badRequest("disabled must be true or false.");
 		}
@@ -877,8 +877,8 @@ export class AuthCore {
 		const target = userId ?? (actor.kind === "owner" ? undefined : actor.userId);
 		const stmt =
 			target === undefined
-				? this.env.DB.prepare("SELECT * FROM api_keys ORDER BY revoked_at IS NOT NULL, id DESC")
-				: this.env.DB.prepare("SELECT * FROM api_keys WHERE user_id = ? ORDER BY revoked_at IS NOT NULL, id DESC").bind(target);
+				? this.env.DB.prepare("SELECT * FROM auth_api_keys ORDER BY revoked_at IS NOT NULL, id DESC")
+				: this.env.DB.prepare("SELECT * FROM auth_api_keys WHERE user_id = ? ORDER BY revoked_at IS NOT NULL, id DESC").bind(target);
 		const { results } = await stmt.all<{ id: number; user_id: number; name: string; created_at: number; last_used_at: number | null; revoked_at: number | null }>();
 		return results.map((k) => ({ id: k.id, userId: k.user_id, name: k.name, createdAt: k.created_at, lastUsedAt: k.last_used_at, revokedAt: k.revoked_at }));
 	}
@@ -893,16 +893,16 @@ export class AuthCore {
 		if (!target) throw notFound("No such user.");
 		if (target.disabled_at !== null) throw badRequest("That user is disabled.");
 		const key = `ck_${randomToken(32)}`;
-		const r = await this.env.DB.prepare("INSERT INTO api_keys (user_id, name, key_hash, created_at) VALUES (?, ?, ?, ?)")
+		const r = await this.env.DB.prepare("INSERT INTO auth_api_keys (user_id, name, key_hash, created_at) VALUES (?, ?, ?, ?)")
 			.bind(userId, name, await sha256Hex(key), this.now())
 			.run();
 		return { id: Number(r.meta.last_row_id), userId, name, key };
 	}
 
 	async revokeKey(actor: Identity, id: number): Promise<void> {
-		const k = Number.isInteger(id) ? await this.env.DB.prepare("SELECT user_id FROM api_keys WHERE id = ?").bind(id).first<{ user_id: number }>() : null;
+		const k = Number.isInteger(id) ? await this.env.DB.prepare("SELECT user_id FROM auth_api_keys WHERE id = ?").bind(id).first<{ user_id: number }>() : null;
 		if (!k || (k.user_id !== actor.userId && actor.kind !== "owner")) throw notFound("No such key.");
-		await this.env.DB.prepare("UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").bind(this.now(), id).run();
+		await this.env.DB.prepare("UPDATE auth_api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").bind(this.now(), id).run();
 	}
 
 	// ---------------------------------------------------------------- maintenance
@@ -911,15 +911,15 @@ export class AuthCore {
 		const now = this.now();
 		await this.env.DB.batch([
 			this.env.DB.prepare("DELETE FROM auth_attempts WHERE ts < ?").bind(now - 86_400_000),
-			this.env.DB.prepare("DELETE FROM mfa_challenges WHERE expires_at < ?").bind(now - 86_400_000),
-			this.env.DB.prepare("DELETE FROM app_codes WHERE expires_at < ?").bind(now),
-			this.env.DB.prepare("DELETE FROM totp_used_steps WHERE used_at < ?").bind(now - 86_400_000),
-			this.env.DB.prepare("DELETE FROM sessions WHERE (revoked_at IS NOT NULL AND revoked_at < ?) OR expires_at < ? OR last_used_at < ?").bind(
+			this.env.DB.prepare("DELETE FROM auth_mfa_challenges WHERE expires_at < ?").bind(now - 86_400_000),
+			this.env.DB.prepare("DELETE FROM auth_app_codes WHERE expires_at < ?").bind(now),
+			this.env.DB.prepare("DELETE FROM auth_totp_used_steps WHERE used_at < ?").bind(now - 86_400_000),
+			this.env.DB.prepare("DELETE FROM auth_sessions WHERE (revoked_at IS NOT NULL AND revoked_at < ?) OR expires_at < ? OR last_used_at < ?").bind(
 				now - 90 * 86_400_000,
 				now - 90 * 86_400_000,
 				now - REFRESH_IDLE_MS - 90 * 86_400_000,
 			),
-			this.env.DB.prepare("DELETE FROM used_refresh_hashes WHERE session_id NOT IN (SELECT id FROM sessions)"),
+			this.env.DB.prepare("DELETE FROM auth_used_refresh_hashes WHERE session_id NOT IN (SELECT id FROM auth_sessions)"),
 		]);
 	}
 }

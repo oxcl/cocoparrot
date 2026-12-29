@@ -460,7 +460,7 @@ describe("a draft", () => {
 		await until(() => expect($("[data-draft] .row-main")).not.toBeNull());
 		$("[data-draft] .row-main").click();
 		await until(() => expect(dialog()?.querySelector(".writing b").textContent).toBe("Hi"));
-		expect(dialog().querySelector(".writing img").getAttribute("src")).toBe(`/api/drafts/${only().id}/files/pic`);
+		expect(dialog().querySelector(".writing img").getAttribute("src")).toBe(`api/drafts/${only().id}/files/pic`);
 		expect(dialog().querySelector(".files").childElementCount).toBe(0);
 		type("subject", "New plans");
 		await until(() => expect(only()).toMatchObject({ subject: "New plans", marks, files: [file] }));

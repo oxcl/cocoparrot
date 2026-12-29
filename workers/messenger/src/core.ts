@@ -54,7 +54,7 @@ export async function listLines(env: AppEnv, p: Principal, includeRemoved = fals
 	const { results } = await env.DB.prepare(
 		`SELECT l.id, l.sub_id, l.slot, l.number, l.carrier, l.label, l.device_id, l.removed_at,
 		   COALESCE(d.name, 'Unpaired phone') AS device_name, COALESCE(d.last_seen_at, 0) AS last_seen_at
-		 FROM lines l LEFT JOIN devices d ON d.id = l.device_id
+		 FROM messenger_lines l LEFT JOIN messenger_devices d ON d.id = l.device_id
 		 WHERE (?1 = 1 OR l.removed_at IS NULL) ORDER BY d.created_at, l.slot, l.id`,
 	)
 		.bind(includeRemoved ? 1 : 0)
@@ -107,10 +107,10 @@ export async function views(env: AppEnv, p: Principal) {
 		   SUM(CASE WHEN ${ARCHIVED} THEN 0 ELSE 1 END) AS inbox,
 		   SUM(CASE WHEN cs.starred = 1 THEN 1 ELSE 0 END) AS starred,
 		   COUNT(*) AS total
-		 FROM (SELECT m.line_id, m.address_key, MAX(m.date) AS last_in FROM messages m
+		 FROM (SELECT m.line_id, m.address_key, MAX(m.date) AS last_in FROM messenger_messages m
 		       WHERE m.type = 1 AND m.deleted = 0 AND m.spam = 0 AND m.line_id IS NOT NULL${readableClause(p, "m.line_id")}
 		       GROUP BY m.line_id, m.address_key) c
-		 LEFT JOIN conv_state cs ON cs.user_id = ? AND cs.line_id = c.line_id AND cs.address_key = c.address_key
+		 LEFT JOIN messenger_conv_state cs ON cs.user_id = ? AND cs.line_id = c.line_id AND cs.address_key = c.address_key
 		 WHERE c.last_in > COALESCE(cs.read_until, ?)
 		 GROUP BY c.line_id`,
 	)
@@ -118,7 +118,7 @@ export async function views(env: AppEnv, p: Principal) {
 		.all<{ line_id: number; inbox: number; starred: number; total: number }>();
 	const byLine = new Map(results.map((r) => [r.line_id, r]));
 	const sum = (k: "inbox" | "starred" | "total") => results.reduce((n, r) => n + (r[k] ?? 0), 0);
-	const drafts = await env.DB.prepare("SELECT COUNT(*) AS n FROM drafts WHERE user_id = ?").bind(p.user.id).first<{ n: number }>();
+	const drafts = await env.DB.prepare("SELECT COUNT(*) AS n FROM messenger_drafts WHERE user_id = ?").bind(p.user.id).first<{ n: number }>();
 	const v = (id: string, name: string, icon: string, unread: number | null = null, extras: Omit<View, keyof SidebarView | "icon"> = {}): View =>
 		sidebarView(id, name, unread, { icon, ...extras });
 
@@ -195,7 +195,7 @@ function parseView(view: string): { kind: (typeof VIEW_IDS)[number] | "line"; li
 }
 
 /** The newest incoming message of conversation `c` that counts (not spam, not deleted), whatever the view or search. */
-const LAST_IN = `(SELECT MAX(i.date) FROM messages i WHERE i.line_id = x.line_id AND i.address_key = x.address_key
+const LAST_IN = `(SELECT MAX(i.date) FROM messenger_messages i WHERE i.line_id = x.line_id AND i.address_key = x.address_key
 	AND i.type = 1 AND i.deleted = 0 AND i.spam = 0)`;
 
 export async function conversations(
@@ -245,14 +245,14 @@ export async function conversations(
 			await env.DB.prepare(
 				`SELECT c.line_id, c.address_key, c.address, c.body, c.date, c.type, c.last_in,
 				   cs.starred, cs.pinned_at, CASE WHEN ${ARCHIVED} THEN 1 ELSE 0 END AS archived,
-				   (SELECT COUNT(*) FROM messages u WHERE u.line_id = c.line_id AND u.address_key = c.address_key
+				   (SELECT COUNT(*) FROM messenger_messages u WHERE u.line_id = c.line_id AND u.address_key = c.address_key
 				      AND u.type = 1 AND u.deleted = 0 AND u.spam = 0 AND u.date > COALESCE(cs.read_until, ?)) AS unread
 				 FROM (SELECT x.*, ${LAST_IN} AS last_in
 				       FROM (SELECT m.line_id, m.address_key, m.address, m.body, m.date, m.type,
 				               ROW_NUMBER() OVER (PARTITION BY m.line_id, m.address_key ORDER BY m.date DESC, m.local_id DESC) AS rn
-				             FROM messages m WHERE ${msgFilter}${lineCond}${qCond}) x
+				             FROM messenger_messages m WHERE ${msgFilter}${lineCond}${qCond}) x
 				       WHERE x.rn = 1) c
-				 LEFT JOIN conv_state cs ON cs.user_id = ? AND cs.line_id = c.line_id AND cs.address_key = c.address_key
+				 LEFT JOIN messenger_conv_state cs ON cs.user_id = ? AND cs.line_id = c.line_id AND cs.address_key = c.address_key
 				 WHERE ${convFilter} AND ${cond}
 				 ORDER BY ${order} LIMIT ?`,
 			)
@@ -319,7 +319,7 @@ const statusOf = (type: number): Message["status"] =>
 
 export async function conversationState(env: AppEnv, p: Principal, lineId: number, key: string) {
 	const row = await env.DB.prepare(
-		"SELECT read_until, starred, archived_at, pinned_at FROM conv_state WHERE user_id = ? AND line_id = ? AND address_key = ?",
+		"SELECT read_until, starred, archived_at, pinned_at FROM messenger_conv_state WHERE user_id = ? AND line_id = ? AND address_key = ?",
 	)
 		.bind(p.user.id, lineId, key)
 		.first<{ read_until: number; starred: number; archived_at: number | null; pinned_at: number | null }>();
@@ -338,7 +338,7 @@ export async function thread(
 	type Row = { device_id: string; local_id: number; date: number; body: string; type: number; spam: number; deleted: number; address: string; sender: string | null };
 	const page = (cond: string, bind: number, lim: number) =>
 		env.DB.prepare(
-			`SELECT device_id, local_id, date, body, type, spam, deleted, address, sender FROM messages
+			`SELECT device_id, local_id, date, body, type, spam, deleted, address, sender FROM messenger_messages
 			 WHERE line_id = ? AND address_key = ? AND deleted = ? AND ${cond} ORDER BY date DESC, local_id DESC LIMIT ?`,
 		)
 			.bind(lineId, key, opts.trash ? 1 : 0, bind, lim)
@@ -348,20 +348,20 @@ export async function thread(
 		page("date < ?", opts.before ?? Number.MAX_SAFE_INTEGER, limit + 1),
 		conversationState(env, p, lineId, key),
 		env.DB.prepare(
-			`SELECT (SELECT address FROM messages WHERE line_id = ?1 AND address_key = ?2 ORDER BY date DESC LIMIT 1) AS address,
-			   (SELECT MAX(date) FROM messages WHERE line_id = ?1 AND address_key = ?2 AND type = 1 AND deleted = 0 AND spam = 0) AS last_in,
-			   (SELECT COUNT(*) FROM messages WHERE line_id = ?1 AND address_key = ?2 AND type = 1 AND deleted = 0 AND spam = 0
-			      AND date > COALESCE((SELECT read_until FROM conv_state WHERE user_id = ?3 AND line_id = ?1 AND address_key = ?2), ?4)) AS unread`,
+			`SELECT (SELECT address FROM messenger_messages WHERE line_id = ?1 AND address_key = ?2 ORDER BY date DESC LIMIT 1) AS address,
+			   (SELECT MAX(date) FROM messenger_messages WHERE line_id = ?1 AND address_key = ?2 AND type = 1 AND deleted = 0 AND spam = 0) AS last_in,
+			   (SELECT COUNT(*) FROM messenger_messages WHERE line_id = ?1 AND address_key = ?2 AND type = 1 AND deleted = 0 AND spam = 0
+			      AND date > COALESCE((SELECT read_until FROM messenger_conv_state WHERE user_id = ?3 AND line_id = ?1 AND address_key = ?2), ?4)) AS unread`,
 		)
 			.bind(lineId, key, p.user.id, p.user.feedSince)
 			.first<{ address: string | null; last_in: number | null; unread: number }>(),
 		env.DB.prepare(
-			`SELECT id, body, status, error, created_at, address FROM outbox
+			`SELECT id, body, status, error, created_at, address FROM messenger_outbox
 			 WHERE line_id = ? AND address_key = ? AND status <> 'sent' ORDER BY created_at`,
 		)
 			.bind(lineId, key)
 			.all<{ id: string; body: string; status: string; error: string | null; created_at: number; address: string }>(),
-		env.DB.prepare("SELECT body FROM drafts WHERE user_id = ? AND line_id IN (0, ?) AND address_key = ? ORDER BY line_id DESC")
+		env.DB.prepare("SELECT body FROM messenger_drafts WHERE user_id = ? AND line_id IN (0, ?) AND address_key = ? ORDER BY line_id DESC")
 			.bind(p.user.id, lineId, key)
 			.first<{ body: string }>(),
 	]);
@@ -444,7 +444,7 @@ export async function setState(env: AppEnv, ctx: Waiter, p: Principal, lineId: n
 	if (!can(p, lineId, "read")) throw new ApiError(404, "No such line");
 	const latest = await env.DB.prepare(
 		`SELECT MAX(date) AS last, MAX(CASE WHEN type = 1 AND deleted = 0 AND spam = 0 THEN date END) AS last_in
-		 FROM messages WHERE line_id = ? AND address_key = ?`,
+		 FROM messenger_messages WHERE line_id = ? AND address_key = ?`,
 	)
 		.bind(lineId, key)
 		.first<{ last: number | null; last_in: number | null }>();
@@ -461,7 +461,7 @@ export async function setState(env: AppEnv, ctx: Waiter, p: Principal, lineId: n
 	// Only the fields in `change` are written, atomically, so two clients changing different things at once don't undo
 	// each other. Read marks only move in the requested direction.
 	await env.DB.prepare(
-		`INSERT INTO conv_state (user_id, line_id, address_key, read_until, starred, archived_at, pinned_at, updated_at)
+		`INSERT INTO messenger_conv_state (user_id, line_id, address_key, read_until, starred, archived_at, pinned_at, updated_at)
 		 VALUES (?1, ?2, ?3, CASE ?4 WHEN 0 THEN MIN(?5, ?6) ELSE COALESCE(?5, ?6) END, COALESCE(?7, 0), ?8, CASE ?9 WHEN 1 THEN ?10 END, ?10)
 		 ON CONFLICT (user_id, line_id, address_key) DO UPDATE SET
 		   read_until = CASE ?4 WHEN 1 THEN MAX(read_until, ?5) WHEN 0 THEN MIN(read_until, ?5) ELSE read_until END,
@@ -501,9 +501,9 @@ export async function setState(env: AppEnv, ctx: Waiter, p: Principal, lineId: n
 export async function markReadUpTo(env: AppEnv, userId: number, feedSince: number, lineId: number, key: string, until: number) {
 	const t = now();
 	const r = await env.DB.prepare(
-		`INSERT INTO conv_state (user_id, line_id, address_key, read_until, updated_at) VALUES (?, ?, ?, ?, ?)
+		`INSERT INTO messenger_conv_state (user_id, line_id, address_key, read_until, updated_at) VALUES (?, ?, ?, ?, ?)
 		 ON CONFLICT (user_id, line_id, address_key) DO UPDATE SET read_until = excluded.read_until, updated_at = excluded.updated_at
-		 WHERE excluded.read_until > conv_state.read_until`,
+		 WHERE excluded.read_until > messenger_conv_state.read_until`,
 	)
 		.bind(userId, lineId, key, Math.max(until, feedSince), t)
 		.run();
@@ -519,12 +519,12 @@ export const TRASH_DAYS = 30;
 export async function emptyTrash(env: AppEnv) {
 	const due = "deleted = 1 AND updated_at < ?";
 	const before = now() - TRASH_DAYS * 24 * 3600_000;
-	if (!(await env.DB.prepare(`SELECT 1 FROM messages WHERE ${due} LIMIT 1`).bind(before).first())) return;
-	const files = `SELECT a.id FROM attachments a JOIN messages m ON m.device_id = a.device_id AND m.local_id = a.local_id WHERE m.deleted = 1 AND m.updated_at < ?`;
+	if (!(await env.DB.prepare(`SELECT 1 FROM messenger_messages WHERE ${due} LIMIT 1`).bind(before).first())) return;
+	const files = `SELECT a.id FROM messenger_attachments a JOIN messenger_messages m ON m.device_id = a.device_id AND m.local_id = a.local_id WHERE m.deleted = 1 AND m.updated_at < ?`;
 	await env.DB.batch([
-		env.DB.prepare(`DELETE FROM attachment_data WHERE id IN (${files})`).bind(before),
-		env.DB.prepare(`DELETE FROM attachments WHERE id IN (${files})`).bind(before),
-		env.DB.prepare(`DELETE FROM messages WHERE ${due}`).bind(before),
+		env.DB.prepare(`DELETE FROM messenger_attachment_data WHERE id IN (${files})`).bind(before),
+		env.DB.prepare(`DELETE FROM messenger_attachments WHERE id IN (${files})`).bind(before),
+		env.DB.prepare(`DELETE FROM messenger_messages WHERE ${due}`).bind(before),
 	]);
 }
 
@@ -543,8 +543,8 @@ export async function setConversationFlag(
 	if (!can(p, lineId, "organize")) throw new ApiError(403, "Needs the organize permission on this line");
 	const sql =
 		flag === "spam"
-			? "UPDATE messages SET spam = ?, updated_at = ? WHERE line_id = ? AND address_key = ? AND date <= ? AND deleted = 0"
-			: "UPDATE messages SET deleted = ?, updated_at = ? WHERE line_id = ? AND address_key = ? AND date <= ?";
+			? "UPDATE messenger_messages SET spam = ?, updated_at = ? WHERE line_id = ? AND address_key = ? AND date <= ? AND deleted = 0"
+			: "UPDATE messenger_messages SET deleted = ?, updated_at = ? WHERE line_id = ? AND address_key = ? AND date <= ?";
 	const r = await env.DB.prepare(sql).bind(value ? 1 : 0, now(), lineId, key, until).run();
 	ctx.waitUntil(tellLine(env, lineId, p.client.kind === "device" ? p.client.id : null));
 	return { changed: r.meta.changes };
@@ -563,7 +563,7 @@ export async function messageAction(
 		.map((m) => ({ device: m[1], local: Number(m[2]) }));
 	if (keys.length === 0 || keys.length > 500) throw new ApiError(400, "Expected 1–500 message ids");
 	const { results: found } = await env.DB.prepare(
-		`SELECT device_id, local_id, line_id FROM messages
+		`SELECT device_id, local_id, line_id FROM messenger_messages
 		 WHERE (device_id || ':' || local_id) IN (SELECT value FROM json_each(?))`,
 	)
 		.bind(JSON.stringify(keys.map((k) => `${k.device}:${k.local}`)))
@@ -575,7 +575,7 @@ export async function messageAction(
 	}
 	const [col, val] = { spam: ["spam", 1], unspam: ["spam", 0], trash: ["deleted", 1], restore: ["deleted", 0] }[action] as [string, number];
 	const t = now();
-	const stmt = env.DB.prepare(`UPDATE messages SET ${col} = ?, updated_at = ? WHERE device_id = ? AND local_id = ?`);
+	const stmt = env.DB.prepare(`UPDATE messenger_messages SET ${col} = ?, updated_at = ? WHERE device_id = ? AND local_id = ?`);
 	if (results.length) await env.DB.batch(results.map((r) => stmt.bind(val, t, r.device_id, r.local_id)));
 	for (const lineId of new Set(results.map((r) => r.line_id))) {
 		ctx.waitUntil(tellLine(env, lineId, p.client.kind === "device" ? p.client.id : null));
@@ -612,7 +612,7 @@ export async function send(
 		else {
 			// Reply on the line the conversation is already on, if exactly one sendable line has it.
 			const { results } = await env.DB.prepare(
-				"SELECT DISTINCT line_id FROM messages WHERE address_key = ? AND line_id IS NOT NULL",
+				"SELECT DISTINCT line_id FROM messenger_messages WHERE address_key = ? AND line_id IS NOT NULL",
 			)
 				.bind(key)
 				.all<{ line_id: number }>();
@@ -630,11 +630,11 @@ export async function send(
 	try {
 		await env.DB.batch([
 			env.DB.prepare(
-				`INSERT INTO outbox (id, address, address_key, body, status, line_id, user_id, client_id, created_at, updated_at)
+				`INSERT INTO messenger_outbox (id, address, address_key, body, status, line_id, user_id, client_id, created_at, updated_at)
 				 VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
 			).bind(id, to, key, body, line.id, p.user.id, clientId, t, t),
 			...pictures,
-			env.DB.prepare("DELETE FROM drafts WHERE user_id = ? AND line_id IN (0, ?) AND address_key = ?").bind(p.user.id, line.id, key),
+			env.DB.prepare("DELETE FROM messenger_drafts WHERE user_id = ? AND line_id IN (0, ?) AND address_key = ?").bind(p.user.id, line.id, key),
 		]);
 	} catch (e) {
 		// The same clientId raced in from a retry: answer with the one that won.
@@ -644,7 +644,7 @@ export async function send(
 	}
 	// Replying means you've seen the conversation, up to its newest message the server has (not "now": a message
 	// received a moment ago but not uploaded yet stays unread).
-	const last = await env.DB.prepare("SELECT MAX(date) AS last FROM messages WHERE line_id = ? AND address_key = ?")
+	const last = await env.DB.prepare("SELECT MAX(date) AS last FROM messenger_messages WHERE line_id = ? AND address_key = ?")
 		.bind(line.id, key)
 		.first<{ last: number | null }>();
 	if (last?.last && (await markReadUpTo(env, p.user.id, p.user.feedSince, line.id, key, last.last))) {
@@ -658,7 +658,7 @@ export async function send(
 
 async function sentBefore(env: AppEnv, p: Principal, clientId: string) {
 	const row = await env.DB.prepare(
-		"SELECT id, status, line_id, address_key FROM outbox WHERE user_id = ? AND client_id = ?",
+		"SELECT id, status, line_id, address_key FROM messenger_outbox WHERE user_id = ? AND client_id = ?",
 	)
 		.bind(p.user.id, clientId)
 		.first<{ id: string; status: string; line_id: number; address_key: string }>();
@@ -668,7 +668,7 @@ async function sentBefore(env: AppEnv, p: Principal, clientId: string) {
 }
 
 export async function outboxStatus(env: AppEnv, p: Principal, id: string) {
-	const row = await env.DB.prepare("SELECT id, line_id, user_id, address, body, status, error, created_at, updated_at FROM outbox WHERE id = ?")
+	const row = await env.DB.prepare("SELECT id, line_id, user_id, address, body, status, error, created_at, updated_at FROM messenger_outbox WHERE id = ?")
 		.bind(id)
 		.first<{ id: string; line_id: number; user_id: number; address: string; body: string; status: string; error: string | null; created_at: number; updated_at: number }>();
 	if (!row || (row.user_id !== p.user.id && !can(p, row.line_id, "read"))) throw new ApiError(404, "Not found");
@@ -687,7 +687,7 @@ export async function outboxStatus(env: AppEnv, p: Principal, id: string) {
 // ---------- Drafts (per user) ----------
 
 async function draftMap(env: AppEnv, p: Principal) {
-	const { results } = await env.DB.prepare("SELECT line_id, address_key, body FROM drafts WHERE user_id = ?")
+	const { results } = await env.DB.prepare("SELECT line_id, address_key, body FROM messenger_drafts WHERE user_id = ?")
 		.bind(p.user.id)
 		.all<{ line_id: number; address_key: string; body: string }>();
 	return new Map(results.map((d) => [convId(d.line_id, d.address_key), d.body]));
@@ -695,7 +695,7 @@ async function draftMap(env: AppEnv, p: Principal) {
 
 async function draftList(env: AppEnv, p: Principal, before: number | undefined, limit: number) {
 	const { results } = await env.DB.prepare(
-		"SELECT id, line_id, address, address_key, body, updated_at FROM drafts WHERE user_id = ? AND updated_at < ? ORDER BY updated_at DESC LIMIT ?",
+		"SELECT id, line_id, address, address_key, body, updated_at FROM messenger_drafts WHERE user_id = ? AND updated_at < ? ORDER BY updated_at DESC LIMIT ?",
 	)
 		.bind(p.user.id, before ?? Number.MAX_SAFE_INTEGER, limit + 1)
 		.all<{ id: string; line_id: number; address: string; address_key: string; body: string; updated_at: number }>();
@@ -728,12 +728,12 @@ export async function saveDraft(env: AppEnv, ctx: Waiter, p: Principal, input: {
 	const key = addressKey(to);
 	if (!input.body?.trim()) {
 		// Clearing a conversation's draft also clears the one started before a line was picked.
-		await env.DB.prepare("DELETE FROM drafts WHERE user_id = ? AND line_id IN (0, ?) AND address_key = ?").bind(p.user.id, lineId, key).run();
+		await env.DB.prepare("DELETE FROM messenger_drafts WHERE user_id = ? AND line_id IN (0, ?) AND address_key = ?").bind(p.user.id, lineId, key).run();
 		ctx.waitUntil(showUser(env, p.user.id));
 		return { deleted: true };
 	}
 	const row = await env.DB.prepare(
-		`INSERT INTO drafts (id, user_id, line_id, address, address_key, body, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO messenger_drafts (id, user_id, line_id, address, address_key, body, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (user_id, line_id, address_key) DO UPDATE SET address = excluded.address, body = excluded.body, updated_at = excluded.updated_at
 		 RETURNING id`,
 	)
@@ -744,7 +744,7 @@ export async function saveDraft(env: AppEnv, ctx: Waiter, p: Principal, input: {
 }
 
 export async function deleteDraft(env: AppEnv, ctx: Waiter, p: Principal, id: string) {
-	await env.DB.prepare("DELETE FROM drafts WHERE id = ? AND user_id = ?").bind(id, p.user.id).run();
+	await env.DB.prepare("DELETE FROM messenger_drafts WHERE id = ? AND user_id = ?").bind(id, p.user.id).run();
 	ctx.waitUntil(showUser(env, p.user.id));
 }
 
@@ -771,7 +771,7 @@ export async function changes(env: AppEnv, p: Principal, since: number) {
 	const horizon = t - CHANGES_LAG_MS;
 	const stateQuery = (cond: string, binds: number[], lim: number) =>
 		env.DB.prepare(
-			`SELECT line_id, address_key, read_until, starred, archived_at, pinned_at, updated_at FROM conv_state
+			`SELECT line_id, address_key, read_until, starred, archived_at, pinned_at, updated_at FROM messenger_conv_state
 			 WHERE user_id = ? AND ${cond}${readableClause(p, "line_id")} ORDER BY updated_at LIMIT ?`,
 		)
 			.bind(p.user.id, ...binds, lim)
@@ -779,7 +779,7 @@ export async function changes(env: AppEnv, p: Principal, since: number) {
 			.then((r) => r.results);
 	const flagQuery = (cond: string, binds: number[], lim: number) =>
 		env.DB.prepare(
-			`SELECT device_id, local_id, line_id, address_key, spam, deleted, updated_at FROM messages
+			`SELECT device_id, local_id, line_id, address_key, spam, deleted, updated_at FROM messenger_messages
 			 WHERE ${cond}${since > 0 ? "" : " AND (spam = 1 OR deleted = 1)"} AND line_id IS NOT NULL${readableClause(p, "line_id")}
 			 ORDER BY updated_at LIMIT ?`,
 		)
@@ -835,7 +835,7 @@ export async function notifyIncoming(
 	if (!messages.length) return;
 	const phones = await phonesThatCanRead(env, lineId, fromDevice);
 	if (!phones.length) return;
-	const line = await env.DB.prepare("SELECT label, number, slot FROM lines WHERE id = ?")
+	const line = await env.DB.prepare("SELECT label, number, slot FROM messenger_lines WHERE id = ?")
 		.bind(lineId)
 		.first<{ label: string | null; number: string | null; slot: number | null }>();
 	for (const m of messages.slice(-5)) {

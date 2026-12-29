@@ -6,11 +6,11 @@ import type { Fields } from "../target";
  * because it would come back where nobody finds it.
  */
 export const parentIsThere =
-	(table: "material" | "bullets" | "documents") =>
+	(table: "jobs_material" | "jobs_bullets" | "jobs_documents") =>
 	async (env: AppEnv, id: string, to: Fields): Promise<void> => {
 		if (to.deleted === true) return;
 		const entryId = "entryId" in to ? to.entryId : (await env.DB.prepare(`SELECT entry_id FROM ${table} WHERE id = ?`).bind(id).first<string | null>("entry_id"));
-		if (entryId && !(await env.DB.prepare("SELECT 1 FROM entries WHERE id = ? AND deleted_at IS NULL").bind(entryId).first())) {
+		if (entryId && !(await env.DB.prepare("SELECT 1 FROM jobs_entries WHERE id = ? AND deleted_at IS NULL").bind(entryId).first())) {
 			throw new HttpError(409, "The entry this belongs to is deleted. Bring the entry back first");
 		}
 	};

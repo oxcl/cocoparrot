@@ -32,7 +32,7 @@ describe("the name of an application", () => {
 		expect([...names].every((n) => /^jh-[a-z]+(-[a-z]+)?$/.test(n) && n.length <= 40)).toBe(true);
 		const both = await Promise.all([1, 2, 3].map(() => nameFor(e, "resume_id", id)));
 		expect(new Set(both).size).toBe(1);
-		await env.DB.prepare("DELETE FROM names").run();
+		await env.DB.prepare("DELETE FROM jobs_names").run();
 	});
 
 	it("is on its CV, in its form and its page, and a new round keeps it", async () => {

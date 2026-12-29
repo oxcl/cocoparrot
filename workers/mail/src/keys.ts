@@ -50,9 +50,9 @@ const COLS = PERSON_COLS;
 /** The people row of a non-owner Coco Auth identity, created with no scopes and no accounts on first sight. */
 export async function personFor(env: Env, identity: Identity): Promise<PersonRow> {
   const kind = identity.kind === "agent" ? "agent" : "member";
-  const row = await env.DB.prepare(`SELECT ${COLS} FROM people WHERE auth_user_id=?`).bind(identity.userId).first<PersonRow>()
+  const row = await env.DB.prepare(`SELECT ${COLS} FROM mail_people WHERE auth_user_id=?`).bind(identity.userId).first<PersonRow>()
     ?? await env.DB.prepare(
-      `INSERT INTO people (auth_user_id,kind,scopes,accounts,perspective,created_at) VALUES (?,?,'[]','[]','agent',?)
+      `INSERT INTO mail_people (auth_user_id,kind,scopes,accounts,perspective,created_at) VALUES (?,?,'[]','[]','agent',?)
        ON CONFLICT(auth_user_id) DO UPDATE SET kind=excluded.kind RETURNING ${COLS}`)
       .bind(identity.userId, kind, Date.now()).first<PersonRow>();
   if (!row) throw new Error("could not create the people row");
@@ -66,7 +66,7 @@ export async function principalFor(env: Env, identity: Identity): Promise<Princi
 }
 
 export async function loadPerson(env: Env, id: number): Promise<PersonRow | null> {
-  return env.DB.prepare(`SELECT ${COLS} FROM people WHERE id=?`).bind(id).first<PersonRow>();
+  return env.DB.prepare(`SELECT ${COLS} FROM mail_people WHERE id=?`).bind(id).first<PersonRow>();
 }
 
 /** What a request needs. scope null = any signed-in caller. acct: where the account id is. login: people only, no API keys.
@@ -108,5 +108,5 @@ export const accountClause = (p: Principal, col: string) => (p.accounts === null
  *  and not marked seen by them (person_seen); humans: the provider's real unread flag. */
 export const unreadExpr = (p: Principal, m = "m") =>
   p.perspective === "agent" && p.personId
-    ? `(CASE WHEN ${m}.internal_date>=${Number(p.since)} AND NOT EXISTS (SELECT 1 FROM person_seen s WHERE s.person_id=${Number(p.personId)} AND s.account_id=${m}.account_id AND s.msg_id=${m}.id) THEN 1 ELSE 0 END)`
+    ? `(CASE WHEN ${m}.internal_date>=${Number(p.since)} AND NOT EXISTS (SELECT 1 FROM mail_person_seen s WHERE s.person_id=${Number(p.personId)} AND s.account_id=${m}.account_id AND s.msg_id=${m}.id) THEN 1 ELSE 0 END)`
     : `${m}.unread`;

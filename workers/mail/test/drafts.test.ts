@@ -16,19 +16,19 @@ async function call(method: string, path: string, body?: unknown, auth: Record<s
 	return { status: res.status, data: await res.json<any>() };
 }
 const draft = (over: object = {}) => ({ rev: 0, account: DOMAIN, from: "me@own.test", to: "Ann <ann@x.test>", cc: "", bcc: "", subject: "Hi", text: "Hello", files: [], ...over });
-const stateOf = (id: string) => env.DB.prepare("SELECT state, content, error, send_at FROM drafts WHERE id=?").bind(id).first<{ state: string; content: string | null; error: string | null; send_at: number }>();
+const stateOf = (id: string) => env.DB.prepare("SELECT state, content, error, send_at FROM mail_drafts WHERE id=?").bind(id).first<{ state: string; content: string | null; error: string | null; send_at: number }>();
 /** As if the time to undo had passed. */
 const passed = async () => {
-	await env.DB.prepare("UPDATE drafts SET send_at=1 WHERE state='queued'").run();
+	await env.DB.prepare("UPDATE mail_drafts SET send_at=1 WHERE state='queued'").run();
 	await sendDue(env as any);
 };
-const sent = () => env.DB.prepare(`SELECT to_addr, subject, id FROM messages WHERE account_id=? AND labels LIKE '%"SENT"%'`).bind(DOMAIN).all<{ to_addr: string; subject: string; id: string }>();
+const sent = () => env.DB.prepare(`SELECT to_addr, subject, id FROM mail_messages WHERE account_id=? AND labels LIKE '%"SENT"%'`).bind(DOMAIN).all<{ to_addr: string; subject: string; id: string }>();
 
 let out: any[] = [];
 beforeAll(async () => {
 	await env.DB.batch([
-		env.DB.prepare("INSERT INTO accounts (id,email,refresh_token_enc,provider,tier) VALUES (?,'own.test','-','domain','normal')").bind(DOMAIN),
-		env.DB.prepare("INSERT INTO accounts (id,email,refresh_token_enc,provider,tier,history_id) VALUES (?,'me@gmail.test',?,'google','normal','1')").bind(GMAIL, await encryptString(env.TOKEN_ENC_KEY, "refresh")),
+		env.DB.prepare("INSERT INTO mail_accounts (id,email,refresh_token_enc,provider,tier) VALUES (?,'own.test','-','domain','normal')").bind(DOMAIN),
+		env.DB.prepare("INSERT INTO mail_accounts (id,email,refresh_token_enc,provider,tier,history_id) VALUES (?,'me@gmail.test',?,'google','normal','1')").bind(GMAIL, await encryptString(env.TOKEN_ENC_KEY, "refresh")),
 	]);
 });
 beforeEach(() => {
@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
 	vi.restoreAllMocks();
-	await env.DB.batch([env.DB.prepare("DELETE FROM drafts"), env.DB.prepare("DELETE FROM messages")]);
+	await env.DB.batch([env.DB.prepare("DELETE FROM mail_drafts"), env.DB.prepare("DELETE FROM mail_messages")]);
 });
 
 describe("drafts", () => {
@@ -128,7 +128,7 @@ describe("sending", () => {
 		expect((await call("POST", `/api/drafts/${id}/send`)).data).toEqual(queued.data); // asked again
 		await sendDue(env as any);
 		expect(out).toEqual([]); // not yet
-		await env.DB.prepare("UPDATE drafts SET send_at=1 WHERE id=?").bind(id).run();
+		await env.DB.prepare("UPDATE mail_drafts SET send_at=1 WHERE id=?").bind(id).run();
 		await Promise.all([sendDue(env as any), sendDue(env as any)]);
 		expect(out).toHaveLength(1);
 		expect(out[0]).toMatchObject({ from: "me@own.test", to: ["ann@x.test"], cc: ["jane@x.test"], subject: "Hi", attachments: [{ filename: "näme.txt", content: btoa("a file") }] });
@@ -142,7 +142,7 @@ describe("sending", () => {
 		const id = crypto.randomUUID();
 		await call("PUT", `/api/drafts/${id}`, draft());
 		await call("POST", `/api/drafts/${id}/send`);
-		await env.DB.prepare("UPDATE drafts SET send_at=1 WHERE id=?").bind(id).run();
+		await env.DB.prepare("UPDATE mail_drafts SET send_at=1 WHERE id=?").bind(id).run();
 		expect(await runDurableObjectAlarm(env.OUTBOX.get(env.OUTBOX.idFromName("main")))).toBe(true);
 		expect((await stateOf(id))!.state).toBe("sent");
 	});
@@ -186,7 +186,7 @@ describe("sending", () => {
 	it("doesn't guess about one that was interrupted", async () => {
 		const id = crypto.randomUUID();
 		await call("PUT", `/api/drafts/${id}`, draft());
-		await env.DB.prepare("UPDATE drafts SET state='sending', send_at=1 WHERE id=?").bind(id).run();
+		await env.DB.prepare("UPDATE mail_drafts SET state='sending', send_at=1 WHERE id=?").bind(id).run();
 		await sendDue(env as any);
 		expect(out).toEqual([]);
 		expect(await stateOf(id)).toMatchObject({ state: "draft", error: expect.stringContaining("may have gone out") });
@@ -195,7 +195,7 @@ describe("sending", () => {
 	it("forwards the files of a mail, even when that mail is gone by then", async () => {
 		const eml = ["From: a@x.test", "To: me@own.test", "Subject: S", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="b"', "", "--b", "Content-Type: text/plain", "", "body", "--b", 'Content-Type: text/plain; name="note.txt"', "Content-Transfer-Encoding: base64", 'Content-Disposition: attachment; filename="note.txt"', "", btoa("noted"), "--b--", ""].join("\r\n");
 		await env.IMAGES.put(`mail/${DOMAIN}/orig.eml`, eml);
-		await env.DB.prepare(`INSERT INTO messages (account_id,id,thread_id,internal_date,snippet,labels,unread) VALUES (?,'orig','orig',1,'','["INBOX"]',0)`).bind(DOMAIN).run();
+		await env.DB.prepare(`INSERT INTO mail_messages (account_id,id,thread_id,internal_date,snippet,labels,unread) VALUES (?,'orig','orig',1,'','["INBOX"]',0)`).bind(DOMAIN).run();
 		const [a] = (await call("GET", `/api/messages/${DOMAIN}/orig`)).data.attachments;
 		const id = crypto.randomUUID();
 		await call("PUT", `/api/drafts/${id}`, draft({ files: [{ id: "f1", name: a.filename, type: a.mimeType, size: a.size, source: { account: DOMAIN, message: "orig", attachment: a.attachmentId } }] }));
@@ -221,8 +221,8 @@ function gmail(routes: Record<string, (req: Request) => unknown>) {
 }
 
 describe("undoing a change", () => {
-	const store = (labels: string[]) => env.DB.prepare("INSERT INTO messages (account_id,id,thread_id,internal_date,snippet,labels,unread) VALUES (?,'m1','m1',1,'',?,0)").bind(DOMAIN, JSON.stringify(labels)).run();
-	const labels = async () => JSON.parse((await env.DB.prepare("SELECT labels FROM messages WHERE account_id=? AND id='m1'").bind(DOMAIN).first<{ labels: string }>())!.labels).sort();
+	const store = (labels: string[]) => env.DB.prepare("INSERT INTO mail_messages (account_id,id,thread_id,internal_date,snippet,labels,unread) VALUES (?,'m1','m1',1,'',?,0)").bind(DOMAIN, JSON.stringify(labels)).run();
+	const labels = async () => JSON.parse((await env.DB.prepare("SELECT labels FROM mail_messages WHERE account_id=? AND id='m1'").bind(DOMAIN).first<{ labels: string }>())!.labels).sort();
 	it.each([
 		["archived", ["INBOX"], { remove: ["INBOX"] }],
 		["deleted", ["INBOX", "STARRED"], { add: ["TRASH"], remove: ["INBOX"] }],
@@ -241,7 +241,7 @@ describe("undoing a change", () => {
 describe("conversations", () => {
 	it("bring in what was never listed, oldest first, without spam, trash and drafts", async () => {
 		const m = (id: string, date: number, ...labelIds: string[]) => ({ id, threadId: "t1", labelIds, internalDate: String(date), payload: { headers: [{ name: "From", value: `${id}@x.test` }] } });
-		await env.DB.prepare(`INSERT INTO messages (account_id,id,thread_id,internal_date,snippet,labels,unread) VALUES (?,'b','t1',2,'','["INBOX"]',0)`).bind(GMAIL).run();
+		await env.DB.prepare(`INSERT INTO mail_messages (account_id,id,thread_id,internal_date,snippet,labels,unread) VALUES (?,'b','t1',2,'','["INBOX"]',0)`).bind(GMAIL).run();
 		gmail({ "/threads/t1": () => ({ messages: [m("a", 1, "SENT"), m("b", 2, "INBOX"), m("c", 3, "TRASH"), m("d", 4, "DRAFT"), m("e", 5, "INBOX")] }) });
 		const ids = async (id: string) => (await call("GET", `/api/messages/${GMAIL}/${id}/thread`)).data.items.map((x: any) => x.id);
 		expect(await ids("b")).toEqual(["a", "b", "e"]);
@@ -249,7 +249,7 @@ describe("conversations", () => {
 	});
 
 	it("show what there is when the provider doesn't answer", async () => {
-		await env.DB.prepare(`INSERT INTO messages (account_id,id,thread_id,internal_date,snippet,labels,unread) VALUES (?,'b','t9',2,'','["INBOX"]',0)`).bind(GMAIL).run();
+		await env.DB.prepare(`INSERT INTO mail_messages (account_id,id,thread_id,internal_date,snippet,labels,unread) VALUES (?,'b','t9',2,'','["INBOX"]',0)`).bind(GMAIL).run();
 		gmail({});
 		expect((await call("GET", `/api/messages/${GMAIL}/b/thread`)).data.items.map((x: any) => x.id)).toEqual(["b"]);
 	});
@@ -257,7 +257,7 @@ describe("conversations", () => {
 
 describe("people", () => {
 	it("suggests whom one writes to before whom one only hears from, never oneself or a machine", async () => {
-		const add = (id: string, from: string, to: string, label: string) => env.DB.prepare("INSERT INTO messages (account_id,id,thread_id,internal_date,snippet,labels,unread,from_addr,to_addr) VALUES (?,?,?,1,'',?,0,?,?)").bind(GMAIL, id, id, JSON.stringify([label]), from, to).run();
+		const add = (id: string, from: string, to: string, label: string) => env.DB.prepare("INSERT INTO mail_messages (account_id,id,thread_id,internal_date,snippet,labels,unread,from_addr,to_addr) VALUES (?,?,?,1,'',?,0,?,?)").bind(GMAIL, id, id, JSON.stringify([label]), from, to).run();
 		await add("1", "News <news@x.test>", "me@gmail.test", "INBOX");
 		await add("2", "News <news@x.test>", "me@gmail.test", "INBOX");
 		await add("3", "me@gmail.test", '"Doe, Jane" <Jane@x.test>, bob@x.test', "SENT");

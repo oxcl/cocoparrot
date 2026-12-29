@@ -18,8 +18,8 @@ const rules = async () => (await ok(signIn(), "GET", "/settings")).guideText as 
 
 beforeEach(async () => {
 	await ai("/reset", {});
-	for (const table of ["work", "items", "cvs", "names", "notes"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
-	await env.DB.prepare("UPDATE settings SET guide_text = ''").run();
+	for (const table of ["jobs_work", "jobs_items", "jobs_cvs", "jobs_names", "jobs_notes"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
+	await env.DB.prepare("UPDATE jobs_settings SET guide_text = ''").run();
 	await ok(signIn(), "PUT", "/profile/basics", { name: "Mika Beispiel" });
 });
 

@@ -1,5 +1,7 @@
 {
 	"$schema": "../../node_modules/wrangler/config-schema.json",
+	// Only a part of the one server now (workers/coco), and here for its tests: with no account it can never be deployed over a live one.
+	"account_id": "00000000000000000000000000000000",
 	"name": "coco-jobs-api",
 	// What an app set (its mark, the AI choice) stays (docs/OPEN.md §2).
 	"keep_vars": true,
@@ -21,6 +23,8 @@
 	"triggers": { "crons": ["* * * * *"] },
 	"vars": {
 		"APP_ENV": "production",
+		// Where the app is reached.
+		"BASE_URL": "https://jobs.test",
 		// Coco Auth's public address: where the owner manages their account.
 		"AUTH_CONSOLE_URL": "https://auth.cocoparrot.com",
 	},
@@ -35,7 +39,7 @@
 			"binding": "DB",
 			"database_name": "coco-jobs",
 			"database_id": "5e0bc6b0-68e2-49cf-b76d-6ea996c08998",
-			"migrations_dir": "migrations",
+			"migrations_dir": "../coco/migrations",
 		},
 	],
 	// One object per phone that keeps its own connection open for push (@coco/push).

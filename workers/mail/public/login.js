@@ -42,7 +42,7 @@ function gate(lead, error, submit, run, ...fields) {
 /** Goes on with what the server said to a step. */
 function answer(r, retry) {
 	if (r.ok && r.mfaRequired) return codeStep(r.mfaToken);
-	if (r.ok) return void (location.href = "/");
+	if (r.ok) return void (location.href = "./");
 	if (r.code === "mfa_expired") return passwordStep(r.error);
 	retry(r.error ?? "That didn't work. Try again.");
 }
@@ -54,7 +54,7 @@ function passwordStep(error, username = "") {
 		"Sign in",
 		async (data) => {
 			const name = data.get("username").trim();
-			answer(await post("/auth/login", { username: name, password: data.get("password") }), (e) => passwordStep(e, name));
+			answer(await post("auth/login", { username: name, password: data.get("password") }), (e) => passwordStep(e, name));
 		},
 		field("Username", { name: "username", autocomplete: "username", autocapitalize: "none", value: username }),
 		field("Password", { name: "password", type: "password", autocomplete: "current-password" }),
@@ -66,11 +66,11 @@ function codeStep(mfaToken, error) {
 		"Enter the 6-digit code from your authenticator app, or a recovery code.",
 		error,
 		"Verify",
-		async (data) => answer(await post("/auth/login/mfa", { mfaToken, code: data.get("code").trim() }), (e) => codeStep(mfaToken, e)),
+		async (data) => answer(await post("auth/login/mfa", { mfaToken, code: data.get("code").trim() }), (e) => codeStep(mfaToken, e)),
 		field("Code", { name: "code", autocomplete: "one-time-code", autocapitalize: "none" }),
 	);
 }
 
-const status = await fetch("/auth/status").then((r) => r.json()).catch(() => ({}));
-if (status.loggedIn) location.href = "/";
+const status = await fetch("auth/status").then((r) => r.json()).catch(() => ({}));
+if (status.loggedIn) location.href = "./";
 else passwordStep();

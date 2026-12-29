@@ -4,4 +4,4 @@ import type { AuthBinding } from "@coco/auth-sdk";
 export type AppEnv = Omit<Env, "AUTH"> & { AUTH: AuthBinding; SEALING_KEY: string };
 
 /** This product's app name in Coco Auth. */
-export const APP = "push";
+export const APP = "cloud";

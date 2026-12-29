@@ -1,5 +1,5 @@
 // Settings, as cards: accounts and their tiers, new ones, addresses of own domains, agents' keys, people, translation.
-import { translationSettings } from "/translate/translate.js";
+import { translationSettings } from "./translate/translate.js";
 import { keysCard, peopleCard } from "./access.js";
 import { api, attempt } from "./api.js";
 import { connectButtons, reconnect } from "./connect.js";
@@ -21,9 +21,9 @@ export function closeSettings() {
 }
 
 export async function signOut() {
-	await fetch("/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" } });
+	await fetch("auth/logout", { method: "POST", headers: { "Content-Type": "application/json" } });
 	forgetLocalDrafts();
-	location.href = "/login.html";
+	location.href = "login.html";
 }
 
 const tierOptions = (chosen) => st.tiers.map((t) => h("option", { value: t.id, selected: t.id === chosen }, t.name));
@@ -36,7 +36,7 @@ function accountItem(a) {
 			"aria-label": `Tier of ${a.email}`,
 			onchange: () =>
 				attempt(async () => {
-					await api(`/api/accounts/${a.id}/tier`, { method: "POST", json: { tier: tier.value } });
+					await api(`api/accounts/${a.id}/tier`, { method: "POST", json: { tier: tier.value } });
 					await loadAccounts();
 					loadList(false);
 					coco.toast("Saved");
@@ -47,7 +47,7 @@ function accountItem(a) {
 	const remove = async () => {
 		if (!(await coco.confirm(`Remove ${a.email} from Coco Mail? Its synced mail is deleted here and access to it is revoked. The mailbox itself is untouched.`, "Remove"))) return;
 		await attempt(async () => {
-			await api(`/api/accounts/${a.id}`, { method: "DELETE" });
+			await api(`api/accounts/${a.id}`, { method: "DELETE" });
 			if (st.account === a.id) st.account = null;
 			await loadAccounts();
 			await loadList();
@@ -81,7 +81,7 @@ async function showAliases(id) {
 	const box = h("section", { class: "card", id: "aliases" });
 	ui.page.querySelector("#aliases")?.remove();
 	ui.page.querySelector("#accounts").after(box);
-	const base = `/api/accounts/${id}/aliases`;
+	const base = `api/accounts/${id}/aliases`;
 	const change = (address, json) =>
 		attempt(async () => {
 			await api(`${base}/${encodeURIComponent(address)}`, { method: "PATCH", json });

@@ -60,7 +60,7 @@ export const signed = (letter: string, name: string): string => `${letter}\n${na
 
 /** Why the CV of this job, which isn't sent, has no file that is up to date. */
 async function whyLater(env: AppEnv, jobId: string): Promise<Later> {
-	const row = (await env.DB.prepare(`SELECT pdf_problem AS problem, ${unfinished("?1")} AS open, (SELECT status FROM work WHERE job_id = cvs.job_id AND kind = 'write' AND ${OPEN}) AS writing FROM cvs WHERE job_id = ?1`).bind(jobId).first<{ problem: string; open: number; writing: string | null }>())!;
+	const row = (await env.DB.prepare(`SELECT pdf_problem AS problem, ${unfinished("?1")} AS open, (SELECT status FROM jobs_work WHERE job_id = jobs_cvs.job_id AND kind = 'write' AND ${OPEN}) AS writing FROM jobs_cvs WHERE job_id = ?1`).bind(jobId).first<{ problem: string; open: number; writing: string | null }>())!;
 	if (row.writing === "failed") return { soon: false, says: "Writing this application anew failed. You can start it again in Today, under what happened." };
 	if (row.writing) return { soon: true, says: "This application is being written anew right now. The PDF is here again when that is done, usually in a few minutes." };
 	if (row.open) return { soon: false, says: "Something in this application still waits for you in Today. The PDF is made as soon as that is done." };
@@ -70,7 +70,7 @@ async function whyLater(env: AppEnv, jobId: string): Promise<Later> {
 
 /** The CV as the caller may see it. Until it is sent, an entry that isn't for CVs any more isn't on it. */
 export async function getCv(env: AppEnv, caller: Caller, job: JobRow): Promise<Cv | null> {
-	const row = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, CASE WHEN ? OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, (SELECT name FROM names WHERE job_id = cvs.job_id) AS alias, ${emailOf("names.job_id = cvs.job_id")} AS email, CASE WHEN ? OR ${allThere("cvs.letter_sources")} THEN letter ELSE '' END AS letter, mail FROM cvs WHERE job_id = ?`)
+	const row = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, CASE WHEN ? OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, (SELECT name FROM jobs_names WHERE job_id = jobs_cvs.job_id) AS alias, ${emailOf("jobs_names.job_id = jobs_cvs.job_id")} AS email, CASE WHEN ? OR ${allThere("jobs_cvs.letter_sources")} THEN letter ELSE '' END AS letter, mail FROM jobs_cvs WHERE job_id = ?`)
 		.bind(job.submitted_at === null ? 0 : 1, isOwner(caller) ? 1 : 0, job.id)
 		.first<SelectionRow & { hash: string | null; pdf_size: number | null; alias: string; email: string; letter: string; mail: string | null }>();
 	if (!row) return null;
@@ -120,11 +120,11 @@ export async function toSend(env: AppEnv, jobIds: readonly string[]): Promise<Ma
 		getBasics(env),
 		rowsFor<{ job_id: string; hash: string | null; pdf_size: number; email: string; letter: string; mail: string | null; photo: number }>(
 			env,
-			`SELECT job_id, CASE WHEN (SELECT submitted_at FROM jobs WHERE id = cvs.job_id) IS NOT NULL OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, ${emailOf("names.job_id = cvs.job_id")} AS email, letter, mail, photo FROM cvs WHERE job_id IN (SELECT value FROM json_each(?))`,
+			`SELECT job_id, CASE WHEN (SELECT submitted_at FROM jobs_jobs WHERE id = jobs_cvs.job_id) IS NOT NULL OR ${FILE_FRESH} THEN pdf_hash END AS hash, pdf_size, ${emailOf("jobs_names.job_id = jobs_cvs.job_id")} AS email, letter, mail, photo FROM jobs_cvs WHERE job_id IN (SELECT value FROM json_each(?))`,
 			jobIds,
 		),
-		rowsFor<{ job_id: string; question: string; text: string }>(env, "SELECT job_id, question, text FROM answers WHERE deleted_at IS NULL AND job_id IN (SELECT value FROM json_each(?)) ORDER BY position, id", jobIds),
-		rowsFor<{ id: string; form: string | null }>(env, "SELECT id, form FROM jobs WHERE id IN (SELECT value FROM json_each(?))", jobIds),
+		rowsFor<{ job_id: string; question: string; text: string }>(env, "SELECT job_id, question, text FROM jobs_answers WHERE deleted_at IS NULL AND job_id IN (SELECT value FROM json_each(?)) ORDER BY position, id", jobIds),
+		rowsFor<{ id: string; form: string | null }>(env, "SELECT id, form FROM jobs_jobs WHERE id IN (SELECT value FROM json_each(?))", jobIds),
 	]);
 	const later = new Map(await Promise.all(cvs.filter((c) => !c.hash).map(async (c) => [c.job_id, await whyLater(env, c.job_id)] as const)));
 	return new Map(
@@ -155,19 +155,19 @@ export async function toSend(env: AppEnv, jobIds: readonly string[]): Promise<Ma
 
 /** The CV of this job should have the owner's photo and there is none. */
 export const photoMissing = async (env: AppEnv, jobId: string): Promise<boolean> =>
-	!!(await env.DB.prepare("SELECT 1 FROM cvs, basics WHERE cvs.job_id = ? AND cvs.photo = 1 AND basics.id = 1 AND basics.photo = ''").bind(jobId).first());
+	!!(await env.DB.prepare("SELECT 1 FROM jobs_cvs, jobs_basics WHERE jobs_cvs.job_id = ? AND jobs_cvs.photo = 1 AND jobs_basics.id = 1 AND jobs_basics.photo = ''").bind(jobId).first());
 
 /** What is still open in the application of the job with the id `job` (SQL), each with the words for it. */
 const gaps = (job: string): { is: string; says: string }[] => [
-	{ is: `NOT EXISTS (SELECT 1 FROM cvs WHERE cvs.job_id = ${job})`, says: "it has no CV" },
+	{ is: `NOT EXISTS (SELECT 1 FROM jobs_cvs WHERE jobs_cvs.job_id = ${job})`, says: "it has no CV" },
 	{
-		is: `EXISTS (SELECT 1 FROM cvs, json_each(cvs.entries) s, json_each(s.value, '$.bullets') b JOIN bullets ON bullets.id = b.value JOIN entries ON entries.id = bullets.entry_id
-			WHERE cvs.job_id = ${job} AND bullets.author = 'ai' AND bullets.deleted_at IS NULL AND entries.deleted_at IS NULL AND entries.on_cv = 1)`,
+		is: `EXISTS (SELECT 1 FROM jobs_cvs, json_each(jobs_cvs.entries) s, json_each(s.value, '$.bullets') b JOIN jobs_bullets ON jobs_bullets.id = b.value JOIN jobs_entries ON jobs_entries.id = jobs_bullets.entry_id
+			WHERE jobs_cvs.job_id = ${job} AND jobs_bullets.author = 'ai' AND jobs_bullets.deleted_at IS NULL AND jobs_entries.deleted_at IS NULL AND jobs_entries.on_cv = 1)`,
 		says: "its CV has bullets the owner hasn't rewritten",
 	},
-	{ is: `EXISTS (SELECT 1 FROM answers WHERE answers.job_id = ${job} AND answers.author = 'ai' AND answers.deleted_at IS NULL)`, says: "it has form answers the owner hasn't accepted" },
-	{ is: `EXISTS (SELECT 1 FROM items WHERE items.job_id = ${job} AND items.type = 'answer' AND items.state = 'open')`, says: "questions are waiting for the owner's answer" },
-	{ is: `EXISTS (SELECT 1 FROM work WHERE work.job_id = ${job} AND work.kind = 'write' AND ${OPEN})`, says: "its Write work isn't done" },
+	{ is: `EXISTS (SELECT 1 FROM jobs_answers WHERE jobs_answers.job_id = ${job} AND jobs_answers.author = 'ai' AND jobs_answers.deleted_at IS NULL)`, says: "it has form answers the owner hasn't accepted" },
+	{ is: `EXISTS (SELECT 1 FROM jobs_items WHERE jobs_items.job_id = ${job} AND jobs_items.type = 'answer' AND jobs_items.state = 'open')`, says: "questions are waiting for the owner's answer" },
+	{ is: `EXISTS (SELECT 1 FROM jobs_work WHERE jobs_work.job_id = ${job} AND jobs_work.kind = 'write' AND ${OPEN})`, says: "its Write work isn't done" },
 ];
 
 /** SQL: something is open in the application of the job with the id `job` (SQL). From the last, as the bullets of a CV take the most reads. */
@@ -179,7 +179,7 @@ export async function gapsOf(env: AppEnv, jobId: string): Promise<string[]> {
 	return all.filter((_, i) => row![`g${i}`]).map((g) => g.says);
 }
 
-const LISTED = "jobs.id IN (SELECT value FROM json_each(?))";
+const LISTED = "jobs_jobs.id IN (SELECT value FROM json_each(?))";
 
 /**
  * Rolls the batch back when one of these jobs (JSON list of ids) that are ready by now has something open, or no file
@@ -189,9 +189,9 @@ const LISTED = "jobs.id IN (SELECT value FROM json_each(?))";
 export const readyGuard = (env: AppEnv, jobIds: string, unsent: string): D1PreparedStatement =>
 	must(
 		env,
-		`NOT EXISTS (SELECT 1 FROM jobs WHERE ${LISTED} AND jobs.status = 'ready'
-		   AND (${unfinished("jobs.id")} OR (jobs.id NOT IN (SELECT value FROM json_each(?))
-		     AND NOT EXISTS (SELECT 1 FROM cvs WHERE cvs.job_id = jobs.id AND cvs.pdf_key IS NOT NULL AND ${FILE_FRESH}))))`,
+		`NOT EXISTS (SELECT 1 FROM jobs_jobs WHERE ${LISTED} AND jobs_jobs.status = 'ready'
+		   AND (${unfinished("jobs_jobs.id")} OR (jobs_jobs.id NOT IN (SELECT value FROM json_each(?))
+		     AND NOT EXISTS (SELECT 1 FROM jobs_cvs WHERE jobs_cvs.job_id = jobs_jobs.id AND jobs_cvs.pdf_key IS NOT NULL AND ${FILE_FRESH}))))`,
 		jobIds,
 		unsent,
 	);
@@ -202,14 +202,14 @@ export const readyGuard = (env: AppEnv, jobIds: string, unsent: string): D1Prepa
  * it isn't what is on the CV. A server that keeps no files has none to freeze.
  */
 export const freezeFiles = (env: AppEnv, jobIds: string): D1PreparedStatement[] => [
-	...(env.FILES ? [must(env, `NOT EXISTS (SELECT 1 FROM jobs JOIN cvs ON cvs.job_id = jobs.id WHERE ${LISTED} AND NOT ${FILE_FRESH} AND NOT ${unfinished("jobs.id")})`, jobIds)] : []),
+	...(env.FILES ? [must(env, `NOT EXISTS (SELECT 1 FROM jobs_jobs JOIN jobs_cvs ON jobs_cvs.job_id = jobs_jobs.id WHERE ${LISTED} AND NOT ${FILE_FRESH} AND NOT ${unfinished("jobs_jobs.id")})`, jobIds)] : []),
 	// `pdf_as_of` goes with it: should the job come back from being sent, the file is made again.
 	env.DB.prepare(
-		`UPDATE cvs SET pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_as_of = NULL
-		 WHERE job_id IN (SELECT jobs.id FROM jobs JOIN cvs ON cvs.job_id = jobs.id WHERE ${LISTED} AND (NOT ${FILE_FRESH} OR ${unfinished("jobs.id")}))`,
+		`UPDATE jobs_cvs SET pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_as_of = NULL
+		 WHERE job_id IN (SELECT jobs_jobs.id FROM jobs_jobs JOIN jobs_cvs ON jobs_cvs.job_id = jobs_jobs.id WHERE ${LISTED} AND (NOT ${FILE_FRESH} OR ${unfinished("jobs_jobs.id")}))`,
 	).bind(jobIds),
 	env.DB.prepare(
-		`UPDATE cvs SET sent = json_object('at', (SELECT submitted_at FROM jobs WHERE id = cvs.job_id), 'key', pdf_key, 'hash', pdf_hash, 'size', pdf_size)
+		`UPDATE jobs_cvs SET sent = json_object('at', (SELECT submitted_at FROM jobs_jobs WHERE id = jobs_cvs.job_id), 'key', pdf_key, 'hash', pdf_hash, 'size', pdf_size)
 		 WHERE job_id IN (SELECT value FROM json_each(?))`,
 	).bind(jobIds),
 ];
@@ -217,9 +217,9 @@ export const freezeFiles = (env: AppEnv, jobIds: string): D1PreparedStatement[] 
 /** For jobs (JSON list of ids) that turn out to have been submitted after all: the file that was sent then, whatever was made since. */
 export const restoreFiles = (env: AppEnv, jobIds: string): D1PreparedStatement =>
 	env.DB.prepare(
-		`UPDATE cvs SET pdf_key = f.file ->> '$.key', pdf_hash = f.file ->> '$.hash', pdf_size = f.file ->> '$.size', pdf_as_of = NULL
-		 FROM (SELECT cvs.job_id AS job, CASE WHEN cvs.sent ->> '$.at' = jobs.submitted_at THEN cvs.sent END AS file FROM cvs JOIN jobs ON jobs.id = cvs.job_id) AS f
-		 WHERE cvs.job_id = f.job AND f.job IN (SELECT value FROM json_each(?))`,
+		`UPDATE jobs_cvs SET pdf_key = f.file ->> '$.key', pdf_hash = f.file ->> '$.hash', pdf_size = f.file ->> '$.size', pdf_as_of = NULL
+		 FROM (SELECT jobs_cvs.job_id AS job, CASE WHEN jobs_cvs.sent ->> '$.at' = jobs_jobs.submitted_at THEN jobs_cvs.sent END AS file FROM jobs_cvs JOIN jobs_jobs ON jobs_jobs.id = jobs_cvs.job_id) AS f
+		 WHERE jobs_cvs.job_id = f.job AND f.job IN (SELECT value FROM json_each(?))`,
 	).bind(jobIds);
 
 /** The very file: the one that was sent, or else the one that would be sent now; to look at, or with `save` to be saved. */
@@ -228,7 +228,7 @@ export async function cvFile(env: AppEnv, job: JobRow, save = false): Promise<Re
 	const open = sent ? [] : await gapsOf(env, job.id);
 	const problem = sent || open.length ? open.join("; ") : await makeFile(env, job.id);
 	if (problem) throw new HttpError(409, `There is no PDF for ${jobName(job)} yet: ${problem}`);
-	const row = await env.DB.prepare("SELECT pdf_key, (SELECT name FROM basics WHERE id = 1) AS name FROM cvs WHERE job_id = ?").bind(job.id).first<{ pdf_key: string | null; name: string }>();
+	const row = await env.DB.prepare("SELECT pdf_key, (SELECT name FROM jobs_basics WHERE id = 1) AS name FROM jobs_cvs WHERE job_id = ?").bind(job.id).first<{ pdf_key: string | null; name: string }>();
 	const file = row?.pdf_key && (await env.FILES?.get(row.pdf_key));
 	if (!row || !file) throw new HttpError(404, "No CV was sent from here for this job");
 	return new Response(file.body, { headers: { "Content-Type": "application/pdf", "Content-Length": String(file.size), "Content-Disposition": disposition(save ? "attachment" : "inline", `${[`CV ${row.name}`.trim(), job.company].filter(Boolean).join(", ")}.pdf`) } });

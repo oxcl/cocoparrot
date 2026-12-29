@@ -24,7 +24,7 @@ export const PERSON_FIELDS = Object.keys(READ) as PersonField[];
 
 export const personTarget: Target = {
 	type: "person",
-	table: "people",
+	table: "jobs_people",
 	fields: { name: plain("name"), role: plain("role"), link: plain("link"), facts: plain("facts"), deleted },
 	stamped: true,
 };
@@ -33,9 +33,9 @@ export const personTarget: Target = {
 export const readPerson = (body: Fields): Omit<Person, "id"> => ({ name: READ.name(body.name), role: READ.role(body.role), link: READ.link(body.link), facts: READ.facts(body.facts) });
 
 export const listPeople = async (env: AppEnv, jobId: string): Promise<Person[]> =>
-	(await env.DB.prepare("SELECT id, name, role, link, facts FROM people WHERE job_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid").bind(jobId).all<Person>()).results;
+	(await env.DB.prepare("SELECT id, name, role, link, facts FROM jobs_people WHERE job_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid").bind(jobId).all<Person>()).results;
 
-const find = (env: AppEnv, id: string) => env.DB.prepare("SELECT id, name, role, link, facts, job_id FROM people WHERE id = ? AND deleted_at IS NULL").bind(id).first<Person & { job_id: string }>();
+const find = (env: AppEnv, id: string) => env.DB.prepare("SELECT id, name, role, link, facts, job_id FROM jobs_people WHERE id = ? AND deleted_at IS NULL").bind(id).first<Person & { job_id: string }>();
 
 async function get(env: AppEnv, id: string): Promise<{ person: Person; job: { id: string; name: string } }> {
 	const row = await find(env, id);
@@ -53,10 +53,10 @@ export async function addPerson(env: AppEnv, owner: Owner, jobId: string, { id: 
 		return row && { id: row.id, name: row.name, role: row.role, link: row.link, facts: row.facts };
 	};
 	return once(
-		() => usedId(env, "people", id, there),
+		() => usedId(env, "jobs_people", id, there),
 		async () => {
 			const at = now();
-			await add(env, owner, personTarget, id, insert(env, "people", { id, job_id: jobId, ...person, created_at: at, updated_at: at }), { ...person }, { summary: `Added ${person.name} to ${jobName(job)}`, jobId });
+			await add(env, owner, personTarget, id, insert(env, "jobs_people", { id, job_id: jobId, ...person, created_at: at, updated_at: at }), { ...person }, { summary: `Added ${person.name} to ${jobName(job)}`, jobId });
 			return { id, ...person };
 		},
 	);

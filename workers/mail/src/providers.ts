@@ -20,7 +20,7 @@ import { domainSend, domainRead, domainAttachment, domainModify, DOMAIN_FOLDERS,
 type Provider = "google" | "microsoft" | "proton" | "imap" | "domain";
 
 export async function providerOf(env: Env, accountId: number): Promise<Provider> {
-  const r = await env.DB.prepare("SELECT provider FROM accounts WHERE id=?").bind(accountId).first<{ provider: Provider }>();
+  const r = await env.DB.prepare("SELECT provider FROM mail_accounts WHERE id=?").bind(accountId).first<{ provider: Provider }>();
   return r?.provider ?? "google";
 }
 
@@ -89,7 +89,7 @@ export interface Undo { id: string; add: string[]; remove: string[] }
 /** Changes a message's labels, which is also how it is moved. Answers how to take that back, or null when it can't be. */
 export async function modify(env: Env, id: number, msgId: string, add: string[], remove: string[]): Promise<Undo | null> {
   const provider = await providerOf(env, id);
-  const row = await env.DB.prepare("SELECT labels FROM messages WHERE account_id=? AND id=?").bind(id, msgId).first<{ labels: string }>();
+  const row = await env.DB.prepare("SELECT labels FROM mail_messages WHERE account_id=? AND id=?").bind(id, msgId).first<{ labels: string }>();
   let at: string | null = msgId;
   if (provider === "domain") await domainModify(env, id, msgId, add, remove);
   else if (provider === "imap") at = await imapModify(env, id, msgId, add, remove);
@@ -97,7 +97,7 @@ export async function modify(env: Env, id: number, msgId: string, add: string[],
   else if (provider === "microsoft") at = await msModify(env, id, msgId, add, remove);
   else {
     const { labelIds = [] } = await gmail<{ labelIds?: string[] }>(env, id, `messages/${msgId}/modify`, { method: "POST", json: { addLabelIds: add, removeLabelIds: remove } });
-    await env.DB.prepare("UPDATE messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(JSON.stringify(labelIds), labelIds.includes("UNREAD") ? 1 : 0, id, msgId).run();
+    await env.DB.prepare("UPDATE mail_messages SET labels=?, unread=? WHERE account_id=? AND id=?").bind(JSON.stringify(labelIds), labelIds.includes("UNREAD") ? 1 : 0, id, msgId).run();
   }
   if (!row || at === null) return null;
   const before = labelsOf(row.labels);

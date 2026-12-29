@@ -98,7 +98,7 @@ export const keysCard = () =>
 	accessCard({
 		title: "Agents and API keys",
 		lead: "Each key has its own permissions and its own unread.",
-		load: () => api("/api/keys"),
+		load: () => api("api/keys"),
 		none: "No keys yet.",
 		item: (k, reload) =>
 			h(
@@ -124,7 +124,7 @@ export const keysCard = () =>
 								onclick: async () => {
 									if (!(await coco.confirm(`Revoke "${k.name}"? Anything using it stops working immediately.`, "Revoke"))) return;
 									attempt(async () => {
-										await api(`/api/keys/${k.id}`, { method: "DELETE" });
+										await api(`api/keys/${k.id}`, { method: "DELETE" });
 										await reload();
 									});
 								},
@@ -138,7 +138,7 @@ export const keysCard = () =>
 			fields: grantFields(true, [["agent", "Agent: has its own unread, can't change my read state"], ["human", "Acts as me: shares my real read state"]]),
 			submit: "Create key",
 			create: async (data) => {
-				const r = await api("/api/keys", { method: "POST", json: { name: data.get("name"), ...readGrant(data) } });
+				const r = await api("api/keys", { method: "POST", json: { name: data.get("name"), ...readGrant(data) } });
 				return ["New key", [["Key", r.key]]];
 			},
 		},
@@ -148,7 +148,7 @@ export const peopleCard = () =>
 	accessCard({
 		title: "People",
 		lead: "A Coco account (the same sign-in as the other Coco apps) with limited access to mail.",
-		load: () => api("/api/members"),
+		load: () => api("api/members"),
 		none: "Nobody yet.",
 		item: (m, reload) =>
 			h(
@@ -168,7 +168,7 @@ export const peopleCard = () =>
 									onclick: async () => {
 										if (!(await coco.dialog({ title: `New password for ${m.username}?`, body: [h("p", {}, "The old one stops working and they are signed out.")], action: "New password" }))) return;
 										attempt(async () => {
-											const r = await api(`/api/members/${m.id}/password`, { method: "POST" });
+											const r = await api(`api/members/${m.id}/password`, { method: "POST" });
 											secret("New password", [["Username", m.username], ["Password", r.password]]);
 										});
 									},
@@ -183,7 +183,7 @@ export const peopleCard = () =>
 									onclick: async () => {
 										if (!(await coco.confirm(`Disable ${m.username}? Their Coco account is turned off (in every Coco app) and they are signed out immediately.`, "Disable"))) return;
 										attempt(async () => {
-											await api(`/api/members/${m.id}`, { method: "DELETE" });
+											await api(`api/members/${m.id}`, { method: "DELETE" });
 											await reload();
 										});
 									},
@@ -198,7 +198,7 @@ export const peopleCard = () =>
 			fields: grantFields(false, [["agent", "Own unread: doesn't touch my read state"], ["human", "Shares my real read state"]]),
 			submit: "Create login",
 			create: async (data) => {
-				const r = await api("/api/members", { method: "POST", json: { username: data.get("name"), ...readGrant(data) } });
+				const r = await api("api/members", { method: "POST", json: { username: data.get("name"), ...readGrant(data) } });
 				return ["New login", [["Username", r.username], ["Password", r.password]]];
 			},
 		},

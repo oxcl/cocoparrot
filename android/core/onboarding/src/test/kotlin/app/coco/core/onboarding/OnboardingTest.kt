@@ -20,10 +20,11 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
-import app.coco.core.cloud.CloudState
 import app.coco.core.cloud.CloudSync
 import app.coco.core.common.MemoryKeyValueStore
 import app.coco.core.items.CocoItem
+import app.coco.core.network.CocoHttp
+import app.coco.core.network.ServerRefusal
 import app.coco.core.push.CocoPush
 import app.coco.core.push.PushHandler
 import app.coco.core.push.PushRegistration
@@ -32,7 +33,12 @@ import app.coco.core.push.PushTransport
 import app.coco.core.ui.Accents
 import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoTheme
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.get
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -167,7 +173,7 @@ class OnboardingTest {
 
   private fun showCloud(onboarding: Onboarding, getCloud: Boolean = false) {
     CocoAuth.init(compose.activity.application, CocoAuthConfig(app = "test", appName = "Test", debug = false))
-    CloudSync.init(compose.activity.application, CocoAuth.account, "test")
+    CloudSync.init(compose.activity.application, CocoAuth.account)
     compose.setContent {
       CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { CloudOf(onboarding, CloudSync.shared, onBack = null, onDone = {}, onSkip = {}, getCloud = getCloud) }
     }
@@ -187,19 +193,30 @@ class OnboardingTest {
     compose.onNodeWithText("Install Coco Cloud").assertExists()
   }
 
-  @Test fun files_sayWhatTheyCost_beforeTheyAreTurnedOn() {
-    var state by mutableStateOf(CloudState())
-    var asked = 0
+  @Test fun files_sayWhatTheyCost_andAreTurnedOnInCocoCloud() {
+    var on by mutableStateOf<Boolean?>(null)
     compose.setContent {
-      CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { Column { FilesSection(state, "Pictures of cakes. It takes a card.", onTurnOn = { asked++ }) } }
+      CocoTheme(CocoBrand("Test", Icons.Outlined.Cake, Accents.Blue)) { Column { FilesSection(on, "Pictures of cakes. It takes a card.") } }
     }
     compose.onNodeWithText("Files").assertDoesNotExist()
-    state = CloudState(files = false)
+    on = false
     compose.onNodeWithText("Pictures of cakes. It takes a card.").assertIsDisplayed()
-    compose.onNodeWithText("Turn on files").performClick()
-    compose.runOnIdle { assertEquals(1, asked) }
-    state = CloudState(files = true)
-    compose.onNodeWithText("Turn on files").assertDoesNotExist()
+    compose.onNodeWithText("Turn on in Coco Cloud").assertIsDisplayed()
+    on = true
+    compose.onNodeWithText("Turn on in Coco Cloud").assertDoesNotExist()
     compose.onNodeWithText("On").assertIsDisplayed()
+  }
+
+  @Test fun whatTheServerRefuses_isSaidInEveryApp_andCanWait() {
+    show(Onboarding("Test", emptyList()))
+    val client = CocoHttp.client("https://a.test", MockEngine { respond("""{"error":"${if (it.url.encodedPath == "/old") "app_too_old" else "app_off"}"}""", if (it.url.encodedPath == "/old") HttpStatusCode.UpgradeRequired else HttpStatusCode.NotFound) })
+    runBlocking { runCatching { client.get("old") } }
+    compose.onNodeWithText("Get the new version").assertIsDisplayed()
+    compose.onNodeWithText("Not now").performClick()
+    compose.onNodeWithText("Get the new version").assertDoesNotExist()
+    runBlocking { runCatching { client.get("off") } }
+    compose.onNodeWithText("Test is turned off").assertIsDisplayed()
+    ServerRefusal.over()
+    compose.onNodeWithText("Test is turned off").assertDoesNotExist()
   }
 }

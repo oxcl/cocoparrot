@@ -15,13 +15,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.coco.core.auth.AccountState
 import app.coco.core.auth.CocoAccountScreen
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.CLOUD
-import app.coco.core.cloud.CloudState
 import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.CocoCloud
+import app.coco.core.cloud.openCloud
 import app.coco.core.cloud.ownServer
-import app.coco.core.common.CocoApps
 import app.coco.core.ui.NotificationSettingsSection
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SettingsLink
@@ -37,16 +35,8 @@ import app.coco.core.ui.SettingsSection
 fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (remove: Boolean) -> Unit, what: String? = null, unsent: suspend () -> Boolean = { false }) {
   val sync = CloudSync.sharedOrNull
   val account = CocoAuth.account
-  var page by rememberSaveable { mutableStateOf<String?>(null) }
-  val home: () -> Unit = { page = null }
-  BackHandler(page != null) { sync?.dismiss(); home() }
-
   val signedIn by account.state.collectAsStateWithLifecycle()
   val access = sync?.state?.collectAsStateWithLifecycle()?.value?.access
-
-  when (page) {
-    CLOUD_STEP -> return CloudOf(onboarding, sync!!, onBack = home, onDone = home)
-  }
   if (signedIn !is AccountState.SignedIn && sync != null && onboarding.syncs != null) {
     val leave = { sync.dismiss(); onBack() }
     BackHandler(onBack = leave)
@@ -55,39 +45,29 @@ fun AccountPage(onboarding: Onboarding, onBack: () -> Unit, onSignOut: suspend (
   CocoAccountScreen(
     account, onBack, onSignOut, what,
     ownServer = ownServer(sync),
-    hasPassword = access == null || access.tookOver,
+    hasPassword = access?.hasPassword != false,
     unsent = unsent,
     title = CLOUD,
     more = {
-      if (sync != null && access == null && (signedIn as? AccountState.SignedIn)?.user?.kind == "owner") LookAfterServer { page = CLOUD_STEP }
       if (onboarding.ai != null && sync != null) AiSection(sync, onboarding.ai)
-      if (onboarding.files != null && sync != null && access != null) {
+      if (onboarding.files != null && sync != null) {
         val state by sync.state.collectAsStateWithLifecycle()
-        FilesSection(state, onboarding.files, onTurnOn = sync::keepFiles)
+        FilesSection(state.info?.files?.get(account.app), onboarding.files)
       }
       if (onboarding.notifications != null && account.isSignedIn) NotificationSettingsSection(onboarding.notifications)
     },
   )
 }
 
-/** For the owner of a server that was set up by hand: the app can keep it up to date from now on. */
-@Composable
-private fun LookAfterServer(onOpen: () -> Unit) = SettingsSection("Your server") {
-  SettingsNote("The app can keep your server up to date by itself. Your data and its address stay as they are.")
-  PrimaryButton(onOpen) { Text("Set it up") }
-}
-
 /** Files take a card at Cloudflare, so they are apart from the server, and what they are for and cost is said before. */
 @Composable
-internal fun FilesSection(state: CloudState, about: String, onTurnOn: () -> Unit) {
-  val on = state.files ?: return
+internal fun FilesSection(on: Boolean?, about: String) {
+  if (on == null) return
+  val context = LocalContext.current
   SettingsSection("Files") {
     Text(if (on) "On" else "Off", style = MaterialTheme.typography.bodyLarge)
     SettingsNote(about)
-    if (on) return@SettingsSection
-    // What is being done, and what went wrong, is said under "Your server".
-    PrimaryButton(onTurnOn, enabled = !state.busy) { Text("Turn on files") }
-    state.error?.let { SettingsNote(it, error = true) }
+    if (!on) PrimaryButton({ openCloud(context, CocoCloud.SERVER) }) { Text("Turn on in Coco Cloud") }
   }
 }
 
@@ -97,16 +77,11 @@ private fun AiSection(sync: CloudSync, does: String) {
   val state by sync.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   LifecycleResumeEffect(sync) {
-    sync.lookAgain()
+    sync.check()
     onPauseOrDispose {}
   }
-  // Set up on a server by an app; one that somebody deployed by hand is set there.
-  if (state.access == null) return SettingsSection("AI") {
-    SettingsNote("Set on the server you signed in to.")
-  }
-  val cloudApp = remember { CocoCloud(context.applicationContext) }
-  SettingsLink("AI", onOpen = { if (cloudApp.isHere()) cloudApp.open(context, CocoCloud.AI) else CocoApps.getCloud(context) }) {
-    state.ai?.let { Text((it.text ?: AiChoice.Off).title, style = MaterialTheme.typography.bodyLarge) }
+  SettingsLink("AI", onOpen = { openCloud(context, CocoCloud.AI) }) {
+    state.ai?.let { Text(if (it.text) "On" else "Off", style = MaterialTheme.typography.bodyLarge) }
     SettingsNote("AI $does. It is set in Coco Cloud, for all Coco apps.")
   }
 }

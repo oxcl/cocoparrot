@@ -14,7 +14,7 @@ const FILES = {
 /** Package and file imports as the sibling files of the copies. */
 const local = (code: string) =>
 	code
-		.replaceAll('from "@coco/calendar"', 'from "/calendar.js"')
+		.replaceAll('from "@coco/calendar"', 'from "../calendar.js"')
 		.replaceAll('from "@coco/items"', 'from "./query.js"')
 		.replace(/from "\.\/(dates|fold|query)"/g, 'from "./$1.js"');
 

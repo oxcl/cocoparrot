@@ -118,12 +118,12 @@ async function searchPages(env: Env, p: Principal, queries: CocoQuery[], { curso
     }
     const cond = `${where.join(" AND ")}${accountClause(p, "m.account_id")}`;
     const indexed = env.DB.prepare(
-      `SELECT ${COLS(U)} FROM ${expr ? "msg_fts f JOIN messages m ON m.rowid=f.rowid" : "messages m"} JOIN accounts a ON a.id=m.account_id
-       WHERE ${expr ? "msg_fts MATCH ? AND " : ""}${cond} ORDER BY ${ORDER} LIMIT ?`,
+      `SELECT ${COLS(U)} FROM ${expr ? "mail_msg_fts f JOIN mail_messages m ON m.rowid=f.rowid" : "mail_messages m"} JOIN mail_accounts a ON a.id=m.account_id
+       WHERE ${expr ? "mail_msg_fts MATCH ? AND " : ""}${cond} ORDER BY ${ORDER} LIMIT ?`,
     ).bind(...(expr ? [expr] : []), ...binds, limit + 1);
     const scan = expr ? JSON.stringify([cond, binds]) : null;
     if (scan && !scans.has(scan)) scans.set(scan, env.DB.prepare(
-      `SELECT ${COLS(U)} FROM messages m JOIN accounts a ON a.id=m.account_id
+      `SELECT ${COLS(U)} FROM mail_messages m JOIN mail_accounts a ON a.id=m.account_id
        WHERE a.provider='proton' AND m.subject LIKE 'enc:%' AND ${cond} ORDER BY ${ORDER} LIMIT ${PROTON_SCAN}`,
     ).bind(...binds));
     return { q, indexed, scan };
@@ -158,7 +158,7 @@ async function remoteSearch(env: Env, p: Principal, account: number, q: CocoQuer
   const U = unreadExpr(p), msg = messageFilters(q, range);
   const where = [NOT_JUNK, ...msg.where, ...(q.unread ? [`${U}=1`] : [])];
   const { results } = await env.DB.prepare(
-    `SELECT ${COLS(U)} FROM messages m JOIN accounts a ON a.id=m.account_id WHERE m.account_id=? AND m.id IN (${ids.map(() => "?").join(",")}) AND ${where.join(" AND ")} ORDER BY ${ORDER}`,
+    `SELECT ${COLS(U)} FROM mail_messages m JOIN mail_accounts a ON a.id=m.account_id WHERE m.account_id=? AND m.id IN (${ids.map(() => "?").join(",")}) AND ${where.join(" AND ")} ORDER BY ${ORDER}`,
   ).bind(account, ...ids, ...msg.binds).all<MailRow>();
   return results;
 }
@@ -172,7 +172,7 @@ async function upstreamSearch(env: Env, p: Principal, q: CocoQuery, raw: string,
   const typed = parse(raw, SEARCH_KEYS, { fold: false });
   const acc = accountFilters(q, container);
   const { results: accounts } = await env.DB.prepare(
-    `SELECT a.id FROM accounts a WHERE a.status='ok' AND a.provider NOT IN ('domain','proton')${acc.where.map((w) => ` AND ${w}`).join("")}${accountClause(p, "a.id")}`,
+    `SELECT a.id FROM mail_accounts a WHERE a.status='ok' AND a.provider NOT IN ('domain','proton')${acc.where.map((w) => ` AND ${w}`).join("")}${accountClause(p, "a.id")}`,
   ).bind(...acc.binds).all<{ id: number }>();
   const range = dateRange(q, tz);
   const found = await Promise.all(accounts.map((a) =>
@@ -194,7 +194,7 @@ function mailbox(text: string): Person {
 /** The senders of the newest mail the caller may read: what `find_person` knows besides the client's contacts. */
 async function knownPeople(env: Env, p: Principal): Promise<Person[]> {
   const { results } = await env.DB.prepare(
-    `SELECT m.from_addr FROM messages m WHERE m.from_addr NOT LIKE 'enc:%' AND m.from_addr<>'' AND ${NOT_JUNK}${accountClause(p, "m.account_id")}
+    `SELECT m.from_addr FROM mail_messages m WHERE m.from_addr NOT LIKE 'enc:%' AND m.from_addr<>'' AND ${NOT_JUNK}${accountClause(p, "m.account_id")}
      GROUP BY m.from_addr ORDER BY MAX(m.internal_date) DESC LIMIT ${PEOPLE}`,
   ).all<{ from_addr: string }>();
   return results.map((r) => mailbox(r.from_addr));
@@ -223,26 +223,26 @@ export const searchAdapter: AgentSearchAdapter<MailEnv> = {
 
 /** Initial load: newest ~1000 inbox messages per account, in small resumable steps driven by the cron. */
 export async function initialLoad(env: Env, accounts = 3, rounds = 6, target = 1000) {
-  const { results } = await env.DB.prepare("SELECT id FROM accounts WHERE bf_done=0 AND status='ok' AND provider!='domain' ORDER BY id LIMIT ?").bind(accounts).all<{ id: number }>();
+  const { results } = await env.DB.prepare("SELECT id FROM mail_accounts WHERE bf_done=0 AND status='ok' AND provider!='domain' ORDER BY id LIMIT ?").bind(accounts).all<{ id: number }>();
   for (const a of results) {
     try {
       for (let i = 0; i < rounds; i++) {
-        const s = await env.DB.prepare(`SELECT COUNT(*) AS n, MIN(internal_date) AS old FROM messages WHERE account_id=? AND labels LIKE '%"INBOX"%'`).bind(a.id).first<{ n: number; old: number | null }>();
-        if ((s?.n ?? 0) >= target) { await env.DB.prepare("UPDATE accounts SET bf_done=1 WHERE id=?").bind(a.id).run(); break; }
+        const s = await env.DB.prepare(`SELECT COUNT(*) AS n, MIN(internal_date) AS old FROM mail_messages WHERE account_id=? AND labels LIKE '%"INBOX"%'`).bind(a.id).first<{ n: number; old: number | null }>();
+        if ((s?.n ?? 0) >= target) { await env.DB.prepare("UPDATE mail_accounts SET bf_done=1 WHERE id=?").bind(a.id).run(); break; }
         const got = await P.backfill(env, a.id, "INBOX", s?.old ?? Date.now(), 25);
-        const after = await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages WHERE account_id=? AND labels LIKE '%"INBOX"%'`).bind(a.id).first<{ n: number }>();
+        const after = await env.DB.prepare(`SELECT COUNT(*) AS n FROM mail_messages WHERE account_id=? AND labels LIKE '%"INBOX"%'`).bind(a.id).first<{ n: number }>();
         if ((after?.n ?? 0) > (s?.n ?? 0)) await announce(env, { type: "mailbox", accountId: a.id });
-        if (got === 0) { await env.DB.prepare("UPDATE accounts SET bf_done=1 WHERE id=?").bind(a.id).run(); break; } // mailbox exhausted
+        if (got === 0) { await env.DB.prepare("UPDATE mail_accounts SET bf_done=1 WHERE id=?").bind(a.id).run(); break; } // mailbox exhausted
         if ((after?.n ?? 0) <= (s?.n ?? 0)) { // no progress
-          const f = await env.DB.prepare("UPDATE accounts SET bf_fail=bf_fail+1 WHERE id=? RETURNING bf_fail").bind(a.id).first<{ bf_fail: number }>();
-          if ((f?.bf_fail ?? 0) >= 5) await env.DB.prepare("UPDATE accounts SET bf_done=2 WHERE id=?").bind(a.id).run();
+          const f = await env.DB.prepare("UPDATE mail_accounts SET bf_fail=bf_fail+1 WHERE id=? RETURNING bf_fail").bind(a.id).first<{ bf_fail: number }>();
+          if ((f?.bf_fail ?? 0) >= 5) await env.DB.prepare("UPDATE mail_accounts SET bf_done=2 WHERE id=?").bind(a.id).run();
           break;
         }
       }
     } catch (e) {
       console.error("initial load failed for account", a.id, e);
-      const f = await env.DB.prepare("UPDATE accounts SET bf_fail=bf_fail+1 WHERE id=? RETURNING bf_fail").bind(a.id).first<{ bf_fail: number }>();
-      if ((f?.bf_fail ?? 0) >= 5) await env.DB.prepare("UPDATE accounts SET bf_done=2 WHERE id=?").bind(a.id).run();
+      const f = await env.DB.prepare("UPDATE mail_accounts SET bf_fail=bf_fail+1 WHERE id=? RETURNING bf_fail").bind(a.id).first<{ bf_fail: number }>();
+      if ((f?.bf_fail ?? 0) >= 5) await env.DB.prepare("UPDATE mail_accounts SET bf_done=2 WHERE id=?").bind(a.id).run();
     }
   }
 }

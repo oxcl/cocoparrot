@@ -327,6 +327,11 @@ const kept = () => {
 
 const keep = (html) => sessionStorage.setItem(KEPT, JSON.stringify({ user: results().dataset.user, list: results().dataset.list, html }));
 
+/** The path this app is under ("/messenger"), or "" on a domain of its own. The server puts it in front of the links of a page. */
+const root = document.documentElement.dataset.root ?? "";
+/** The same for HTML that comes in pieces. */
+const rooted = (html) => html.replace(/( (?:href|src|action|formaction)=")(?=\/(?!\/))/g, "$1" + root);
+
 /** Changes the rows of one conversation in the kept results (which are only a copy of what the server rendered). */
 function updateKept(path, change) {
 	const all = kept();
@@ -443,6 +448,7 @@ async function agent(action, fields) {
 			for (const line of lines) {
 				if (!line.trim()) continue;
 				const message = JSON.parse(line);
+				for (const part of ["rows", "html"]) message[part] &&= rooted(message[part]);
 				if (message.type === "progress") say((step.textContent = message.text + "…"));
 				if (message.type === "found") {
 					if (!partial) {
@@ -496,9 +502,9 @@ document.addEventListener("click", (e) => {
 
 times(document);
 // Signed out: nothing of the previous person's stays in this tab.
-if (document.querySelector('form[action="/login"]')) sessionStorage.removeItem(KEPT);
+if (document.querySelector('form[action$="/login"]')) sessionStorage.removeItem(KEPT);
 // Opening a conversation has read it.
-if (location.pathname.startsWith("/c/")) updateKept(location.pathname, (row) => markUnread(row, false));
+if (location.pathname.startsWith(root + "/c/")) updateKept(location.pathname, (row) => markUnread(row, false));
 if (new URL(location.href).searchParams.has("ai") && kept()) showAi(kept().html);
 for (const s of document.querySelectorAll("[data-scroll-end]")) s.scrollTop = s.scrollHeight;
 document.querySelector(".pane .row[aria-current]")?.scrollIntoView({ block: "nearest" });

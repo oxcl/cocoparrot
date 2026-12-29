@@ -38,13 +38,13 @@ beforeAll(async () => {
 	await ok(t, "PUT", "/profile/basics", { name: "Mika Beispiel" });
 	await env.DB.batch([
 		env.DB.prepare(
-			`INSERT INTO jobs (id, title, source, status, found_by, created_at, updated_at, priority, submitted_at)
+			`INSERT INTO jobs_jobs (id, title, source, status, found_by, created_at, updated_at, priority, submitted_at)
 			 SELECT 'many-' || value, 'Job', '', CASE WHEN value % 4 = 0 THEN 'skipped' WHEN value % 50 = 1 THEN 'submitted' ELSE 'preparing' END, 'owner', value, value, 1 + value % 3, CASE WHEN value % 4 <> 0 AND value % 50 = 1 THEN 1 END
 			 FROM (WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM n WHERE value < ${JOBS}) SELECT value FROM n)`,
 		),
-		env.DB.prepare("INSERT INTO work (id, kind, job_id, status, created_at) SELECT 'w' || id, 'write', id, 'waiting', 1 FROM jobs WHERE status = 'preparing'"),
-		env.DB.prepare("INSERT INTO items (id, key, type, section, job_id, state, created_at) SELECT 'i' || id, 'i' || id, 'answer', 'todo', id, 'open', 1 FROM jobs WHERE status = 'preparing' LIMIT 40"),
-		env.DB.prepare("UPDATE settings SET coco_works = 1, rests_until = NULL"),
+		env.DB.prepare("INSERT INTO jobs_work (id, kind, job_id, status, created_at) SELECT 'w' || id, 'write', id, 'waiting', 1 FROM jobs_jobs WHERE status = 'preparing'"),
+		env.DB.prepare("INSERT INTO jobs_items (id, key, type, section, job_id, state, created_at) SELECT 'i' || id, 'i' || id, 'answer', 'todo', id, 'open', 1 FROM jobs_jobs WHERE status = 'preparing' LIMIT 40"),
+		env.DB.prepare("UPDATE jobs_settings SET coco_works = 1, rests_until = NULL"),
 	]);
 });
 
@@ -63,7 +63,7 @@ describe("with a thousand jobs", () => {
 	});
 
 	it("the next piece of work, once there is room for it", async () => {
-		await env.DB.prepare("UPDATE items SET state = 'done'").run();
+		await env.DB.prepare("UPDATE jobs_items SET state = 'done'").run();
 		expect(await readBy(async (e) => expect(await takeOne(e)).toMatchObject({ kind: "write" }))).toBeLessThan(60);
 	});
 

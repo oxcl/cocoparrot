@@ -18,11 +18,11 @@ export async function upsertRows(env: Env, rows: Row[]) {
   const known = new Set<string>();
   for (let i = 0; i < rows.length; i += 80) {
     const part = rows.slice(i, i + 80);
-    const q = await env.DB.prepare(`SELECT id FROM messages WHERE account_id=? AND id IN (${part.map(() => "?").join(",")})`).bind(accountId, ...part.map((r) => r.id)).all<{ id: string }>();
+    const q = await env.DB.prepare(`SELECT id FROM mail_messages WHERE account_id=? AND id IN (${part.map(() => "?").join(",")})`).bind(accountId, ...part.map((r) => r.id)).all<{ id: string }>();
     q.results.forEach((r) => known.add(r.id));
   }
   const stmt = env.DB.prepare(
-    `INSERT INTO messages (account_id,id,thread_id,internal_date,subject,from_addr,to_addr,snippet,labels,unread)
+    `INSERT INTO mail_messages (account_id,id,thread_id,internal_date,subject,from_addr,to_addr,snippet,labels,unread)
      VALUES (?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(account_id,id) DO UPDATE SET labels=excluded.labels, unread=excluded.unread, snippet=excluded.snippet, subject=excluded.subject`,
   );
@@ -42,8 +42,8 @@ export async function announceFresh(env: Env, accountId: number, added: Row[]) {
 
 /** The provider gave a message that was moved another id: its row stays the same one, with what is only kept here. */
 export const renameMessage = (env: Env, accountId: number, from: string, to: string) => env.DB.batch([
-  env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(accountId, to), // announced before we got here
-  env.DB.prepare("UPDATE messages SET id=? WHERE account_id=? AND id=?").bind(to, accountId, from),
+  env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id=?").bind(accountId, to), // announced before we got here
+  env.DB.prepare("UPDATE mail_messages SET id=? WHERE account_id=? AND id=?").bind(to, accountId, from),
 ]);
 
 /** Proton rows keep subject/from/to encrypted at rest ("enc:" prefix); decrypt them for the API. */

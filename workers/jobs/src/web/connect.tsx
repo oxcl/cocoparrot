@@ -8,7 +8,7 @@ import { AgentFields, IN_CONTROL, readAgent, TO_AGENTS } from "./agents";
 import { show, type Ctx, type Web } from "./view";
 
 function howPage(c: Ctx): Promise<Response> {
-	const { address, ways } = connecting(c.req.url);
+	const { address, ways } = connecting(c.env.BASE_URL);
 	return show(
 		c,
 		{ title: "Connect through MCP", path: "/control/connect", ...IN_CONTROL, head: { ...TO_AGENTS, about: "For assistants that take an MCP server. They sign in here, so there is no key to copy, and they read the guide by themselves." } },
@@ -53,7 +53,7 @@ async function goBack(c: Ctx, to: string, title: string, says: string): Promise<
 }
 
 async function approvePage(c: Ctx): Promise<Response> {
-	const asked = await readAsked(c.req.url);
+	const asked = await readAsked(c.req.url, c.env.BASE_URL);
 	if (asked.refused) return goBack(c, asked.back({ error: asked.refused }), "Not connected", "It asked in a way Coco Jobs doesn't know.");
 	const { client } = asked;
 	const { search } = new URL(c.req.url);
@@ -91,7 +91,7 @@ export function connectPages(web: Web): void {
 	const approve = (path: string, keyFrom: (c: Ctx, form: FormData) => Promise<{ name: string; key: string }>) =>
 		web.post(path, async (c) => {
 			const values = await readForm(c);
-			const asked = await readAsked(c.req.url);
+			const asked = await readAsked(c.req.url, c.env.BASE_URL);
 			if (asked.refused) return approvePage(c);
 			try {
 				const { name, key } = await keyFrom(c, values);

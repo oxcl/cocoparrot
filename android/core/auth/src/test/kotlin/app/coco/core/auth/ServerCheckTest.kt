@@ -17,7 +17,6 @@ class ServerCheckTest {
   private val engine = MockEngine { req ->
     asked += req.url.toString()
     when (req.url.host) {
-      "auth.test" -> respond("""{"ok":true}""")
       "app.test" -> respond("""{"status":"ok","env":"production"}""")
       "website.test" -> respond("<html>Welcome</html>")
       "moved.test" -> respond("", HttpStatusCode.MovedPermanently)
@@ -28,20 +27,18 @@ class ServerCheckTest {
     }
   }
 
-  private suspend fun check(auth: String, server: String) = ServerCheck(allowLocalHttp = false, engine = engine).check(auth, server)
-  private suspend fun errorFor(server: String) = check("auth.test", server).serverError
+  private suspend fun check(address: String) = ServerCheck(allowLocalHttp = false, engine = engine).check(address, "birthday")
+  private suspend fun errorFor(address: String) = check(address).error
 
-  @Test fun bothFound_givesTheirAddresses_withHttpsFilledIn() = runTest {
-    val r = check(" auth.test/ ", "https://app.test/base")
-    assertEquals(ServerUrls("https://auth.test", "https://app.test/base"), r.servers)
-    assertEquals(setOf("https://auth.test/health", "https://app.test/base/health"), asked.toSet())
+  @Test fun found_givesWhereAuthAndTheAppAre_withHttpsFilledIn() = runTest {
+    assertEquals(ServerUrls("https://app.test/auth", "https://app.test/birthday"), check(" app.test/ ").servers)
+    assertEquals(listOf("https://app.test/auth/health"), asked)
   }
 
-  @Test fun eachFieldSaysWhatIsWrongWithIt() = runTest {
-    val r = check("", "http://app.test")
-    assertEquals("Enter an address.", r.authError)
-    assertEquals("The URL must start with https://.", r.serverError)
-    assertNull(r.servers)
+  @Test fun itSaysWhatIsWrong() = runTest {
+    assertEquals("Enter an address.", errorFor(""))
+    assertEquals("The URL must start with https://.", errorFor("http://app.test"))
+    assertNull(check("http://app.test").servers)
     assertEquals(emptyList<String>(), asked)
 
     assertEquals("website.test answers, but it isn't a Coco server. Check the address.", errorFor("website.test"))

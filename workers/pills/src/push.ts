@@ -42,11 +42,11 @@ export async function endPushOf(env: AppEnv, d: PushRow): Promise<void> {
 
 /** The phone chose how it gets its pushes. What it used before ends. */
 export async function setPush(env: AppEnv, deviceId: string, push: PushRegistration): Promise<void> {
-	const before = await env.DB.prepare(`SELECT ${PUSH_COLUMNS} FROM devices WHERE id = ?`).bind(deviceId).first<PushRow>();
+	const before = await env.DB.prepare(`SELECT ${PUSH_COLUMNS} FROM pills_devices WHERE id = ?`).bind(deviceId).first<PushRow>();
 	await env.DB.batch([
-		env.DB.prepare("UPDATE devices SET push_transport = ?, push_token = ? WHERE id = ?").bind(push.transport, push.token, deviceId),
+		env.DB.prepare("UPDATE pills_devices SET push_transport = ?, push_token = ? WHERE id = ?").bind(push.transport, push.token, deviceId),
 		// One token is one phone: two rows of the same phone (two users signed in on it, a reset) must not both get pushes.
-		env.DB.prepare("UPDATE devices SET push_transport = 'none', push_token = NULL WHERE push_transport = ? AND push_token = ? AND id <> ?").bind(push.transport, push.token, deviceId),
+		env.DB.prepare("UPDATE pills_devices SET push_transport = 'none', push_token = NULL WHERE push_transport = ? AND push_token = ? AND id <> ?").bind(push.transport, push.token, deviceId),
 	]);
 	if (before && before.push_transport !== push.transport) await endPushOf(env, before);
 }
@@ -58,7 +58,7 @@ export async function setPush(env: AppEnv, deviceId: string, push: PushRegistrat
  */
 export async function pushToUser(env: AppEnv, userId: number, data: Record<string, string>, to: { except?: string } = {}): Promise<PushResult> {
 	const { results: phones } = await env.DB.prepare(
-		`SELECT ${PUSH_COLUMNS} FROM devices WHERE user_id = ? AND push_transport <> 'none' AND session_id IS NOT NULL AND (push_transport = 'socket' OR last_seen_at > ?)`,
+		`SELECT ${PUSH_COLUMNS} FROM pills_devices WHERE user_id = ? AND push_transport <> 'none' AND session_id IS NOT NULL AND (push_transport = 'socket' OR last_seen_at > ?)`,
 	)
 		.bind(userId, now() - PUSH_MAX_IDLE_MS)
 		.all<PushRow & { session_id: string }>();
@@ -71,7 +71,7 @@ export async function pushToUser(env: AppEnv, userId: number, data: Record<strin
 
 	/** Turns a phone's push off. False when it registered again meanwhile. */
 	const forget = async (d: PushRow) => {
-		const r = await env.DB.prepare("UPDATE devices SET push_transport = 'none', push_token = NULL WHERE id = ? AND session_id = ? AND push_transport = ? AND push_token IS ?")
+		const r = await env.DB.prepare("UPDATE pills_devices SET push_transport = 'none', push_token = NULL WHERE id = ? AND session_id = ? AND push_transport = ? AND push_token IS ?")
 			.bind(d.id, d.session_id, d.push_transport, d.push_token)
 			.run();
 		return r.meta.changes > 0;

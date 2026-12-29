@@ -85,9 +85,9 @@ export interface Job extends JobSummary {
 
 export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 	if (["found", "shortlisted", "preparing"].includes(r.status) && !(await isAssisted(env))) return "Apply, then press “I applied”.";
-	const work = await env.DB.prepare(`SELECT status FROM work WHERE ${OPEN} AND job_id = ? UNION ALL SELECT status FROM work WHERE ${OPEN} AND company_id = ?`).bind(r.id, r.status === "shortlisted" ? r.company_id : null).first<string>("status");
+	const work = await env.DB.prepare(`SELECT status FROM jobs_work WHERE ${OPEN} AND job_id = ? UNION ALL SELECT status FROM jobs_work WHERE ${OPEN} AND company_id = ?`).bind(r.id, r.status === "shortlisted" ? r.company_id : null).first<string>("status");
 	if (work === "failed") {
-		const asks = await env.DB.prepare("SELECT 1 FROM items CROSS JOIN work ON work.id = items.ref_id WHERE items.type = 'failed' AND items.state = 'open' AND (work.job_id = ? OR work.company_id = ?)").bind(r.id, r.company_id).first();
+		const asks = await env.DB.prepare("SELECT 1 FROM jobs_items CROSS JOIN jobs_work ON jobs_work.id = jobs_items.ref_id WHERE jobs_items.type = 'failed' AND jobs_items.state = 'open' AND (jobs_work.job_id = ? OR jobs_work.company_id = ?)").bind(r.id, r.company_id).first();
 		return `This failed 3 times. ${asks ? "Start it again in Today." : "Skip the job and bring it back to start again."}`;
 	}
 	const coco = (await whoWorks(env)) === "coco";
@@ -103,9 +103,9 @@ export async function nextStep(env: AppEnv, r: JobRow): Promise<string> {
 				if ((r.priority ?? NO_PRIORITY) < WRITES_FROM) return `Its application is written once you have fewer than ${AHEAD} to go through. Raise its priority to High to have it sooner.`;
 				return `${coco ? "Coco writes its application soon." : "Your assistant writes its application when it works next."} The best jobs come first.`;
 			}
-			const open = await env.DB.prepare("SELECT 1 FROM items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')").bind(r.id).first();
+			const open = await env.DB.prepare("SELECT 1 FROM jobs_items WHERE job_id = ? AND state = 'open' AND type IN ('rewrite', 'answer')").bind(r.id).first();
 			if (open) return "Write what Today asks for this job.";
-			const problem = await env.DB.prepare("SELECT pdf_problem FROM cvs WHERE job_id = ?").bind(r.id).first<string>("pdf_problem");
+			const problem = await env.DB.prepare("SELECT pdf_problem FROM jobs_cvs WHERE job_id = ?").bind(r.id).first<string>("pdf_problem");
 			return problem ? `Its CV can't be made. ${problem}.` : "Its application isn't finished yet.";
 		}
 		case "ready":
@@ -134,7 +134,7 @@ export async function getJob(env: AppEnv, caller: Caller, r: JobRow): Promise<Jo
 		getCv(env, caller, r),
 		getAnswers(env, caller, r.id),
 		nextStep(env, r),
-		env.DB.prepare("SELECT id, purpose FROM runs WHERE id = ?").bind(r.run_id).first<{ id: string; purpose: string }>(),
+		env.DB.prepare("SELECT id, purpose FROM jobs_runs WHERE id = ?").bind(r.run_id).first<{ id: string; purpose: string }>(),
 		isOwner(caller) ? jobItems(env, caller, r.id) : undefined,
 		isOwner(caller) ? jobActivity(env, caller, r.id, 30) : undefined,
 	]);
@@ -164,7 +164,7 @@ export async function getJob(env: AppEnv, caller: Caller, r: JobRow): Promise<Jo
 const PRIORITY = priorityOf();
 /** What runs in the order in which it matters to the owner: an offer first, what only waits for an answer last. */
 const NEAR: Partial<Record<Status, number>> = { offer: 5, interview: 4, ready: 3, preparing: 2 };
-const NEARNESS = `CASE jobs.status ${Object.entries(NEAR).map(([status, n]) => `WHEN '${status}' THEN ${n}`).join(" ")} ELSE 1 END`;
+const NEARNESS = `CASE jobs_jobs.status ${Object.entries(NEAR).map(([status, n]) => `WHEN '${status}' THEN ${n}`).join(" ")} ELSE 1 END`;
 
 /**
  * The parts of the list. With an assistant they are `running` (an application is written or was sent, and nothing came to an
@@ -173,12 +173,12 @@ const NEARNESS = `CASE jobs.status ${Object.entries(NEAR).map(([status, n]) => `
  * Each has an index of its name with these very words (docs/jobs/DATA.md).
  */
 export const FILTERS = {
-	running: { is: "(jobs.status IN ('ready', 'submitted', 'interview', 'offer') OR jobs.status = 'preparing' AND jobs.begun = 1)", level: NEARNESS },
-	collected: { is: "(jobs.status IN ('found', 'shortlisted') OR jobs.status = 'preparing' AND jobs.begun = 0)", level: PRIORITY },
-	active: { is: "jobs.status IN ('found', 'shortlisted', 'preparing', 'ready')", level: PRIORITY },
-	submitted: { is: "jobs.status IN ('submitted', 'interview', 'offer')", level: null },
-	skipped: { is: "jobs.status IN ('skipped')", level: null },
-	closed: { is: "jobs.status IN ('rejected', 'closed')", level: null },
+	running: { is: "(jobs_jobs.status IN ('ready', 'submitted', 'interview', 'offer') OR jobs_jobs.status = 'preparing' AND jobs_jobs.begun = 1)", level: NEARNESS },
+	collected: { is: "(jobs_jobs.status IN ('found', 'shortlisted') OR jobs_jobs.status = 'preparing' AND jobs_jobs.begun = 0)", level: PRIORITY },
+	active: { is: "jobs_jobs.status IN ('found', 'shortlisted', 'preparing', 'ready')", level: PRIORITY },
+	submitted: { is: "jobs_jobs.status IN ('submitted', 'interview', 'offer')", level: null },
+	skipped: { is: "jobs_jobs.status IN ('skipped')", level: null },
+	closed: { is: "jobs_jobs.status IN ('rejected', 'closed')", level: null },
 	all: { is: "1", level: null },
 } as const satisfies Record<string, { is: string; level: string | null }>;
 type Filter = keyof typeof FILTERS;
@@ -194,7 +194,7 @@ const PAGE = 50;
 async function matching(env: AppEnv, q: string): Promise<string | null> {
 	const { terms } = parse(q);
 	if (!terms.length) return null;
-	const { results } = await env.DB.prepare("SELECT jobs.id, jobs.title || char(10) || COALESCE(companies.name, '') || char(10) || jobs.location || char(10) || COALESCE(jobs.url, '') || char(10) || COALESCE((SELECT name || '@' || mail_domain FROM names, settings WHERE job_id = jobs.id), '') AS words FROM jobs LEFT JOIN companies ON companies.id = jobs.company_id WHERE jobs.deleted_at IS NULL").all<{
+	const { results } = await env.DB.prepare("SELECT jobs_jobs.id, jobs_jobs.title || char(10) || COALESCE(jobs_companies.name, '') || char(10) || jobs_jobs.location || char(10) || COALESCE(jobs_jobs.url, '') || char(10) || COALESCE((SELECT name || '@' || mail_domain FROM jobs_names, jobs_settings WHERE job_id = jobs_jobs.id), '') AS words FROM jobs_jobs LEFT JOIN jobs_companies ON jobs_companies.id = jobs_jobs.company_id WHERE jobs_jobs.deleted_at IS NULL").all<{
 		id: string;
 		words: string;
 	}>();
@@ -208,13 +208,13 @@ export async function listJobs(env: AppEnv, query: { filter?: string; q?: string
 	if (query.q && query.q.length > 200) throw new HttpError(400, "q is too long: at most 200 characters");
 	const after = query.cursor ? decodeCursor(query.cursor, ["number", "number", "string"]) : null;
 	const { is, level } = FILTERS[filter];
-	const place = [...(level ? [level] : []), "jobs.created_at", "jobs.id"];
+	const place = [...(level ? [level] : []), "jobs_jobs.created_at", "jobs_jobs.id"];
 	const from = after && (level ? after : after.slice(1));
 	const ids = await matching(env, query.q ?? "");
-	const found = ids === null ? "" : " AND jobs.id IN (SELECT value FROM json_each(?))";
+	const found = ids === null ? "" : " AND jobs_jobs.id IN (SELECT value FROM json_each(?))";
 	const given = ids === null ? [] : [ids];
 	const [counts, page] = await Promise.all([
-		env.DB.prepare(ids === null ? `SELECT ${COUNTS} FROM job_counts AS jobs` : `SELECT ${COUNTS} FROM (SELECT status, begun, 1 AS n FROM jobs WHERE deleted_at IS NULL${found}) AS jobs`).bind(...given).first<Counts>(),
+		env.DB.prepare(ids === null ? `SELECT ${COUNTS} FROM jobs_job_counts AS jobs_jobs` : `SELECT ${COUNTS} FROM (SELECT status, begun, 1 AS n FROM jobs_jobs WHERE deleted_at IS NULL${found}) AS jobs_jobs`).bind(...given).first<Counts>(),
 		env.DB.prepare(`${ids === null ? selectJobBy(`jobs_${filter}`) : SELECT_JOB} WHERE ${is}${found}${from ? ` AND (${place.join(", ")}) < (${from.map(() => "?").join(", ")})` : ""} ORDER BY ${place.map((p) => `${p} DESC`).join(", ")} LIMIT ${PAGE + 1}`)
 			.bind(...given, ...(from ?? []))
 			.all<JobRow>(),
@@ -230,7 +230,7 @@ export async function listJobs(env: AppEnv, query: { filter?: string; q?: string
 
 /** The other jobs of the same company, newest first. */
 export async function jobsBeside(env: AppEnv, job: JobRow): Promise<JobSummary[]> {
-	return (await env.DB.prepare(`${SELECT_JOB} WHERE jobs.company_id = ? AND jobs.id <> ? ORDER BY jobs.created_at DESC, jobs.id DESC LIMIT ${PAGE}`).bind(job.company_id, job.id).all<JobRow>()).results.map(toSummary);
+	return (await env.DB.prepare(`${SELECT_JOB} WHERE jobs_jobs.company_id = ? AND jobs_jobs.id <> ? ORDER BY jobs_jobs.created_at DESC, jobs_jobs.id DESC LIMIT ${PAGE}`).bind(job.company_id, job.id).all<JobRow>()).results.map(toSummary);
 }
 
 /** What came of the applications that were sent. */
@@ -247,6 +247,6 @@ export interface TrackRecord {
 export async function trackRecord(env: AppEnv): Promise<TrackRecord> {
 	return (await env.DB.prepare(
 		`SELECT COUNT(*) AS sent, COALESCE(SUM(status = 'submitted'), 0) AS waiting, COALESCE(SUM(interviewed), 0) AS interviewed, COALESCE(SUM(status = 'offer'), 0) AS offers, COALESCE(SUM(status = 'rejected'), 0) AS rejected
-		 FROM (SELECT status, ${INTERVIEWED} AS interviewed FROM jobs WHERE submitted_at IS NOT NULL AND deleted_at IS NULL)`,
+		 FROM (SELECT status, ${INTERVIEWED} AS interviewed FROM jobs_jobs WHERE submitted_at IS NOT NULL AND deleted_at IS NULL)`,
 	).first<TrackRecord>())!;
 }

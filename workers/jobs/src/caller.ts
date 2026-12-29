@@ -70,16 +70,16 @@ export const effectiveRights = (stored: readonly Right[]): ReadonlySet<Right> =>
 const SEEN_EVERY_MS = 60_000;
 
 async function agentOf(env: AppEnv, identity: Identity): Promise<Agent | null> {
-	const row = await env.DB.prepare("SELECT id, name, rights, last_seen_at, quiet_since FROM agents WHERE key_id = ? AND auth_user_id = ? AND revoked_at IS NULL")
+	const row = await env.DB.prepare("SELECT id, name, rights, last_seen_at, quiet_since FROM jobs_agents WHERE key_id = ? AND auth_user_id = ? AND revoked_at IS NULL")
 		.bind(identity.keyId ?? -1, identity.userId)
 		.first<{ id: string; name: string; rights: string; last_seen_at: number | null; quiet_since: number | null }>();
 	if (!row) return null;
 	const at = now();
 	if (row.quiet_since !== null || at - (row.last_seen_at ?? 0) > SEEN_EVERY_MS) {
 		await env.DB.batch([
-			env.DB.prepare("UPDATE agents SET last_seen_at = ?, quiet_since = NULL WHERE id = ?").bind(at, row.id),
+			env.DB.prepare("UPDATE jobs_agents SET last_seen_at = ?, quiet_since = NULL WHERE id = ?").bind(at, row.id),
 			// That it went quiet isn't news any more.
-			...(row.quiet_since === null ? [] : [env.DB.prepare("UPDATE items SET state = 'cancelled', closed_at = ? WHERE type = 'quiet' AND ref_id = ? AND state = 'open'").bind(at, row.id)]),
+			...(row.quiet_since === null ? [] : [env.DB.prepare("UPDATE jobs_items SET state = 'cancelled', closed_at = ? WHERE type = 'quiet' AND ref_id = ? AND state = 'open'").bind(at, row.id)]),
 		]);
 	}
 	return { kind: "agent", id: row.id, name: row.name, rights: effectiveRights(JSON.parse(row.rights)) };

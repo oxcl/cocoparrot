@@ -6,7 +6,7 @@ import { renderList } from "./list.js";
 import { st } from "./state.js";
 
 const LOCAL = "mail-draft:";
-const path = (id, more = "") => `/api/drafts/${id}${more}`;
+const path = (id, more = "") => `api/drafts/${id}${more}`;
 /** The server can't be reached, as opposed to: it said no. */
 export const isOffline = (e) => !(e instanceof ApiError);
 
@@ -32,7 +32,7 @@ export async function loadDrafts() {
 	const known = new Map(st.drafts.map((d) => [d.id, d]));
 	let items = st.drafts;
 	try {
-		({ items } = await api("/api/drafts"));
+		({ items } = await api("api/drafts"));
 	} catch {
 		// the last ones stay
 	}

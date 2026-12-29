@@ -35,6 +35,10 @@ export class AiService extends WorkerEntrypoint {
 		return turn.error ? turn : { text: turn.text, toolCalls: turn.toolCalls.map((c, i) => ({ id: `fake_${steps.length}_${i}`, ...c })) };
 	}
 
+	async writes() {
+		return true;
+	}
+
 	async hears() {
 		return true;
 	}

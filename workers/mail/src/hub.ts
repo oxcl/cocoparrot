@@ -14,8 +14,8 @@ export async function announce(env: Env, event: LiveEvent) {
 /** The provider refuses this account's login: it needs connecting again, which every open screen says at once. */
 export async function needsReconnect(env: Env, accountId: number, error: string) {
   const [first] = await env.DB.batch([
-    env.DB.prepare("UPDATE accounts SET status='needs_reconnect' WHERE id=? AND status<>'needs_reconnect'").bind(accountId),
-    env.DB.prepare("UPDATE accounts SET last_error=? WHERE id=?").bind(error, accountId),
+    env.DB.prepare("UPDATE mail_accounts SET status='needs_reconnect' WHERE id=? AND status<>'needs_reconnect'").bind(accountId),
+    env.DB.prepare("UPDATE mail_accounts SET last_error=? WHERE id=?").bind(error, accountId),
   ]);
   if (first.meta.changes) await announce(env, { type: "accounts" });
 }

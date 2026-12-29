@@ -17,8 +17,8 @@ const { h, icon } = coco;
 
 const listUrl = (before) => {
 	const from = before ? encodeURIComponent(before) : "";
-	if (st.nat) return `/api/accounts/${st.account}/folders/${encodeURIComponent(st.nat)}/messages?limit=30${from && `&cursor=${from}`}`;
-	const list = st.tier ? `/api/inbox?view=${encodeURIComponent(st.tier)}` : `/api/messages?account=${st.account}&label=${encodeURIComponent(st.label)}`;
+	if (st.nat) return `api/accounts/${st.account}/folders/${encodeURIComponent(st.nat)}/messages?limit=30${from && `&cursor=${from}`}`;
+	const list = st.tier ? `api/inbox?view=${encodeURIComponent(st.tier)}` : `api/messages?account=${st.account}&label=${encodeURIComponent(st.label)}`;
 	return `${list}&limit=30${from && `&before=${from}`}`;
 };
 
@@ -76,7 +76,7 @@ async function firstSync(gen) {
 	st.synced.add(account);
 	ui.rows.replaceChildren(spinner("Syncing your mailbox…"));
 	try {
-		await api(`/api/accounts/${account}/sync`, { method: "POST" });
+		await api(`api/accounts/${account}/sync`, { method: "POST" });
 		if (gen === st.gen) await loadList(true);
 	} catch (e) {
 		if (gen !== st.gen) return;
@@ -88,7 +88,7 @@ async function firstSync(gen) {
 /** Proton and IMAP can't push: opening one of their folders asks for new mail (the server does it at most every 20 s). */
 function poll() {
 	if (st.tier || !["proton", "imap"].includes(accountById(st.account)?.provider)) return;
-	api(`/api/accounts/${st.account}/sync`, { method: "POST" })
+	api(`api/accounts/${st.account}/sync`, { method: "POST" })
 		.then((r) => (r?.changed || r?.deleted) && loadList(false))
 		.catch(() => {});
 }

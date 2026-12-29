@@ -37,18 +37,18 @@ export function parseRegistration(clientName: string, body: { installationId?: u
  */
 export async function registerDevice(env: AppEnv, userId: number, sessionId: string, r: Registration): Promise<Response> {
 	const t = now();
-	const find = () => env.DB.prepare(`SELECT ${PUSH_COLUMNS} FROM devices WHERE user_id = ? AND installation_id = ?`).bind(userId, r.installationId).first<PushRow>();
+	const find = () => env.DB.prepare(`SELECT ${PUSH_COLUMNS} FROM pills_devices WHERE user_id = ? AND installation_id = ?`).bind(userId, r.installationId).first<PushRow>();
 	const before = await find();
 	await env.DB.prepare(
-		`INSERT INTO devices (id, user_id, name, installation_id, session_id, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+		`INSERT INTO pills_devices (id, user_id, name, installation_id, session_id, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
 		 ON CONFLICT (user_id, installation_id) DO UPDATE SET name = ?3, session_id = ?5, last_seen_at = ?6`,
 	)
 		.bind(crypto.randomUUID(), userId, r.name, r.installationId, sessionId, t)
 		.run();
 	const { id } = (await find())!;
 	// One session is one phone: a row this session registered under another installation id lets go of it.
-	const { results: others } = await env.DB.prepare(`SELECT ${PUSH_COLUMNS} FROM devices WHERE session_id = ? AND id <> ?`).bind(sessionId, id).all<PushRow>();
-	if (others.length) await env.DB.prepare("UPDATE devices SET session_id = NULL, push_transport = 'none', push_token = NULL WHERE session_id = ? AND id <> ?").bind(sessionId, id).run();
+	const { results: others } = await env.DB.prepare(`SELECT ${PUSH_COLUMNS} FROM pills_devices WHERE session_id = ? AND id <> ?`).bind(sessionId, id).all<PushRow>();
+	if (others.length) await env.DB.prepare("UPDATE pills_devices SET session_id = NULL, push_transport = 'none', push_token = NULL WHERE session_id = ? AND id <> ?").bind(sessionId, id).run();
 	const ended = before && before.session_id !== sessionId ? [before, ...others] : others;
 	await Promise.all(ended.map((d) => endPushOf(env, d)));
 	if (r.push) await setPush(env, id, r.push);
@@ -57,7 +57,7 @@ export async function registerDevice(env: AppEnv, userId: number, sessionId: str
 
 /** The phone registered with this session. */
 async function deviceOfSession(env: AppEnv, userId: number, sessionId: string): Promise<PushRow> {
-	const row = await env.DB.prepare(`UPDATE devices SET last_seen_at = ? WHERE user_id = ? AND session_id = ? RETURNING ${PUSH_COLUMNS}`)
+	const row = await env.DB.prepare(`UPDATE pills_devices SET last_seen_at = ? WHERE user_id = ? AND session_id = ? RETURNING ${PUSH_COLUMNS}`)
 		.bind(now(), userId, sessionId)
 		.first<PushRow>();
 	if (!row) throw new HttpError(403, "Register this phone first");
@@ -82,14 +82,14 @@ export async function openSocket(env: AppEnv, userId: number, sessionId: string)
 }
 
 export async function listDevices(env: AppEnv, userId: number): Promise<Device[]> {
-	const { results } = await env.DB.prepare("SELECT id, name, last_seen_at, push_transport FROM devices WHERE user_id = ? ORDER BY last_seen_at DESC")
+	const { results } = await env.DB.prepare("SELECT id, name, last_seen_at, push_transport FROM pills_devices WHERE user_id = ? ORDER BY last_seen_at DESC")
 		.bind(userId)
 		.all<{ id: string; name: string; last_seen_at: number; push_transport: PushTransport }>();
 	return results.map((d) => ({ id: d.id, name: d.name, lastSeenAt: d.last_seen_at, push: d.push_transport }));
 }
 
 export async function removeDevice(env: AppEnv, userId: number, id: string): Promise<void> {
-	const row = await env.DB.prepare(`DELETE FROM devices WHERE id = ? AND user_id = ? RETURNING ${PUSH_COLUMNS}`).bind(id, userId).first<PushRow>();
+	const row = await env.DB.prepare(`DELETE FROM pills_devices WHERE id = ? AND user_id = ? RETURNING ${PUSH_COLUMNS}`).bind(id, userId).first<PushRow>();
 	if (!row) throw new HttpError(404, "No such phone");
 	await endPushOf(env, row);
 }

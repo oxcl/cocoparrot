@@ -42,7 +42,7 @@ private const val DOWNLOAD = "https://github.com/oxcl/cocoparrot/releases/downlo
 fun AddPhoneScreen(onBack: () -> Unit) {
   val context = LocalContext.current
   val views by Cloud.sidebar.sidebar.collectAsStateWithLifecycle()
-  val cloudflare = OwnServer.shared.state.collectAsStateWithLifecycle().value.access
+  val cloudflare = OwnServer.shared.state.collectAsStateWithLifecycle().value.access?.accountName
   val lines = views?.allViews.orEmpty().filter { it.line != null }
   LaunchedEffect(Unit) { Cloud.screens.whileShown { Cloud.refreshViews(context) } }
 
@@ -55,11 +55,11 @@ fun AddPhoneScreen(onBack: () -> Unit) {
       ) { Text("Send the link") }
       if (cloudflare != null) {
         Step(2, "Turn on Coco Cloud there", "It offers it at the first start. Later it is in Settings.")
-        Step(3, "Sign in to the same Cloudflare account", "That is ${cloudflare.accountName}. It finds your server by itself.")
+        Step(3, "Sign in to the same Cloudflare account", "That is $cloudflare. It finds your server by itself.")
       } else {
         val account = CocoAuth.account
         Step(2, "Choose “I have a server already”", "It is on the Coco Cloud page, at the first start and later in Settings.")
-        Step(3, "Sign in as ${account.user?.username.orEmpty()}", "Coco account server:\n${account.servers.authUrl}\nCoco Messenger server:\n${account.servers.serverUrl}")
+        Step(3, "Sign in as ${account.user?.username.orEmpty()}", "The server's address is in Coco Cloud, under Server.")
       }
       SettingsNote("Its SIM cards then show up below and in the sidebar by themselves.")
     }

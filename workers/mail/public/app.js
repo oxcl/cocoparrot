@@ -99,7 +99,7 @@ function connect() {
 async function loadNotices() {
 	if (!isOwner()) return;
 	try {
-		st.notices = await api("/api/notices");
+		st.notices = await api("api/notices");
 		renderBanner(reconnect);
 	} catch {
 		// next time
@@ -109,7 +109,7 @@ async function loadNotices() {
 async function start() {
 	const root = document.getElementById("app");
 	root.replaceChildren(spinner());
-	st.me = await api("/api/me");
+	st.me = await api("api/me");
 	buildShell({
 		onSettings: () => {
 			closeDrawer();
@@ -158,5 +158,5 @@ window.addEventListener(
 );
 
 start().catch((e) =>
-	document.getElementById("app").replaceChildren(emptyState("Coco Mail didn't load.", errorLine(e.message), h("a", { class: "btn", href: "/" }, "Try again"))),
+	document.getElementById("app").replaceChildren(emptyState("Coco Mail didn't load.", errorLine(e.message), h("a", { class: "btn", href: "./" }, "Try again"))),
 );
