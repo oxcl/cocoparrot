@@ -32,7 +32,7 @@ import app.coco.core.ui.CocoTextField
 import app.coco.core.ui.PrimaryButton
 import kotlinx.coroutines.launch
 
-/** Which servers the app signs in to, in full; tapping it opens [ServerForm]. */
+/** Which server the app signs in to; tapping it opens [ServerForm]. Coco Auth is named too when it has an address of its own. */
 @Composable
 internal fun ServerRow(servers: ServerUrls, onClick: () -> Unit) {
   CocoCard(onClick = onClick) {
@@ -40,8 +40,10 @@ internal fun ServerRow(servers: ServerUrls, onClick: () -> Unit) {
       Icon(Icons.Outlined.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Server", style = MaterialTheme.typography.titleSmall)
-        Text(shown(servers.serverUrl), style = MaterialTheme.typography.bodyMedium)
-        Text("Coco account: ${shown(servers.authUrl)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val address = servers.authUrl.removeSuffix("/auth")
+        val isOne = servers.serverUrl.substringBeforeLast('/') == address
+        Text(shown(if (isOne) address else servers.serverUrl), style = MaterialTheme.typography.bodyMedium)
+        if (!isOne) Text("Coco account: ${shown(servers.authUrl)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       Text("Change", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
@@ -83,7 +85,7 @@ internal fun ServerForm(account: CocoAccount, appName: String, onSaved: (ServerU
 
   Text("Your server", style = MaterialTheme.typography.titleLarge)
   Text(
-    "$appName works with a server that you or someone you trust runs on Cloudflare. All Coco apps use the same one. Its address is in Coco Cloud, under Server.",
+    "$appName works with a server that you or someone you trust runs on Cloudflare. All Coco apps use the same one. On a phone that is signed in, Coco Cloud shows its address under Server.",
     style = MaterialTheme.typography.bodyMedium,
   )
   UrlField(address, { address = it; error = null }, "Address", "coco.example.workers.dev", error, ImeAction.Done) { save() }

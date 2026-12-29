@@ -167,6 +167,7 @@ class CloudServer internal constructor(
   suspend fun keepUp() = quietly {
     if (!account.isSignedIn) return@quietly
     look()
+    if (_state.value.known.address == null) setup()?.find()?.takeIf(::isOurs)?.let { keep(_state.value.known.copy(address = it.address)) }
     val newest = releases.newest()
     _state.update { it.copy(newest = newest) }
     if (!_state.value.outdated || !_state.value.known.updatesItself) return@quietly

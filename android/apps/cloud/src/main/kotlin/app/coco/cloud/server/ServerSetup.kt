@@ -83,7 +83,8 @@ class ServerSetup(
       try {
         migrate(bundle, database)
         upload(bundle, there != null, database, address)
-      } catch (e: CloudflareException) {
+      } catch (e: Exception) {
+        if (e !is CloudflareException && e !is SetupException) throw e
         // Refused: the server before is still running and doesn't know the new tables, so the database goes back to it. (When the
         // connection broke nobody knows whether the new one runs: trying again finishes it.)
         before?.let { runCatching { api.restore(account, database, it.bookmark) } }

@@ -99,8 +99,8 @@ reads and which can lose something. There are no sessions and no streams (`worke
 
 Reuses `core:*` (theme, sign-in, account section, settings scaffold, crash dialog). Specific to the app:
 
-- **No account needed**: everything is in `birthday.db` on the phone (`Birthdays`). **Sync** in Settings sets up a server on the person's
-  own Cloudflare account, which the app carries (`coco.server`, `core:cloud`, docs/OPEN.md), or signs in to one there is.
+- **No account needed**: everything is in `birthday.db` on the phone (`Birthdays`). **Coco Cloud** in Settings signs in to the person's
+  server, which the app Coco Cloud sets up (docs/OPEN.md).
 - **First run**: the contacts (read and write) permission question, then the offer to import contacts.
 - **Coco Cloud missing**, silent or without a permission: `CloudBanner` on top of the lists and the settings.
 - **Tabs** (`TabbedHome`, `core:ui`): Upcoming (everyone; a dot on a day that is somebody's), Starred, Settings. Settings are saved as they are changed.

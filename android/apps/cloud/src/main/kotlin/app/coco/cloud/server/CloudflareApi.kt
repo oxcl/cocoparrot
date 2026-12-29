@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -126,7 +127,7 @@ class CloudflareApi(private val token: suspend () -> String, engine: HttpClientE
 
   /** Returns the ticket that attaches the files, which comes with the last group. */
   internal suspend fun sendAssets(account: String, upload: String, parts: List<Part>): String? =
-    (call(HttpMethod.Post, "accounts/$account/workers/assets/upload?base64=true", parts, bearer = upload) as? JsonObject)?.get("jwt")?.jsonPrimitive?.content
+    (call(HttpMethod.Post, "accounts/$account/workers/assets/upload?base64=true", parts, bearer = upload) as? JsonObject)?.get("jwt")?.jsonPrimitive?.contentOrNull
 
   // ---------- D1 and R2 ----------
 

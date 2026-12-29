@@ -144,6 +144,20 @@ class CloudServerTest {
     assertNull(server.state.value.step)
   }
 
+  /** An app that was only updated: signed in, at an address of the push part's own. */
+  @Test fun whoWasSignedInBefore_staysSo_andSeesTheServersAddress() = runTest {
+    cloudflare.bindings = FakeCloudflare.BY_HAND
+    account.servers = ServerUrls("https://auth.me.example", "https://push.me.example")
+    account.signInWithSession("before")
+    val server = server()
+    server.start()
+    server.check()
+    done()
+    assertEquals("https://coco.me.example", server.state.value.known.address)
+    assertEquals(ServerUrls("https://auth.me.example", "https://push.me.example"), account.servers)
+    assertFalse(cloudflare.queries.any { "auth_sessions" in it })
+  }
+
   @Test fun aServerOnAnotherAccount_isNotTouched() = runTest {
     cloudflare.bindings = FakeCloudflare.BY_HAND
     account.servers = ServerUrls("https://auth.friend.example", "https://push.friend.example")

@@ -24,6 +24,7 @@ class FakeCloudflare {
   var upload = ""
   var settings = ""
   var refuseUpload = false
+  var losesFiles = false
   /** The migrations its database has had. */
   var migrated = listOf<String>()
   val queries = mutableListOf<String>()
@@ -48,6 +49,8 @@ class FakeCloudflare {
       path == "workers/scripts/coco/settings" && req.method == HttpMethod.Patch -> ok("{}").also { settings = body }
       path == "workers/scripts/coco/settings" -> ok("""{"bindings":$bindings}""")
       path == "workers/scripts/coco/deployments" && req.method == HttpMethod.Get -> ok("""{"deployments":[{"versions":[{"version_id":"v-old","percentage":100}]}]}""")
+      path.endsWith("/assets-upload-session") -> ok("""{"jwt":"ticket","buckets":[["h"]]}""")
+      path == "workers/assets/upload" -> ok("""{"jwt":${if (losesFiles) "null" else "\"done\""}}""")
       path == "d1/database" && req.method == HttpMethod.Get -> ok(databases.joinToString(",", "[", "]") { """{"uuid":"id-of-$it","name":"$it"}""" })
       path == "d1/database" -> ok("""{"uuid":"id-of-coco"}""").also { databases += "coco" }
       path.endsWith("time_travel/bookmark") -> ok("""{"bookmark":"before"}""")

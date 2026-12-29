@@ -32,7 +32,7 @@ class ServerSetupTest {
     val upload = cloudflare.upload
     for (part in listOf(
       """"name":"ADDRESS","text":"https://coco.me.workers.dev"""", """"name":"VERSION","text":"2"""", """"name":"INSTALLED_BY","text":"app"""", """"name":"DB","id":"id-of-coco"""",
-      """"new_sqlite_classes":["Runner"]""", """"invocation_logs":false""", """"run_worker_first":true""", """{"type":"ai","name":"AI"}""",
+      """"new_sqlite_classes":["Runner"]""", """"jwt":"done"""", """"invocation_logs":false""", """"run_worker_first":true""", """{"type":"ai","name":"AI"}""",
     ) + listOf("AUTH_SIGNING_KEYS", "PASSWORD_PEPPER", "SEALING_KEY", "SETTINGS_KEY", "TOKEN_ENC_KEY", "SESSION_SECRET").map { """{"type":"secret_text","name":"$it","text":"""" }) assertTrue(part, part in upload)
     // Files take a card, so they wait until they are asked for.
     assertFalse("r2_bucket" in upload || "keep_bindings" in upload)
@@ -90,6 +90,10 @@ class ServerSetupTest {
     } catch (e: CloudflareException) {
       assertEquals(10021, e.code)
     }
+    assertEquals("POST d1/database/mine/time_travel/restore", cloudflare.changes.last())
+    cloudflare.changes.clear()
+    cloudflare.losesFiles = true
+    refused("didn't take the website's files")
     assertEquals("POST d1/database/mine/time_travel/restore", cloudflare.changes.last())
   }
 
