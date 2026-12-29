@@ -108,10 +108,17 @@ fun KeypadTab(rows: List<RecentCall>?, people: PeopleIndex?, typed: String, onTy
 @Composable
 private fun Dialler(typed: String, onTyped: (String) -> Unit, modifier: Modifier, bar: Dp, open: Boolean, onOpen: ((Boolean) -> Unit)?, paths: Paths) {
   val tone = rememberKeyTones()
+  val context = LocalContext.current
+  val messages = LocalMessages.current
+  // Goes on after what was typed (a prefix), except a complete one, which begins with +.
+  val paste = {
+    val number = copiedNumber(context)
+    if (number == null) messages.tell("There is no number in what you copied.", problem = true) else onTyped(if (number.startsWith("+")) number else typed + number)
+  }
   // The number, the keys and the call are one panel, from side to side and down behind the tabs.
   Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), color = CocoTheme.colors.card, border = BorderStroke(1.dp, CocoTheme.colors.divider)) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bar + 8.dp)) {
-      TypedBar(typed, "Number or name", onDelete = { onTyped(typed.dropLast(1)) }, onClear = { onTyped("") }, open = open, onFold = onOpen)
+      TypedBar(typed, "Number or name", onDelete = { onTyped(typed.dropLast(1)) }, onClear = { onTyped("") }, onPaste = paste, open = open, onFold = onOpen)
       AnimatedVisibility(open) {
         Keypad(
           onKey = {

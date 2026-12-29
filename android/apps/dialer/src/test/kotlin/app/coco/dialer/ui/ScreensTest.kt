@@ -2,6 +2,8 @@ package app.coco.dialer.ui
 
 import android.Manifest
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.telecom.CallAudioState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -301,6 +303,34 @@ class ScreensTest {
     waitFor("Allow phone?")
     assertEquals(emptyList<String>(), called)
     rule.onNodeWithText("26").assertExists()
+  }
+
+  @Test fun aCopiedNumber_isPasted_byTheButtonAndByHoldingTheBar() {
+    val clipboard = ApplicationProvider.getApplicationContext<Application>().getSystemService(ClipboardManager::class.java)
+    fun copy(text: String) = clipboard.setPrimaryClip(ClipData.newPlainText("", text))
+    open()
+    waitFor("Number or name")
+    copy("Anna's: +374 (55) 98-76-54")
+    press("Paste a number")
+    waitFor("+37455987654")
+    // Held, it copies and pastes; a complete number takes the old one's place.
+    rule.onNodeWithText("+37455987654").performTouchInput { longClick() }
+    waitFor("Copy")
+    click("Copy")
+    rule.waitUntil { clipboard.primaryClip?.getItemAt(0)?.text == "+37455987654" }
+    copy("+1 202 555 0100")
+    rule.onNodeWithText("+37455987654").performTouchInput { longClick() }
+    waitFor("Paste")
+    click("Paste")
+    waitFor("+12025550100")
+    // Empty, holding the bar pastes too.
+    rule.onNodeWithContentDescription("Delete the last digit").performTouchInput { longClick() }
+    waitFor("Number or name")
+    copy("no digits")
+    rule.onNodeWithText("Number or name").performTouchInput { longClick() }
+    waitFor("Paste")
+    click("Paste")
+    waitFor("There is no number in what you copied.")
   }
 
   @Test fun theKeys_foldAway_byTheButtonAndByScrolling() {
