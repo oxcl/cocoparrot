@@ -7,6 +7,8 @@ import app.coco.core.auth.ServerUrls
 import app.coco.core.cloud.AiPart
 import app.coco.core.cloud.CloudAccess
 import app.coco.core.cloud.Connection
+import app.coco.core.cloud.LiveAccess
+import app.coco.core.cloud.NoLiveModelException
 import app.coco.core.cloud.ServerInfo
 import app.coco.core.cloud.serverInfo
 import app.coco.core.network.ApiException
@@ -232,6 +234,20 @@ class CloudServer internal constructor(
       code = account.codeFor(app),
       access = CloudAccess(cloudflare.account?.name, _state.value.known.hasPassword),
     )
+  }
+
+  /** For the app that talks: the live model as it is chosen on the server. */
+  suspend fun liveAccess(refused: String?): LiveAccess {
+    if (!account.isSignedIn) throw NoLiveModelException(null)
+    return try {
+      withApi(_state.value.info ?: serverInfo(account.servers.serverUrl, account, engine)) { liveAccess(refused) }
+    } catch (e: ApiException) {
+      throw when (e.status) {
+        404 -> SetupException(TOO_OLD)
+        409 -> NoLiveModelException(e.message)
+        else -> e
+      }
+    }
   }
 
   // ---------- The rest ----------

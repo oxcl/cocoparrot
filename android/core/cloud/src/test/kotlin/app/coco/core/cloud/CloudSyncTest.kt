@@ -60,7 +60,7 @@ class CloudSyncTest {
     assertFalse(sync.state.value.busy)
     assertEquals("owner", who)
     assertEquals(ServerUrls("https://coco.test/auth", "https://coco.test/birthday"), account.servers)
-    assertEquals(listOf(true, false, false, true), AiPart.entries.map { sync.state.value.ai!![it] })
+    assertEquals(listOf(true, false, false, true, false), AiPart.entries.map { sync.state.value.ai!![it] })
     assertEquals(mapOf("jobs" to true, "mail" to false), sync.state.value.info!!.files)
     // Known after a restart; forgotten when signing out.
     assertEquals(CloudAccess("Mine"), sync().state.value.access)

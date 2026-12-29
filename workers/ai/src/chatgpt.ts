@@ -29,7 +29,7 @@ export interface ChatGptEnv {
 }
 
 /** When the token ends, in ms. One that doesn't say is renewed when it is refused. */
-function endOf(jwt: string): number {
+export function endOf(jwt: string): number {
 	try {
 		const { exp } = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
 		return Number(exp) * 1000 || Infinity;
@@ -83,17 +83,22 @@ export class ChatGptLogin extends DurableObject {
 	}
 }
 
+/** What the next call carries. `refused`: the token ChatGPT just didn't take. */
+export async function loginOf(env: ChatGptEnv, refused?: string): Promise<{ access: string; accountId: string }> {
+	if (!env.CHATGPT || !env.CHATGPT_LOGIN) throw new ProviderError("signed_out");
+	const login = await env.CHATGPT.get(env.CHATGPT.idFromName("login")).get(env.CHATGPT_LOGIN, refused).catch(() => {
+		throw new ProviderError("login"); // no connection to what renews it: the next call may work
+	});
+	if (!login) throw new ProviderError("signed_out");
+	return login;
+}
+
 /** A call on the plan. A token that isn't taken any more is renewed once. */
 export async function askChatGpt(env: ChatGptEnv, path: string, timeoutMs: number, init: { headers?: Record<string, string>; body: string | FormData }): Promise<Response> {
-	if (!env.CHATGPT || !env.CHATGPT_LOGIN) throw new ProviderError("signed_out");
-	const keeper = env.CHATGPT.get(env.CHATGPT.idFromName("login"));
 	const signal = AbortSignal.timeout(timeoutMs);
 	let refused: string | undefined;
 	for (;;) {
-		const login = await keeper.get(env.CHATGPT_LOGIN, refused).catch(() => {
-			throw new ProviderError("login"); // no connection to what renews it: the next call may work
-		});
-		if (!login) throw new ProviderError("signed_out");
+		const login = await loginOf(env, refused);
 		let r: Response;
 		try {
 			r = await fetch(API + path, { method: "POST", signal, headers: { ...init.headers, authorization: `Bearer ${login.access}`, "chatgpt-account-id": login.accountId, originator: ORIGINATOR }, body: init.body });

@@ -301,7 +301,7 @@ cached hard, a search has a token limit) and the client identifies itself honest
 
 ### Whom it asks
 
-The person chooses in Coco Cloud, for text, for voice, for web search and for decisions apart (`PUT /cloud/api/v1/ai/<part>`, docs/OPEN.md). For text, `providerOf` in
+The person chooses in Coco Cloud, for text, for voice, for web search, for decisions and for live conversation apart (`PUT /cloud/api/v1/ai/<part>`, docs/OPEN.md). For text, `providerOf` in
 `workers/ai/src/llm.ts` goes by `AI_URL`:
 
 | `AI_URL` | Who answers |
@@ -331,6 +331,12 @@ A ChatGPT plan has no decision model: OpenAI answers `/decisions` only for an AP
 too. It is made to call a tool with a percentage per question. If it can't or answers something unusable it is asked twice more in
 words, 15 s in all, and the JSON is found in whatever it wrote: Markdown, sentences, thoughts, trailing commas. An answer that isn't
 complete doesn't count.
+
+**Live conversation** (`live.ts`): one model that hears, thinks and speaks at once, for now only GPT Live on a ChatGPT plan. `LIVE_URL` is `chatgpt` or `off`;
+not set, it is on once there is a ChatGPT login. The sound goes straight between the phone and OpenAI, so the server only lends what opens a
+call: `POST /cloud/api/v1/ai/live/access` `{ "refused"?: "<the access OpenAI just didn't take>" }` → `{ access, account, until }` (`until` in ms, or null), `409` with the
+reason when there is none. Only the owner's own session of Coco Cloud gets it, never what renews it; Coco Cloud passes it to apps with our signature (`CloudProvider`). Another live model
+would need a field here that says which it is.
 
 **ChatGPT** (`chatgpt.ts`): `chatgpt.com/backend-api`, the way OpenAI's Codex uses a plan: `/codex/responses` (always streamed, model
 `gpt-6-luna`, for `work` `gpt-6.2-sol` where the plan has it, no token limit and no temperature, both are refused) and `/transcribe`. Neither is a public API: OpenAI may change

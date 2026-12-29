@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StepRequest } from "@coco/ai-sdk";
+import { liveLogin } from "../src/live";
 import { step } from "../src/step";
 import { transcribe, type VoiceEnv } from "../src/transcribe";
 import { read, search } from "../src/web";
@@ -108,6 +109,19 @@ describe("ChatGPT plan", () => {
 		expect(calls.length).toBe(before);
 		[ended, valid, refresh] = [false, jwt("again", HOUR), "r9"];
 		expect(await step(signedIn(), req)).toMatchObject({ text: "Not found." });
+	});
+
+	it("a phone that talks gets what is good for now, renewed when it wasn't taken, and never what renews it", async () => {
+		const login = signedIn();
+		const first = await liveLogin(login);
+		expect(first).toEqual({ access: valid, account: "acc", until: expect.any(Number) });
+		const second = await liveLogin(login, valid);
+		expect(renewals).toBe(1);
+		expect(second).toMatchObject({ access: valid });
+		expect(second).not.toEqual(first);
+		ended = true;
+		expect(await liveLogin(login, valid)).toMatchObject({ error: "ai_off", message: expect.stringContaining("Sign in again") });
+		expect(await liveLogin({ ...signedIn(), LIVE_URL: "off" })).toMatchObject({ error: "ai_off" });
 	});
 
 	it("says when the plan is used up, and an answer that is cut off is none", async () => {

@@ -45,7 +45,7 @@ fun refusal(status: Int, body: String): Exception {
   fun of(key: String) = error?.get(key) as? JsonPrimitive
   return when {
     "usage_limit_reached" in body -> LimitReached(of("resets_at")?.longOrNull?.times(1000))
-    status == 401 -> NotConnected()
+    status == 401 -> NotConnected("ChatGPT doesn't take the sign-in. Sign in again in Coco Cloud, under AI.")
     else -> IllegalStateException("OpenAI answered $status: ${of("message")?.contentOrNull ?: of("detail")?.contentOrNull ?: body.take(200)}")
   }
 }

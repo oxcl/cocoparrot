@@ -1,10 +1,11 @@
 // Who does what AI is used for, as it is chosen in Coco Cloud for every app at once. The settings are the ones workers/ai reads
 // (docs/ai/API.md, "Provider").
+import { liveLogin } from "@coco/ai-worker";
 import { HttpError } from "@coco/worker-kit";
 import { type AiSettings, knownOf, saveAi } from "./apps";
-import { aiOf, type CocoEnv, type Waiting } from "./env";
+import { aiOf, envOf, type CocoEnv, type Waiting } from "./env";
 
-export const PARTS_OF_AI = { text: "AI", voice: "VOICE", search: "SEARCH", decide: "DECIDE" } as const;
+export const PARTS_OF_AI = { text: "AI", voice: "VOICE", search: "SEARCH", decide: "DECIDE", live: "LIVE" } as const;
 export type AiPart = keyof typeof PARTS_OF_AI;
 export const isAiPart = (name: string): name is AiPart => Object.hasOwn(PARTS_OF_AI, name);
 
@@ -14,6 +15,7 @@ const CHOICES: Record<AiPart, readonly string[]> = {
 	voice: ["cloudflare", "chatgpt", "own", "off"],
 	search: ["chatgpt", "exa", "tinyfish", "off"],
 	decide: ["cloudflare", "llm", "own", "off"],
+	live: ["chatgpt", "off"],
 };
 const WITH_KEY = ["own", "exa", "tinyfish"];
 
@@ -27,7 +29,7 @@ export interface AiChoice {
 
 /** What is in force: chosen here, or given when the server was installed. */
 async function settingsOf(env: CocoEnv): Promise<AiSettings> {
-	const given = Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string" && /^(AI|VOICE|SEARCH|DECIDE)_(URL|MODEL|KEY)$/.test(e[0]));
+	const given = Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string" && /^(AI|VOICE|SEARCH|DECIDE|LIVE)_(URL|MODEL|KEY)$/.test(e[0]));
 	return { ...Object.fromEntries(given), ...(await knownOf(env)).ai };
 }
 
@@ -40,14 +42,21 @@ export async function aiChoices(env: CocoEnv): Promise<Record<AiPart, AiChoice>>
 		const own = !!url && !CHOICES[part].includes(url);
 		return { who: own ? "own" : url, url: own ? url : "", model: own ? model : "", hasKey: !!key };
 	};
-	return { text: choice("text"), voice: choice("voice"), search: choice("search"), decide: choice("decide") };
+	return { text: choice("text"), voice: choice("voice"), search: choice("search"), decide: choice("decide"), live: choice("live") };
 }
 
 /** What works now, for the apps: a feature asks this before it starts. */
 export async function aiWorks(env: CocoEnv, ctx: Waiting): Promise<Record<AiPart, boolean>> {
 	const ai = aiOf(env, ctx, (await knownOf(env)).ai);
-	const [text, voice, search, decide] = await Promise.all([ai.writes(), ai.hears(), ai.searches(), ai.decides()]);
-	return { text, voice, search, decide };
+	const [text, voice, search, decide, live] = await Promise.all([ai.writes(), ai.hears(), ai.searches(), ai.decides(), ai.talks()]);
+	return { text, voice, search, decide, live };
+}
+
+/** What Coco Cloud on the phone gives the app that talks. `refused`: the access OpenAI just didn't take. */
+export async function liveAccess(env: CocoEnv, ctx: Waiting, refused?: string) {
+	const login = await liveLogin(envOf("ai", env, ctx, await knownOf(env)), refused);
+	if ("error" in login) throw new HttpError(login.status === 501 ? 409 : 502, login.message ?? "Live conversation doesn't work right now");
+	return login;
 }
 
 export interface Asked {

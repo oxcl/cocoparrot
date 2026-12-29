@@ -40,7 +40,7 @@ private fun words(problem: Problem, context: Context) = when (problem) {
     Icons.Outlined.HourglassEmpty, "Voice limit reached",
     "You've used up your ChatGPT plan's voice time for now.\n" + (problem.until?.let { "It's back ${at(it, context)}." } ?: "Try again later."),
   )
-  Problem.ChatGpt -> Words(Icons.Outlined.Link, "Connect ChatGPT", "The assistant talks through your ChatGPT plan. Connect it in the app's settings.")
+  is Problem.NoModel -> Words(Icons.Outlined.Link, "Set up live conversation", problem.why ?: "Choose in Coco Cloud who does it, once for all your Coco apps.")
   Problem.Microphone -> Words(Icons.Outlined.MicOff, "It can't hear you", "Allow the microphone for ${AssistantBrand.appName} in the phone's settings.")
   Problem.MicrophoneBusy -> Words(Icons.Outlined.MicOff, "The microphone is busy", "Another app may be using it, or a phone call is running.")
   Problem.Offline -> Words(Icons.Outlined.CloudOff, "Can't connect", "Check your internet connection and try again.")
@@ -72,9 +72,9 @@ fun ProblemView(problem: Problem, modifier: Modifier = Modifier) {
 
 /** The one step that helps with it. A used-up limit has none but waiting, so there it is only offered quietly. */
 @Composable
-fun ProblemButton(problem: Problem, onRetry: () -> Unit, onOpenApp: () -> Unit, onOpenSettings: () -> Unit) = when (problem) {
+fun ProblemButton(problem: Problem, onRetry: () -> Unit, onOpenCloud: () -> Unit, onOpenSettings: () -> Unit) = when (problem) {
   is Problem.Limit -> SecondaryButton(onRetry, Modifier.fillMaxWidth()) { Text("Try again") }
-  Problem.ChatGpt -> PrimaryButton(onOpenApp, Modifier.fillMaxWidth()) { Text("Open ${AssistantBrand.appName}") }
+  is Problem.NoModel -> OpenCloudButton(onOpenCloud)
   Problem.Microphone -> PrimaryButton(onOpenSettings, Modifier.fillMaxWidth()) { Text("Open settings") }
   else -> PrimaryButton(onRetry, Modifier.fillMaxWidth()) { Text("Try again") }
 }

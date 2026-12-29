@@ -41,7 +41,8 @@ Read these before changing anything in this repository. They apply to the whole 
 ## Coco Assistant is GPT Live
 
 - The phone app talks through GPT Live on the user's own ChatGPT plan (the owner's decision, 29 December 2026), with our own handling of
-  interruptions and voices around it: [`docs/assistant/APP.md`](docs/assistant/APP.md). It has no server and no account.
+  interruptions and voices around it: [`docs/assistant/APP.md`](docs/assistant/APP.md). It has no server part and no account, and never asks for a
+  sign-in: Coco Cloud holds ChatGPT like all AI, and lends it to the app ("Live conversation" there).
 - `workers/assistant` is the page where all this was tried out (`docs/assistant/LAB.md`). The app doesn't use it.
 
 ## Design

@@ -7,6 +7,8 @@ import app.coco.core.auth.ServerUrls
 import app.coco.core.auth.TokenCipher
 import app.coco.core.cloud.AiPart
 import app.coco.core.cloud.CloudAccess
+import app.coco.core.cloud.LiveAccess
+import app.coco.core.cloud.NoLiveModelException
 import app.coco.core.common.MemoryKeyValueStore
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -18,10 +20,12 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -37,6 +41,7 @@ class CloudServerTest {
   private var birthday = false
   private var chosen = ""
   private var chatGptAfter = 0
+  private var live = true
   private val told = mutableListOf<String>()
   private var isFromBefore = false
 
@@ -66,6 +71,7 @@ class CloudServerTest {
       path == "/cloud/api/v1/ai" -> json("""{"text":{"who":"$chosen","url":"","model":"","hasKey":false}}""")
       path == "/cloud/api/v1/ai/text" && "chatgpt" in body && chatGptAfter-- > 0 -> json("""{"error":"conflict","message":"ChatGPT isn't signed in"}""", HttpStatusCode.Conflict)
       path == "/cloud/api/v1/ai/text" -> json("{}").also { chosen = Regex(""""who":"(\w+)"""").find(body)!!.groupValues[1] }
+      path == "/cloud/api/v1/ai/live/access" -> if (live) json("""{"access":"after $body","account":"acc","until":null}""") else json("""{"error":"It is off."}""", HttpStatusCode.Conflict)
       else -> json("{}", HttpStatusCode.NotFound)
     }
   }
@@ -202,6 +208,17 @@ class CloudServerTest {
     } catch (e: SetupException) {
       assertTrue(e.message, "too old" in e.message!!)
     }
+  }
+
+  @Test fun theLiveModel_isAskedOfTheServer_alsoBeforeAnythingIsKnownOfIt() = runTest {
+    val server = server()
+    assertThrows(NoLiveModelException::class.java) { runBlocking { server.liveAccess(null) } }
+    cloudflare.bindings = FakeCloudflare.BY_HAND
+    server.setUp()
+    done()
+    assertEquals(LiveAccess("after {}", "acc"), server().liveAccess(null))
+    live = false
+    assertEquals("It is off.", assertThrows(NoLiveModelException::class.java) { runBlocking { server.liveAccess("old") } }.message)
   }
 
   @Test fun aiAndApps_areSetOnTheServer() = runTest {

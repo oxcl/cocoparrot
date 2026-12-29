@@ -3,6 +3,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { AiError, AiServiceMethods, DecideRequest, DecideResult, ReadRequest, ReadResult, SearchRequest, SearchResult, StepRequest, StepResult, TranscribeRequest, TranscribeResult, TranslateDocumentRequest, TranslateDocumentResult, TranslateRequest, TranslateResult } from "@coco/ai-sdk";
 import { decide, decidesOf, type DecideEnv } from "./decide";
+import { type LiveEnv, talks } from "./live";
 import { providerOf } from "./llm";
 import { step } from "./step";
 import { transcribe, voiceOf, type VoiceEnv } from "./transcribe";
@@ -11,8 +12,9 @@ import type { TranslateEnv } from "./translator";
 import { read, search, searchOf, type SearchEnv } from "./web";
 
 export { ChatGptLogin } from "./chatgpt";
+export { liveLogin } from "./live";
 
-export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv & SearchEnv & DecideEnv> implements AiServiceMethods {
+export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv & SearchEnv & DecideEnv & LiveEnv> implements AiServiceMethods {
 	translate(req: TranslateRequest): Promise<TranslateResult | AiError> {
 		return this.finish(() => translate(this.env, req));
 	}
@@ -51,6 +53,10 @@ export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv & Search
 
 	decide(req: DecideRequest): Promise<DecideResult | AiError> {
 		return this.finish(() => decide(this.env, req), decidesOf(this.env) !== "off");
+	}
+
+	async talks(): Promise<boolean> {
+		return talks(this.env);
 	}
 
 	read(req: ReadRequest): Promise<ReadResult | AiError> {

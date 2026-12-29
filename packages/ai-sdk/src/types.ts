@@ -233,6 +233,8 @@ export interface AiServiceMethods {
 	/** Whether anyone searches the web here. */
 	searches(): Promise<boolean>;
 	search(req: SearchRequest): Promise<SearchResult | AiError>;
+	/** Whether there is a live model to talk with. */
+	talks(): Promise<boolean>;
 	/** The text of a page. Works also where nobody searches. */
 	read(req: ReadRequest): Promise<ReadResult | AiError>;
 }

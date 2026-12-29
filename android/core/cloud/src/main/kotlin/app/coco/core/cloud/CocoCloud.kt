@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 
 /**
  * Coco Cloud, the central app on this phone, as the others see it (docs/coco/PLAN.md). It alone installs and updates the server, and
@@ -43,7 +44,18 @@ class CocoCloud(private val context: Context) {
   /** Whether it is signed in to a server, and so receives notifications for the apps. False too when it can't say. */
   suspend fun receives(): Boolean = try { call(RECEIVES)?.getBoolean(RECEIVES) == true } catch (_: IOException) { false }
 
-  /** [page]: null for where Coco Cloud is, or [APPS], [AI], [SERVER]. */
+  /**
+   * What opens a call to the live model that was chosen in Coco Cloud, for now always GPT Live. [refused]: the access OpenAI just didn't take.
+   * Throws [NoLiveModelException] when there is none.
+   */
+  suspend fun live(refused: String? = null): LiveAccess {
+    val answer = call(LIVE, refused) ?: throw NoLiveModelException(null)
+    answer.getString(NOBODY)?.let { throw NoLiveModelException(it) }
+    answer.getString(ERROR)?.let { throw CloudRefusedException(it) }
+    return CocoJson.decodeFromString(LiveAccess.serializer(), answer.getString(LIVE) ?: throw NoLiveModelException(null))
+  }
+
+  /** [page]: null for where Coco Cloud is, or [APPS], [AI], [LIVE], [SERVER]. */
   fun open(from: Context, page: String? = null) {
     val place = find() ?: return
     context.packageManager.getLaunchIntentForPackage(place.packageName)?.putExtra(PAGE, page)?.let(from::startActivity)
@@ -78,6 +90,10 @@ class CocoCloud(private val context: Context) {
     const val CONNECT = "connect"
     const val RECEIVES = "receives"
     const val NAME = "name"
+
+    /** What opens a call to the live model, or [NOBODY] with the reason; also the page where it is chosen. */
+    const val LIVE = "live"
+    const val NOBODY = "nobody"
     const val OFFLINE = "offline"
 
     /** Why the server refused, in words for the person. */
@@ -91,6 +107,12 @@ class CocoCloud(private val context: Context) {
     private const val PATIENCE_MS = 20_000L
   }
 }
+
+/** A ChatGPT plan, lent until [until] (ms, if it says so): what renews it stays on the person's server (workers/ai, live.ts). */
+@Serializable data class LiveAccess(val access: String, val account: String, val until: Long? = null)
+
+/** Nobody does live conversation: it is off, ChatGPT isn't signed in, or there is no Coco Cloud. The message says which, if that is known. */
+class NoLiveModelException(message: String?) : Exception(message)
 
 /** The server refused, and why, in a sentence for the person. */
 class CloudRefusedException(message: String) : Exception(message)

@@ -24,6 +24,7 @@ import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.CocoAccountScreen
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoSignInScreen
+import app.coco.core.cloud.AiPart
 import app.coco.core.cloud.CocoCloud
 import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
@@ -124,6 +125,7 @@ private fun Pages(app: CloudApp, wanted: MutableStateFlow<String?>) {
         when (page.page) {
           CocoCloud.APPS -> AppsScreen(app.server, onBack = leave)
           CocoCloud.AI -> AiScreen(app, onBack = leave)
+          CocoCloud.LIVE -> AiScreen(app, only = AiPart.Live, onBack = leave)
           // Signing in to Cloudflare has pages of its own.
           else -> CloudSteps(app) { ServerScreen(app, onBack = leave) }
         }

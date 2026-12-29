@@ -190,7 +190,7 @@ class SpeedTest(private val app: AssistantApp) {
   } catch (e: Exception) {
     Log.w("Coco", "GPT Live failed", e)
     val why = when (e) {
-      is NotConnected -> "Connect ChatGPT in the settings first."
+      is NotConnected -> e.message ?: "Set up Live conversation in Coco Cloud first."
       is LimitReached -> "The ChatGPT plan's limit is used up for now."
       is IOException -> LOST
       else -> e.message ?: "It didn't work."

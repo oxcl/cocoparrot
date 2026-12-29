@@ -13,6 +13,7 @@ import app.coco.assistant.voice.VoiceStore
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
 import app.coco.core.auth.KeystoreTokenCipher
+import app.coco.core.cloud.CocoCloud
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.network.CocoHttp
@@ -30,7 +31,7 @@ class AssistantApp : Application() {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error -> CrashReporter.record(this, error) })
 
   val http by lazy { openAiClient(CocoHttp.engine()) }
-  val chatGpt by lazy { ChatGpt(http, SharedPreferencesStore(this, "chatgpt"), KeystoreTokenCipher("chatgpt_v1"), scope) }
+  val chatGpt by lazy { ChatGpt(SharedPreferencesStore(this, "chatgpt"), KeystoreTokenCipher("chatgpt_v1"), scope, ask = CocoCloud(this)::live) }
   val settings by lazy { AssistantSettings(SharedPreferencesStore(this, "assistant")) }
   val voice by lazy { VoiceStore(this, scope, ::download) }
   val history by lazy { History(History.open(this), scope) }

@@ -96,7 +96,7 @@ fun HomeScreen(app: AssistantApp, onOpen: (Conversation) -> Unit, onRecordVoice:
 @Composable
 private fun SettingsTab(app: AssistantApp, onRecordVoice: () -> Unit, onTestSpeed: () -> Unit) = SettingsScaffold(onBack = null) {
   val context = LocalContext.current
-  ChatGptSection(app.chatGpt)
+  LiveModelLink(app.chatGpt)
   YourVoiceSection(app.voice, onRecordVoice)
   SettingsSection("The assistant") {
     var name by rememberSaveable { mutableStateOf(app.settings.name) }

@@ -2,7 +2,7 @@ package app.coco.assistant
 
 import app.coco.assistant.account.ChatGpt
 import app.coco.assistant.account.LimitReached
-import app.coco.assistant.account.LoginState
+import app.coco.assistant.account.LiveState
 import app.coco.assistant.account.NotConnected
 import app.coco.assistant.account.openAiClient
 import app.coco.assistant.call.Helper
@@ -11,6 +11,8 @@ import app.coco.assistant.call.interrupted
 import app.coco.assistant.call.split
 import app.coco.assistant.voice.Line
 import app.coco.core.auth.TokenCipher
+import app.coco.core.cloud.LiveAccess
+import app.coco.core.cloud.NoLiveModelException
 import app.coco.core.common.MemoryKeyValueStore
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -21,6 +23,7 @@ import io.ktor.content.TextContent
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -29,7 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.util.Base64
+import java.io.IOException
 
 /** The login, and the helper on it, against a made-up OpenAI. */
 @RunWith(RobolectricTestRunner::class)
@@ -43,33 +46,41 @@ class CallTest {
   private val store = MemoryKeyValueStore()
   private val asked = ArrayList<HttpRequestData>()
   private fun client(answer: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) = openAiClient(MockEngine { asked += it; answer(it) })
-  private fun login(access: String) = store.putString("login", Base64.getEncoder().encodeToString("""{"access":"$access","refresh":"r1","accountId":"a1"}""".toByteArray()))
   private fun HttpRequestData.body() = (body as TextContent).text
-  private fun jwt(claims: String) = "h.${Base64.getUrlEncoder().withoutPadding().encodeToString(claims.toByteArray())}.s"
   private val now = 1_000_000_000_000L
-  private val good = jwt("""{"exp":${now / 1000 + 3600}}""")
 
-  @Test fun `a login that is over is renewed once and kept`() = runBlocking {
-    login(jwt("""{"exp":${now / 1000 + 60}}"""))
-    val http = client { respond("""{"access_token":"$good","refresh_token":"r2"}""") }
-    val chatGpt = ChatGpt(http, store, Plain, CoroutineScope(Dispatchers.Default)) { now }
-    assertEquals(mapOf("Authorization" to "Bearer $good", "chatgpt-account-id" to "a1"), chatGpt.headers())
+  /** What Coco Cloud was told it lent in vain, and what it lends. */
+  private val refused = ArrayList<String?>()
+  private var lent: () -> LiveAccess = { LiveAccess("good${refused.size}", "a1", now + 3_600_000) }
+  private fun CoroutineScope.chatGpt() = ChatGpt(store, Plain, this, { now }) { refused += it; lent() }
+
+  @Test fun `what Coco Cloud lends is kept until it is over or refused`() = runBlocking {
+    val chatGpt = chatGpt()
+    assertEquals(mapOf("Authorization" to "Bearer good1", "chatgpt-account-id" to "a1"), chatGpt.headers())
+    assertEquals(LiveState.In, chatGpt.state.value)
+    assertEquals("Bearer good1", chatGpt().headers()["Authorization"]) // also after a restart
+    assertEquals("Bearer good2", chatGpt.headers(refused = "Bearer good1")["Authorization"])
+    assertEquals("Bearer good2", chatGpt.headers(refused = "Bearer good1")["Authorization"]) // somebody else had it renewed
+    assertEquals(listOf(null, "good1"), refused)
+    lent = { LiveAccess("short", "a1", now + 60_000) }
+    chatGpt.headers(refused = "Bearer good2")
     chatGpt.headers()
-    assertEquals(1, asked.size)
-    chatGpt.headers(refused = "Bearer $good")
-    assertTrue("r2" in asked.last().body())
+    assertEquals(4, refused.size)
   }
 
-  @Test fun `a login that ChatGPT ended has to be made again`() {
-    login(good)
-    val chatGpt = ChatGpt(client { respond("{}", HttpStatusCode.Unauthorized) }, store, Plain, CoroutineScope(Dispatchers.Default)) { now }
-    assertThrows(NotConnected::class.java) { runBlocking { chatGpt.headers(refused = "Bearer $good") } }
-    assertTrue(chatGpt.state.value is LoginState.Out)
+  @Test fun `turned off in Coco Cloud it is over, without a connection it stays`() = runBlocking {
+    val chatGpt = CoroutineScope(Dispatchers.Default + SupervisorJob()).chatGpt()
+    chatGpt.headers()
+    lent = { throw IOException("offline") }
+    assertThrows(IOException::class.java) { runBlocking { chatGpt.headers(refused = "Bearer good1") } }
+    assertEquals(LiveState.In, chatGpt.state.value)
+    lent = { throw NoLiveModelException("It is off.") }
+    assertEquals("It is off.", assertThrows(NotConnected::class.java) { runBlocking { chatGpt.headers(refused = "Bearer good1") } }.message)
+    assertEquals(LiveState.Out("It is off."), chatGpt.state.value)
     assertEquals(null, store.getString("login"))
   }
 
   @Test fun `the helper uses a tool and says whole sentences`() = runBlocking {
-    login(good)
     fun events(vararg data: String) = data.joinToString("\n\n", postfix = "\n\n") { "data: $it" }
     val call = """{"type":"function_call","id":"f1","call_id":"c1","name":"flashlight","arguments":"{\"on\":true}"}"""
     val http = client {
@@ -83,7 +94,7 @@ class CallTest {
     }
     val said = ArrayList<String>()
     val done = ArrayList<String>()
-    val helper = Helper(http, ChatGpt(http, store, Plain, this) { now }, listOf(Tool("flashlight", "The light") { done += it.toString(); "The flashlight is on" }))
+    val helper = Helper(http, chatGpt(), listOf(Tool("flashlight", "The light") { done += it.toString(); "The flashlight is on" }))
     helper.help("Light, please", listOf(Line(true, "Hi"), Line(false, "Hello there", heard = "Hello"), Line(true, "Not me", stranger = true)), "Be brief") { said += it }
     assertEquals(listOf("It's on.", " Anything else?"), said)
     assertEquals(listOf("""{"on":true}"""), done)
@@ -93,9 +104,8 @@ class CallTest {
   }
 
   @Test fun `the plan's limit is told apart`() {
-    login(good)
     val http = client { respond("""{"error":{"type":"usage_limit_reached","resets_at":1700000000}}""", HttpStatusCode.TooManyRequests) }
-    val helper = Helper(http, ChatGpt(http, store, Plain, CoroutineScope(Dispatchers.Default)) { now }, emptyList())
+    val helper = Helper(http, CoroutineScope(Dispatchers.Default).chatGpt(), emptyList())
     assertEquals(1_700_000_000_000L, assertThrows(LimitReached::class.java) { runBlocking { helper.help("x", emptyList(), "") {} } }.until)
   }
 

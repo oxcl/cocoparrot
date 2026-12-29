@@ -48,7 +48,7 @@ fun ColumnScope.AssistCard(
   name: String,
   onMute: () -> Unit,
   onRetry: () -> Unit,
-  onOpenApp: () -> Unit,
+  onOpenCloud: () -> Unit,
   onOpenSettings: () -> Unit,
   onClose: () -> Unit,
   waves: Waves = rememberWaves(levels.takeIf { state.phase != Phase.Ended }),
@@ -69,7 +69,7 @@ fun ColumnScope.AssistCard(
   }
   if (state.problem != null) {
     ProblemView(state.problem, Modifier.padding(top = 12.dp))
-    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp)) { ProblemButton(state.problem, onRetry, onOpenApp, onOpenSettings) }
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp)) { ProblemButton(state.problem, onRetry, onOpenCloud, onOpenSettings) }
     return
   }
   Box(Modifier.fillMaxWidth()) {

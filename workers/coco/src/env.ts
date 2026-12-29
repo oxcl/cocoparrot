@@ -77,7 +77,7 @@ export type Waiting = Pick<ExecutionContext, "waitUntil">;
 /** Secrets and settings that are one part's alone. */
 const PRIVATE: readonly [PartName, RegExp][] = [
 	["auth", /^(AUTH_SIGNING_KEYS|PASSWORD_PEPPER|SETUP_TOKEN)$/],
-	["ai", /^((AI|VOICE|DECIDE|SEARCH)_(URL|MODEL|KEY)|CHATGPT_LOGIN|OPENCODE_API_KEY|DEV_LLM_URL)$/],
+	["ai", /^((AI|VOICE|DECIDE|SEARCH|LIVE)_(URL|MODEL|KEY)|CHATGPT_LOGIN|OPENCODE_API_KEY|DEV_LLM_URL)$/],
 	["push", /^SEALING_KEY$/],
 	["mail", /^(TOKEN_ENC_KEY|SESSION_SECRET|GOOGLE_CLIENT_\w+|MS_CLIENT_\w+|PUBSUB_\w+|EMAIL|STORAGE_WARN_BYTES)$/],
 ];

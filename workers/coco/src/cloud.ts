@@ -3,7 +3,7 @@ import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { CONTENT_SECURITY_POLICY } from "@coco/web-ui/pages";
 import { cocoSecureHeaders, HttpError, jsonErrorHandler, jsonNotFound, noStore, readJsonObject } from "@coco/worker-kit";
 import { Hono, type Context } from "hono";
-import { aiChoices, aiWorks, type Asked, chooseAi, isAiPart } from "./ai";
+import { aiChoices, aiWorks, type Asked, chooseAi, isAiPart, liveAccess } from "./ai";
 import { knownOf, OLDEST, turn } from "./apps";
 import { APPS, addressOf, authOf, type CocoEnv, isApp } from "./env";
 import { web } from "./web";
@@ -64,6 +64,12 @@ api.put("/apps/:app", async (c) => {
 });
 
 api.get("/ai", async (c) => c.json(await aiChoices(c.env)));
+/** It opens the person's ChatGPT plan, so only their own Coco Cloud gets it, and never what renews it. */
+api.post("/ai/live/access", async (c) => {
+	const { refused } = await readJsonObject(c);
+	if (refused !== undefined && typeof refused !== "string") throw new HttpError(400, "refused must be the access that wasn't taken");
+	return c.json(await liveAccess(c.env, c.executionCtx, refused));
+});
 api.put("/ai/:part", async (c) => {
 	const part = c.req.param("part");
 	if (!isAiPart(part)) throw new HttpError(404, "There is no such part of AI");

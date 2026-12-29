@@ -87,6 +87,7 @@ class CallModel(private val app: AssistantApp) {
     try {
       coroutineScope {
         val running = this
+        launch { app.chatGpt.headers() } // meanwhile, if Coco Cloud has to be asked; without a live model that is all there is to say
         route.open()
         val sound = CallAudio(app, now).also { audio = it }
         sound.listen()
@@ -155,12 +156,13 @@ class CallModel(private val app: AssistantApp) {
       route.close()
       worker.shutdown()
       app.history.keep(id, began, lines)
+      app.chatGpt.check() // for the next time: something else may have been chosen
     }
   }
 
   private fun problemOf(e: Exception): Problem = when (e) {
     is LimitReached -> Problem.Limit(e.until)
-    is NotConnected -> Problem.ChatGpt
+    is NotConnected -> Problem.NoModel(e.message)
     is MicrophoneBusy -> Problem.MicrophoneBusy
     is Lost -> Problem.Lost
     is IOException -> Problem.Offline

@@ -14,7 +14,7 @@ import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Search
 import app.coco.assistant.AssistantApp
 import app.coco.assistant.AssistantBrand
-import app.coco.assistant.account.LoginState
+import app.coco.assistant.account.LiveState
 import app.coco.assistant.voice.VoiceState
 import app.coco.core.onboarding.AppPermission
 import app.coco.core.onboarding.Onboarding
@@ -40,7 +40,7 @@ fun assistantOnboarding(app: AssistantApp) = Onboarding(
     },
   ),
   own = listOf(
-    OwnStep("chatgpt", needed = { app.chatGpt.state.value != LoginState.In }) { ConnectChatGptStep(app.chatGpt, it) },
+    OwnStep("live", needed = { app.chatGpt.state.value != LiveState.In }) { LiveModelStep(app.chatGpt, it) },
     OwnStep("voice", needed = { app.voice.state.value == VoiceState.None }) { RecordVoicePage(app.voice, "Not now", it) },
   ),
 )

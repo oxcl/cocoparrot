@@ -42,8 +42,8 @@ class AssistCardTest {
     compose.onNodeWithText("Someone else").assertIsDisplayed()
     compose.onNodeWithText("Working on it").assertIsDisplayed()
     compose.onNodeWithText("Mute").performClick()
-    state = CallState().ended(Problem.ChatGpt)
-    compose.onNodeWithText("Open Coco Assistant").performClick()
+    state = CallState().ended(Problem.NoModel(null))
+    compose.onNodeWithText("Install Coco Cloud").performClick()
     state = CallState().ended(Problem.Microphone)
     compose.onNodeWithText("Open settings").performClick()
     state = state.ended(Problem.Lost) // only a consequence

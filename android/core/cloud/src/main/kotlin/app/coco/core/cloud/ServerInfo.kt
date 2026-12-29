@@ -8,7 +8,7 @@ import io.ktor.client.request.get
 import kotlinx.serialization.Serializable
 
 /** What the apps use AI for. Who does it is chosen in Coco Cloud, once for all of them. */
-enum class AiPart { Text, Voice, Search, Decide }
+enum class AiPart { Text, Voice, Search, Decide, Live }
 
 /** What every app may know of the server (workers/coco, `GET /info`). Signed in it also has what comes after [oldest]. */
 @Serializable
@@ -29,12 +29,13 @@ data class ServerInfo(
 
 /** What works now. */
 @Serializable
-data class AiWorks(val text: Boolean = false, val voice: Boolean = false, val search: Boolean = false, val decide: Boolean = false) {
+data class AiWorks(val text: Boolean = false, val voice: Boolean = false, val search: Boolean = false, val decide: Boolean = false, val live: Boolean = false) {
   operator fun get(part: AiPart) = when (part) {
     AiPart.Text -> text
     AiPart.Voice -> voice
     AiPart.Search -> search
     AiPart.Decide -> decide
+    AiPart.Live -> live
   }
 }
 

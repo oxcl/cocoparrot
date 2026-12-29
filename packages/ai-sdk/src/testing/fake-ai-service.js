@@ -68,6 +68,10 @@ export class AiService extends WorkerEntrypoint {
 		return { results: [1, 2].map((n) => ({ title: `${req.query} ${n}`, url: `https://found.example/${n}`, text: `About ${req.query}` })) };
 	}
 
+	async talks() {
+		return true;
+	}
+
 	async read(req) {
 		if (req.url.includes("gone")) return { error: "page_gone", status: 410, message: "The page is gone" };
 		if (req.url.includes("blocked")) return { error: "page_unreadable", status: 422, message: "The page couldn't be read" };

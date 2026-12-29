@@ -13,6 +13,8 @@ import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
 import app.coco.core.cloud.Connection
 import app.coco.core.cloud.CocoCloud
+import app.coco.core.cloud.LiveAccess
+import app.coco.core.cloud.NoLiveModelException
 import app.coco.core.common.CocoApps
 import app.coco.core.network.CocoJson
 import java.io.IOException
@@ -31,7 +33,7 @@ class CloudProvider : ContentProvider() {
     return runBlocking {
       // A call can arrive before Application.onCreate is through; it runs on the main thread.
       withContext(Dispatchers.Main) {}
-      answer(context, caller, method, arg, CocoAuth.account) { CloudApp.of(context).run { cloudflare to server::connectionFor } }
+      answer(context, caller, method, arg, CocoAuth.account, live = { CloudApp.of(context).server.liveAccess(it) }) { CloudApp.of(context).run { cloudflare to server::connectionFor } }
     }
   }
 
@@ -43,30 +45,41 @@ class CloudProvider : ContentProvider() {
   override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
 
   internal companion object {
-    /** [arg]: which app of the server's [caller] is. */
-    suspend fun answer(context: Context, caller: String?, method: String, arg: String?, account: CocoAccount, cloud: () -> Pair<Cloudflare, suspend (String) -> Connection?>): Bundle? {
+    /** [arg]: which app of the server's [caller] is; for [CocoCloud.LIVE] the access that wasn't taken. */
+    suspend fun answer(context: Context, caller: String?, method: String, arg: String?, account: CocoAccount, live: suspend (String?) -> LiveAccess, cloud: () -> Pair<Cloudflare, suspend (String) -> Connection?>): Bundle? {
       if (caller == null || !CocoApps.isOurs(context, caller)) {
         Log.w("CocoCloud", "$caller isn't a Coco app: nothing for it")
         return null
       }
       return when (method) {
-        CocoCloud.ASK, CocoCloud.CONNECT -> try {
+        CocoCloud.ASK, CocoCloud.CONNECT -> orWhyNot(caller) {
           val (cloudflare, connectionFor) = cloud()
           val connection = connectionFor(arg ?: return null)
           if (connection == null && method == CocoCloud.ASK) cloudflare.ask(caller)
           connection?.let { Bundle().apply { putString(CocoCloud.CONNECT, CocoJson.encodeToString(Connection.serializer(), it)) } }
-        } catch (_: IOException) {
-          Bundle().apply { putBoolean(CocoCloud.OFFLINE, true) }
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          Log.w("CocoCloud", "$caller isn't signed in", e)
-          Bundle().apply { putString(CocoCloud.ERROR, CloudServer.describe(e)) }
+        }
+        CocoCloud.LIVE -> orWhyNot(caller) {
+          try {
+            Bundle().apply { putString(CocoCloud.LIVE, CocoJson.encodeToString(LiveAccess.serializer(), live(arg))) }
+          } catch (e: NoLiveModelException) {
+            e.message?.let { Bundle().apply { putString(CocoCloud.NOBODY, it) } }
+          }
         }
         CocoCloud.NAME -> (cloud().first.account?.name ?: (account.state.value as? AccountState.SignedIn)?.user?.username)?.let { Bundle().apply { putString(CocoCloud.NAME, it) } }
         CocoCloud.RECEIVES -> Bundle().apply { putBoolean(CocoCloud.RECEIVES, account.isSignedIn) }
         else -> null
       }
+    }
+
+    private inline fun orWhyNot(caller: String, block: () -> Bundle?): Bundle? = try {
+      block()
+    } catch (_: IOException) {
+      Bundle().apply { putBoolean(CocoCloud.OFFLINE, true) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w("CocoCloud", "Nothing for $caller", e)
+      Bundle().apply { putString(CocoCloud.ERROR, CloudServer.describe(e)) }
     }
   }
 }

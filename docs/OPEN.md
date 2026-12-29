@@ -114,7 +114,7 @@ For reading and writing: Cloudflare's own models, the person's ChatGPT plan, any
 or none. For voice to text the same choices apart (`AiPart`); until it is chosen it goes with the
 first, and is off when that is a service of one's own. For web search: ChatGPT, Exa or TinyFish (with a key), or nobody; until it is
 chosen ChatGPT does it where it answers in text. For decisions (yes or no, as the spam filter asks): Cloudflare's model, Jev and others at
-OpenRouter, a service of one's own, the language model for reading and writing, or nobody; until it is chosen it is Cloudflare's, unless there is no AI. The server keeps the choice (`PUT /cloud/api/v1/ai/<part>`), tries a new service before it says yes, and ChatGPT's login is put on it as the secret `CHATGPT_LOGIN` ([`docs/ai/API.md`](ai/API.md),
+OpenRouter, a service of one's own, the language model for reading and writing, or nobody; until it is chosen it is Cloudflare's, unless there is no AI. For live conversation (Coco Assistant): ChatGPT with GPT Live, or nobody; until it is chosen it is on once ChatGPT is signed in. The server keeps the choice (`PUT /cloud/api/v1/ai/<part>`), tries a new service before it says yes, and ChatGPT's login is put on it as the secret `CHATGPT_LOGIN` ([`docs/ai/API.md`](ai/API.md),
 "Provider"). An app only says what AI does in it (`Onboarding.ai`), and its account page shows whether it works and opens Coco Cloud's page.
 
 All of it can

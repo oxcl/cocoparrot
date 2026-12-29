@@ -8,7 +8,9 @@ enum class Phase { Connecting, Live, Ended }
 sealed interface Problem {
   /** The ChatGPT plan's voice time is used up, [until] then if that is known (ms). */
   data class Limit(val until: Long?) : Problem
-  data object ChatGpt : Problem
+
+  /** No live model is set up in Coco Cloud, and [why] if that is known. */
+  data class NoModel(val why: String?) : Problem
   data object Microphone : Problem
   data object MicrophoneBusy : Problem
   data object Offline : Problem

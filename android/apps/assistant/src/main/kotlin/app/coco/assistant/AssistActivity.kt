@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.coco.assistant.account.LoginState
 import app.coco.assistant.call.CallModel
 import app.coco.assistant.call.CallState
 import app.coco.assistant.call.Phase
@@ -23,6 +22,8 @@ import app.coco.assistant.call.Problem
 import app.coco.assistant.ui.AssistCard
 import app.coco.core.common.Xiaomi
 import app.coco.core.onboarding.appSettings
+import app.coco.core.cloud.CocoCloud
+import app.coco.core.cloud.openCloud
 import app.coco.core.ui.CocoTheme
 import app.coco.core.ui.PeekScaffold
 
@@ -53,7 +54,7 @@ class AssistActivity : ComponentActivity() {
           if (talking) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         PeekScaffold(onDismiss = ::close) {
-          AssistCard(blocked?.let { CallState().ended(it) } ?: state, model.levels, app.settings.name, onMute = model::toggleMute, onRetry = ::begin, onOpenApp = ::openApp, onOpenSettings = ::openSettings, onClose = ::close)
+          AssistCard(blocked?.let { CallState().ended(it) } ?: state, model.levels, app.settings.name, onMute = model::toggleMute, onRetry = ::begin, onOpenCloud = ::showCloud, onOpenSettings = ::openSettings, onClose = ::close)
         }
       }
     }
@@ -89,7 +90,6 @@ class AssistActivity : ComponentActivity() {
     when {
       // The phone would hide the card behind the lock screen: don't listen unseen.
       getSystemService(KeyguardManager::class.java).isKeyguardLocked && !Xiaomi.allows(this, Xiaomi.Switch.LockScreen) -> unlocked(::begin)
-      app.chatGpt.state.value != LoginState.In -> blocked = Problem.ChatGpt
       checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> model.start()
       else -> unlocked { microphone.launch(Manifest.permission.RECORD_AUDIO) }
     }
@@ -110,8 +110,8 @@ class AssistActivity : ComponentActivity() {
     close()
   }
 
-  private fun openApp() = unlocked {
-    startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  private fun showCloud() = unlocked {
+    openCloud(this, CocoCloud.LIVE)
     close()
   }
 }

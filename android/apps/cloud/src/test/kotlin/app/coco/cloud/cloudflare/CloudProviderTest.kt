@@ -16,6 +16,8 @@ import app.coco.core.auth.TokenCipher
 import app.coco.core.cloud.CloudAccess
 import app.coco.core.cloud.CocoCloud
 import app.coco.core.cloud.Connection
+import app.coco.core.cloud.LiveAccess
+import app.coco.core.cloud.NoLiveModelException
 import app.coco.core.common.MemoryKeyValueStore
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -65,6 +67,7 @@ class CloudProviderTest {
   private val working = MutableStateFlow(false)
   private var fails: Exception? = null
   private val account = CocoAccount(SecureTokenStore(MemoryKeyValueStore(), Open), "cloud", "Pixel", engine = MockEngine { respond("{}") })
+  private var live: (String?) -> LiveAccess = { LiveAccess("access after $it", "acc", 5) }
   private var accounts = listOf(CloudflareAccount("acc", "Mine"))
 
   private fun cloudflare(scope: CoroutineScope) = SealedStore(kv, Open).let { Cloudflare(page.login(it), it, scope, { accounts }) { working.first { !it }; isThere = fails == null; isThere } }
@@ -75,7 +78,7 @@ class CloudProviderTest {
     state.first { !it.signingIn }
   }
 
-  private suspend fun Cloudflare.asks(method: String, caller: String? = "ours") = CloudProvider.answer(context, caller, method, "birthday", this@CloudProviderTest.account) {
+  private suspend fun Cloudflare.asks(method: String, caller: String? = "ours") = CloudProvider.answer(context, caller, method, "birthday", this@CloudProviderTest.account, live = { live(it) }) {
     this to { app -> fails?.let { throw it }; Connection("https://a.test", "https://$app.test", "once", CloudAccess("Mine")).takeIf { isThere } }
   }
 
@@ -102,8 +105,19 @@ class CloudProviderTest {
   @Test fun strangers_getNothing_andAskNothing() = runTest {
     val cloudApp = cloudflare(backgroundScope)
     cloudApp.signsIn()
-    for (caller in listOf("stranger", null)) for (method in listOf(CocoCloud.ASK, CocoCloud.CONNECT, CocoCloud.NAME, CocoCloud.RECEIVES)) assertNull(cloudApp.asks(method, caller))
+    for (caller in listOf("stranger", null)) for (method in listOf(CocoCloud.ASK, CocoCloud.CONNECT, CocoCloud.NAME, CocoCloud.RECEIVES, CocoCloud.LIVE)) assertNull(cloudApp.asks(method, caller))
     assertNull(cloudApp.state.value.asking)
+  }
+
+  @Test fun theAppThatTalks_getsTheLiveModel_orWhyThereIsNone() = runTest {
+    val cloudApp = cloudflare(backgroundScope)
+    assertEquals("""{"access":"access after birthday","account":"acc","until":5}""", cloudApp.asks(CocoCloud.LIVE)?.getString(CocoCloud.LIVE))
+    live = { throw NoLiveModelException("It is off.") }
+    assertEquals("It is off.", cloudApp.asks(CocoCloud.LIVE)?.getString(CocoCloud.NOBODY))
+    live = { throw NoLiveModelException(null) }
+    assertNull(cloudApp.asks(CocoCloud.LIVE))
+    live = { throw java.io.IOException("offline") }
+    assertTrue(cloudApp.asks(CocoCloud.LIVE)!!.getBoolean(CocoCloud.OFFLINE))
   }
 
   @Test fun askedByAnApp_signingInSetsUpTheServer_andTheAppGoesOn() = runTest {

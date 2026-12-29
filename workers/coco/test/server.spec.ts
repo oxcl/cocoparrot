@@ -1,7 +1,7 @@
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { CocoEnv } from "../src/env";
-import { aiChoices, chooseAi } from "../src/ai";
+import { aiChoices, aiWorks, chooseAi, liveAccess } from "../src/ai";
 import { saveAi } from "../src/apps";
 import { dueAt, isDue } from "../src/cron";
 
@@ -145,7 +145,7 @@ describe("Coco Cloud", () => {
 		expect((await json(call("/info", { app: "birthday" }))).apps.jobs.on).toBe(true);
 		const page = await (await web("/", cookie)).text();
 		expect(page).toContain(`href="${AT}/jobs/"`);
-		for (const path of ["/ai", "/ai/text", "/ai/search", "/server"]) expect([path, (await web(path, cookie)).status]).toEqual([path, 200]);
+		for (const path of ["/ai", "/ai/text", "/ai/search", "/ai/live", "/server"]) expect([path, (await web(path, cookie)).status]).toEqual([path, 200]);
 		expect((await web("/ai/nothing", cookie)).status).toBe(404);
 	});
 
@@ -164,6 +164,26 @@ describe("Coco Cloud", () => {
 		expect((await set("text", { who: "chatgpt" })).status).toBe(409);
 		expect((await set("text", { who: "own", url: "http://10.0.0.1/v1", model: "m", key: "k" })).status).toBe(400);
 		expect(await json(call("/cloud/api/v1/ai", { app: "cloud" }))).toMatchObject({ text: { who: "cloudflare", hasKey: false } });
+	});
+
+	it("gives what opens a live conversation to Coco Cloud alone", async () => {
+		const access = `x.${btoa(JSON.stringify({ exp: 4_000_000_000 }))}.x`;
+		const given = bound as unknown as { CHATGPT_LOGIN?: string };
+		const ask = (app?: string) => call("/cloud/api/v1/ai/live/access", { app, body: {} });
+		expect((await ask("cloud")).status).toBe(409);
+		given.CHATGPT_LOGIN = JSON.stringify({ access, refresh: "renews-it", accountId: "acc" });
+		try {
+			expect(await aiWorks(bound, { waitUntil() {} })).toMatchObject({ live: true });
+			expect(await liveAccess(bound, { waitUntil() {} })).toEqual({ access, account: "acc", until: 4_000_000_000_000 });
+			await chooseAi(bound, { waitUntil() {} }, 1, "live", { who: "off" });
+			await expect(liveAccess(bound, { waitUntil() {} })).rejects.toThrow("Live conversation is off");
+			await expect(chooseAi(bound, { waitUntil() {} }, 1, "live", { who: "cloudflare" })).rejects.toThrow("Choose one of these");
+			expect((await ask("jobs")).status).toBe(401);
+			expect((await ask()).status).toBe(401);
+		} finally {
+			delete given.CHATGPT_LOGIN;
+			await saveAi(bound, {});
+		}
 	});
 
 	it("never shows a key, nor keeps it readable", async () => {

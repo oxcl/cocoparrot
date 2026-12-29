@@ -44,13 +44,13 @@ private const val OPENROUTER_AT = "https://openrouter.ai/api/v1"
 /** The decision model that is suggested, as OpenRouter calls it. Others there: openrouter.ai/models. */
 private const val JEV = "typesafe/jev-1.16"
 
-/** What the apps on the person's server use AI for, and who does it. One choice for all of them. */
+/** What the apps on the person's server use AI for, and who does it. One choice for all of them. [only]: the part another app sent the person to. */
 @Composable
-fun AiScreen(app: CloudApp, onBack: () -> Unit) {
+fun AiScreen(app: CloudApp, only: AiPart? = null, onBack: () -> Unit) {
   val state by app.server.state.collectAsStateWithLifecycle()
-  var open by rememberSaveable { mutableStateOf<AiPart?>(null) }
+  var open by rememberSaveable { mutableStateOf(only) }
   open?.let { part ->
-    val close: () -> Unit = { app.server.dismiss(); app.chatGpt.stop(); open = null }
+    val close: () -> Unit = { app.server.dismiss(); app.chatGpt.stop(); if (only == null) open = null else onBack() }
     BackHandler(onBack = close)
     return AiChoicePage(app, part, onBack = close, onDone = close)
   }
@@ -93,6 +93,7 @@ private val AiPart.title
     AiPart.Voice -> "Voice to text"
     AiPart.Search -> "Web search"
     AiPart.Decide -> "Small decisions"
+    AiPart.Live -> "Live conversation"
   }
 private val AiPart.does
   get() = when (this) {
@@ -100,6 +101,7 @@ private val AiPart.does
     AiPart.Voice -> "Writes down what you say. Without internet Coco Dictation does it on the phone."
     AiPart.Search -> "Lets the AI look things up on the web."
     AiPart.Decide -> "Answers yes or no, like whether a mail is spam."
+    AiPart.Live -> "Talks with you in real time, as Coco Assistant does."
   }
 private val AiPart.none
   get() = when (this) {
@@ -107,6 +109,7 @@ private val AiPart.none
     AiPart.Voice -> "No voice to text"
     AiPart.Search -> "No web search"
     AiPart.Decide -> "No decisions by AI"
+    AiPart.Live -> "No live conversation"
   }
 
 /** Who does [part]. [onDone] once it is set. */
@@ -118,8 +121,9 @@ private fun AiChoicePage(app: CloudApp, part: AiPart, onBack: (() -> Unit)?, onD
   val signIn by chatGpt.state.collectAsStateWithLifecycle()
   val now = state.ai?.get(part) ?: AiChoice()
   val isRouter = part == AiPart.Decide && now.url == OPENROUTER_AT
-  val hasChatGpt = AiPart.entries.any { state.ai?.get(it)?.who == AiChoice.CHATGPT }
-  var picked by rememberSaveable(part) { mutableStateOf(if (isRouter) OPENROUTER else now.who.ifEmpty { if (part == AiPart.Search) AiChoice.CHATGPT else AiChoice.CLOUDFLARE }) }
+  // Unless it was turned off, live conversation works as soon as there is a login.
+  val hasChatGpt = state.info?.ai?.live == true || AiPart.entries.any { state.ai?.get(it)?.who == AiChoice.CHATGPT }
+  var picked by rememberSaveable(part) { mutableStateOf(if (isRouter) OPENROUTER else now.who.ifEmpty { if (part == AiPart.Search || part == AiPart.Live) AiChoice.CHATGPT else AiChoice.CLOUDFLARE }) }
   var url by rememberSaveable(part) { mutableStateOf(if (isRouter) "" else now.url) }
   var model by rememberSaveable(part) { mutableStateOf(if (isRouter) "" else now.model) }
   var routed by rememberSaveable(part) { mutableStateOf(if (isRouter) now.model else JEV) }
@@ -150,13 +154,13 @@ private fun AiChoicePage(app: CloudApp, part: AiPart, onBack: (() -> Unit)?, onD
   FormScaffold(if (onBack == null) "AI" else part.title, onBack) {
     if (state.busy) return@FormScaffold Working(state.step ?: "Setting up AI")
     Text(if (part == AiPart.Text && onBack == null) "AI ${part.does.replaceFirstChar(Char::lowercase)} Choose once for all your Coco apps; everything else works without it." else part.does, style = MaterialTheme.typography.bodyLarge)
-    if (part != AiPart.Search) ChoiceCard("Cloudflare's AI", "Runs on your own Cloudflare account. The free plan includes some use every day.", selected = picked == AiChoice.CLOUDFLARE, onClick = pick(AiChoice.CLOUDFLARE))
+    if (part != AiPart.Search && part != AiPart.Live) ChoiceCard("Cloudflare's AI", "Runs on your own Cloudflare account. The free plan includes some use every day.", selected = picked == AiChoice.CLOUDFLARE, onClick = pick(AiChoice.CLOUDFLARE))
     if (part == AiPart.Decide) ChoiceCard("OpenRouter", "Jev and other decision models. You need an account there, with a little credit.", selected = picked == OPENROUTER, onClick = pick(OPENROUTER))
-    else ChoiceCard("ChatGPT", "Uses your ChatGPT plan, the way Codex does. You sign in with a code.", selected = picked == AiChoice.CHATGPT, onClick = pick(AiChoice.CHATGPT), content = if (hasChatGpt) signInAgain else null)
+    else ChoiceCard("ChatGPT", "${if (part == AiPart.Live) "You talk with GPT Live. " else ""}Uses your ChatGPT plan, the way Codex does. You sign in with a code.", selected = picked == AiChoice.CHATGPT, onClick = pick(AiChoice.CHATGPT), content = if (hasChatGpt) signInAgain else null)
     if (part == AiPart.Search) {
       ChoiceCard("Exa", "A search engine made for AI. You need an account there; a new one starts with free credit.", selected = picked == AiChoice.EXA, onClick = pick(AiChoice.EXA))
       ChoiceCard("TinyFish", "Searches, and opens pages in a real browser. You need an account there; some use every day is free.", selected = picked == AiChoice.TINYFISH, onClick = pick(AiChoice.TINYFISH))
-    } else ChoiceCard(
+    } else if (part != AiPart.Live) ChoiceCard(
       "Another service",
       when (part) {
         AiPart.Text -> "OpenRouter, OpenAI, or any other that speaks OpenAI's protocol. For voice to text you choose another."

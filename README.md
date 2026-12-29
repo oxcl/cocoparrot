@@ -10,7 +10,7 @@ account system, **Coco Auth**.
 | Coco Birthday | `android/apps/birthday` | `workers/birthday` (birthday.cocoparrot.com) | `docs/birthday/` |
 | Coco Pills | `android/apps/pills` | `workers/pills` (pills.cocoparrot.com) | `docs/pills/` |
 | Coco Calendar | `android/apps/calendar` | `workers/calendar` (calendar.cocoparrot.com) | `docs/calendar/` |
-| Coco Assistant (by voice, on the user's ChatGPT plan) | `android/apps/assistant` | none; `workers/assistant` (assistant.cocoparrot.com) is a lab | `docs/assistant/` |
+| Coco Assistant (by voice, on the user's ChatGPT plan) | `android/apps/assistant` | none, Coco Cloud lends it ChatGPT; `workers/assistant` (assistant.cocoparrot.com) is a lab | `docs/assistant/` |
 | Coco Jobs | `android/apps/jobs` | `workers/jobs` (jobs.cocoparrot.com) | `docs/jobs/` |
 | Coco Dialer (phone and contacts) | `android/apps/dialer` | `workers/dialer` (dialer.cocoparrot.com) | `docs/dialer/` |
 | Coco Cloud (alarms, notifications and the Cloudflare sign-in for the others) | `android/apps/cloud` | `workers/push` (push.cocoparrot.com) | `docs/push/` |

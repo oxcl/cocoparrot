@@ -9,6 +9,7 @@ const PARTS: Record<AiPart, { title: string; icon: IconName; does: string; none:
 	voice: { title: "Voice to text", icon: "speech", does: "Writes down what you say.", none: "No voice to text" },
 	search: { title: "Web search", icon: "globe", does: "Lets the AI look things up on the web.", none: "No web search" },
 	decide: { title: "Small decisions", icon: "check", does: "Answers yes or no, like whether a mail is spam.", none: "No decisions by AI" },
+	live: { title: "Live conversation", icon: "chat", does: "Talks with you in real time, as Coco Assistant does.", none: "No live conversation" },
 };
 
 const NAMES: Record<string, string> = { "": "Not chosen yet", off: "Off", cloudflare: "Cloudflare's AI", chatgpt: "ChatGPT", llm: "The AI for reading and writing", exa: "Exa", tinyfish: "TinyFish" };
@@ -57,9 +58,13 @@ async function partPage(c: Ctx): Promise<Response> {
 				options={[
 					...(part === "search"
 						? [engine("exa", "Exa", "A search engine made for AI. You need an account there."), engine("tinyfish", "TinyFish", "Searches, and opens pages in a real browser. You need an account there.")]
-						: [{ id: "cloudflare", label: "Cloudflare's AI", meaning: "Runs on your own Cloudflare account. The free plan includes some use every day." }]),
-					part === "decide" ? { id: "llm", label: "The AI for reading and writing", meaning: "It answers here too. Slower than a decision model." } : { id: "chatgpt", label: "ChatGPT", meaning: chatGpt },
-					...(part === "search"
+						: part === "live"
+							? []
+							: [{ id: "cloudflare", label: "Cloudflare's AI", meaning: "Runs on your own Cloudflare account. The free plan includes some use every day." }]),
+					part === "decide"
+						? { id: "llm", label: "The AI for reading and writing", meaning: "It answers here too. Slower than a decision model." }
+						: { id: "chatgpt", label: "ChatGPT", meaning: part === "live" ? `${chatGpt} You talk with GPT Live.` : chatGpt },
+					...(part === "search" || part === "live"
 						? []
 						: [
 								{

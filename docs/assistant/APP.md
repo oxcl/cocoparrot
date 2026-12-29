@@ -1,17 +1,24 @@
 # Coco Assistant
 
-An assistant one talks to: `android/apps/assistant`. No server, no Coco account. It uses the user's own ChatGPT plan, and everything it
-keeps (login, voice, conversations) is on the phone.
+An assistant one talks to: `android/apps/assistant`. It has no server part and nobody signs in to it. It uses the user's own ChatGPT plan, which
+**Coco Cloud** lends it, and what it keeps (voice, conversations) is on the phone.
 
 ## A conversation
 
 1. `AssistActivity` opens as a card: the phone's assistant gesture, or **Talk** in the app. It listens at once and connects meanwhile
    (`CallModel`); what was said before is made up for, a little faster (`Ear`). When the card leaves the screen, the call ends.
 2. **GPT Live** (`GptLive`, `VoiceLink`): the call Codex makes (`chatgpt.com/backend-api/codex/realtime/calls`, then a control socket at
-   `api.openai.com/v1/live/<call>`), sound over WebRTC. The login is Codex's own, with a code (`ChatGpt`). None of this is a documented
+   `api.openai.com/v1/live/<call>`), sound over WebRTC. None of this is a documented
    API: when it breaks, compare with the current Codex source.
 3. **The helper** (`Helper`): what GPT Live hands over goes to GPT-6 Luna in fast mode on the same plan, with web search and the tools in `Phone`
    (apps, camera, flashlight, timer, alarm, volume, end). GPT Live says its sentences as they come.
+
+## Where the login comes from
+
+Coco Cloud, as all AI does (the owner's decision, 29 December 2026): AI → **Live conversation** says who does it, for now ChatGPT or nobody. `ChatGpt` asks
+Coco Cloud on this phone (`CocoCloud.live`), which asks the person's server for access that is good for some days
+([`../ai/API.md`](../ai/API.md), "Live conversation"). It is kept sealed, so a conversation begins without asking; asked again when ChatGPT refuses it,
+when it is nearly over, when the settings are opened and after each conversation. Without it the card, the first start and the settings lead to that page in Coco Cloud.
 
 ## Interrupting it, and who may
 

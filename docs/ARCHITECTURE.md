@@ -36,7 +36,7 @@ Read it before changing anything that crosses a folder boundary.
 │       ├── birthday/        Coco Birthday   (applicationId com.cocoparrot.birthday)
 │       ├── pills/           Coco Pills      (applicationId com.cocoparrot.pills)
 │       ├── calendar/        Coco Calendar   (applicationId com.cocoparrot.calendar)
-│       ├── assistant/       Coco Assistant  (applicationId com.cocoparrot.assistant; GPT Live on the user's ChatGPT plan, no server)
+│       ├── assistant/       Coco Assistant  (applicationId com.cocoparrot.assistant; GPT Live on the ChatGPT plan that Coco Cloud lends)
 │       └── jobs/            Coco Jobs       (applicationId com.cocoparrot.jobs)
 ├── workers/                 Cloudflare Workers (TypeScript, Hono, Wrangler, D1)
 │   ├── auth/                Coco Auth: identity, sessions, API keys, 2-step verification

@@ -39,7 +39,7 @@ Say so when it comes up; tests or the simulator are all there is.
 - Dialer: being the phone app, calls on the lock screen, two SIMs. No test covers the emergency shortcut (`isEmergency`).
 - Mail: formatted mails and quotes through real Gmail, Outlook, Proton and IMAP; scrolling sideways in the phone's WebView.
 - Messenger: one's own picture behind a chat. Jobs: handing an application over to a mail app.
-- Assistant: a real call, signing in to ChatGPT in the app, echo on a loudspeaker.
+- Assistant: a real call, ChatGPT lent by Coco Cloud, the speed test with Kirinki, echo on a loudspeaker.
 - An installed app updated over the change of the first start.
 
 ## Good to know
@@ -56,4 +56,4 @@ Say so when it comes up; tests or the simulator are all there is.
 - **Calendar**: the month shows only special things, small and round: shifts, birthdays, holidays, meetings with who and when. Pills and sleep don't belong there. A reminder looks like the app it is for.
 - **Dialer**: recents above the keypad, the keypad one full-width panel with keys that aren't too tall (at most 76 dp), the number bar always there. Pasted numbers can have no-break spaces.
 - **Jobs**: yes to almost every job, no limit on how many are prepared, whole lists, what is to submit at the very top. "Uncaught exception" in its tests' output comes from the fake AI.
-- **Assistant**: the app keeps no logs; look in logcat, tag "Coco". Ad blockers block file names like `gpt.js`. ChatGPT may refuse a token before its date; it is renewed once.
+- **Assistant**: AI is set only in Coco Cloud, never a sign-in in an app (the owner was clear). The app keeps no logs; look in logcat, tag "Coco". Ad blockers block file names like `gpt.js`. ChatGPT may refuse a token before its date; it is renewed once.

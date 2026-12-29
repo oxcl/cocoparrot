@@ -20,6 +20,9 @@ export declare const CalendarService: Methods;
 export declare const MailAccounts: Methods;
 export declare const PillsService: Methods;
 
+/** What opens a call to the live model (workers/ai, live.ts), or an error of Coco AI. */
+export declare const liveLogin: (env: object, refused?: string) => Promise<{ access: string; account: string; until: number | null } | { error: string; status: number; message?: string }>;
+
 type Keeper = new (ctx: DurableObjectState, env: object) => DurableObject;
 export declare const ChatGptLogin: Keeper;
 export declare const Hub: Keeper;
