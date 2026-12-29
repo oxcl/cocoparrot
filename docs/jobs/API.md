@@ -6,7 +6,7 @@ assistant can do it too, or instead. The owner writes, submits and sends everyth
 ("Talking to Coco") and sorts and proofreads what they type.
 
 - Android: `android/apps/jobs` (`com.cocoparrot.jobs`). Web: `https://jobs.cocoparrot.com`. Worker: `workers/jobs`
-  (`coco-jobs-api`, D1 `coco-jobs`, R2 `coco-jobs`). Sign-in is Coco Auth, app id `jobs`.
+  (part of `workers/coco`, tables `jobs_*`, R2 `coco-jobs`). Sign-in is Coco Auth, app id `jobs`.
 - Built so far: Profile, Jobs, Control, the Agent API, Today, Research, Write, CV PDFs, notifications. **Not built yet** (the last
   step of the spec, after the first real application): email, Mail work, calendar.
   The types that belong to it (`reply`, `confirmed`, the Emails filter) exist and stay empty.

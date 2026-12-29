@@ -73,16 +73,8 @@ One cron trigger, every minute, in place of five. A run has 10 ms of CPU time an
 
 ## Moving the owner's servers over
 
-Secrets can't be read back from Cloudflare, only by the worker that has them. Two matter: `PASSWORD_PEPPER` (without it no password
-works) and Mail's `TOKEN_ENC_KEY` (without it every mailbox has to be connected again). How they move without ever being shown or logged is worked out
-and tried with made-up ones first.
-
-1. The new server runs beside the old ones under an address of its own, with made-up data, until every app works against it.
-2. *With the owner's yes*: note every database's restore point; copy; compare the number of rows and a checksum per table.
-3. The switch, at a quiet moment: old servers stop writing, the last changes are copied and compared, then the domains point to the new server.
-   `mail.cocoparrot.com` and the others stay as addresses of the same server, so API keys, webhooks and connected agents go on.
-   Durable Objects: Mail's outbox is emptied first, the ChatGPT login moves, the push and live hubs start fresh.
-4. The old databases stay untouched until the owner says they may go. Going back is pointing the domains at the old servers.
+Done on 29 December 2026: ten databases into one, 95 tables, compared row by row, with the addresses, sign-ins, keys and connected mailboxes as they were.
+What is left of the old servers: [`DEPLOY.md`](DEPLOY.md).
 
 ## Order
 
@@ -93,7 +85,5 @@ and tried with made-up ones first.
 | 2 ✓ | Every app as a part of it, with all its tests | Master Chief |
 | 3 | The signed download, `core:cloud` for one server, Coco Cloud's pages and name | Master Chief |
 | 4 | The sheets for AI and the paid plan in every app | each app's session |
-| 5 | Moving the owner's servers over | Master Chief, with the owner's yes |
+| 5 ✓ | Moving the owner's servers over | Master Chief, with the owner's yes |
 | 6 | The old workers, the bundles in the apps and `docs/OPEN.md` §2 go | Master Chief |
-
-Until step 5 the old servers stay the product: fixes go there, and a module that is already moved gets them too, so steps 3 and 4 should be short.
