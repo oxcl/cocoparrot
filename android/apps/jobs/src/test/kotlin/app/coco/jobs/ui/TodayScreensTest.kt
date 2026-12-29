@@ -1,7 +1,9 @@
 package app.coco.jobs.ui
 
+import android.app.Application
 import android.content.ClipboardManager
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,18 +16,21 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.core.content.IntentCompat
 import app.coco.jobs.MainActivity
 import app.coco.jobs.MainNavigation
 import app.coco.jobs.data.CocoAtWork
 import app.coco.jobs.data.CocoRests
 import app.coco.jobs.data.GOT_REJECTED
 import app.coco.jobs.data.MAPS
+import app.coco.jobs.data.PdfLater
 import app.coco.jobs.data.QUESTION
 import app.coco.jobs.data.READY
 import app.coco.jobs.data.REWRITE_ANSWER
 import app.coco.jobs.data.REWRITE_LINE
 import app.coco.jobs.data.SUBMITTED
 import app.coco.jobs.data.TO_FOLLOW_UP
+import app.coco.jobs.data.TO_MAIL
 import app.coco.jobs.data.TO_PREPARE
 import app.coco.jobs.data.TO_SAY
 import app.coco.jobs.data.TO_SUBMIT
@@ -38,6 +43,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 
 /** The Today tab and everything done from it. */
 class TodayScreensTest : ScreenTest() {
@@ -192,6 +198,34 @@ class TodayScreensTest : ScreenTest() {
     click("Yes, I sent it")
     waitFor("Marked as submitted")
     assertEquals(SUBMITTED, server.jobs.getValue("j1").status)
+  }
+
+  @Test fun anApplicationByMailOpensWrittenInTheMailApp() {
+    today(TO_MAIL)
+    open(TO_MAIL)
+    listOf("jobs@example.org", "Engineer, Alex Example", "Hi,\n\nI built a map.", "Download the PDF", "I sent it").forEach { rule.onNodeWithText(it).performScrollTo() }
+    press("Open it in my mail app")
+    waitFor("Open it again")
+    val mail = shadowOf(context.applicationContext as Application).nextStartedActivity
+    assertEquals(Intent.ACTION_SEND, mail.action)
+    assertEquals("only mail apps are asked", "mailto:", mail.selector!!.dataString)
+    assertEquals(listOf("jobs@example.org"), mail.getStringArrayExtra(Intent.EXTRA_EMAIL)!!.toList())
+    assertEquals("Engineer, Alex Example" to "Hi,\n\nI built a map.", mail.getStringExtra(Intent.EXTRA_SUBJECT) to mail.getStringExtra(Intent.EXTRA_TEXT))
+    val file = IntentCompat.getParcelableExtra(mail, Intent.EXTRA_STREAM, Uri::class.java)!!
+    assertEquals("%PDF", context.contentResolver.openInputStream(file)!!.use { it.readBytes().decodeToString() })
+    press("I sent it")
+    waitFor("Did you send the application?")
+  }
+
+  @Test fun aResumeThatIsBeingMadeAppearsByItself() {
+    today(TO_MAIL.copy(data = TO_MAIL.data.copy(pdf = null, pdfLater = PdfLater(soon = true, says = "The PDF is being made."))))
+    open(TO_MAIL)
+    rule.onNodeWithText("The PDF is being made.").performScrollTo()
+    rule.onNodeWithText("Open it in my mail app").assertIsNotEnabled()
+    server.today = Today(todo = listOf(TO_MAIL))
+    rule.mainClock.advanceTimeBy(6_000)
+    waitFor("Download the PDF")
+    gone("The PDF is being made.")
   }
 
   @Test fun aMessageAndAFollowUpShowWhomToWriteTo() {

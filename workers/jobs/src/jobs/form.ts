@@ -14,7 +14,7 @@ export interface FormField {
 }
 
 export const FORM_MEANS =
-	'what the application form asks for: a list with every field of it in its order, [{ question (its label, word for word), required (true or false), options? (every choice, word for word), max? (the most characters it takes) }], also the plain ones like Email or Resume. Open the form for it: it is often behind an Apply button, on a page of its own. [] when one applies by mail. The word unknown when you can\'t see it, never a guess';
+	'what the application form asks for: a list with every field of it in its order, [{ question (its label, word for word), required (true or false), options? (every choice, word for word), max? (the most characters it takes) }], also the plain ones like Email or Resume. Open the form for it: it is often behind an Apply button, on a page of its own. [] when one applies by mail; then the posting has the address and all it says about the mail. The word unknown when you can\'t see it, never a guess';
 
 /** As it is stored. */
 export function readForm(v: unknown, what: string): string | null {

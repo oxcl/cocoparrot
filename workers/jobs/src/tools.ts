@@ -29,6 +29,7 @@ const TYPES: Record<string, Schema> = {
 	form: { type: ["array", "string"], items: { type: "object", properties: { question: { type: "string" }, required: yesNo, options: texts, max: whole }, required: ["question"] } },
 	entryId: { type: ["string", "null"] },
 	introId: { type: ["string", "null"] },
+	mail: { type: ["object", "null"], properties: { to: { type: "string" }, subject: { type: "string" } } },
 };
 const RUN: Schema = { type: "string", description: "The id of your open run" };
 

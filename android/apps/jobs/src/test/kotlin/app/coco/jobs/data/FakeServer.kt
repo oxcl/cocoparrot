@@ -389,6 +389,10 @@ val TO_SUBMIT = TodayItem(
   "t4", "submit", job = MAPS_REF, title = "Submit the application", why = "The CV and the cover letter are ready",
   data = ItemData(url = "https://jobs.example.org/kotlin", details = listOf(Detail("Email", "jh-desk@example.org")), pdf = PdfInfo("abc", 84_000), letter = "Dear Example Maps team,", answers = listOf(FormAnswer(question = "Why us?", text = "I walk a lot.")), left = listOf(FormQuestion("Expected pay", required = true)), formSeen = false, deadline = "2027-01-31"),
 )
+val TO_MAIL = TodayItem(
+  "t4", "submit", job = MAPS_REF, title = "Send the application by email", why = "Your email and the CV are ready",
+  data = ItemData(url = "https://jobs.example.org/kotlin", pdf = PdfInfo("abc", 84_000), letter = "Hi,\n\nI built a map.", mail = MailTo("jobs@example.org", "Engineer, Alex Example")),
+)
 val TO_WRITE_TO = TodayItem(
   "t5", "message", job = MAPS_REF, title = "Write to Robin Example, Lead developer", why = "You applied, and this person works there", data = ItemData(contact = MAPS.contacts.single()),
 )

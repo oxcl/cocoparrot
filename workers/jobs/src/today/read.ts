@@ -112,7 +112,9 @@ const READ: Record<ItemType, Reader> = {
 	answer: (_known, _item, _job, { question, reason }) => ({ title: question, why: reason, data: { question, reason } }),
 	submit({ sending }, _item, job) {
 		const { photoMissing, ...send } = sending.get(job.id)!;
-		return { title: "Submit the application", why: photoMissing ? "Everything is ready but your photo, which this CV should have. Add it in Profile, Basics" : send.letter ? "The CV and the cover letter are ready" : "The CV is ready", data: { url: job.url, ...send, deadline: job.deadline } };
+		const why = photoMissing ? "Everything is ready but your photo, which this CV should have. Add it in Profile, Basics" : null;
+		if (send.mail) return { title: "Send the application by email", why: why ?? "Your email and the CV are ready. Read it, then send it from your own mail app", data: { url: job.url, ...send, deadline: job.deadline } };
+		return { title: "Submit the application", why: why ?? (send.letter ? "The CV and the cover letter are ready" : "The CV is ready"), data: { url: job.url, ...send, deadline: job.deadline } };
 	},
 	message({ contacts, messages, materialOf, drafting }, item, job) {
 		const { name, role, link, facts, matching } = contacts.find((c) => c.id === item.ref_id)!;

@@ -90,6 +90,26 @@ object Documents {
     }
   }
 
+  /**
+   * Opens a mail in the owner's mail app, written and with [file] attached; they send it there. Only mail apps are offered,
+   * which the selector sees to: by itself, sending a file offers every app that takes one. Throws when there is none.
+   */
+  fun mail(context: Context, to: String, subject: String, text: String, file: Uri?, mime: String) {
+    val mails = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+    val mail = (if (file == null) mails else Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, file).apply {
+      selector = mails
+      clipData = ClipData.newRawUri(null, file)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }).putExtra(Intent.EXTRA_TEXT, text)
+    if (to.isNotBlank()) mail.putExtra(Intent.EXTRA_EMAIL, arrayOf(to))
+    if (subject.isNotBlank()) mail.putExtra(Intent.EXTRA_SUBJECT, subject)
+    try {
+      context.startActivity(mail)
+    } catch (_: ActivityNotFoundException) {
+      error("There is no mail app on this phone")
+    }
+  }
+
   /** Lets the owner send the file with another app, or save it. */
   fun share(context: Context, file: Uri, mime: String) {
     val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, file).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
