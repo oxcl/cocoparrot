@@ -1,6 +1,7 @@
 package app.coco.messenger.ui.screens
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -60,6 +61,7 @@ import app.coco.core.ui.WithAccent
 import app.coco.messenger.cloud.Cloud
 import app.coco.messenger.data.ChatLook
 import app.coco.messenger.data.PrefsStore
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import kotlin.math.PI
@@ -78,7 +80,33 @@ object Backgrounds {
   private const val PICTURE = "picture:"
   private const val LONGEST = 2000
 
-  fun file(context: Context, background: String): File? = background.takeIf { it.startsWith(PICTURE) }?.let { File(folder(context), it.removePrefix(PICTURE)) }
+  /** The most the server takes of one. */
+  private const val MOST_SAVED = 1_400_000
+  private val ID = Regex("[0-9a-f-]{36}")
+
+  /** Another phone may have named it: only what is an id is a file of ours. */
+  fun file(context: Context, background: String): File? =
+    background.takeIf { it.startsWith(PICTURE) }?.removePrefix(PICTURE)?.takeIf { ID.matches(it) }?.let { File(folder(context), it) }
+
+  fun has(context: Context, id: String) = file(context, PICTURE + id)?.exists() == true
+
+  /** The picture as it goes to the server; null when it isn't here. */
+  fun toSave(context: Context, id: String): ByteArray? {
+    val file = file(context, PICTURE + id)?.takeIf { it.exists() } ?: return null
+    if (file.length() <= MOST_SAVED) return file.readBytes()
+    val image = picture(context, Uri.fromFile(file), LONGEST)?.asAndroidBitmap() ?: return null
+    return listOf(75, 60, 40, 20).firstNotNullOfOrNull { quality -> jpeg(image, quality).takeIf { it.size <= MOST_SAVED } }
+  }
+
+  /** One that comes from the server; whole or not at all. */
+  fun keepSaved(context: Context, id: String, picture: ByteArray) {
+    val file = file(context, PICTURE + id) ?: return
+    val part = File(file.path + ".part")
+    part.writeBytes(picture)
+    part.renameTo(file)
+  }
+
+  private fun jpeg(image: Bitmap, quality: Int) = ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 
   private fun folder(context: Context) = File(context.filesDir, "backgrounds").apply { mkdirs() }
 
@@ -88,7 +116,7 @@ object Backgrounds {
     folder(context).listFiles()?.filter { it.name !in used }?.forEach { it.delete() }
     val image = picture(context, uri, LONGEST) ?: return@withContext null
     val name = UUID.randomUUID().toString()
-    File(folder(context), name).outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+    File(folder(context), name).writeBytes(jpeg(image.asAndroidBitmap(), 88))
     PICTURE + name
   }
 

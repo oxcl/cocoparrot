@@ -259,7 +259,7 @@ private fun SpamSwitch(registered: Boolean, onSetUp: () -> Unit) {
   val cloud = SharedCloud.sharedOrNull?.state?.collectAsStateWithLifecycle()?.value
   var wanted by remember { mutableStateOf(config.spamFilter) }
   fun want(on: Boolean) {
-    config.spamFilter = on
+    Cloud.setSpamFilter(context, on)
     wanted = on
   }
   val turnOn = rememberFeature(FilteringSpam, onSetUp) { want(true) }

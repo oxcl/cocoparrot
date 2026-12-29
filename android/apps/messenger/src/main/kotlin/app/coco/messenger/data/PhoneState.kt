@@ -280,7 +280,7 @@ class PhoneState(private val db: SqlDb) {
 
   // ---------- Accounts ----------
 
-  fun isEmpty(): Boolean = _changes.value.isEmpty() && marks().isEmpty() && hidden().isEmpty() && drafts().isEmpty() && scheduled.value.isEmpty()
+  fun isEmpty(): Boolean = _changes.value.isEmpty() && marks().isEmpty() && hidden().isEmpty() && drafts().isEmpty() && scheduled.value.isEmpty() && looks.value.isEmpty() && blocked.value.isEmpty()
 
   /** From now on this belongs to no account: the next one that signs in gets all of it, and nothing meant for the last one's lines. */
   fun release() = db.transaction {

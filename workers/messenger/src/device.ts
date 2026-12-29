@@ -9,6 +9,7 @@ import { emptyTrash, markReadUpTo, notifyIncoming } from "./core";
 import { addressKey, now, type AppEnv } from "./lib";
 import { endPushOf, pushRows, setPush } from "./push";
 import { searchText } from "./search";
+import { background, saveBackground, saveSettings } from "./settings";
 import { showLines, showLinesOf, tellUser } from "./tell";
 
 type Vars = { identity: Identity; p: Principal; deviceId: string };
@@ -438,6 +439,29 @@ deviceApi.post("/outbox/:id", async (c) => {
 	if (item) c.executionCtx.waitUntil(showLines(c.env, [item.line_id]));
 	return c.json({ ok: true });
 });
+
+// ---------- Settings ----------
+
+/** What the person changed on this phone: { settings: [{ name, value, at }] } (none is fine) → all of theirs, from every phone. */
+deviceApi.put("/settings", async (c) => {
+	const { settings } = await readJsonObject<{ settings?: unknown }>(c);
+	const r = await saveSettings(c.env, c.var.p.user.id, settings);
+	if (r.changed) c.executionCtx.waitUntil(tellUser(c.env, c.var.p.user.id, c.var.deviceId));
+	return c.json({ settings: r.settings });
+});
+
+/** A picture of theirs that a setting names, as the body. */
+deviceApi.put("/backgrounds/:id", async (c) => {
+	await saveBackground(c.env, c.var.p.user.id, c.req.param("id"), await readFile(c));
+	return c.json({ ok: true });
+});
+deviceApi.get("/backgrounds/:id", async (c) =>
+	c.body(new Uint8Array(await background(c.env, c.var.p.user.id, c.req.param("id"))), 200, {
+		"content-type": "application/octet-stream",
+		"x-content-type-options": "nosniff",
+		"cache-control": "private, no-store",
+	}),
+);
 
 // ---------- Crash reports ----------
 

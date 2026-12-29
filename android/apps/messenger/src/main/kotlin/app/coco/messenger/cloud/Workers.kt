@@ -224,6 +224,7 @@ class ChangesWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
   companion object {
     suspend fun apply(context: Context, api: CloudApi, config: CloudConfig) {
+      CloudSync.saveSettings(context)
       val repo = SmsRepository(context)
       val deviceId = config.deviceId
       if (!config.marksKept && SimLines.own(context).isNotEmpty()) { // before that nothing is known to be this phone's
@@ -270,6 +271,11 @@ class ChangesWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 /** What was done on this phone while the server couldn't be told ([Unsent]). */
 class ChangesUpWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork() = withApi { api, _ -> Unsent.send(applicationContext, api) }
+}
+
+/** The person's settings, the same on all their phones ([SavedSettings]). */
+class SettingsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  override suspend fun doWork() = withApi { api, _ -> Cloud.savedSettings(applicationContext).sync(applicationContext, api) }
 }
 
 class CrashUploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

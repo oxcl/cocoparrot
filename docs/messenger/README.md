@@ -48,7 +48,7 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
   account: the phone's own SMS are line `0` (`PHONE`). Spam and trash hide an SMS; it stays in Android's database.
   What was in the trash for 30 days is deleted there (`sms/Trash.kt`), and on the server (`core.ts`, `emptyTrash`).
 - **How a chat looks and sounds** (`PhoneState.looks`, `ui/screens/ChatSheet.kt`: tap its name): colour, background, muting, SIM card, and a sound of
-  its own, which is a notification channel (`chat:<key>`) that Android's settings change. What holds for every chat is in `data/Prefs.kt`. All of it stays on the phone.
+  its own, which is a notification channel (`chat:<key>`) that Android's settings change. What holds for every chat is in `data/Prefs.kt`.
 - **Two SIM cards**: a new conversation asks which one, an answer goes from the one they wrote to (`Cloud.answerSim`); Settings can fix both.
 - **Undo after sending**: the text waits as a scheduled one for these seconds (`Scheduled.sendNow`). **Reminders** share its alarm (`sms/Reminders.kt`).
 - **Delivered**: two ticks once the network says so (`SmsDeliveredReceiver`); only the phone that sent it knows.
@@ -59,6 +59,9 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
 - **Coco Cloud** (Settings): a server of your own, or your **Coco account** (Coco Auth, shared with mail). The phone registers itself as a
   device (by its installation id, so signing in again keeps the same device), uploads its full SMS history and then
   what was done with it, then every incoming/outgoing SMS (WorkManager, retries offline).
+- **Settings are the same on all phones of a person** (`cloud/SavedSettings.kt`, `workers/messenger/src/settings.ts`): with a server, the look, colours, backgrounds
+  (pictures too), how chats look, muting, what is blocked, translation and the switches are saved there, and a new phone gets them when it signs in.
+  The latest change of each counts. SIM cards, the app lock and notification sounds are of one phone and stay on it. A new setting goes into `MessengerSettings`.
 - **What is done is written to the phone first** and shown at once, with an account too: `PhoneState.changes` holds what the
   server hasn't heard, also through a restart or when the server ended the session, and `cloud/Unsent.kt` sends it.
   Signing out asks whether what belongs to this phone's own conversations stays on it; another account that signs in is asked too.

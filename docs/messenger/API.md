@@ -333,3 +333,8 @@ not a `ck_` key: `403 session_required`).
 `{ok, pushTransports}`, `GET /push/socket` (WebSocket, §5), `POST /lines {lines:[{subId, slot, number, carrier}]}`,
 `POST /messages {messages:[{localId, subId, threadId, address, sender?, body, type, date, read}]}` (idempotent upsert, ≤ 500), `GET /outbox` (claims items for this phone's lines,
 each with `subId`), `POST /outbox/:id {status: sent|failed, error?}`, `POST /crash {report}`.
+
+**Settings** (`android/…/cloud/SavedSettings.kt` knows what they mean): `PUT /settings {settings: [{name, value?, at}]}` saves what was changed on this
+phone (`value` missing or null: as usual again; `at`: when) and answers `{settings}` with everything the person set, on any phone. The latest `at` of a name
+wins; the other phones get a `sync` push. `PUT`/`GET /backgrounds/:id` are their own pictures behind chats (a UUID the phone chose, JPEG, ≤ 1.4 MB), which a
+setting names as `picture:<id>`; one that no setting names goes after a day.

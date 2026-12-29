@@ -21,6 +21,7 @@ import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.PushRegistrar
 import app.coco.core.store.CocoStore
+import app.coco.core.ui.Looks
 import app.coco.core.ui.SidebarController
 import app.coco.messenger.CocoApp
 import app.coco.messenger.data.Attachment
@@ -46,6 +47,9 @@ import app.coco.messenger.notify.SMS_APP
 import app.coco.messenger.sms.SmsSender
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -170,7 +174,34 @@ object Cloud {
       launch { PhoneState.get(context).blocked.collect { _blocked.value = it } }
       launch { PhoneState.get(context).reminders.collect { _reminders.value = it } }
       if (_registered.value) showCachedList(context, sidebar.selected.value)
+      followSettings(context)
     }
+  }
+
+  @Volatile private var saved: SavedSettings? = null
+
+  /** What the person set, kept on their server too. */
+  fun savedSettings(context: Context): SavedSettings = saved ?: synchronized(this) {
+    saved ?: SavedSettings(
+      SharedPreferencesStore(context, "saved-settings"),
+      MessengerSettings(PhoneState.get(context), CloudConfig(context), translation) { Looks.change(context.applicationContext, it) },
+    ).also { saved = it }
+  }
+
+  /** Whatever changes a setting, the server hears of it a moment later. */
+  private suspend fun followSettings(context: Context) {
+    val phone = PhoneState.get(context)
+    merge(PrefsStore.current, Looks.current, translation.settings, phone.looks, phone.blocked, spamFilterSet).collectLatest {
+      delay(1_000) // a finger on a slider changes it many times
+      if (savedSettings(context).changed().isNotEmpty()) CloudSync.saveSettings(context)
+    }
+  }
+
+  private val spamFilterSet = MutableStateFlow(0)
+
+  fun setSpamFilter(context: Context, on: Boolean) {
+    CloudConfig(context).spamFilter = on
+    spamFilterSet.update { it + 1 }
   }
 
   /**
@@ -208,6 +239,7 @@ object Cloud {
     if (config.owner != accountKey(user)) clearCache(app)
     config.belongsTo(user)
     config.saveRegistration(res.deviceId)
+    savedSettings(app).tellAgain()
     CocoPush.registered(app, push, res.pushTransports)
     if (push == null) CloudSync.sendPush(app) // no address yet (Google gave none): the worker asks again
     showNothing()
@@ -240,12 +272,14 @@ object Cloud {
     val phone = PhoneState.get(context)
     val user = CocoAuth.account.user!!
     if (config.owner == null || config.owner == accountKey(user)) return
+    var keep = false
     if (!phone.isEmpty()) {
       val question = OtherAccounts(config.ownerName.orEmpty(), user.username, unsent = phone.changes.value.isNotEmpty())
       _otherAccounts.value = question
-      val keep = try { question.reply.await() } finally { _otherAccounts.value = null }
+      keep = try { question.reply.await() } finally { _otherAccounts.value = null }
       if (keep) phone.release() else forgetOwn(phone)
     }
+    if (!keep) savedSettings(context).forgetWhen()
     config.owner = null
   }
 
@@ -266,12 +300,16 @@ object Cloud {
       runCatching {
         withTimeout(5_000) {
           Unsent.send(app, api(app))
+          runCatching { savedSettings(app).sync(app, api(app)) }.onFailure { if (it is CancellationException) throw it }
           api(app).removeDevice(deviceId)
         }
       }.onFailure { Log.w(TAG, "Couldn't remove this phone on the server", it) }
     }
     forgetRegistration(app, ended = false)
-    if (remove) forgetOwn(PhoneState.get(app))
+    if (remove) {
+      forgetOwn(PhoneState.get(app))
+      savedSettings(app).forgetWhen()
+    }
     CocoAuth.account.signOut()
     OwnServer.shared.forget()
   }
