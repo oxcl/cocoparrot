@@ -301,7 +301,7 @@ cached hard, a search has a token limit) and the client identifies itself honest
 
 ### Whom it asks
 
-The person chooses in Coco Cloud, for text, for voice, for web search and for decisions apart (`CloudSync.setAi`, docs/OPEN.md). For text, `providerOf` in
+The person chooses in Coco Cloud, for text, for voice, for web search and for decisions apart (`PUT /cloud/api/v1/ai/<part>`, docs/OPEN.md). For text, `providerOf` in
 `workers/ai/src/llm.ts` goes by `AI_URL`:
 
 | `AI_URL` | Who answers |

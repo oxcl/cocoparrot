@@ -1,4 +1,4 @@
-package app.coco.core.cloud
+package app.coco.cloud.server
 
 import app.coco.core.network.CocoJson
 import app.coco.core.network.pathSegment
@@ -26,6 +26,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -70,12 +72,6 @@ class CloudflareApi(private val token: suspend () -> String, engine: HttpClientE
       o.getValue("id").jsonPrimitive.content to (o["migration_tag"] as? JsonPrimitive)?.takeIf { t -> t !is JsonNull }?.content
     }
 
-  /** The person's own domains that lead to [worker]. */
-  internal suspend fun domains(account: String, worker: String): List<String> =
-    (call(HttpMethod.Get, "accounts/$account/workers/domains?service=${pathSegment(worker)}") as JsonArray).map { it.jsonObject }
-      .filter { it.getValue("service").jsonPrimitive.content == worker }
-      .map { it.getValue("hostname").jsonPrimitive.content }.sorted()
-
   internal suspend fun bindings(account: String, worker: String): List<JsonObject> =
     (call(HttpMethod.Get, "accounts/$account/workers/scripts/${pathSegment(worker)}/settings").jsonObject["bindings"] as? JsonArray).orEmpty().map { it.jsonObject }
 
@@ -86,6 +82,24 @@ class CloudflareApi(private val token: suspend () -> String, engine: HttpClientE
 
   internal suspend fun upload(account: String, worker: String, parts: List<Part>) {
     call(HttpMethod.Put, "accounts/$account/workers/scripts/${pathSegment(worker)}", parts)
+  }
+
+  internal suspend fun setSecret(account: String, worker: String, name: String, text: String) {
+    call(HttpMethod.Put, "accounts/$account/workers/scripts/${pathSegment(worker)}/secrets", buildJsonObject { put("name", name); put("text", text); put("type", "secret_text") })
+  }
+
+  /** The version of [worker] that runs: Cloudflare keeps the ones before it. */
+  internal suspend fun running(account: String, worker: String): String? {
+    val deployments = call(HttpMethod.Get, "accounts/$account/workers/scripts/${pathSegment(worker)}/deployments").jsonObject["deployments"] as? JsonArray
+    val versions = deployments?.firstOrNull()?.jsonObject?.get("versions") as? JsonArray
+    return versions?.maxByOrNull { it.jsonObject["percentage"]?.jsonPrimitive?.doubleOrNull ?: 0.0 }?.jsonObject?.get("version_id")?.jsonPrimitive?.content
+  }
+
+  internal suspend fun runAgain(account: String, worker: String, version: String) {
+    call(HttpMethod.Post, "accounts/$account/workers/scripts/${pathSegment(worker)}/deployments", buildJsonObject {
+      put("strategy", "percentage")
+      put("versions", buildJsonArray { add(buildJsonObject { put("version_id", version); put("percentage", 100) }) })
+    })
   }
 
   internal suspend fun publish(account: String, worker: String) {
@@ -102,7 +116,7 @@ class CloudflareApi(private val token: suspend () -> String, engine: HttpClientE
   }
 
   /** Says which files the worker is to have. Cloudflare answers with the ones it wants, in the groups it wants them in. */
-  internal suspend fun startAssets(account: String, worker: String, files: List<ServerBundle.Asset>): AssetUpload =
+  internal suspend fun startAssets(account: String, worker: String, files: List<ServerManifest.Asset>): AssetUpload =
     CocoJson.decodeFromJsonElement(
       call(HttpMethod.Post, "accounts/$account/workers/scripts/${pathSegment(worker)}/assets-upload-session", buildJsonObject {
         put("manifest", buildJsonObject {
@@ -113,7 +127,7 @@ class CloudflareApi(private val token: suspend () -> String, engine: HttpClientE
 
   /** Returns the ticket that attaches the files, which comes with the last group. */
   internal suspend fun sendAssets(account: String, upload: String, parts: List<Part>): String? =
-    (call(HttpMethod.Post, "accounts/$account/workers/assets/upload?base64=true", parts, bearer = upload) as? JsonObject)?.get("jwt")?.jsonPrimitive?.content
+    (call(HttpMethod.Post, "accounts/$account/workers/assets/upload?base64=true", parts, bearer = upload) as? JsonObject)?.get("jwt")?.jsonPrimitive?.contentOrNull
 
   // ---------- D1 and R2 ----------
 

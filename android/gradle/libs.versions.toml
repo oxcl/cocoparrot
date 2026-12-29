@@ -72,5 +72,4 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 coco-android-application = { id = "coco.android.application" }
 coco-android-library = { id = "coco.android.library" }
 coco-android-compose = { id = "coco.android.compose" }
-coco-server = { id = "coco.server" }
 coco-rust = { id = "coco.rust" }

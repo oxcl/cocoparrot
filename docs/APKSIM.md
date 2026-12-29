@@ -17,8 +17,8 @@ test user, test database, throw-away certificate.
 3. **Test user**: `curl -X POST localhost:8787/v1/setup -H 'Content-Type: application/json' -d '{"setupToken":"<SETUP_TOKEN from .dev.vars>","username":"tester","password":"<any long passphrase>"}'`.
 4. **Run the app** (a debug build, which accepts `http://localhost`; Coco Cloud's are in
    `apps/cloud/build/outputs/apk/{full,foss}/debug/`) with `--permissions grant` after the image's name, so that
-   notifications show in `docker logs sim`. On the sign-in screen, which starts with the form for the server, enter `http://localhost:8787` for the Coco account and `http://localhost:8788` for the
-   app, tap **Use this server** (it asks both for `/health`), then sign in as `tester`.
+   notifications show in `docker logs sim`. On the sign-in screen, which starts with the form for the server, the app asks for one address, that of the whole server: run
+   `workers/coco` (docs/ONE_SERVER.md, "To try it") on 8787, enter `http://localhost:8787`, tap **Use this server**, then sign in as `tester`.
    The debug build isn't shrunk. Before shipping a library with native code, also run a shrunk debug build (temporarily
    `isMinifyEnabled = true` and the release `proguardFiles` on `debug`): R8 can remove classes only native code uses.
 5. **Release builds** only accept `https://`. Make a certificate for `127.0.0.1`

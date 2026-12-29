@@ -2,6 +2,7 @@ package app.coco.cloud
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.os.Looper
 import android.util.Base64
 import androidx.core.app.NotificationManagerCompat
@@ -11,10 +12,6 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
 import app.coco.core.auth.KeystoreTokenCipher
 import app.coco.core.auth.SealedStore
-import app.coco.core.cloud.CloudAccess
-import app.coco.core.cloud.CloudSync
-import app.coco.core.cloud.CloudflareApi
-import app.coco.core.cloud.NotLetInException
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.InstallationId
 import app.coco.core.common.SharedPreferencesStore
@@ -32,25 +29,33 @@ import app.coco.cloud.alarm.cloudAlarms
 import app.coco.cloud.cloudflare.ChatGptSignIn
 import app.coco.cloud.cloudflare.CloudLogin
 import app.coco.cloud.cloudflare.Cloudflare
-import app.coco.cloud.cloudflare.OwnServer
+import app.coco.cloud.server.CloudServer
+import app.coco.cloud.server.CloudflareApi
+import app.coco.cloud.server.NotSignedInException
+import app.coco.cloud.server.ServerReleases
 import app.coco.cloud.data.KeepUpWorker
 import app.coco.cloud.data.PushApi
 import app.coco.cloud.data.ReceivedApps
 import app.coco.cloud.data.Registration
+import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The app id of Coco Auth sessions and of push payloads. */
-const val APP_ID = "push"
+const val APP_ID = "cloud"
+
+/** Where on the server its phones are looked after (workers/push). */
+private const val PLACE = "push"
 
 /**
  * Coco Cloud: what all Coco apps on a phone need and none of them should own (docs/coco/PLAN.md). The sign-in at Cloudflare
- * ([cloudflare]); their reminders ([reminders]), rung without an account or a connection; and their notifications, received over its own connection to the person's server, or through
+ * ([cloudflare]); the server itself, which it installs, updates and sets ([server]); their reminders ([reminders]), rung without an account or a connection; and their notifications, received over its own connection to the person's server, or through
  * Google with the person's own Firebase project (the `full` build).
  */
 open class CloudApp : Application() {
@@ -73,6 +78,9 @@ open class CloudApp : Application() {
   lateinit var cloudflare: Cloudflare
     private set
 
+  lateinit var server: CloudServer
+    private set
+
   override fun attachBaseContext(base: Context) {
     super.attachBaseContext(base)
     // First, so even startup crashes are recorded.
@@ -87,13 +95,20 @@ open class CloudApp : Application() {
         app = APP_ID,
         appName = CloudBrand.appName,
         debug = BuildConfig.DEBUG,
+        place = PLACE,
       ),
     )
     // First of all, and whatever becomes of the rest: nothing it needs is on a server.
     CocoAlarms.install(this, cloudAlarms(this, reminders, scope, onNext = { if (registration.wakeChanged(it)) KeepUpWorker.wake(this) }))
     CocoAlarms.requestRefresh()
-    cloudflare = cloudflare()
-    CloudSync.init(this, account, APP_ID, token = cloudflare::token).check()
+    val engine = CocoHttp.engine()
+    cloudflare = cloudflare(engine)
+    server = CloudServer(
+      account, cloudflare, ServerReleases.onGitHub(),
+      SealedStore(SharedPreferencesStore(this, "server"), KeystoreTokenCipher()),
+      scope, engine, "${Build.MANUFACTURER} ${Build.MODEL}",
+    )
+    server.start()
     CocoNotifier.install(
       this,
       ItemApp(
@@ -126,18 +141,16 @@ open class CloudApp : Application() {
     }
   }
 
-  private fun cloudflare(): Cloudflare {
-    val engine = CocoHttp.engine()
+  private fun cloudflare(engine: HttpClientEngine): Cloudflare {
     val store = SealedStore(SharedPreferencesStore(this, "cloudflare"), KeystoreTokenCipher())
     val login = CloudLogin(store, engine, packageName)
-    // For the list of accounts, before there is a server and its CloudSync has anything to do.
-    val api = CloudflareApi({ login.token() ?: throw NotLetInException() }, engine)
-    // Late: Coco's own CloudSync asks for passes here too.
-    val own = object : OwnServer {
-      override val state get() = CloudSync.shared.state
-      override fun connect(to: CloudAccess) = CloudSync.shared.connect(to)
+    val api = CloudflareApi({ login.token() ?: throw NotSignedInException() }, engine)
+    return Cloudflare(login, store, scope, api::accounts) {
+      server.setUp()
+      server.settled()
+      server.state.first { !it.asksAi }
+      CocoAuth.account.isSignedIn
     }
-    return Cloudflare(login, store, scope, api::accounts, own)
   }
 
   /** Now, or as soon as there is a connection. */
@@ -147,6 +160,7 @@ open class CloudApp : Application() {
 
   suspend fun signOut() {
     registration.signOut { CocoAuth.account.signOut() }
+    server.forget()
     NotificationManagerCompat.from(this).cancelAll()
   }
 

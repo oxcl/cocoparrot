@@ -1,11 +1,11 @@
-package app.coco.core.cloud
+package app.coco.cloud.server
 
 import java.math.BigInteger
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
-/** The secrets of a new Coco Auth, made up on the phone (the same as workers/auth/scripts/keygen.mjs). */
+/** The secrets of a new server, made up on the phone (the same as workers/auth/scripts/keygen.mjs). */
 internal object ServerKeys {
   private val random = SecureRandom()
 
@@ -23,7 +23,8 @@ internal object ServerKeys {
       val id = "p${today.replace("-", "")}"
       """{"current":"$id","keys":{"$id":"${Base64.getEncoder().encodeToString(bytes(32))}"}}"""
     }
-    "SEALING_KEY" -> Base64.getEncoder().encodeToString(bytes(32))
+    "SEALING_KEY", "SETTINGS_KEY", "TOKEN_ENC_KEY" -> Base64.getEncoder().encodeToString(bytes(32))
+    "SESSION_SECRET" -> token(32)
     else -> error("No way to make up $name")
   }
 

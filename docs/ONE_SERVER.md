@@ -31,7 +31,7 @@
   others. Their content policy allows only our own files; who wants more puts the apps on domains of their own.
 - **Turned off** (`coco_apps`): the app answers `app_off`, its scheduled work doesn't run, its data stays. Off is the start for all but Auth, AI and Push.
 - **Coco Cloud's own web pages** (`src/web`, at `<server>/cloud` or a domain, like `cloud.example.com`) come with the server, like every app's: apps on and off, who does the AI,
-  what the server is. The phone app does the same over `/cloud/api/v1` and asks Auth for the app `cloud`; the sessions of today's `push` become `cloud` when the data moves.
+  what the server is. The phone app does the same over `/cloud/api/v1` and asks Auth for the app `cloud`; the sessions of the old `push` become `cloud` when the data moves.
   What needs the Cloudflare account (updates, files, Mail's domain, signing in to ChatGPT) is only in the phone app: the server holds no Cloudflare login.
 - **Settings of the whole server** (`coco_settings`, encrypted with `SETTINGS_KEY`): the AI choice, which counts before what the server was installed with.
 - **Size**: 1.3 MB compressed.
@@ -54,11 +54,13 @@ One cron trigger, every minute, in place of five. A run has 10 ms of CPU time an
 
 ## Getting it onto an account
 
-- CI builds the server as one release, `server-v<code>`: the manifest `bundle-server.mjs` makes, the files, and a signature. The signing key is a
-  GitHub secret of its own, never the app's; its public half is in Coco Cloud, which refuses anything else, and anything older than what runs.
-- Coco Cloud asks before the first download and says what it is. Updating by itself is a switch, off at first.
-- `scripts/deploy` does the same from a computer, with the same release. Whatever installed it, the server says its version and how it was installed.
-- A failed update puts back the worker and the database, as `ServerSetup` does now.
+Built: how it works is in [`OPEN.md`](OPEN.md), section 2.
+
+- CI publishes the server as one signed file, the releases `server` and `server-v<version>`. The key is the one the apps are signed with; its public half is in Coco
+  Cloud, which refuses anything else, and anything older than what runs.
+- Coco Cloud sets it up after the one sign-in at Cloudflare, or finds the server that is on the account and signs in to it. It keeps it up to date by itself, which can be
+  turned off. Wrangler does the same from a computer. Whatever installed it, the server says its version and how it was installed (`VERSION`, `INSTALLED_BY`).
+- An update that fails puts back the worker and the database.
 - **To find out first**: whether our Cloudflare sign-in may ask for "Queues Edit" and "Email Sending Edit". API tokens have these permissions,
   but the docs don't list what an OAuth client gets. If it can't, Mail does its queue with a Durable Object, and sending from a domain is set up in the dashboard.
 
@@ -66,7 +68,7 @@ One cron trigger, every minute, in place of five. A run has 10 ms of CPU time an
 
 - `GET /info`, without signing in: the server's version and the oldest app version it still speaks with, per app. Signed in also: which apps are on, whether there is AI,
   whether the plan is paid. `core:cloud` reads it; the sheets of `rememberFeature` ask it what is missing.
-- Every request carries the app's version (`Coco-App: birthday/974759`; built in the server, not yet in the apps). Too old: `426 app_too_old`, and the app shows one shared page, "Update to go on with Coco Cloud". The data
+- Every request carries the app's version (`Coco-App: birthday/974759`). Too old: `426 app_too_old`, and the app shows one shared page, "Update to go on with Coco Cloud". The data
   on the phone stays usable and unsent changes are kept.
 - Proposed rule, to replace "old versions may break" in `CLAUDE.md` once this server is live: the API only grows; something is removed when no app
   version of the last three months uses it. This is for the API alone; inside the code there is still one way of doing each thing.
@@ -83,7 +85,7 @@ What is left of the old servers: [`DEPLOY.md`](DEPLOY.md).
 | 0 | Jobs reads far fewer rows | Jobs |
 | 1 ✓ | The frame: `workers/coco`, base paths, one database, one cron, `/info`, `426`, Auth, AI and Push as its first modules | Master Chief |
 | 2 ✓ | Every app as a part of it, with all its tests | Master Chief |
-| 3 | The signed download, `core:cloud` for one server, Coco Cloud's pages and name | Master Chief |
+| 3 ✓ | The signed download, `core:cloud` for one server, Coco Cloud's pages and name | Master Chief |
 | 4 | The sheets for AI and the paid plan in every app | each app's session |
 | 5 ✓ | Moving the owner's servers over | Master Chief, with the owner's yes |
-| 6 | The old workers, the bundles in the apps and `docs/OPEN.md` §2 go | Master Chief |
+| 6 | The old workers and databases go | Master Chief, with the owner's yes |

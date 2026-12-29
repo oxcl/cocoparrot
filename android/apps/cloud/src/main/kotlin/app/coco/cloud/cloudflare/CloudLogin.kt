@@ -7,7 +7,7 @@ import android.os.Bundle
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import app.coco.core.auth.SealedStore
-import app.coco.core.cloud.SetupException
+import app.coco.cloud.server.SetupException
 import app.coco.core.network.CocoJson
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine

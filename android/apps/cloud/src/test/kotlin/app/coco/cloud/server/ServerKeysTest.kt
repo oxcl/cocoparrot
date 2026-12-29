@@ -1,4 +1,4 @@
-package app.coco.core.cloud
+package app.coco.cloud.server
 
 import app.coco.core.network.CocoJson
 import kotlinx.serialization.json.jsonArray
@@ -29,10 +29,11 @@ class ServerKeysTest {
     ).forEach { (seed, key) -> assertEquals(key, hex(Ed25519.publicKey(hex(seed)))) }
   }
 
-  @Test fun theKeyThatSealsFirebaseKeys_is32Bytes_newEachTime() {
-    val keys = List(2) { ServerKeys.secret("SEALING_KEY", "2026-01-02") }
-    assertEquals(listOf(32, 32), keys.map { Base64.getDecoder().decode(it).size })
-    assertTrue(keys[0] != keys[1])
+  @Test fun theKeysThatEncrypt_are32Bytes_newEachTime() {
+    val keys = listOf("SEALING_KEY", "SETTINGS_KEY", "TOKEN_ENC_KEY", "TOKEN_ENC_KEY").map { ServerKeys.secret(it, "2026-01-02") }
+    assertEquals(List(4) { 32 }, keys.map { Base64.getDecoder().decode(it).size })
+    assertEquals(4, keys.toSet().size)
+    assertTrue(ServerKeys.secret("SESSION_SECRET", "2026-01-02").length >= 32)
   }
 
   @Test fun theSigningKeySignsWhatItsPublicHalfVerifies() {

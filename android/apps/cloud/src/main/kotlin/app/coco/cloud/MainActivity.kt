@@ -24,7 +24,6 @@ import app.coco.core.alarm.CocoAlarms
 import app.coco.core.auth.CocoAccountScreen
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoSignInScreen
-import app.coco.core.cloud.CloudSync
 import app.coco.core.cloud.CocoCloud
 import app.coco.core.onboarding.OnboardingGate
 import app.coco.core.push.CocoPush
@@ -34,9 +33,12 @@ import app.coco.core.ui.close
 import app.coco.core.ui.closeAll
 import app.coco.core.update.NewVersionDialog
 import app.coco.cloud.ui.AiScreen
+import app.coco.cloud.ui.AppsScreen
 import app.coco.cloud.ui.AskPage
 import app.coco.cloud.ui.CloudSteps
 import app.coco.cloud.ui.HomeScreen
+import app.coco.cloud.ui.ServerPages
+import app.coco.cloud.ui.ServerScreen
 import app.coco.cloud.ui.openApp
 import app.coco.cloud.ui.CloudOnboarding
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,8 +49,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object Home : NavKey
 @Serializable data object Account : NavKey
 @Serializable data object SignIn : NavKey
-/** [backToApp]: another app opened it, and is where the person goes back to. */
-@Serializable data class Ai(val backToApp: Boolean = false) : NavKey
+/** A page about the server, by its name in [CocoCloud]. [backToApp]: another app opened it, and is where the person goes back to. */
+@Serializable data class OfServer(val page: String, val backToApp: Boolean = false) : NavKey
 
 class MainActivity : ComponentActivity() {
   /** The page another app wants opened (CocoCloud.open), until it is. */
@@ -80,6 +82,7 @@ class MainActivity : ComponentActivity() {
     lifecycleScope.launch {
       CocoAlarms.refresh()
       if (CocoAuth.account.isSignedIn) CocoPush.start(this@MainActivity)
+      CloudApp.of(this@MainActivity).server.check()
     }
   }
 }
@@ -90,32 +93,42 @@ private fun Pages(app: CloudApp, wanted: MutableStateFlow<String?>) {
   val activity = LocalActivity.current
   LaunchedEffect(Unit) { app.cloudflare.goesOn.collect { openApp(context, it) } }
   val asking = app.cloudflare.state.collectAsStateWithLifecycle().value.asking
-  if (asking != null) return CloudSteps(app.cloudflare, CloudSync.shared) { AskPage(app, asking) }
+  if (asking != null) return CloudSteps(app) { AskPage(app, asking) }
   val backStack = rememberNavBackStack(Home)
   LaunchedEffect(Unit) {
     wanted.filterNotNull().collect {
       wanted.value = null
       // Without a server there is nothing to set it on yet: the first page has the sign-in.
       backStack.closeAll()
-      if (it == CocoCloud.AI && CloudSync.shared.state.value.access != null) backStack.add(Ai(backToApp = true))
+      if (CocoAuth.account.isSignedIn) backStack.add(OfServer(it, backToApp = true))
     }
   }
   NavDisplay(
     backStack = backStack,
     onBack = { backStack.close(backStack.last()) },
     entryProvider = entryProvider {
-      entry<Home> { CloudSteps(app.cloudflare, CloudSync.shared) { HomeScreen(app, onSignIn = { backStack.add(SignIn) }, onAccount = { backStack.add(Account) }, onAi = { backStack.add(Ai()) }) } }
+      entry<Home> {
+        CloudSteps(app) {
+          fun open(page: String): () -> Unit = { backStack.add(OfServer(page)) }
+          HomeScreen(app, onSignIn = { backStack.add(SignIn) }, onAccount = { backStack.add(Account) }, ServerPages(open(CocoCloud.APPS), open(CocoCloud.AI), open(CocoCloud.SERVER)))
+        }
+      }
       entry<Account> { CocoAccountScreen(CocoAuth.account, onBack = { backStack.close(Account) }, onSignOut = { app.signOut() }) }
-      entry<Ai> { page ->
+      entry<OfServer> { page ->
         val leave: () -> Unit = {
-          CloudSync.shared.dismiss()
+          app.server.dismiss()
           backStack.close(page)
           if (page.backToApp) activity?.moveTaskToBack(true)
         }
         BackHandler(onBack = leave)
-        AiScreen(CloudSync.shared, onBack = leave)
+        when (page.page) {
+          CocoCloud.APPS -> AppsScreen(app.server, onBack = leave)
+          CocoCloud.AI -> AiScreen(app, onBack = leave)
+          // Signing in to Cloudflare has pages of its own.
+          else -> CloudSteps(app) { ServerScreen(app, onBack = leave) }
+        }
       }
-      entry<SignIn> { CocoSignInScreen(CocoAuth.account, CloudBrand.appName, onSignedIn = { backStack.close(SignIn) }, onBack = { backStack.close(SignIn) }) }
+      entry<SignIn> { CocoSignInScreen(CocoAuth.account, CloudBrand.appName, onSignedIn = { app.server.check(); backStack.close(SignIn) }, onBack = { backStack.close(SignIn) }) }
     },
   )
 }

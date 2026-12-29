@@ -60,7 +60,7 @@ class CocoApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
-    OwnServer.init(this, account, "messenger").check()
+    OwnServer.init(this, account).check()
     MessengerItems.install(this)
     scope.launch { Looks.current.map { it.accent }.distinctUntilChanged().drop(1).collect { MessengerItems.install(this@CocoApp) } } // in the chosen colour
     CocoPush.init(this, MessengerPush, own = pushTransports(account), safeMode = safeMode)

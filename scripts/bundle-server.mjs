@@ -1,25 +1,30 @@
 #!/usr/bin/env node
-// Packs workers so that an app can set them up on someone's own Cloudflare account (android/core/cloud):
+// Packs Coco's server (workers/coco) into one file, which Coco Cloud downloads and installs on someone's own Cloudflare account
+// (android/apps/cloud, server/ServerBundle.kt):
 //
-//   node scripts/bundle-server.mjs --out <dir> --version <number> auth birthday
+//   node scripts/bundle-server.mjs --out <file> --version <number>
 //
-// Each worker becomes <dir>/<worker>/manifest.json and the files it names, 0, 1, 2… (Android leaves some names out of
-// an APK). The same sources give the same bytes: F-Droid builds the APK again and compares.
+// The file, gzipped: the length of the manifest (4 bytes, the highest first), the manifest as JSON, then the files it names by
+// their place in `files`, one after the other. android/release.sh puts a signature before it.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { gzipSync } from "node:zlib";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
+const dir = fileURLToPath(new URL("../workers/coco", import.meta.url));
 
-/** Secrets the app makes up itself when it sets the worker up. */
-const GENERATED_SECRETS = { auth: ["AUTH_SIGNING_KEYS", "PASSWORD_PEPPER"], push: ["SEALING_KEY"] };
+/** Secrets that Coco Cloud makes up when it installs the server, and adds when a later version brings one. */
+const SECRETS = ["AUTH_SIGNING_KEYS", "PASSWORD_PEPPER", "SEALING_KEY", "SETTINGS_KEY", "TOKEN_ENC_KEY", "SESSION_SECRET"];
 
-// Buckets a worker does without: the app gives them only to those who want files, because R2 wants a card.
-const OPTIONAL_BUCKETS = { jobs: ["FILES"] };
+/** What the server does without until the person wants files, because R2 asks for a card. */
+const BUCKETS = [
+	{ binding: "JOBS_FILES", name: "coco-jobs" },
+	{ binding: "MAIL_IMAGES", name: "coco-mail-images" },
+];
 
 const CONTENT_TYPES = {
 	".html": "text/html; charset=utf-8",
@@ -35,83 +40,65 @@ const CONTENT_TYPES = {
 	".txt": "text/plain; charset=utf-8",
 };
 
-const { values: options, positionals: workers } = parseArgs({
-	allowPositionals: true,
-	options: { out: { type: "string" }, version: { type: "string", default: "0" } },
-});
-if (!options.out || !workers.length || !/^\d+$/.test(options.version)) {
-	console.error("Usage: bundle-server.mjs --out <dir> [--version <number>] <worker>…");
+const { values: options } = parseArgs({ options: { out: { type: "string" }, version: { type: "string" } } });
+if (!options.out || !/^\d+$/.test(options.version ?? "")) {
+	console.error("Usage: bundle-server.mjs --out <file> --version <number>");
 	process.exit(2);
 }
 
-rmSync(options.out, { recursive: true, force: true });
-for (const worker of workers) bundle(worker);
+const contents = [];
+/** Puts [bytes] in the file; its place there. */
+const add = (bytes) => contents.push(bytes) - 1;
 
-function bundle(worker) {
-	const dir = join(root, "workers", worker);
+const built = mkdtempSync(join(tmpdir(), "coco-server-"));
+try {
+	// Runs the worker's own build step too, so its files are read after it.
+	execFileSync("npx", ["wrangler", "deploy", "--dry-run", "--minify", "--outdir", built], {
+		cwd: dir,
+		stdio: ["ignore", "ignore", "inherit"],
+		env: { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" },
+	});
 	const config = readJsonc(join(dir, "wrangler.jsonc"));
-	for (const key of ["queues", "send_email", "kv_namespaces", "vectorize"]) {
-		if (config[key]) throw new Error(`${worker}: the app can't set up "${key}" yet (android/core/cloud).`);
-	}
-	const out = join(options.out, worker);
-	mkdirSync(out, { recursive: true });
-
-	let count = 0;
-	const add = (bytes) => {
-		const file = String(count++);
-		writeFileSync(join(out, file), bytes);
-		return file;
-	};
-
-	const built = mkdtempSync(join(tmpdir(), "coco-server-"));
-	try {
-		// Runs the worker's own build step too, so public/ is read after it.
-		execFileSync("npx", ["wrangler", "deploy", "--dry-run", "--minify", "--outdir", built], {
-			cwd: dir,
-			stdio: ["ignore", "ignore", "inherit"],
-			env: { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" },
-		});
-		const modules = files(built)
+	const known = ["$schema", "name", "keep_vars", "main", "compatibility_date", "compatibility_flags", "observability", "rules", "build", "assets", "triggers", "d1_databases", "ai", "durable_objects", "migrations"];
+	const other = Object.keys(config).find((key) => !known.includes(key));
+	if (other) throw new Error(`Coco Cloud can't set up "${other}" yet (android/apps/cloud, ServerSetup.kt).`);
+	const db = config.d1_databases[0];
+	const manifest = {
+		version: Number(options.version),
+		name: config.name,
+		main: "index.js",
+		compatibilityDate: config.compatibility_date,
+		compatibilityFlags: config.compatibility_flags,
+		observability: config.observability,
+		modules: files(built)
 			.filter((name) => name !== "README.md" && !name.endsWith(".map"))
-			.map((name) => ({ name, type: moduleType(name), file: add(readFileSync(join(built, name))) }));
-
-		const db = config.d1_databases?.[0];
-		const manifest = {
-			worker,
-			name: config.name,
-			main: "index.js",
-			compatibilityDate: config.compatibility_date,
-			compatibilityFlags: config.compatibility_flags ?? [],
-			modules,
-			vars: placeless(config),
-			secrets: GENERATED_SECRETS[worker] ?? [],
-			// A worker does without the others, except Coco Auth: the app leaves out what isn't there.
-			services: (config.services ?? []).map((s) => ({ binding: s.binding, service: s.service, entrypoint: s.entrypoint, required: s.binding === "AUTH" })),
-			durableObjects: (config.durable_objects?.bindings ?? []).map((d) => ({ binding: d.name, className: d.class_name })),
-			durableObjectMigrations: (config.migrations ?? []).map((m) => ({ tag: m.tag, newClasses: m.new_sqlite_classes ?? [], deletedClasses: m.deleted_classes ?? [] })),
-			buckets: (config.r2_buckets ?? []).map((b) => ({ binding: b.binding, name: b.bucket_name, optional: OPTIONAL_BUCKETS[worker]?.includes(b.binding) ?? false })),
-			crons: config.triggers?.crons ?? [],
-			database: db && {
-				binding: db.binding,
-				name: db.database_name,
-				migrations: files(join(dir, "migrations"))
-					.filter((name) => name.endsWith(".sql"))
-					.map((name) => ({ name, file: add(readFileSync(join(dir, "migrations", name))) })),
-			},
-			ai: config.ai?.binding,
-			// Without an address it is only called by the other workers.
-			public: config.workers_dev !== false || Boolean(config.routes),
-			assets: config.assets && assets(join(dir, config.assets.directory), config.assets, add),
-		};
-		const hash = createHash("sha256").update(JSON.stringify(manifest));
-		for (let i = 0; i < count; i++) hash.update("\0").update(readFileSync(join(out, String(i))));
-		writeFileSync(join(out, "manifest.json"), JSON.stringify({ version: Number(options.version), hash: hash.digest("hex").slice(0, 16), ...manifest }));
-	} finally {
-		rmSync(built, { recursive: true, force: true });
-	}
+			.map((name) => ({ name, type: moduleType(name), file: add(readFileSync(join(built, name))) })),
+		secrets: SECRETS,
+		buckets: BUCKETS,
+		durableObjects: config.durable_objects.bindings.map((d) => ({ binding: d.name, className: d.class_name })),
+		durableObjectMigrations: config.migrations.map((m) => ({ tag: m.tag, newClasses: m.new_sqlite_classes ?? [], deletedClasses: m.deleted_classes ?? [] })),
+		crons: config.triggers.crons,
+		database: {
+			binding: db.binding,
+			name: db.database_name,
+			migrations: files(join(dir, "migrations"))
+				.filter((name) => name.endsWith(".sql"))
+				.map((name) => ({ name, file: add(readFileSync(join(dir, "migrations", name))) })),
+		},
+		ai: config.ai.binding,
+		assets: assets(join(dir, config.assets.directory), config.assets),
+	};
+	const json = Buffer.from(JSON.stringify({ ...manifest, files: contents.map((bytes) => bytes.length) }));
+	const length = Buffer.alloc(4);
+	length.writeUInt32BE(json.length);
+	const file = gzipSync(Buffer.concat([length, json, ...contents]), { level: 9 });
+	writeFileSync(options.out, file);
+	console.log(`${options.out}: version ${options.version}, ${contents.length} files, ${(file.length / 1e6).toFixed(1)} MB`);
+} finally {
+	rmSync(built, { recursive: true, force: true });
 }
 
-function assets(dir, config, add) {
+function assets(dir, config) {
 	const special = { _headers: undefined, _redirects: undefined };
 	const listed = [];
 	for (const name of files(dir)) {
@@ -135,15 +122,6 @@ function assets(dir, config, add) {
 		},
 		files: listed,
 	};
-}
-
-/** The vars with {auth} and {self} for the addresses of our own servers: the app fills in where it put them. */
-function placeless(config) {
-	const own = config.routes?.map((r) => `https://${r.pattern}`) ?? [];
-	const auth = readJsonc(join(root, "workers/auth/wrangler.jsonc")).vars.ISSUER;
-	return Object.fromEntries(
-		Object.entries(config.vars ?? {}).map(([name, value]) => [name, own.reduce((v, url) => v.replaceAll(url, "{self}"), String(value).replaceAll(auth, "{auth}"))]),
-	);
 }
 
 function moduleType(name) {

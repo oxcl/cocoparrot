@@ -1,7 +1,6 @@
 plugins {
   alias(libs.plugins.coco.android.application)
   alias(libs.plugins.coco.android.compose)
-  alias(libs.plugins.coco.server)
 }
 
 android {
