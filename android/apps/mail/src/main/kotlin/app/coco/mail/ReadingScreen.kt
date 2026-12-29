@@ -313,13 +313,18 @@ private fun AttachmentRow(a: Attachment, onSave: () -> Unit) {
  */
 fun wrapHtml(html: String, dark: Boolean = false): String {
     val colors = if (dark) DARK_PAGE else "html{color-scheme:only light!important;background:#fff;color:#26241f}"
-    val fit = "html{width:100%}html,body{overflow-x:hidden}*{box-sizing:border-box}table{width:100%!important;min-width:0!important}td,th,div{min-width:0!important;max-width:100%!important}td,th{word-break:break-word}pre{white-space:pre-wrap}"
+    val fit = "html{width:100%}*{box-sizing:border-box}body *{max-width:100%}table{width:100%!important;min-width:0!important}td,th,div{min-width:0!important;max-width:100%!important}td,th{word-break:break-word}pre{white-space:pre-wrap}"
+    // What is wider than the screen all the same can be scrolled to, whatever the mail says: hidden, nobody could read it.
+    val reach = "html:root,html:root>body{overflow:visible!important}"
     // As tall as what is in it, also a mail that says how tall its page is: it lies in a conversation that scrolls as a whole.
     val end = "html:root,html:root>body{height:auto!important;min-height:0!important}"
     // A mail's own dark design would be inverted to a light one, and is not wanted on a light page.
-    val mail = html.replace(OWN_DARK_DESIGN, "prefers-color-scheme:none")
-    return """<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>$colors$fit body{word-wrap:break-word;margin:8px}img{max-width:100%;height:auto}$end</style></head><body>$mail</body></html>"""
+    val mail = html.replace(OWN_DARK_DESIGN, "prefers-color-scheme:none").replace(OWN_LIMIT, "$1:min($2,100%)")
+    return """<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>$colors$fit body{word-wrap:break-word;margin:8px}img{height:auto;object-fit:contain}$reach$end</style></head><body>$mail</body></html>"""
 }
+
+/** How narrow or wide a mail says that something is (not in a media query, which ends with a bracket): never more than the screen. */
+private val OWN_LIMIT = Regex("\\b(m(?:ax|in)-width)\\s*:\\s*([\\d.]+px)(?=\\s*(?:!\\s*important\\s*)?[;\"'}])", RegexOption.IGNORE_CASE)
 
 private val OWN_DARK_DESIGN = Regex("prefers-color-scheme\\s*:\\s*dark", RegexOption.IGNORE_CASE)
 

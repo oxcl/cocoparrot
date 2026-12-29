@@ -88,10 +88,11 @@ interviewed }`. `priority`: 1 (last) to 5 (first), or null, which counts as 3. `
 {product, stack, news, funding, blog, github, contactsNote, researchedAt}|null, contacts: [{id, name, role, link, facts, matching, own}] (`own`: kept by the owner on this job, first; else
 found by research for the company), cv, answers,
 followUpAt, nextStep` (one sentence), `items` (its open Today items; owner only), `activity` (newest 30; owner only).
-`cv`: `{ headline, intro, sections, entries: [{ id, heading, bullets: [Bullet], coursework? }], skillGroups: [{id, name, items}], photo: no|yes|missing, letter, pdf: {hash, size}|null }`.
+`cv`: `{ headline, intro, sections, entries: [{ id, heading, bullets: [Bullet], coursework? }], skillGroups: [{id, name, items}], photo: no|yes|missing, letter, mail: {to, subject}|null, pdf: {hash, size}|null, pdfLater: {soon, says}|null }`.
 `photo`: whether it is made with the owner's photo; `missing` when it should be and there is none yet.
 `letter`: the cover letter, for the owner with their name under it; "" for none, and for an agent also when material it rests on is gone.
-`pdf` is null while there is no file that is up to date. Of a job that was sent, `entries` show the profile as it is now;
+`mail`: this application goes out as a mail, and `letter` is its text ("By mail").
+`pdf` is null while there is no file that is up to date. `pdfLater` says why, for the owner; with `soon` it comes by itself, and the app looks again. Of a job that was sent, `entries` show the profile as it is now;
 what was sent is the file.
 Answer: `{ id, question, text, author: ai|owner|basics, draft }`. **Note** `{ id, text, addedBy, waiting, createdAt, updatedAt }`
 (`waiting`: the owner wrote it and Coco hasn't read it yet, see "Talking to Coco"); an agent
@@ -313,7 +314,7 @@ Only agents call these.
 |---|---|---|
 | `judge` | `job` with posting, notes and `missing` (what of company, title, posting isn't known), `search`, `profile`, `companyJobs` (the company's other jobs, as in the list), `record` `{ sent, waiting, interviewed, offers, rejected }` | `{ verdict: apply\|skip, line` (one line)`, priority` (1–5, not for skip)`, reasons: [1+], details? }`. apply → `shortlisted`; skip → `skipped` with the line as reason. The owner approves nothing. `details` may add any fact that isn't known yet, never replace one, and must have what is `missing` unless the verdict is skip |
 | `research` | `company` {id, name}, `jobs` (those waiting for it) with posting and notes, `profile` | `{ product, stack, news, funding, blog, github` (each text or `unknown`)`, contacts: [{name, role, link, facts, matching}], contactsNote? }`: 2–3 contacts, fewer only with a `contactsNote` saying why. Then every `shortlisted` job of the company moves to `preparing` |
-| `write` | `job` with posting and notes, `research`, `contacts`, `profile` (cv entries, material, bullets, basics), `resumes` (the general one first: what `headline`, `sections` and `skillGroups` are when the CV leaves them out), `ownAnswers` (earlier owner-written ones: {question, text, sources}; none that rests on material the agent may not see), and of earlier rounds for this job `previousCv` (else null), `previousAnswers` ({question, text, author}), `asked` (what the owner was asked: {question, answer}; `answer` is null when it was dismissed or isn't for agents) | `{ cv: { headline?, introId?, sections?, entries: [{ id, bullets: [bullet id or draft key], coursework? }], skillGroups?, photo? }, letter: { text, sources, max }, drafts: [{ key, entryId, text, sources, skills?, angle? }], answers: [{ question, basics: "<field>" } or { question, text, sources }], questions: [{ question, why, entryId? }] }` |
+| `write` | `job` with posting and notes, `research`, `contacts`, `profile` (cv entries, material, bullets, basics), `resumes` (the general one first: what `headline`, `sections` and `skillGroups` are when the CV leaves them out), `ownAnswers` (earlier owner-written ones: {question, text, sources}; none that rests on material the agent may not see), and of earlier rounds for this job `previousCv` (else null), `previousAnswers` ({question, text, author}), `asked` (what the owner was asked: {question, answer}; `answer` is null when it was dismissed or isn't for agents) | `{ cv: { headline?, introId?, sections?, entries: [{ id, bullets: [bullet id or draft key], coursework? }], skillGroups?, photo? }, letter: { text, sources, max }, mail: { to, subject }|null, drafts: [{ key, entryId, text, sources, skills?, angle? }], answers: [{ question, basics: "<field>" } or { question, text, sources }], questions: [{ question, why, entryId? }] }` |
 | `message` | `job` with posting and notes, `people` to write to ({id, name, role, link, facts, matching}), `research`, `cv` (what was sent, with its letter), `profile`, `ownMessages` (the last 10 the owner wrote) | `{ messages: [{ id, text, sources, reach }] }`: one for each of `people` ("Messages") |
 
 **Judge** is where the memory is: agents that add jobs know nothing of what was there before, Judge sees every job and what
@@ -397,10 +398,15 @@ posting doesn't say so. It isn't a draft to be accepted and holds nothing up: th
 With `letter.max` (the form's limit, from the owner's rules or notes or the posting) the worker counts the characters, the name
 included and a new line as two, and refuses a longer one. A result without a letter is refused. A new round replaces it.
 
+**By mail.** Where one applies by mail (`form` is `[]`, or the posting says so), the result has `mail: { to, subject }`, and the letter is the whole text
+of that mail, with what the posting asks for in it. `to` is `""` when the address isn't said anywhere. A job whose form is `[]` needs `mail`, or null in so many words.
+The Submit item then has the address, the subject and the text, no details for a form, and the app hands all of it with the CV to the owner's mail
+app, where they send it. Coco Jobs sends no mail itself and needs no access to theirs.
+
 A job is `ready` by itself when its CV has no `ai` bullet left, no `ai` answer, no open Answer item and no open Write
 work. Editing one of its bullets, intros, entries or basics before it is submitted makes the PDF anew. When
 something opens again (or its PDF can't be made any more) a `ready` job goes back to `preparing` by itself. All this is
-checked after every change and by the cron.
+checked after every change, also when the phone that made it is gone meanwhile, and by the cron every minute.
 
 ### Messages
 
@@ -425,7 +431,7 @@ one line, `why` the reason, `data` is everything required to do it:
 |---|---|---|
 | `rewrite` | `kind: bullet\|answer, draft, sources: [Material], entry?, question?` | `rewrite { text }`, `accept` (answers only), `drop` |
 | `answer` | `question, reason` | `answer { text }` → `{ ok, entryId }`, `dismiss` (not needed) |
-| `submit` | `url, details: [{name, text}] (name, this application's email, phone, location, links), pdf, letter, answers: [{question, text}], deadline` | (`POST /jobs/:id/submitted`) |
+| `submit` | `url, details: [{name, text}] (name, this application's email, phone, location, links; none with `mail`), pdf, pdfLater, letter, mail, answers: [{question, text}], deadline` | (`POST /jobs/:id/submitted`) |
 | `message` | `contact: {name, role, link, facts, matching}, draft, sources: [Material], reach, words` (the owner's; `""` until then)`, drafting` (an agent does it next) | `write { text }` (the item stays), `done`, `dismiss` |
 | `followup` | `submittedAt, contacts` | `done`, `dismiss`, `later` (again in a week) |
 | `deadline` | `url, deadline` | `dismiss` (closes the job: not applied), or `POST /jobs/:id/submitted` |

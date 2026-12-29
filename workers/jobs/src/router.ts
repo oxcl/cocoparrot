@@ -49,13 +49,23 @@ export function mount(api: Hono<ApiEnv>, routes: readonly Route[]): void {
 				throw new HttpError(403, access === "owner" ? "Only the owner can do this." : `This key may not do this: it needs the right ${[...access].join(" or ")}.`);
 			}
 			c.set("route", route);
-			const res = await handle(c);
-			if (method !== "GET" && res.ok) await settleAfterChange(c.env);
+			const res = await (method === "GET" ? handle(c) : toTheEnd(c, handle));
 			// What the owner's apps offer "Undo" with.
 			if (isOwner(c.var.caller) && c.var.caller.changes.length) res.headers.set("X-Activity", c.var.caller.changes.join(","));
 			return res;
 		});
 	}
+}
+
+/** A change with all that follows from it, also when whoever asked for it is gone before it is done: a phone that is put away, a page that is closed. */
+function toTheEnd(c: Ctx, handle: Route["handle"]): Promise<Response> {
+	const done = (async () => {
+		const res = await handle(c);
+		if (res.ok) await settleAfterChange(c.env);
+		return res;
+	})();
+	c.executionCtx.waitUntil(done.catch(() => {}));
+	return done;
 }
 
 /** The `:id` of the path. */

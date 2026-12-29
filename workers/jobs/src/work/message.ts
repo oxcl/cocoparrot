@@ -10,7 +10,7 @@ import { UNDRAFTED } from "../jobs/messages";
 import { HttpError, type AppEnv } from "../lib";
 import { getProfile } from "../profile/overview";
 import { tell } from "../push";
-import { list, object, requiredText, text, url, uuid } from "../validation";
+import { isMailAddress, list, object, requiredText, text, url, uuid } from "../validation";
 import { partExists } from "../visible";
 import type { Kind } from "./kind";
 import { jobForWork, readMaterialIds } from "./payload";
@@ -38,7 +38,7 @@ const ownMessages = async (env: AppEnv): Promise<string[]> =>
 /** Where somebody can be written to: a web address, or a mail address as `mailto:` or by itself. */
 function readReach(v: unknown, what: string): string {
 	const said = text(v, what, 500).replace(/^mailto:/i, "");
-	return /^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(said) || !said ? said : url(said, what);
+	return isMailAddress(said) || !said ? said : url(said, what);
 }
 
 export const message: Kind = {
