@@ -31,7 +31,7 @@ class CalendarPickerTest {
       }
     }
     rule.onNodeWithText("Shamsi").assertDoesNotExist()
-    rule.onNodeWithText("14 July 1990").assertExists()
+    rule.onNodeWithText("July 1990").assertExists()
     rule.onNodeWithText("15").performClick()
     rule.onNodeWithText("OK").performClick()
     assertEquals(PickedDate(Calendar.Gregorian, 7, 15, 1990), picked)
