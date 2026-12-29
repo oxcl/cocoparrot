@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppForeground.on = true
+        SettingsWorker.start(this) // what was set on another phone
         CocoPush.start(this) // Android may have refused it while the app was closed
     }
     override fun onStop() { AppForeground.on = false; super.onStop() }

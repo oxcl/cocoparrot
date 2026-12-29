@@ -20,6 +20,7 @@ import app.coco.core.network.ShownScreens
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
 import app.coco.core.push.PushRegistrar
+import app.coco.core.settings.SavedSettings
 import app.coco.core.store.CocoStore
 import app.coco.core.ui.Looks
 import app.coco.core.ui.SidebarController

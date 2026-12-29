@@ -9,6 +9,8 @@ import app.coco.core.network.pathSegment
 import app.coco.core.push.PushRegistration
 import app.coco.core.search.AgentSearchClient
 import app.coco.core.search.SearchClient
+import app.coco.core.settings.SavedSetting
+import app.coco.core.settings.SettingsBody
 import app.coco.core.voice.VoiceClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine

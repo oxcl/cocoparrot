@@ -25,9 +25,8 @@ Read these before changing anything in this repository. They apply to the whole 
   contributors, teams or reviewers to coordinate with, and no other branches of work in progress to protect.
 - Claude decides how the code is structured and may rename, move, rewrite or delete anything when that makes the code
   better. Nobody depends on its internals.
-- The owner runs one Claude session per app and one more, the **Master Chief**, for work across projects: shared code
-  (`android/core`, `packages`), Coco Auth and Coco AI, CI, and the rules in this file. A change that several apps need is
-  coordinated there; an app session that finds one tells the owner.
+- **The owner talks to one chat for all of Coco** (their decision, 29 December 2026). There are no sessions per app any more. What is open, what the
+  owner likes and what isn't tested is in [`docs/NOTES.md`](docs/NOTES.md): read it first, and keep it up to date.
 
 ## No legacy code, no backward compatibility
 
@@ -79,7 +78,7 @@ Read these before changing anything in this repository. They apply to the whole 
   wait for the run (`gh api repos/{owner}/{repo}/actions/runs`), fix it if it fails, and end your message to the owner
   with the link it printed: `https://github.com/oxcl/cocoparrot/releases/download/<app>/coco-<app>.apk`, which always
   gives the newest build.
-- **A version for F-Droid** is made on purpose, by the app's session: `android/release.sh version <app>` and a changelog before the
+- **A version for F-Droid** is made on purpose: `android/release.sh version <app>` and a changelog before the
   push (`android/README.md`, "Versions"). The same sources must always give the same APK, byte for byte.
 - **Keep CI fast.** Independent work runs on machines side by side; each caches the installed npm packages, Gradle's
   build cache, the Android SDK parts and Robolectric's jars, and Gradle runs the modules in parallel. Don't add a step
@@ -97,8 +96,7 @@ Read these before changing anything in this repository. They apply to the whole 
   workers_scripts:write workers_routes:write workers_tail:read d1:write queues:write zone:read` (one line) in the
   background, give the owner the page and the code it prints (valid for 5 minutes), and wait until they say it is
   approved. Ask for no more scopes than these, and only when you deploy a worker or read its live data.
-- **Each app has its own session**, and the owner talks to it directly. A change in shared code (`android/core`,
-  `packages`, Auth, AI) releases every app it touches, through CI: tell those apps' sessions what changed for them.
+- A change in shared code (`android/core`, `packages`, Auth, AI) releases every app it touches, through CI.
 
 ## Testing with real mail
 
