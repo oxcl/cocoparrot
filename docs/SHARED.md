@@ -16,7 +16,7 @@ drawn, what an action does on its server). An improvement to an engine improves 
 | Search filters (date, contact, sent/received, unread, line or account) | the query syntax of `@coco/items` (§2) | `core:items` + `core:ui` `SearchFilterBar` (`CocoStore.search` takes the line or account) | its contacts and containers |
 | Translation (LLM, cached server-side) | `@coco/ai-sdk` route over the `coco-ai` worker (`docs/ai/API.md`); web pages: `@coco/ai-sdk`'s `web/translate.js` | `core:ai` | which texts or documents to translate, and the key of a contact |
 | Calendars: Gregorian and Shamsi (Jalali), conversion, yearly dates | `@coco/calendar` | `core:calendar` + `core:ui` CalendarDateField + CalendarPickerDialog | which of its dates are in a calendar |
-| Settings of the person, the same on all their phones (§14) | `@coco/worker-kit` `saveSettings` | `core:settings` | its settings as names and texts, a table and a route |
+| Settings of the person, the same on all their phones (§14) | `@coco/worker-kit/settings` `saveSettings` | `core:settings` | its settings as names and texts, a table and a route |
 | Alarms: notification, nag, full-screen alarm, snooze (§11) | – | `core:alarm` | what is due, and what its buttons do |
 
 `packages/items/fixtures/*.json` are the executable contract for folding and query parsing: the TypeScript and the

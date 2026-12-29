@@ -2,7 +2,8 @@
 // authenticated and permitted by the app's middleware. The same contract as messenger's /api/device.
 import type { Identity } from "@coco/auth-sdk";
 import { connectSocket, parsePushRegistration, TRANSPORTS } from "@coco/push";
-import { readJsonObject, saveSettings } from "@coco/worker-kit";
+import { readJsonObject } from "@coco/worker-kit";
+import { saveSettings } from "@coco/worker-kit/settings";
 import { Hono } from "hono";
 import type { AppVars } from "./keys";
 import { discardStale, newSince, previewOf, setPush, transportOf } from "./push";

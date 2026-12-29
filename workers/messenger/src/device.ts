@@ -1,7 +1,8 @@
 import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { endLive } from "@coco/live";
 import { connectSocket, parsePushRegistration, TRANSPORTS } from "@coco/push";
-import { readJsonObject, saveSettings } from "@coco/worker-kit";
+import { readJsonObject } from "@coco/worker-kit";
+import { saveSettings } from "@coco/worker-kit/settings";
 import { Hono } from "hono";
 import { attachmentsOf, bring, downloadToSend, forgetSent, keepAttachments, readFile, sentAs, wanted } from "./attachments";
 import { APP, principalFor, type Principal } from "./auth";
