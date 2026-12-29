@@ -38,42 +38,41 @@ An app opens to its content. No sign-in wall, no question about servers, no empt
 What can't be done without a server: Mail (it works on the mailboxes for you), and the assistants and CVs of Jobs. Mail
 opens to a short explanation and the set-up; Jobs is a tracker of its own without them ([`jobs/TRACKER.md`](jobs/TRACKER.md)).
 
-## 2. Your own server, set up by the app
+## 2. Your own server, set up by Coco Cloud
 
-`scripts/bundle-server.mjs` packs Coco Auth and the app's worker into the app; `core:cloud` puts them on the person's
-Cloudflare account: databases, secrets, files, addresses (`*.workers.dev`), and the links between the workers of several
-apps. It takes about 20 seconds. Tried against Cloudflare itself (`ServerSetupTrial`): new, second app, update, and an update
-that fails, after which the database is put back.
+One server for all Coco apps ([`ONE_SERVER.md`](ONE_SERVER.md)). **Coco Cloud alone** installs, updates and sets it (`app.coco.cloud.server` in `apps/cloud`); no
+other app carries server code or knows Cloudflare. They are signed in by Coco Cloud, or by the person with the server's address and a password.
 
-- **It only touches what it made** (the worker's var `COCO_BUNDLE`), and a Coco deployed by hand, like the owner's, once its owner
-  agrees to have it **taken over**: the same workers go on with their database, files, secrets and domains, so nothing is copied and
-  everyone stays signed in. It refuses before anything changes when the worker uses another database or bucket, has a binding or a
-  migration the app doesn't know, or isn't the server the app is signed in to. Offered under Coco Cloud, and when setting up.
-- **Deploying by hand stays possible** on such a server: `keep_vars` in each `wrangler.jsonc` keeps the mark and the AI choice. The next
-  version of an app then brings its own again, so push to `main` what you deploy. Never rename a migration.
-- **No password.** Whoever may write to the database is the owner: the app adds a session there and uses it like any other.
+- **The download**: `scripts/bundle-server.mjs` packs `workers/coco` into one file, `android/release.sh` signs it with the key the apps are signed with, and
+  CI publishes it as the releases `server` (always the newest) and `server-v<version>` whenever `workers/` or `packages/` change. `ServerBundle.open` checks the
+  signature before it unpacks anything; a server is never replaced by an older one.
+- **Setting it up** (`ServerSetup`): one worker and one D1 database, both called `coco`, secrets made up on the phone, an address at `*.workers.dev`. A server that is
+  already there goes on with its database, files, secrets, settings, addresses and whatever else it is bound to (a queue, sending mail), whoever put it there.
+- **Updates** come by themselves, unless that is turned off under Server. What Cloudflare refuses, or what answers only errors afterwards, is put back: the worker's
+  version before, and the database to where it was (D1 Time Travel).
+- **Deploying by hand stays possible**: `keep_vars` in `workers/coco/wrangler.jsonc`, and the migrations are counted the way Wrangler does. Give it `ADDRESS`,
+  `HOSTS` and a `VERSION` (the release's number: minutes since 1970 less 29,000,000; without it Coco Cloud takes it for older than any release). Never rename a migration.
+- **No password.** Whoever may write to the database is the owner: Coco Cloud adds a session there and uses it like any other.
   Coco Auth itself is unchanged. (Checking a password also takes more CPU time than the Free plan gives.)
-- **Access to Cloudflare** is Coco Cloud's alone. An app asks it (`CocoCloud` in `core:cloud`, answered by `CloudProvider`, only between apps with our
-  signature); signed in, it gives them what Cloudflare accepts for the next hour or so without asking. What renews it never leaves it.
-  An app that isn't let in goes on syncing and says that its server isn't kept up to date.
+- **The other apps** (`core:cloud`) ask Coco Cloud over `CloudProvider`, which answers only apps with our signature: it turns the app on if it is off, and gives its
+  address and a code that signs it in once. The session ends when Coco Cloud's does. The sign-in at Cloudflare never leaves Coco Cloud.
 - **"Sign in with Cloudflare"** (`CloudLogin` in `apps/cloud`): OAuth with PKCE, no secret in the app and nothing to copy. The browser
   comes back to `https://login.cocoparrot.com/cloudflare` (`workers/login`, files only), which opens Coco Cloud: Cloudflare takes no address
   of an app, an address on the phone itself hung in the owner's browser, and third-party apps may not use the way with a code that
   Wrangler has. That page is the one address of ours in the apps. `CloudLogin.CLIENT` is its public id there,
   registered on the owner's account (Manage Account → OAuth clients). Its scopes: Workers Edit, D1 Edit, R2 Edit, Account Settings Read. A client starts private, for members of that account only; for everybody else it has to be made
   public, which takes a logo and a website whose domain is verified, and can't be undone.
-- **In an app**: `alias(libs.plugins.coco.server)` packs the bundle (it needs `npm ci` in the root; the worker has the app's folder name);
-  `CloudSync.init(this, account, "<app>").check()` after `CocoAuth.init`; `CloudRow` in Settings instead of `CocoAccountRow`; `CloudScreen` as a
+- **In an app**: `CloudSync.init(this, account).check()` after `CocoAuth.init`; `CloudRow` in Settings instead of `CocoAccountRow`; `CloudScreen` as a
   page of its own; `CocoAccountScreen(…, what = "birthdays", ownServer = ownServer(CloudSync.shared))`, whose `onSignOut(remove)` ends with
-  `CloudSync.shared.forget()`; `OtherAccountsData` when the data on the phone is another account's. CI then also releases the app when
-  its worker changes.
-- What it can't set up yet: queues and mail sending (Coco Mail), so Mail keeps the guide in `DEPLOY.md`.
-- **Files (R2) are apart, because Cloudflare wants a card for them.** A bucket that `OPTIONAL_BUCKETS` in `scripts/bundle-server.mjs` names
-  isn't made with the server: the person turns files on under Coco Cloud (`Onboarding.files` says what they are for and cost,
-  `CloudSync.keepFiles` does it). The one sign-in covers them. The worker sees it by its binding, which is
-  undefined without. A bucket that is bound stays so in every update, whether or not the app may use R2. Coco Jobs does this.
-- **The Free plan** also has five cron triggers for the whole account and 10 ms of CPU time per request: a worker takes one trigger, and
-  what computes for longer says that it needs Workers Paid.
+  `CloudSync.shared.forget()`; `OtherAccountsData` when the data on the phone is another account's. `CloudSync.state` has what the server says about
+  itself (`GET /info`): which AI works and whether there is a place for files.
+- **Refused by the server**: every request says which app and version it is (`Coco-App`). `426 app_too_old` and `404 app_off` are shown by `OnboardingGate`, the same in
+  every app: the page to update, or the way to turn the app on.
+- What it can't set up yet: Mail's queue and sending from a domain of one's own ([`DEPLOY.md`](DEPLOY.md)).
+- **Files (R2) are apart, because Cloudflare wants a card for them**: a switch under Server in Coco Cloud. Turned off, the bucket stays, and its name is remembered
+  on the server. The worker sees a bucket by its binding, which is undefined without.
+- **The Free plan** also has five cron triggers for the whole account, of which the server takes one, and 10 ms of CPU time per request: what computes for longer
+  says that it needs Workers Paid.
 
 ## 3. Updates
 
@@ -110,14 +109,13 @@ Every app starts the same way: `core:onboarding`. An app says what is its own (`
 5. **Notifications**, once there is a server they come from. An app uses Coco Cloud without asking once that is signed in to a server (`CocoCloud.receives`). Else: Coco Cloud (its `full`
    build also does one's own Firebase), another UnifiedPush app, a connection of the app's own, or none.
 
-**AI is chosen in Coco Cloud**, once for all apps on the server: after signing in to Cloudflare there, and later on its first page.
-For reading and writing: Cloudflare's own models, the person's ChatGPT plan, any service that speaks OpenAI's protocol, a key
-somebody put on the server by hand, or none. For voice to text the same choices apart (`AiPart`); until it is chosen it goes with the
+**AI is chosen in Coco Cloud**, once for all apps on the server: after the server was set up, and later under AI there or on the server's own pages.
+For reading and writing: Cloudflare's own models, the person's ChatGPT plan, any service that speaks OpenAI's protocol,
+or none. For voice to text the same choices apart (`AiPart`); until it is chosen it goes with the
 first, and is off when that is a service of one's own. For web search: ChatGPT, Exa or TinyFish (with a key), or nobody; until it is
 chosen ChatGPT does it where it answers in text. For decisions (yes or no, as the spam filter asks): Cloudflare's model, Jev and others at
-OpenRouter, a service of one's own, the language model for reading and writing, or nobody; until it is chosen it is Cloudflare's, unless there is no AI. Coco Cloud sets up Coco AI on the person's account and tells it whom to ask (`CloudSync.setAi`; [`docs/ai/API.md`](ai/API.md),
-"Provider"). An app only says what AI does in it (`Onboarding.ai`), and its account page shows the choice and opens Coco Cloud's page.
-Coco AI is packed into Coco Cloud (`cocoServer { ai = true }`) and, to keep it up to date, into every app whose worker calls it.
+OpenRouter, a service of one's own, the language model for reading and writing, or nobody; until it is chosen it is Cloudflare's, unless there is no AI. The server keeps the choice (`PUT /cloud/api/v1/ai/<part>`), tries a new service before it says yes, and ChatGPT's login is put on it as the secret `CHATGPT_LOGIN` ([`docs/ai/API.md`](ai/API.md),
+"Provider"). An app only says what AI does in it (`Onboarding.ai`), and its account page shows whether it works and opens Coco Cloud's page.
 
 All of it can
 be changed on one page, `AccountPage(onboarding, …)`, the same in every app and opened from `CloudRow` in Settings: the account, the
@@ -157,7 +155,7 @@ second one, with Google's push.
 | | |
 |---|---|
 | No wipe for an ended session (core:auth) | done |
-| Setting up and updating a server (core:cloud) | done |
+| Setting up and updating the server (Coco Cloud) | done |
 | Screens: Sync, set-up, server update | done |
 | The app says when there is a newer one (core:update) | done |
 | Local first: Pills, Dialer, Calendar, Messenger | done |
@@ -165,7 +163,7 @@ second one, with Google's push.
 | Coco Cloud as the receiver, UnifiedPush (Messenger, Mail, Jobs, Pills) | done ([`docs/push/API.md`](push/API.md)) |
 | Open without a wall: Mail, Jobs | done |
 | First start and account page (`core:onboarding`): Birthday, Pills, Messenger, Jobs | done; sign-in and take-over work on the owner's account with Birthday; Messenger's and Jobs' not yet tried there |
-| First start: Mail | done; setting up its server waits for core:cloud |
+| First start: Mail | done |
 | First start: the others | their sessions |
 | AI as a choice (`workers/ai`, the page, the settings) | done; not yet tried on a real Cloudflare account |
 | Voice to text (`core:voice`, `apps/dictation`, `/transcribe`) | done; Coco Dictation not yet tried on a real phone |

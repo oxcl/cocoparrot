@@ -29,7 +29,7 @@ export async function refreshProducts(env: AppEnv, userId: number, always = fals
 
 export async function refreshProduct(env: AppEnv, userId: number, product: Product, always: boolean): Promise<boolean> {
 	const at = now();
-	const due = await env.DB.prepare(`UPDATE settings SET ${product.readAt} = ?1 WHERE user_id = ?2 AND ${product.readAt} <= ?3`)
+	const due = await env.DB.prepare(`UPDATE calendar_settings SET ${product.readAt} = ?1 WHERE user_id = ?2 AND ${product.readAt} <= ?3`)
 		.bind(at, userId, always ? at : at - READ_EVERY)
 		.run();
 	if (!due.meta.changes) return false;
@@ -52,7 +52,7 @@ async function store(env: AppEnv, userId: number, { kind, name, color }: Product
 		const position = Math.max(-1, ...calendars.map((c) => c.position)) + 1;
 		changes.putForeignCalendars([calendarRow({ id, name, color, kind, visible: true, isDefault: false, alerts: [], allDayAlerts: [], position, updatedAt: at })]);
 	} else if (!events) {
-		changes.add("UPDATE calendars SET deleted = 1, updated_at = MAX(updated_at, ?3), rev = (SELECT rev + 1 FROM settings WHERE user_id = ?1) WHERE user_id = ?1 AND id = ?2", id, at);
+		changes.add("UPDATE calendar_calendars SET deleted = 1, updated_at = MAX(updated_at, ?3), rev = (SELECT rev + 1 FROM calendar_settings WHERE user_id = ?1) WHERE user_id = ?1 AND id = ?2", id, at);
 	}
 	const rows = events ?? [];
 	changes.putRemoteEvents(rows.map((e) => eventRow(e)));

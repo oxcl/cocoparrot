@@ -1,5 +1,5 @@
 // Making, changing and deleting events: the editor, and the question what a change to a repeating one is about.
-import { isTimeZone, wallMinutes, wallText } from "/lib/calendar.js";
+import { isTimeZone, wallMinutes, wallText } from "../lib/calendar.js";
 import { ALARM_NOTE, alertsEditor, alertText, REMINDER_ALERTS } from "./alerts.js";
 import { dateField, isoOf } from "./dates.js";
 import { repeatField } from "./repeat.js";

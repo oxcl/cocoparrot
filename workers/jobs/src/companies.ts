@@ -15,8 +15,8 @@ export interface Company {
 /** The company with this name, made if it isn't there yet. */
 export async function ensureCompany(env: AppEnv, name: string): Promise<Company> {
 	const key = companyKey(name);
-	await env.DB.prepare("INSERT INTO companies (id, name, name_key) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(newId(), name, key).run();
-	return (await env.DB.prepare("SELECT id, name, researched_at FROM companies WHERE name_key = ?").bind(key).first<Company>())!;
+	await env.DB.prepare("INSERT INTO jobs_companies (id, name, name_key) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(newId(), name, key).run();
+	return (await env.DB.prepare("SELECT id, name, researched_at FROM jobs_companies WHERE name_key = ?").bind(key).first<Company>())!;
 }
 
 /** Each a text, or the word "unknown". */
@@ -42,8 +42,8 @@ export interface Contact {
 export async function getResearch(env: AppEnv, companyId: string | null): Promise<{ research: Research | null; contacts: Contact[] }> {
 	if (!companyId) return { research: null, contacts: [] };
 	const [row, contacts] = await Promise.all([
-		env.DB.prepare("SELECT research, researched_at FROM companies WHERE id = ?").bind(companyId).first<{ research: string | null; researched_at: number }>(),
-		env.DB.prepare("SELECT id, name, role, link, facts, matching FROM contacts WHERE company_id = ? AND current = 1 ORDER BY rowid").bind(companyId).all<Contact>(),
+		env.DB.prepare("SELECT research, researched_at FROM jobs_companies WHERE id = ?").bind(companyId).first<{ research: string | null; researched_at: number }>(),
+		env.DB.prepare("SELECT id, name, role, link, facts, matching FROM jobs_contacts WHERE company_id = ? AND current = 1 ORDER BY rowid").bind(companyId).all<Contact>(),
 	]);
 	return { research: row?.research ? { ...JSON.parse(row.research), researchedAt: row.researched_at } : null, contacts: contacts.results };
 }

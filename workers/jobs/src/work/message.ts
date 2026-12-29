@@ -29,11 +29,11 @@ interface Asked {
 
 /** The messages of a job that nobody has written anything for, by the id of their item. */
 const undrafted = async (env: AppEnv, jobId: string): Promise<Asked[]> =>
-	(await env.DB.prepare(`SELECT items.id, name, role, link, facts, matching FROM items JOIN contacts ON contacts.id = items.ref_id WHERE items.job_id = ? AND ${UNDRAFTED} ORDER BY items.created_at, items.rowid`).bind(jobId).all<Asked>()).results;
+	(await env.DB.prepare(`SELECT jobs_items.id, name, role, link, facts, matching FROM jobs_items JOIN jobs_contacts ON jobs_contacts.id = jobs_items.ref_id WHERE jobs_items.job_id = ? AND ${UNDRAFTED} ORDER BY jobs_items.created_at, jobs_items.rowid`).bind(jobId).all<Asked>()).results;
 
 /** What the owner wrote to others, newest first: how they sound. */
 const ownMessages = async (env: AppEnv): Promise<string[]> =>
-	(await env.DB.prepare("SELECT text FROM messages WHERE text <> '' ORDER BY updated_at DESC, id LIMIT 10").all<{ text: string }>()).results.map((r) => r.text);
+	(await env.DB.prepare("SELECT text FROM jobs_messages WHERE text <> '' ORDER BY updated_at DESC, id LIMIT 10").all<{ text: string }>()).results.map((r) => r.text);
 
 /** Where somebody can be written to: a web address, or a mail address as `mailto:` or by itself. */
 function readReach(v: unknown, what: string): string {
@@ -101,10 +101,10 @@ export const message: Kind = {
 			result: { job: { id: jobId }, messages: drafts.map(({ id }) => ({ id })) },
 			statements: [
 				// What the checks above were made for is still so.
-				must(env, `NOT EXISTS (SELECT 1 FROM json_each(?) m WHERE NOT EXISTS (SELECT 1 FROM items WHERE items.id = m.value ->> '$.id' AND ${UNDRAFTED}))`, json),
-				must(env, `NOT EXISTS (SELECT 1 FROM json_each(?) m, json_each(m.value, '$.sources') s WHERE NOT EXISTS (SELECT 1 FROM material WHERE material.id = s.value AND ${partExists("material")}))`, json),
+				must(env, `NOT EXISTS (SELECT 1 FROM json_each(?) m WHERE NOT EXISTS (SELECT 1 FROM jobs_items WHERE jobs_items.id = m.value ->> '$.id' AND ${UNDRAFTED}))`, json),
+				must(env, `NOT EXISTS (SELECT 1 FROM json_each(?) m, json_each(m.value, '$.sources') s WHERE NOT EXISTS (SELECT 1 FROM jobs_material WHERE jobs_material.id = s.value AND ${partExists("jobs_material")}))`, json),
 				env.DB.prepare(
-					`INSERT INTO messages (id, draft, sources, reach, updated_at) SELECT value ->> '$.id', value ->> '$.draft', value -> '$.sources', value ->> '$.reach', ? FROM json_each(?) WHERE 1
+					`INSERT INTO jobs_messages (id, draft, sources, reach, updated_at) SELECT value ->> '$.id', value ->> '$.draft', value -> '$.sources', value ->> '$.reach', ? FROM json_each(?) WHERE 1
 					 ON CONFLICT (id) DO UPDATE SET draft = excluded.draft, sources = excluded.sources, reach = excluded.reach, updated_at = excluded.updated_at`,
 				).bind(at, json),
 				record(env, agent, { action: "job.message", targetType: "job", targetId: jobId, jobId, runId, summary: `Drafted ${count} for ${name}` }, at),

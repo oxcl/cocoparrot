@@ -1,6 +1,6 @@
 // The reading pane: the message that was opened, in its conversation. The bars act on that message; every other one of the
 // conversation unfolds where it stands and has its own answer buttons.
-import { DocumentTranslation, TranslateClient, TranslationPrefs, translateBar, translatingPill } from "/translate/translate.js";
+import { DocumentTranslation, TranslateClient, TranslationPrefs, translateBar, translatingPill } from "./translate/translate.js";
 import { api, attempt, fetchMessage, forgetMessage, messagePath, postMessage } from "./api.js";
 import { compose } from "./compose.js";
 import { fullDate, timeElement } from "./dates.js";
@@ -15,7 +15,7 @@ import { can, keyOf, st, tierName, tierTint } from "./state.js";
 const { h, icon } = coco;
 
 export const trPrefs = new TranslationPrefs();
-const trClient = new TranslateClient((json) => api("/api/translate/document", { method: "POST", json }));
+const trClient = new TranslateClient((json) => api("api/translate/document", { method: "POST", json }));
 
 /** The reading pane with nothing in it. */
 export function showBlank() {
@@ -263,7 +263,7 @@ function listStrip(row, key, m) {
 		const enabled = !m.alias.enabled;
 		if (!enabled && !(await coco.confirm(`Disable ${m.alias.address}? Senders will get a rejection and nothing more arrives from it.`, "Disable"))) return;
 		await attempt(async () => {
-			await api(`/api/accounts/${account}/aliases/${encodeURIComponent(m.alias.address)}`, { method: "PATCH", json: { enabled } });
+			await api(`api/accounts/${account}/aliases/${encodeURIComponent(m.alias.address)}`, { method: "PATCH", json: { enabled } });
 			forgetMessage(key);
 			await openMessage(st.rows.find((r) => keyOf(r) === st.sel) ?? row);
 		});

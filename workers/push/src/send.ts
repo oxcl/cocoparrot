@@ -15,8 +15,8 @@ export interface Phone {
 
 /** A phone with its person's Firebase key, if it is reached with that: `SELECT ${REACHABLE}`. */
 export type ReachablePhone = Phone & { sealed_key: string | null };
-export const REACHABLE = `p.id, p.session_id, p.push_transport, p.push_token, f.sealed_key FROM phones p
-	LEFT JOIN firebase f ON f.user_id = p.user_id AND p.push_transport = 'fcm'`;
+export const REACHABLE = `p.id, p.session_id, p.push_transport, p.push_token, f.sealed_key FROM push_phones p
+	LEFT JOIN push_firebase f ON f.user_id = p.user_id AND p.push_transport = 'fcm'`;
 
 export interface Registration {
 	transport: Transport;

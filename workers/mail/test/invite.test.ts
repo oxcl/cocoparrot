@@ -53,9 +53,9 @@ beforeEach(async () => {
 });
 afterEach(async () => {
 	vi.restoreAllMocks();
-	await env.DB.prepare("DELETE FROM people").run();
-	await env.DB.prepare("DELETE FROM messages").run();
-	await env.DB.prepare("DELETE FROM accounts").run();
+	await env.DB.prepare("DELETE FROM mail_people").run();
+	await env.DB.prepare("DELETE FROM mail_messages").run();
+	await env.DB.prepare("DELETE FROM mail_accounts").run();
 });
 
 async function call(path: string, { method = "GET", token = OWNER, body }: { method?: string; token?: string; body?: unknown } = {}) {
@@ -75,7 +75,7 @@ const respond = (account: number, id: string, response: unknown, token = OWNER) 
 const importIt = (account: number, id: string, token = OWNER) => call(`/api/messages/${account}/${encodeURIComponent(id)}/invite/import`, { method: "POST", token, body: {} });
 
 async function account(provider: string, email: string) {
-	const row = await env.DB.prepare("INSERT INTO accounts (email, provider, refresh_token_enc) VALUES (?, ?, ?) RETURNING id").bind(email, provider, await encryptString(env.TOKEN_ENC_KEY, "r")).first<{ id: number }>();
+	const row = await env.DB.prepare("INSERT INTO mail_accounts (email, provider, refresh_token_enc) VALUES (?, ?, ?) RETURNING id").bind(email, provider, await encryptString(env.TOKEN_ENC_KEY, "r")).first<{ id: number }>();
 	return row!.id;
 }
 
@@ -99,8 +99,8 @@ async function domain(raw: string, alias = "shop") {
 	const name = `${unique("d")}.test`;
 	const id = await account("domain", name);
 	const address = `${alias}@${name}`;
-	await env.DB.prepare("INSERT INTO aliases (account_id, address) VALUES (?, ?)").bind(id, address).run();
-	await env.DB.prepare("INSERT INTO messages (account_id, id, thread_id, internal_date, to_addr, labels, unread) VALUES (?, 'd1', 'd1', 1, ?, '[\"INBOX\"]', 0)").bind(id, address).run();
+	await env.DB.prepare("INSERT INTO mail_aliases (account_id, address) VALUES (?, ?)").bind(id, address).run();
+	await env.DB.prepare("INSERT INTO mail_messages (account_id, id, thread_id, internal_date, to_addr, labels, unread) VALUES (?, 'd1', 'd1', 1, ?, '[\"INBOX\"]', 0)").bind(id, address).run();
 	await env.IMAGES.put(`mail/${id}/d1.eml`, raw.replaceAll("$ME", address));
 	return { id, address };
 }
@@ -227,11 +227,11 @@ describe("the card", () => {
 		for (const o of [{ organizer: null }, { method: "CANCEL" }, { method: "PUBLISH" }] as IcsOptions[]) {
 			const id = await gmail([inline(ics(unique(), o))]);
 			expect((await read(id, "g1")).invite.canRespond, JSON.stringify(o)).toBe(false);
-			await env.DB.prepare("DELETE FROM accounts WHERE id=?").bind(id).run();
+			await env.DB.prepare("DELETE FROM mail_accounts WHERE id=?").bind(id).run();
 		}
 		const own = await gmail([inline(ics(unique(), { organizer: "me@gmail.com" }))]);
 		expect((await read(own, "g1")).invite).toMatchObject({ canRespond: false, events: [{ me: { email: "me@gmail.com" } }] });
-		await env.DB.prepare("DELETE FROM accounts WHERE id=?").bind(own).run();
+		await env.DB.prepare("DELETE FROM mail_accounts WHERE id=?").bind(own).run();
 		const two = ics("one").replace("END:VCALENDAR\r\n", ics("two").split("\r\n").slice(4).join("\r\n"));
 		const several = await gmail([inline(two)]);
 		expect((await read(several, "g1")).invite).toMatchObject({ canRespond: false, events: [{ uid: "one" }, { uid: "two" }] });
@@ -352,7 +352,7 @@ describe("respond", () => {
 		expect((await respond(d.id, "d1", "declined")).status).toBe(200);
 		expect(mails).toHaveLength(1);
 		expect(mails[0]).toMatchObject({ from: d.address, to: "boss@corp.test" });
-		const row = await env.DB.prepare("SELECT id, subject, to_addr, from_addr FROM messages WHERE account_id=? AND labels LIKE '%SENT%'").bind(d.id).first<{ id: string }>();
+		const row = await env.DB.prepare("SELECT id, subject, to_addr, from_addr FROM mail_messages WHERE account_id=? AND labels LIKE '%SENT%'").bind(d.id).first<{ id: string }>();
 		expect(row).toMatchObject({ subject: "Declined: Team dinner", from_addr: d.address, to_addr: "boss@corp.test" });
 		const stored = parseMessage(new Uint8Array(await (await env.IMAGES.get(`mail/${d.id}/${row!.id}.eml`))!.arrayBuffer()));
 		expect(parseIcs((stored.calendar as { text: string }).text).events[0].attendees).toMatchObject([{ email: d.address, status: "declined" }]);
@@ -412,7 +412,7 @@ describe("hostile files", () => {
 				expect(isPlainAddress(recipients[0].slice("To: ".length))).toBe(true);
 			} else expect(r.status).toBe(400);
 			sent = [];
-			await env.DB.prepare("DELETE FROM accounts WHERE id=?").bind(id).run();
+			await env.DB.prepare("DELETE FROM mail_accounts WHERE id=?").bind(id).run();
 		}
 		for (const bad of ["a@b.test, c@d.test", "a@b.test\r\nX: y", "<a@b.test>", "a@b.test\0", "", "@b.test", `${"a".repeat(65)}@b.test`, "a@b", " a@b.test"]) expect(isPlainAddress(bad), bad).toBe(false);
 		for (const good of ["a.b+c@d-e.test", "c_1g7kq@group.calendar.google.com", "o'neil@x.test"]) expect(isPlainAddress(good), good).toBe(true);
@@ -461,7 +461,7 @@ describe("import", () => {
 
 describe("permissions", () => {
 	const grant = (userId: number, scopes: string[], accounts: number[]) =>
-		env.DB.prepare("INSERT INTO people (auth_user_id, kind, scopes, accounts, perspective, created_at) VALUES (?, 'member', ?, ?, 'agent', 0) ON CONFLICT(auth_user_id) DO UPDATE SET scopes=excluded.scopes, accounts=excluded.accounts")
+		env.DB.prepare("INSERT INTO mail_people (auth_user_id, kind, scopes, accounts, perspective, created_at) VALUES (?, 'member', ?, ?, 'agent', 0) ON CONFLICT(auth_user_id) DO UPDATE SET scopes=excluded.scopes, accounts=excluded.accounts")
 			.bind(userId, JSON.stringify(scopes), JSON.stringify(accounts)).run();
 
 	it("respond needs send, import needs organize, both read and the account; the calendar is the caller's own", async () => {
@@ -505,7 +505,7 @@ async function proton(text: string) {
 	const { privateKey: key, publicKey } = await openpgp.generateKey({ userIDs: [{ email: "me@proton.test" }], format: "armored" });
 	const signer = await openpgp.readPrivateKey({ armoredKey: key });
 	const id = await account("proton", "me@proton.test");
-	await env.DB.prepare("UPDATE accounts SET proton_state=? WHERE id=?").bind(await encryptString(env.TOKEN_ENC_KEY, JSON.stringify({ uid: "u", at: "a", rt: "r", pass: "", keys: [key] })), id).run();
+	await env.DB.prepare("UPDATE mail_accounts SET proton_state=? WHERE id=?").bind(await encryptString(env.TOKEN_ENC_KEY, JSON.stringify({ uid: "u", at: "a", rt: "r", pass: "", keys: [key] })), id).run();
 	const encryptionKeys = await openpgp.readKey({ armoredKey: publicKey });
 	const body = await openpgp.encrypt({ message: await openpgp.createMessage({ text: "You are invited" }), encryptionKeys, format: "armored" });
 	const session = { data: crypto.getRandomValues(new Uint8Array(32)), algorithm: "aes256" as const };

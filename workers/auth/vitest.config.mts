@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 const jwk = (kid: string) => ({ ...generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" }), kid, alg: "EdDSA", use: "sig" });
 
 export default defineConfig(async () => {
-	const migrations = await readD1Migrations("./migrations");
+	const migrations = await readD1Migrations("../coco/migrations");
 	const active = jwk("test-active");
 	const previous = jwk("test-previous");
 	return {

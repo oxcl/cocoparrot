@@ -63,7 +63,7 @@ describe("people", () => {
 
 		expect((await v1(t, `/people/${c.data.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await v1(t, `/people/${c.data.id}`)).status).toBe(404);
-		const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE person_id = ?").bind(c.data.id).first<{ n: number }>();
+		const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM birthday_events WHERE person_id = ?").bind(c.data.id).first<{ n: number }>();
 		expect(left!.n).toBe(0);
 	});
 

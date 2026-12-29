@@ -9,11 +9,11 @@ export const iconButton = (name, label, attrs = {}, filled = false) => {
 	return h("button", { type: "button", class: "icon-btn", "aria-label": label, title: label, ...attrs }, svg);
 };
 export const spinner = (text) => h("div", { class: "empty", role: "status" }, h("span", { class: "spin" }), h("p", {}, text ?? "Loading…"));
-const brand = () => h("a", { class: "brand", href: "/" }, icon("mail"), "Coco Mail");
+const brand = () => h("a", { class: "brand", href: "./" }, icon("mail"), "Coco Mail");
 /** Nothing here, or it didn't load: a line of text and what can be done about it. */
 export const emptyState = (text, ...more) => h("div", { class: "empty" }, h("p", {}, text), ...more);
 /** Nothing left to do: the one place the parrot has. */
-export const allDone = (text) => h("div", { class: "empty" }, h("h2", {}, "All done"), h("p", {}, text), h("img", { class: "parrot", src: "/parrot.svg", alt: "", width: 220, height: 180 }));
+export const allDone = (text) => h("div", { class: "empty" }, h("h2", {}, "All done"), h("p", {}, text), h("img", { class: "parrot", src: "parrot.svg", alt: "", width: 220, height: 180 }));
 export const errorLine = (text) => h("p", { class: "error wrap", role: "alert" }, text);
 
 /** The parts that are drawn again and again. */

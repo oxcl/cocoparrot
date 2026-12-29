@@ -30,7 +30,7 @@ export const AHEAD = 10;
 export const RESEARCH_DAYS = 30;
 
 /** SQL: this row of `companies` was researched recently enough. */
-export const researchedSince = (at: number, companies = "companies"): string => `COALESCE(${companies}.researched_at > ${at - RESEARCH_DAYS * 86_400_000}, 0)`;
+export const researchedSince = (at: number, companies = "jobs_companies"): string => `COALESCE(${companies}.researched_at > ${at - RESEARCH_DAYS * 86_400_000}, 0)`;
 
 /** SQL: this row of `work` isn't over. The index of open work is only found by these very words. */
 export const OPEN = "status IN ('waiting', 'claimed', 'failed')";
@@ -40,16 +40,16 @@ const LISTED = "(SELECT value FROM json_each(?))";
 export function startWork(env: AppEnv, jobIds: string, at: number): D1PreparedStatement[] {
 	const ofJob = (kind: WorkKind, when = "1") =>
 		env.DB.prepare(
-			`INSERT INTO work (id, kind, job_id, status, created_at) SELECT ${NEW_ID}, '${kind}', jobs.id, 'waiting', ? FROM jobs
-			 WHERE jobs.id IN ${LISTED} AND jobs.status = '${STAGE[kind]}' AND ${when} ON CONFLICT DO NOTHING`,
+			`INSERT INTO jobs_work (id, kind, job_id, status, created_at) SELECT ${NEW_ID}, '${kind}', jobs_jobs.id, 'waiting', ? FROM jobs_jobs
+			 WHERE jobs_jobs.id IN ${LISTED} AND jobs_jobs.status = '${STAGE[kind]}' AND ${when} ON CONFLICT DO NOTHING`,
 		).bind(at, jobIds);
-	const companies = `SELECT company_id FROM jobs WHERE id IN ${LISTED} AND status = '${STAGE.research}'`;
+	const companies = `SELECT company_id FROM jobs_jobs WHERE id IN ${LISTED} AND status = '${STAGE.research}'`;
 	return [
-		ofJob("judge", `(jobs.verdict IS NULL OR ${NEEDS_DETAILS})`),
+		ofJob("judge", `(jobs_jobs.verdict IS NULL OR ${NEEDS_DETAILS})`),
 		ofJob("write"),
 		// Another job of the company may have left failed research behind: somebody wants it again now.
 		...restartWork(env, `kind = 'research' AND company_id IN (${companies})`, [jobIds], at),
-		env.DB.prepare(`INSERT INTO work (id, kind, company_id, status, created_at) SELECT ${NEW_ID}, 'research', company_id, 'waiting', ? FROM (${companies} GROUP BY company_id) WHERE 1 ON CONFLICT DO NOTHING`).bind(at, jobIds),
+		env.DB.prepare(`INSERT INTO jobs_work (id, kind, company_id, status, created_at) SELECT ${NEW_ID}, 'research', company_id, 'waiting', ? FROM (${companies} GROUP BY company_id) WHERE 1 ON CONFLICT DO NOTHING`).bind(at, jobIds),
 	];
 }
 
@@ -59,11 +59,11 @@ export function startWork(env: AppEnv, jobIds: string, at: number): D1PreparedSt
  */
 export const startNextRound = (env: AppEnv, which: string, binds: unknown[], at: number): D1PreparedStatement =>
 	env.DB.prepare(
-		`INSERT INTO work (id, kind, job_id, status, created_at) SELECT ${NEW_ID}, 'write', jobs.id, 'waiting', ? FROM jobs
-		 WHERE jobs.id IN (${which}) AND jobs.status = '${STAGE.write}'
-		   AND NOT EXISTS (SELECT 1 FROM items WHERE items.job_id = jobs.id AND items.type = 'answer' AND items.state = 'open')
-		   AND EXISTS (SELECT 1 FROM items WHERE items.job_id = jobs.id AND items.type = 'answer' AND items.state = 'done' AND items.ref_id IS NOT NULL
-		     AND items.closed_at >= COALESCE((SELECT MAX(claimed_at) FROM work w WHERE w.job_id = jobs.id AND w.kind = 'write' AND w.status = 'done'), 0))
+		`INSERT INTO jobs_work (id, kind, job_id, status, created_at) SELECT ${NEW_ID}, 'write', jobs_jobs.id, 'waiting', ? FROM jobs_jobs
+		 WHERE jobs_jobs.id IN (${which}) AND jobs_jobs.status = '${STAGE.write}'
+		   AND NOT EXISTS (SELECT 1 FROM jobs_items WHERE jobs_items.job_id = jobs_jobs.id AND jobs_items.type = 'answer' AND jobs_items.state = 'open')
+		   AND EXISTS (SELECT 1 FROM jobs_items WHERE jobs_items.job_id = jobs_jobs.id AND jobs_items.type = 'answer' AND jobs_items.state = 'done' AND jobs_items.ref_id IS NOT NULL
+		     AND jobs_items.closed_at >= COALESCE((SELECT MAX(claimed_at) FROM jobs_work w WHERE w.job_id = jobs_jobs.id AND w.kind = 'write' AND w.status = 'done'), 0))
 		 ON CONFLICT DO NOTHING`,
 	).bind(at, ...binds);
 
@@ -73,11 +73,11 @@ export const startNextRound = (env: AppEnv, which: string, binds: unknown[], at:
  * application, or whose application was sent.
  */
 export const rewriteApplications = (env: AppEnv, jobIds: string, at: number): D1PreparedStatement[] => [
-	env.DB.prepare(`UPDATE work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE ${OPEN} AND kind = 'write' AND status = 'claimed' AND job_id IN ${LISTED}`).bind(jobIds),
+	env.DB.prepare(`UPDATE jobs_work SET status = 'waiting', claim = NULL, expires_at = NULL WHERE ${OPEN} AND kind = 'write' AND status = 'claimed' AND job_id IN ${LISTED}`).bind(jobIds),
 	...restartWork(env, `kind = 'write' AND job_id IN ${LISTED}`, [jobIds], at),
 	env.DB.prepare(
-		`INSERT INTO work (id, kind, job_id, status, created_at) SELECT ${NEW_ID}, 'write', jobs.id, 'waiting', ? FROM jobs JOIN cvs ON cvs.job_id = jobs.id
-		 WHERE jobs.id IN ${LISTED} AND jobs.status IN ('preparing', 'ready') ON CONFLICT DO NOTHING`,
+		`INSERT INTO jobs_work (id, kind, job_id, status, created_at) SELECT ${NEW_ID}, 'write', jobs_jobs.id, 'waiting', ? FROM jobs_jobs JOIN jobs_cvs ON jobs_cvs.job_id = jobs_jobs.id
+		 WHERE jobs_jobs.id IN ${LISTED} AND jobs_jobs.status IN ('preparing', 'ready') ON CONFLICT DO NOTHING`,
 	).bind(at, jobIds),
 ];
 
@@ -85,12 +85,12 @@ export const rewriteApplications = (env: AppEnv, jobIds: string, at: number): D1
 export function cancelWork(env: AppEnv, jobIds: string, at: number): D1PreparedStatement[] {
 	return [
 		env.DB.prepare(
-			`UPDATE work SET status = 'cancelled', done_at = ? WHERE ${OPEN} AND job_id IN ${LISTED}
-			   AND (SELECT status FROM jobs WHERE id = work.job_id) <> CASE kind WHEN 'judge' THEN '${STAGE.judge}' WHEN 'message' THEN '${STAGE.message}' ELSE '${STAGE.write}' END`,
+			`UPDATE jobs_work SET status = 'cancelled', done_at = ? WHERE ${OPEN} AND job_id IN ${LISTED}
+			   AND (SELECT status FROM jobs_jobs WHERE id = jobs_work.job_id) <> CASE kind WHEN 'judge' THEN '${STAGE.judge}' WHEN 'message' THEN '${STAGE.message}' ELSE '${STAGE.write}' END`,
 		).bind(at, jobIds),
 		env.DB.prepare(
-			`UPDATE work SET status = 'cancelled', done_at = ? WHERE ${OPEN} AND company_id IN (SELECT company_id FROM jobs WHERE id IN ${LISTED})
-			   AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.company_id = work.company_id AND jobs.status = '${STAGE.research}')`,
+			`UPDATE jobs_work SET status = 'cancelled', done_at = ? WHERE ${OPEN} AND company_id IN (SELECT company_id FROM jobs_jobs WHERE id IN ${LISTED})
+			   AND NOT EXISTS (SELECT 1 FROM jobs_jobs WHERE jobs_jobs.company_id = jobs_work.company_id AND jobs_jobs.status = '${STAGE.research}')`,
 		).bind(at, jobIds),
 		closeFailed(env, at),
 	];
@@ -98,7 +98,7 @@ export function cancelWork(env: AppEnv, jobIds: string, at: number): D1PreparedS
 
 /** Starts failed work (`which` is SQL about `work`) over: it waits again, with all its attempts. */
 export const restartWork = (env: AppEnv, which: string, binds: unknown[], at: number): D1PreparedStatement[] => [
-	env.DB.prepare(`UPDATE work SET status = 'waiting', attempts = 0, last_problem = '' WHERE ${OPEN} AND status = 'failed' AND ${which}`).bind(...binds),
+	env.DB.prepare(`UPDATE jobs_work SET status = 'waiting', attempts = 0, last_problem = '' WHERE ${OPEN} AND status = 'failed' AND ${which}`).bind(...binds),
 	closeFailed(env, at),
 ];
 
@@ -124,9 +124,9 @@ export interface WorkRow {
 
 /** Every reader of work starts from this: the row with the names around it. */
 export const SELECT_WORK = `
-	SELECT work.id, work.kind, work.job_id, work.company_id, work.status, work.attempts, work.last_problem, work.agent_id, work.claim, work.expires_at, work.result, work.created_at,
-	       jobs.title AS job_title, jobs.url AS job_url, companies.name AS company, CASE work.agent_id WHEN '${COCO.id}' THEN '${COCO.name}' ELSE agents.name END AS agent
-	FROM work LEFT JOIN jobs ON jobs.id = work.job_id LEFT JOIN companies ON companies.id = COALESCE(work.company_id, jobs.company_id) LEFT JOIN agents ON agents.id = work.agent_id`;
+	SELECT jobs_work.id, jobs_work.kind, jobs_work.job_id, jobs_work.company_id, jobs_work.status, jobs_work.attempts, jobs_work.last_problem, jobs_work.agent_id, jobs_work.claim, jobs_work.expires_at, jobs_work.result, jobs_work.created_at,
+	       jobs_jobs.title AS job_title, jobs_jobs.url AS job_url, jobs_companies.name AS company, CASE jobs_work.agent_id WHEN '${COCO.id}' THEN '${COCO.name}' ELSE jobs_agents.name END AS agent
+	FROM jobs_work LEFT JOIN jobs_jobs ON jobs_jobs.id = jobs_work.job_id LEFT JOIN jobs_companies ON jobs_companies.id = COALESCE(jobs_work.company_id, jobs_jobs.company_id) LEFT JOIN jobs_agents ON jobs_agents.id = jobs_work.agent_id`;
 
 /** "Judge for Engineer, Acme". */
 export const workName = (w: WorkRow): string => `${WORK_NAMES[w.kind]} for ${w.job_id ? jobName({ title: w.job_title, company: w.company, url: w.job_url }) : w.company}`;
@@ -141,7 +141,7 @@ export async function endAttempt(env: AppEnv, actor: Actor, w: WorkRow, said: { 
 	const text = `${name} failed ${MAX_ATTEMPTS} times. ${said.problem}`;
 	await commitChange(env, actor, [
 		// The claim stays readable, so whoever held it can be told what became of it.
-		env.DB.prepare("UPDATE work SET status = ?, attempts = attempts + 1, last_problem = ?, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ?").bind(
+		env.DB.prepare("UPDATE jobs_work SET status = ?, attempts = attempts + 1, last_problem = ?, expires_at = NULL WHERE id = ? AND status = 'claimed' AND claim = ?").bind(
 			failed ? "failed" : "waiting",
 			said.problem,
 			w.id,
@@ -161,7 +161,7 @@ export async function endAttempt(env: AppEnv, actor: Actor, w: WorkRow, said: { 
 
 /** Ends the claims that ran out. Whoever reads work calls it first, and the cron does. */
 export async function expireClaims(env: AppEnv, at = now()): Promise<void> {
-	const { results } = await env.DB.prepare(`${SELECT_WORK} WHERE work.status = 'claimed' AND work.expires_at <= ? ORDER BY work.expires_at LIMIT 50`).bind(at).all<WorkRow>();
+	const { results } = await env.DB.prepare(`${SELECT_WORK} WHERE jobs_work.status = 'claimed' AND jobs_work.expires_at <= ? ORDER BY jobs_work.expires_at LIMIT 50`).bind(at).all<WorkRow>();
 	for (const w of results) {
 		const problem = `The claim of ${w.agent} ran out without a result.`;
 		await endAttempt(env, SYSTEM, w, { problem, summary: `${w.agent} claimed ${workName(w)} and didn't finish in time` }, at).catch((err) => {

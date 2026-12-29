@@ -114,7 +114,7 @@ fun App(vm: AppViewModel) {
         }
     }
     if (!vm.signedIn) {
-        NeedsServer(vm, vm.error)
+        NeedsServer(vm)
         return
     }
 

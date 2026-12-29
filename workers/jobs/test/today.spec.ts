@@ -13,7 +13,7 @@ const DAY = 86_400_000;
 const today = () => ok(t, "GET", "/today");
 const ids = (items: { id: string }[]) => items.map((i) => i.id);
 /** Starts with nothing to do, no application that could become ready. */
-const clear = () => env.DB.batch([env.DB.prepare("UPDATE jobs SET status = 'closed'"), env.DB.prepare("UPDATE items SET state = 'cancelled' WHERE state = 'open'")]);
+const clear = () => env.DB.batch([env.DB.prepare("UPDATE jobs_jobs SET status = 'closed'"), env.DB.prepare("UPDATE jobs_items SET state = 'cancelled' WHERE state = 'open'")]);
 
 beforeAll(() => ok(t, "PUT", "/profile/basics", { name: "Mika Beispiel" }));
 
@@ -101,7 +101,7 @@ describe("the list", () => {
 			await questions(3);
 			const sent = await job();
 			await ok(t, "POST", "/jobs/status", { ids: [sent.id], status: "submitted" });
-			await env.DB.prepare("INSERT INTO items (id, key, type, section, job_id, data, state, created_at) VALUES (?, ?, 'followup', 'todo', ?, '{}', 'open', ?)").bind(uuid(), uuid(), sent.id, Date.now()).run();
+			await env.DB.prepare("INSERT INTO jobs_items (id, key, type, section, job_id, data, state, created_at) VALUES (?, ?, 'followup', 'todo', ?, '{}', 'open', ?)").bind(uuid(), uuid(), sent.id, Date.now()).run();
 		};
 		await fill();
 		const short = await asked();
@@ -146,7 +146,7 @@ describe("actions", () => {
 		await a.complete({ cv: a.cv("x", "y"), drafts: [a.draft("x"), a.draft("y")], questions: [{ question: "Q1", why: "W" }, { question: "Q2", why: "W" }] });
 		const [x, y, q1, q2] = [await a.item("rewrite", "Draft x"), await a.item("rewrite", "Draft y"), await a.item("answer", "Q1"), await a.item("answer", "Q2")];
 		const twice = async (id: string, action: string, body: object, other: [string, object][]) => {
-			const count = async () => (await env.DB.prepare("SELECT (SELECT COUNT(*) FROM activity) + (SELECT COUNT(*) FROM material) AS n").first<number>("n"))!;
+			const count = async () => (await env.DB.prepare("SELECT (SELECT COUNT(*) FROM jobs_activity) + (SELECT COUNT(*) FROM jobs_material) AS n").first<number>("n"))!;
 			const both = await Promise.all([act(id, action, body), act(id, action, body)]);
 			const data = { ok: true, ...(action === "answer" && { entryId: null }) };
 			expect(both).toEqual([{ status: 200, data }, { status: 200, data }]);
@@ -259,8 +259,8 @@ describe("time", () => {
 			await phone();
 			const [regular, rare, revoked] = [await agent(), await agent(), await agent()];
 			const seen = Date.now() - 3 * DAY;
-			const opened = async (id: string, daysBefore: number) => env.DB.prepare("INSERT INTO runs (id, agent_id, key, purpose, opened_at) VALUES (?, ?, ?, 'p', ?)").bind(uuid(), id, uuid(), seen - daysBefore * DAY).run();
-			for (const { id } of [regular, rare, revoked]) await env.DB.prepare("UPDATE agents SET last_seen_at = ? WHERE id = ?").bind(seen, id).run();
+			const opened = async (id: string, daysBefore: number) => env.DB.prepare("INSERT INTO jobs_runs (id, agent_id, key, purpose, opened_at) VALUES (?, ?, ?, 'p', ?)").bind(uuid(), id, uuid(), seen - daysBefore * DAY).run();
+			for (const { id } of [regular, rare, revoked]) await env.DB.prepare("UPDATE jobs_agents SET last_seen_at = ? WHERE id = ?").bind(seen, id).run();
 			for (const day of [0, 1, 5]) {
 				await opened(regular.id, day);
 				await opened(revoked.id, day);
@@ -284,7 +284,7 @@ describe("time", () => {
 			await ok(regular.key, "GET", "/guide");
 			await runTasks(e);
 			expect((await today()).updates).toEqual([]);
-			await env.DB.prepare("UPDATE agents SET last_seen_at = ? WHERE id = ?").bind(seen, regular.id).run();
+			await env.DB.prepare("UPDATE jobs_agents SET last_seen_at = ? WHERE id = ?").bind(seen, regular.id).run();
 			await runTasks(e);
 			expect((await today()).updates).toMatchObject([{ type: "quiet" }]);
 		});

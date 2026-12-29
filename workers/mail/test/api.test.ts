@@ -24,11 +24,11 @@ async function call(path: string, init: RequestInit & { auth?: Record<string, st
 }
 
 async function account(email: string) {
-	const r = await env.DB.prepare("INSERT INTO accounts (email, refresh_token_enc) VALUES (?, '-') RETURNING id").bind(email).first<{ id: number }>();
+	const r = await env.DB.prepare("INSERT INTO mail_accounts (email, refresh_token_enc) VALUES (?, '-') RETURNING id").bind(email).first<{ id: number }>();
 	return r!.id;
 }
 async function message(accountId: number, id: string, internalDate: number, unread = 1) {
-	await env.DB.prepare("INSERT INTO messages (account_id, id, thread_id, internal_date, snippet, labels, unread) VALUES (?, ?, ?, ?, 's', '[\"INBOX\"]', ?)")
+	await env.DB.prepare("INSERT INTO mail_messages (account_id, id, thread_id, internal_date, snippet, labels, unread) VALUES (?, ?, ?, ?, 's', '[\"INBOX\"]', ?)")
 		.bind(accountId, id, id, internalDate, unread)
 		.run();
 }
@@ -82,7 +82,7 @@ describe("who may call", () => {
 		const robot = await call("/api/me", { auth: bearer(fakeApiKey(FAKE_USERS.robot)) });
 		expect(robot.data).toMatchObject({ kind: "key", name: "robot", scopes: [], accounts: [] });
 		expect((await call("/api/accounts", { auth: bearer(fakeApiKey(FAKE_USERS.robot)) })).status).toBe(403);
-		const row = await env.DB.prepare("SELECT kind, scopes FROM people WHERE auth_user_id = ?").bind(FAKE_USERS.robot).first();
+		const row = await env.DB.prepare("SELECT kind, scopes FROM mail_people WHERE auth_user_id = ?").bind(FAKE_USERS.robot).first();
 		expect(row).toEqual({ kind: "agent", scopes: "[]" });
 	});
 });

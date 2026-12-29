@@ -29,6 +29,6 @@ const TOLD_EVERY_MS = 2 * 60 * 60_000;
 /** The same for what there may be dozens of in an hour, new applications: the first of them says it for all. */
 export async function tellNowAndThen(env: AppEnv, notice: string, message: string): Promise<void> {
 	const at = now();
-	const { meta } = await env.DB.prepare("UPDATE settings SET told_at = ? WHERE COALESCE(told_at, 0) <= ?").bind(at, at - TOLD_EVERY_MS).run();
+	const { meta } = await env.DB.prepare("UPDATE jobs_settings SET told_at = ? WHERE COALESCE(told_at, 0) <= ?").bind(at, at - TOLD_EVERY_MS).run();
 	if (meta.changes) await tell(env, notice, message);
 }

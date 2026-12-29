@@ -78,7 +78,7 @@ class JobsApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
-    CloudSync.init(this, account, APP_ID).check()
+    CloudSync.init(this, account).check()
     CocoNotifier.install(
       this,
       ItemApp(

@@ -1,5 +1,5 @@
 // The web app: what is shown (view, day, search), loading it, the frame around the views and the keyboard.
-import { epochToZoned, wallText, wallMinutes } from "/lib/calendar.js";
+import { epochToZoned, wallText, wallMinutes } from "../lib/calendar.js";
 import { addMonths, dayNumber, greg, isoOf, monthGrid, spanText, weekStartOf, WEEK_STARTS } from "./dates.js";
 import { openEditor, saveEvent } from "./editor.js";
 import { openConverter, openImport, openSettings } from "./panels.js";

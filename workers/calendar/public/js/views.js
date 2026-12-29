@@ -1,5 +1,5 @@
 // Month, week, day and agenda. `app` is main.js's state and actions; events are the ones `occurrence` made.
-import { epochToZoned, fromDayNumber, monthName, wallMinutes, weekday } from "/lib/calendar.js";
+import { epochToZoned, fromDayNumber, monthName, wallMinutes, weekday } from "../lib/calendar.js";
 import { bothDates, greg, shamsi, WEEKDAYS } from "./dates.js";
 import { h } from "./util.js";
 

@@ -14,9 +14,9 @@ export type LoginResult =
 interface Pending { email: string; password: string; hv?: string; session?: { uid: string; at: string; rt: string } }
 
 const savePending = async (env: Env, id: string, p: Pending) =>
-  env.DB.prepare("INSERT OR REPLACE INTO proton_pending (id, payload_enc) VALUES (?,?)").bind(id, await encryptString(env.TOKEN_ENC_KEY, JSON.stringify(p))).run();
+  env.DB.prepare("INSERT OR REPLACE INTO mail_proton_pending (id, payload_enc) VALUES (?,?)").bind(id, await encryptString(env.TOKEN_ENC_KEY, JSON.stringify(p))).run();
 const loadPending = async (env: Env, id: string): Promise<Pending | null> => {
-  const r = await env.DB.prepare("SELECT payload_enc FROM proton_pending WHERE id=? AND created_at>unixepoch()-3600").bind(id).first<{ payload_enc: string }>();
+  const r = await env.DB.prepare("SELECT payload_enc FROM mail_proton_pending WHERE id=? AND created_at>unixepoch()-3600").bind(id).first<{ payload_enc: string }>();
   return r ? JSON.parse(await decryptString(env.TOKEN_ENC_KEY, r.payload_enc)) : null;
 };
 export const pendingEmail = async (env: Env, id: string) => (await loadPending(env, id))?.email;
@@ -55,10 +55,10 @@ async function finish(env: Env, email: string, password: string, s: { uid: strin
   const { pass, keys } = await unlockAll(password, users.User.Keys, salts.KeySalts, addresses.flatMap((a) => a.Keys ?? []));
   const stateEnc = await encryptString(env.TOKEN_ENC_KEY, JSON.stringify({ uid: s.uid, at: s.at, rt: s.rt, pass, keys, born: Date.now(), n: 0 }));
   await env.DB.prepare(
-    `INSERT INTO accounts (email, refresh_token_enc, scopes, provider, proton_state, event_id) VALUES (?,?,?,'proton',?,NULL)
+    `INSERT INTO mail_accounts (email, refresh_token_enc, scopes, provider, proton_state, event_id) VALUES (?,?,?,'proton',?,NULL)
      ON CONFLICT(email) DO UPDATE SET proton_state=excluded.proton_state, event_id=NULL, status='ok', last_error=NULL, provider='proton'`,
   ).bind(addrEmail, "-", "proton", stateEnc).run();
-  const acc = await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(addrEmail).first<{ id: number }>();
+  const acc = await env.DB.prepare("SELECT id FROM mail_accounts WHERE email=?").bind(addrEmail).first<{ id: number }>();
   ctx.waitUntil(after(acc!.id).catch((e) => console.error("post-connect setup failed (proton)", e)));
   return { status: "ok", accountId: acc!.id, email: addrEmail };
 }
@@ -68,7 +68,7 @@ export async function protonLogin(
   b: { email?: string; password?: string; id?: string; code?: string },
   after: (id: number) => Promise<void>,
 ): Promise<LoginResult> {
-  await env.DB.prepare("DELETE FROM proton_pending WHERE created_at<unixepoch()-3600").run();
+  await env.DB.prepare("DELETE FROM mail_proton_pending WHERE created_at<unixepoch()-3600").run();
   let p: Pending | null;
   if (b.id) {
     p = await loadPending(env, b.id);
@@ -83,7 +83,7 @@ export async function protonLogin(
   if (b.id && b.code && p.session) {
     const r = await pmRaw("/auth/v4/2fa", { json: { TwoFactorCode: b.code.replace(/\s+/g, "") }, uid: p.session.uid, at: p.session.at });
     if (r.body.Code !== 1000) return { status: "error", message: r.body.Code === 8002 ? "That 2FA code was not accepted. Try the next one." : friendly(r.body.Code, r.body.Error) };
-    await env.DB.prepare("DELETE FROM proton_pending WHERE id=?").bind(b.id).run();
+    await env.DB.prepare("DELETE FROM mail_proton_pending WHERE id=?").bind(b.id).run();
     return finish(env, p.email, p.password, p.session, ctx, after);
   }
   if (b.id && p.session) return { status: "2fa", id: b.id };
@@ -99,6 +99,6 @@ export async function protonLogin(
     await savePending(env, id, { ...p, session: s });
     return { status: "2fa", id };
   }
-  if (b.id) await env.DB.prepare("DELETE FROM proton_pending WHERE id=?").bind(b.id).run();
+  if (b.id) await env.DB.prepare("DELETE FROM mail_proton_pending WHERE id=?").bind(b.id).run();
   return finish(env, p.email, p.password, s, ctx, after);
 }

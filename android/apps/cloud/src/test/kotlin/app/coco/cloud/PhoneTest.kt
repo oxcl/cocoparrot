@@ -19,7 +19,6 @@ import app.coco.cloud.alarm.RingProvider
 import app.coco.cloud.cloudflare.CloudReturnActivity
 import app.coco.cloud.cloudflare.ShadowSigners
 import app.coco.core.cloud.CocoCloud
-import app.coco.core.cloud.NotLetInException
 import app.coco.core.handover.AppLink
 import app.coco.core.push.CocoPush
 import app.coco.core.push.UnifiedPush
@@ -68,9 +67,9 @@ class PhoneTest {
   @Test fun itOffersTheOneSignIn_andAnAppThatAsksComesFirst() {
     compose.onNodeWithText("Sign in with Cloudflare").performScrollTo().assertIsDisplayed()
     compose.runOnUiThread { app.cloudflare.ask(app.packageName) }
-    compose.onNodeWithText("A server for Coco Cloud").assertIsDisplayed()
+    compose.onNodeWithText("A server for your Coco apps").assertIsDisplayed()
     compose.onNodeWithText("Not now").performScrollTo().performClick()
-    compose.onNodeWithText("A server for Coco Cloud").assertDoesNotExist()
+    compose.onNodeWithText("A server for your Coco apps").assertDoesNotExist()
   }
 
   /** The way every other app's reminders go: found by its action. Robolectric doesn't say who asks, so nothing is taken. */
@@ -90,13 +89,10 @@ class PhoneTest {
     own.signingInfo = Shadow.newInstanceOf(SigningInfo::class.java).also { Shadow.extract<ShadowSigningInfo>(it).setSignatures(arrayOf(Signature("aa"))) }
     val cloudApp = CocoCloud(app)
     assertTrue(cloudApp.isHere())
-    val asked = GlobalScope.async(Dispatchers.IO) { cloudApp.ask() }
+    val asked = GlobalScope.async(Dispatchers.IO) { cloudApp.ask("birthday") }
     compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idle(); asked.isCompleted }
     assertNull(runBlocking { asked.await() })
     assertNull(app.cloudflare.state.value.asking)
-    val token = GlobalScope.async(Dispatchers.IO) { runCatching { cloudApp.token() } }
-    compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idle(); token.isCompleted }
-    assertTrue(runBlocking { token.await() }.exceptionOrNull() is NotLetInException)
   }
 
   @Test fun thePageAfterSigningInAtCloudflare_opensThisApp() {

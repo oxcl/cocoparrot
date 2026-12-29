@@ -10,7 +10,7 @@ import { defineConfig } from "vitest/config";
 const testDir = fileURLToPath(new URL("./test", import.meta.url));
 
 export default defineConfig(async () => {
-	const migrations = await readD1Migrations("./migrations");
+	const migrations = await readD1Migrations("../coco/migrations");
 	return {
 		plugins: [
 			cloudflareTest({

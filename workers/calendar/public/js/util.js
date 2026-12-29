@@ -8,14 +8,14 @@ export const field = (label, control) => h("label", { class: "field" }, h("span"
 
 /** A call of /api/v1 with the sign-in cookies. A 401 is tried once more: a parallel request may just have renewed them. */
 export async function api(path, method = "GET", body, again = true) {
-	const res = await fetch(`/api/v1${path}`, {
+	const res = await fetch(`api/v1${path}`, {
 		method,
 		headers: body === undefined ? {} : { "content-type": "application/json" },
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
 	if (res.status === 401) {
 		if (again) return api(path, method, body, false);
-		location.href = "/login";
+		location.href = "login";
 	}
 	const data = await res.json().catch(() => ({}));
 	if (!res.ok) throw new Error(data.message || data.error || `The server said ${res.status}`);

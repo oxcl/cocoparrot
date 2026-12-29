@@ -25,6 +25,10 @@ export class AiService extends WorkerEntrypoint<TranslateEnv & VoiceEnv & Search
 		return this.finish(() => step(this.env, req));
 	}
 
+	async writes(): Promise<boolean> {
+		return providerOf(this.env) !== null;
+	}
+
 	async hears(): Promise<boolean> {
 		return voiceOf(this.env) !== "off";
 	}

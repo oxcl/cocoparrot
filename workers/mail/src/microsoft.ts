@@ -75,7 +75,7 @@ export async function msAccessToken(env: Env, id: number): Promise<string> {
   if (hit && hit.exp > Date.now() + 60_000) return hit.token;
   const shared = await cachedToken(env, id);
   if (shared) { cache.set(id, shared); return shared.token; }
-  const row = await env.DB.prepare("SELECT refresh_token_enc FROM accounts WHERE id=?").bind(id).first<{ refresh_token_enc: string }>();
+  const row = await env.DB.prepare("SELECT refresh_token_enc FROM mail_accounts WHERE id=?").bind(id).first<{ refresh_token_enc: string }>();
   if (!row) throw new Error("unknown account");
   let j;
   try {
@@ -86,7 +86,7 @@ export async function msAccessToken(env: Env, id: number): Promise<string> {
     throw e;
   }
   if (j.refresh_token) // persist the rotated token BEFORE using the access token
-    await env.DB.prepare("UPDATE accounts SET refresh_token_enc=?, status='ok', last_error=NULL WHERE id=?").bind(await encryptString(env.TOKEN_ENC_KEY, j.refresh_token), id).run();
+    await env.DB.prepare("UPDATE mail_accounts SET refresh_token_enc=?, status='ok', last_error=NULL WHERE id=?").bind(await encryptString(env.TOKEN_ENC_KEY, j.refresh_token), id).run();
   const exp = Date.now() + j.expires_in * 1000;
   cache.set(id, { token: j.access_token, exp });
   await storeToken(env, id, j.access_token, exp).catch(() => {});
@@ -135,13 +135,13 @@ export function toRow(accountId: number, m: GMsg, folderMap: Record<string, stri
 const SELECT = "id,conversationId,subject,bodyPreview,isRead,isDraft,receivedDateTime,createdDateTime,parentFolderId,flag,from,toRecipients,internetMessageId";
 
 async function folderMap(env: Env, id: number): Promise<Record<string, string>> {
-  const row = await env.DB.prepare("SELECT folder_map FROM accounts WHERE id=?").bind(id).first<{ folder_map: string | null }>();
+  const row = await env.DB.prepare("SELECT folder_map FROM mail_accounts WHERE id=?").bind(id).first<{ folder_map: string | null }>();
   if (row?.folder_map) return JSON.parse(row.folder_map);
   const map: Record<string, string> = {};
   await Promise.all(Object.entries(WELL_KNOWN).map(async ([wk, label]) => {
     try { map[(await graph<{ id: string }>(env, id, `/me/mailFolders/${wk}?$select=id`)).id] = label; } catch (e: any) { if (e.status !== 404) throw e; }
   }));
-  await env.DB.prepare("UPDATE accounts SET folder_map=? WHERE id=?").bind(JSON.stringify(map), id).run();
+  await env.DB.prepare("UPDATE mail_accounts SET folder_map=? WHERE id=?").bind(JSON.stringify(map), id).run();
   return map;
 }
 
@@ -152,7 +152,7 @@ export async function msFetchOne(env: Env, id: number, msgId: string): Promise<b
     await upsertRows(env, [toRow(id, m, await folderMap(env, id))]);
     return true;
   } catch (e: any) {
-    if (e.status === 404) { await env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(id, msgId).run(); return false; }
+    if (e.status === 404) { await env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id=?").bind(id, msgId).run(); return false; }
     throw e;
   }
 }
@@ -173,7 +173,7 @@ export async function msSync(env: Env, id: number, perFolder = 15): Promise<{ ch
     if (page.value.length === perFolder) {
       const oldest = Math.min(...rows.map((r) => r.internal_date));
       const keep = new Set(rows.map((r) => r.id));
-      const { results } = await env.DB.prepare("SELECT id FROM messages WHERE account_id=? AND labels LIKE ? AND internal_date>=?")
+      const { results } = await env.DB.prepare("SELECT id FROM mail_messages WHERE account_id=? AND labels LIKE ? AND internal_date>=?")
         .bind(id, `%"${label}"%`, oldest).all<{ id: string }>();
       for (const r of results) if (!keep.has(r.id)) { await msFetchOne(env, id, r.id); deleted++; }
     }
@@ -307,12 +307,12 @@ export async function msAttachment(env: Env, id: number, msgId: string, attId: s
 const MAX_MINUTES = 4200; // Outlook message subscriptions live at most 4230 minutes (~3 days)
 
 export async function msWatch(env: Env, id: number) {
-  const row = await env.DB.prepare("SELECT subscription_id, client_state FROM accounts WHERE id=?").bind(id).first<{ subscription_id: string | null; client_state: string | null }>();
+  const row = await env.DB.prepare("SELECT subscription_id, client_state FROM mail_accounts WHERE id=?").bind(id).first<{ subscription_id: string | null; client_state: string | null }>();
   const expiration = new Date(Date.now() + MAX_MINUTES * 60_000);
   if (row?.subscription_id) {
     try {
       const s = await graph<{ expirationDateTime: string }>(env, id, `/subscriptions/${row.subscription_id}`, { method: "PATCH", json: { expirationDateTime: expiration.toISOString() } });
-      await env.DB.prepare("UPDATE accounts SET watch_expiration=? WHERE id=?").bind(Date.parse(s.expirationDateTime), id).run();
+      await env.DB.prepare("UPDATE mail_accounts SET watch_expiration=? WHERE id=?").bind(Date.parse(s.expirationDateTime), id).run();
       return { renewed: row.subscription_id };
     } catch (e: any) { if (e.status !== 404) throw e; } // expired and gone: create a fresh one below
   }
@@ -321,12 +321,12 @@ export async function msWatch(env: Env, id: number) {
     method: "POST",
     json: { changeType: "created,updated,deleted", notificationUrl: `${env.BASE_URL}/ms/notify`, resource: "me/messages", expirationDateTime: expiration.toISOString(), clientState },
   });
-  await env.DB.prepare("UPDATE accounts SET subscription_id=?, client_state=?, watch_expiration=? WHERE id=?").bind(s.id, clientState, Date.parse(s.expirationDateTime), id).run();
+  await env.DB.prepare("UPDATE mail_accounts SET subscription_id=?, client_state=?, watch_expiration=? WHERE id=?").bind(s.id, clientState, Date.parse(s.expirationDateTime), id).run();
   return { subscribed: s.id };
 }
 
 export async function msStop(env: Env, id: number) {
-  const row = await env.DB.prepare("SELECT subscription_id FROM accounts WHERE id=?").bind(id).first<{ subscription_id: string | null }>();
+  const row = await env.DB.prepare("SELECT subscription_id FROM mail_accounts WHERE id=?").bind(id).first<{ subscription_id: string | null }>();
   if (row?.subscription_id) await graph(env, id, `/subscriptions/${row.subscription_id}`, { method: "DELETE" });
 }
 

@@ -253,7 +253,7 @@ describe("the cron", () => {
 	// It does everybody's work: that of the users of other tests waits.
 	beforeEach(async () => {
 		const later = Date.now() + DAY;
-		await appEnv.DB.batch(["UPDATE settings SET accounts_due = ?", "UPDATE accounts SET due = ?", "UPDATE sources SET due = ?"].map((sql) => appEnv.DB.prepare(sql).bind(later)));
+		await appEnv.DB.batch(["UPDATE calendar_settings SET accounts_due = ?", "UPDATE calendar_accounts SET due = ?", "UPDATE calendar_sources SET due = ?"].map((sql) => appEnv.DB.prepare(sql).bind(later)));
 	});
 
 	it("is bounded per run, gets to everything in time, and a failing account doesn't hold up the others", async () => {
@@ -277,7 +277,7 @@ describe("the cron", () => {
 		expect(runs).toBeGreaterThan(1);
 		const got = await t.all();
 		expect(titles(got.events)).toHaveLength(20);
-		const failing = await appEnv.DB.prepare("SELECT failures, due FROM accounts WHERE user_id = ? AND account_id = 3").bind(t.user).first<{ failures: number; due: number }>();
+		const failing = await appEnv.DB.prepare("SELECT failures, due FROM calendar_accounts WHERE user_id = ? AND account_id = 3").bind(t.user).first<{ failures: number; due: number }>();
 		expect(failing!.failures).toBe(1);
 		expect(failing!.due).toBeGreaterThan(Date.now());
 	});
@@ -289,7 +289,7 @@ describe("the cron", () => {
 		const read = async () => (await env.MAIL.takeCalls(t.user)).filter((c) => c.path.includes("/events?")).map((c) => (decodeURIComponent(c.path).includes(holidays) ? `holidays${c.path.includes("syncToken") ? " by token" : ""}` : "main"));
 		/** As if everything had happened that much earlier. */
 		const later = (ms: number) =>
-			appEnv.DB.prepare("UPDATE sources SET due = due - ?2, read_at = read_at - ?2, full_at = full_at - ?2 WHERE user_id = ?1").bind(t.user, ms).run();
+			appEnv.DB.prepare("UPDATE calendar_sources SET due = due - ?2, read_at = read_at - ?2, full_at = full_at - ?2 WHERE user_id = ?1").bind(t.user, ms).run();
 		await t.refresh();
 		// What one request can't do, the next runs do.
 		await runCron(appEnv);

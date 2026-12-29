@@ -1,5 +1,7 @@
 {
 	"$schema": "../../node_modules/wrangler/config-schema.json",
+	// Only a part of the one server now (workers/coco), and here for its tests: with no account it can never be deployed over a live one.
+	"account_id": "00000000000000000000000000000000",
 	"name": "coco-ai",
 	// What the apps set (their mark, the AI choice) stays (docs/OPEN.md §2).
 	"keep_vars": true,
@@ -14,7 +16,7 @@
 			"binding": "DB",
 			"database_name": "coco-ai",
 			"database_id": "3d17422a-564b-4c03-8f0b-b09a540c9807",
-			"migrations_dir": "migrations",
+			"migrations_dir": "../coco/migrations",
 		},
 	],
 	// Workers AI: used when nothing else is set (src/llm.ts, providerOf).

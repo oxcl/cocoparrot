@@ -24,7 +24,7 @@ const PHONE = /^\d+$/;
 
 /** 1 when message `m` is unread for the caller (an incoming message newer than their read mark of its conversation). */
 export const unreadExpr = (p: Principal) =>
-	`(m.type = 1 AND m.date > COALESCE((SELECT cs.read_until FROM conv_state cs WHERE cs.user_id = ${Number(p.user.id)}
+	`(m.type = 1 AND m.date > COALESCE((SELECT cs.read_until FROM messenger_conv_state cs WHERE cs.user_id = ${Number(p.user.id)}
 	   AND cs.line_id = m.line_id AND cs.address_key = m.address_key), ${Number(p.user.feedSince)}))`;
 
 /**
@@ -146,7 +146,7 @@ async function searchPages(c: Context<Env>, queries: CocoQuery[], { cursor, limi
 		}
 		return env.DB.prepare(
 			`SELECT m.device_id, m.local_id, m.line_id, m.address, m.address_key, m.sender, m.body, m.type, m.date, ${unreadExpr(p)} AS unread
-			 FROM messages m WHERE ${cond}
+			 FROM messenger_messages m WHERE ${cond}
 			 ORDER BY m.date DESC, m.device_id DESC, m.local_id DESC LIMIT ?`,
 		).bind(...binds, limit + 1);
 	});
@@ -180,7 +180,7 @@ async function readAround(item: CocoItem, { c, tz }: { c: Context<Env>; tz: stri
 	// Messages of the same instant are ordered like search results: by device and local id.
 	const side = (cmp: "<" | ">", order: "ASC" | "DESC") =>
 		c.env.DB.prepare(
-			`SELECT m.body, m.sender, m.type, m.date FROM messages m WHERE m.line_id = ? AND m.address_key = ? AND m.deleted = 0 AND m.spam = 0
+			`SELECT m.body, m.sender, m.type, m.date FROM messenger_messages m WHERE m.line_id = ? AND m.address_key = ? AND m.deleted = 0 AND m.spam = 0
 			 AND (m.date, m.device_id, m.local_id) ${cmp} (?, ?, ?)
 			 ORDER BY m.date ${order}, m.device_id ${order}, m.local_id ${order} LIMIT ?`,
 		).bind(lineId, key, item.date, item.data.deviceId, item.data.localId, AROUND);

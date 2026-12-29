@@ -25,10 +25,10 @@ export interface Document {
 /** Deleting leaves the file in R2, so that undo has something to bring back. */
 export const documentTarget: Target = {
 	type: "document",
-	table: "documents",
+	table: "jobs_documents",
 	fields: { name: plain("name"), deleted },
 	stamped: false,
-	mayRestore: parentIsThere("documents"),
+	mayRestore: parentIsThere("jobs_documents"),
 };
 
 interface DocumentRow {
@@ -44,14 +44,14 @@ const COLUMNS = "id, entry_id, name, mime, size, r2_key, created_at";
 const toDocument = (r: DocumentRow): Document => ({ id: r.id, entryId: r.entry_id, name: r.name, mime: r.mime, size: r.size, createdAt: r.created_at });
 
 export async function listDocuments(env: AppEnv, entryId: string): Promise<Document[]> {
-	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM documents WHERE entry_id = ? AND ${partExists("documents")} ORDER BY created_at, id`)
+	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_documents WHERE entry_id = ? AND ${partExists("jobs_documents")} ORDER BY created_at, id`)
 		.bind(entryId)
 		.all<DocumentRow>();
 	return results.map(toDocument);
 }
 
 const find = (env: AppEnv, id: string) =>
-	env.DB.prepare(`SELECT ${COLUMNS} FROM documents WHERE id = ? AND ${partExists("documents")}`).bind(id).first<DocumentRow>();
+	env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_documents WHERE id = ? AND ${partExists("jobs_documents")}`).bind(id).first<DocumentRow>();
 
 async function getRow(env: AppEnv, id: string): Promise<DocumentRow> {
 	const row = await find(env, id);
@@ -83,7 +83,7 @@ export async function addDocument(
 	const entry = await getEntry(env, caller, entryId);
 	return once(
 		() =>
-			usedId(env, "documents", id, async () => {
+			usedId(env, "jobs_documents", id, async () => {
 				const row = await find(env, id);
 				return row && toDocument(row);
 			}),
@@ -95,7 +95,7 @@ export async function addDocument(
 			await files.put(key, bytes, { httpMetadata: { contentType: mime } });
 			const row = { id, entry_id: entry.id, name, mime, size: bytes.byteLength, r2_key: key, created_at: at };
 			try {
-				await add(env, caller, documentTarget, id, insert(env, "documents", row, entryExists(), entry.id), { name }, { summary: `Added the document ${name} to ${entryTitle(entry.type, entry.data)}` });
+				await add(env, caller, documentTarget, id, insert(env, "jobs_documents", row, entryExists(), entry.id), { name }, { summary: `Added the document ${name} to ${entryTitle(entry.type, entry.data)}` });
 			} catch (err) {
 				await files.delete(key);
 				throw err;

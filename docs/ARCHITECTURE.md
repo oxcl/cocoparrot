@@ -9,7 +9,7 @@ Read it before changing anything that crosses a folder boundary.
 ```
 .
 ├── android/                 ONE Gradle build for every Android app
-│   ├── build-logic/         convention plugins (coco.android.application / library / compose, coco.server)
+│   ├── build-logic/         convention plugins (coco.android.application / library / compose)
 │   ├── gradle/libs.versions.toml   the only version catalog
 │   ├── core/
 │   │   ├── common/          storage (KeyValueStore), time formatting, crash reporter, OTP-code detection, text helpers
@@ -223,8 +223,8 @@ and how to add another LLM feature: [`docs/ai/API.md`](ai/API.md).
 Module guide, build commands and "add an app" steps: [`android/README.md`](../android/README.md).
 
 - Toolchain: AGP 9.5 (built-in Kotlin), Kotlin 2.5, Gradle 9.9, compile/target SDK 37 (37.2), JDK 21 (bytecode 17).
-  The convention plugins are `coco.android.application`, `coco.android.library`, `coco.android.compose` and
-  `coco.server`.
+  The convention plugins are `coco.android.application`, `coco.android.library` and
+  `coco.android.compose`.
 - Notifications: `core:push` holds no Google code. Each way of delivering is a `PushTransport` in its own module
   (`core:push-fcm`, `core:push-socket`, `core:push-unified`, docs/SHARED.md §5). The apps with push ask at first start how notifications should arrive, unless Coco Cloud receives already; Birthday and Coco Dialer have no push and don't ask. Only Coco Cloud can use Google push, in its `full` build. Work that follows a notification (its
   translation) is `PushFollowUp`: it never holds up the next message.

@@ -21,7 +21,7 @@ const drafted = (id: string, over: object = {}) => ({ id, text: `Hi ${id.slice(0
 
 describe("messages", () => {
 	beforeEach(async () => {
-		await env.DB.prepare("UPDATE work SET status = 'cancelled' WHERE status IN ('waiting', 'claimed')").run();
+		await env.DB.prepare("UPDATE jobs_work SET status = 'cancelled' WHERE status IN ('waiting', 'claimed')").run();
 	});
 
 	it("are drafted for everybody at once, first of all work, then said by the owner and sent", async () => {

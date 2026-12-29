@@ -20,7 +20,7 @@ async function there(method: string, path: string, body?: unknown, headers: Reco
 const read = async (path: string) => (await there("GET", `/api${path}`)).json<any>();
 
 beforeEach(async () => {
-	for (const table of ["work", "items", "cvs", "names", "notes"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
+	for (const table of ["jobs_work", "jobs_items", "jobs_cvs", "jobs_names", "jobs_notes"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
 	await ok(signIn(), "PUT", "/profile/basics", { name: "Mika Beispiel" });
 });
 
@@ -54,7 +54,7 @@ describe("a server without files", () => {
 	it("a finished application says why it has no PDF, once, can be sent all the same, and gets one when files are turned on", async () => {
 		const a = await application();
 		await a.complete({ cv: a.cv() });
-		await env.DB.prepare("UPDATE cvs SET pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_as_of = NULL").run();
+		await env.DB.prepare("UPDATE jobs_cvs SET pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_as_of = NULL").run();
 		await runTasks(without);
 		expect(await read(`/jobs/${a.job.id}`)).toMatchObject({ status: "preparing", nextStep: `Its CV can't be made. ${NO_FILES}.`, cv: { pdf: null } });
 		await runTasks(without);
@@ -63,7 +63,7 @@ describe("a server without files", () => {
 
 		const b = await application();
 		await b.complete({ cv: b.cv() });
-		await env.DB.prepare("UPDATE cvs SET pdf_as_of = NULL WHERE job_id = ?").bind(b.job.id).run();
+		await env.DB.prepare("UPDATE jobs_cvs SET pdf_as_of = NULL WHERE job_id = ?").bind(b.job.id).run();
 		expect((await there("POST", "/api/jobs/status", { ids: [b.job.id], status: "submitted" })).status).toBe(200);
 	});
 });
@@ -73,8 +73,8 @@ describe("on the Free plan with files", () => {
 		const a = await application();
 		await a.complete({ cv: a.cv() });
 		// As a worker leaves it that was ended while drawing.
-		await env.DB.prepare("UPDATE jobs SET status = 'preparing' WHERE id = ?").bind(a.job.id).run();
-		await env.DB.prepare("UPDATE cvs SET pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_as_of = NULL, pdf_problem = ?").bind(UNFINISHED).run();
+		await env.DB.prepare("UPDATE jobs_jobs SET status = 'preparing' WHERE id = ?").bind(a.job.id).run();
+		await env.DB.prepare("UPDATE jobs_cvs SET pdf_key = NULL, pdf_hash = NULL, pdf_size = NULL, pdf_as_of = NULL, pdf_problem = ?").bind(UNFINISHED).run();
 		await job();
 		expect(await a.get()).toMatchObject({ status: "preparing", nextStep: expect.stringContaining("Workers Paid") });
 		await runTasks(env as unknown as AppEnv);
@@ -88,11 +88,11 @@ describe("texts of ads from before migration 0014", () => {
 		const hashes = await Promise.all(texts.map((t) => sha256Hex(t)));
 		await Promise.all(texts.map((t, i) => env.FILES.put(`postings/${hashes[i]}`, t)));
 		const [a, b] = [await job(), await job()];
-		await env.DB.batch([a, b].map((j, i) => env.DB.prepare("UPDATE jobs SET posting_hash = ? WHERE id = ?").bind(hashes[i], j.id)));
-		await env.DB.prepare("INSERT INTO postings (hash) VALUES (?)").bind(hashes[1]).run();
+		await env.DB.batch([a, b].map((j, i) => env.DB.prepare("UPDATE jobs_jobs SET posting_hash = ? WHERE id = ?").bind(hashes[i], j.id)));
+		await env.DB.prepare("INSERT INTO jobs_postings (hash) VALUES (?)").bind(hashes[1]).run();
 		expect((await ok(signIn(), "GET", `/jobs/${a.id}`)).posting).toBe(texts[0]);
 		await runTasks(env as unknown as AppEnv);
-		const { results } = await env.DB.prepare("SELECT text FROM postings WHERE hash IN (?, ?) ORDER BY text DESC").bind(...hashes).all<{ text: string }>();
+		const { results } = await env.DB.prepare("SELECT text FROM jobs_postings WHERE hash IN (?, ?) ORDER BY text DESC").bind(...hashes).all<{ text: string }>();
 		expect(results.map((r) => r.text)).toEqual(texts);
 	});
 });

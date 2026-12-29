@@ -19,15 +19,15 @@ const coco = async () => (await ok(t, "GET", "/today")).coco;
 
 beforeEach(async () => {
 	await ai("/reset", {});
-	for (const table of ["work", "items", "cvs", "names", "notes"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
-	await env.DB.prepare("UPDATE settings SET coco_works = 1, rests_until = NULL, told_at = NULL").run();
+	for (const table of ["jobs_work", "jobs_items", "jobs_cvs", "jobs_names", "jobs_notes"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
+	await env.DB.prepare("UPDATE jobs_settings SET coco_works = 1, rests_until = NULL, told_at = NULL").run();
 	await ok(t, "PUT", "/profile/basics", { name: "Mika Beispiel" });
 });
 
 describe("Coco works", () => {
 	it("takes a job from found to an application, in one go", async () => {
 		const a = await application();
-		await env.DB.prepare("DELETE FROM work").run();
+		await env.DB.prepare("DELETE FROM jobs_work").run();
 		const j = await job();
 		await ai("/reset", {});
 		await script(use("hand_in", VERDICT), use("hand_in", KINDS.research.example), use("hand_in", { cv: a.cv(), letter: LETTER }));
@@ -81,7 +81,7 @@ describe("Coco works", () => {
 		const asked = (await turns()).length;
 		await workOn(e);
 		expect(await turns()).toHaveLength(asked);
-		await env.DB.prepare("UPDATE settings SET rests_until = 1").run();
+		await env.DB.prepare("UPDATE jobs_settings SET rests_until = 1").run();
 		await script(use("hand_in", { ...VERDICT, verdict: "skip" }));
 		await workOn(e);
 		expect((await get(j.id)).status).toBe("skipped");
@@ -100,7 +100,7 @@ describe("Coco works", () => {
 		const taken = await Promise.all(Array.from({ length: 5 }, () => takeOne(e)));
 		expect(new Set(taken.flatMap((w) => w?.id ?? [])).size).toBe(3);
 		expect(await coco()).toMatchObject({ doing: Array(3).fill(expect.stringContaining("Judging Engineer, Company")), left: 2 });
-		await env.DB.prepare("UPDATE work SET status = 'waiting', claim = NULL").run();
+		await env.DB.prepare("UPDATE jobs_work SET status = 'waiting', claim = NULL").run();
 		await ok(t, "PUT", "/settings", { cocoWorks: false });
 		expect(await takeOne(e)).toBeNull();
 		expect(await coco()).toBeNull();

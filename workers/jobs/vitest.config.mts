@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 // Tests run inside workerd with the real wrangler.jsonc bindings. The AUTH service binding (coco-auth / AuthService)
 // is served by the fake Coco Auth from @coco/auth-sdk (predictable users and tokens, sessions opened for jobs).
 export default defineConfig(async () => {
-	const migrations = await readD1Migrations("./migrations");
+	const migrations = await readD1Migrations("../coco/migrations");
 	return {
 		plugins: [
 			cloudflareTest({

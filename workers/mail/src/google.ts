@@ -74,7 +74,7 @@ export async function accessToken(env: Env, accountId: number): Promise<string> 
   if (hit && hit.exp > Date.now() + 60_000) return hit.token;
   const shared = await cachedToken(env, accountId);
   if (shared) { accessCache.set(accountId, shared); return shared.token; }
-  const row = await env.DB.prepare("SELECT refresh_token_enc FROM accounts WHERE id=?").bind(accountId).first<{ refresh_token_enc: string }>();
+  const row = await env.DB.prepare("SELECT refresh_token_enc FROM mail_accounts WHERE id=?").bind(accountId).first<{ refresh_token_enc: string }>();
   if (!row) throw new Error("unknown account");
   const refresh = await decryptString(env.TOKEN_ENC_KEY, row.refresh_token_enc);
   const r = await fetch("https://oauth2.googleapis.com/token", {
@@ -93,7 +93,7 @@ export async function accessToken(env: Env, accountId: number): Promise<string> 
     throw new Error(`refresh failed: ${r.status} ${body}`);
   }
   const j = (await r.json()) as { access_token: string; expires_in: number };
-  const back = await env.DB.prepare("UPDATE accounts SET status='ok', last_error=NULL WHERE id=? AND status!='ok'").bind(accountId).run();
+  const back = await env.DB.prepare("UPDATE mail_accounts SET status='ok', last_error=NULL WHERE id=? AND status!='ok'").bind(accountId).run();
   if (back.meta.changes) await announce(env, { type: "accounts" });
   const exp = Date.now() + j.expires_in * 1000;
   accessCache.set(accountId, { token: j.access_token, exp });
@@ -124,7 +124,7 @@ export async function startWatch(env: Env, accountId: number) {
     method: "POST",
     json: { topicName: env.PUBSUB_TOPIC },
   });
-  await env.DB.prepare("UPDATE accounts SET watch_expiration=?, history_id=COALESCE(history_id, ?) WHERE id=?")
+  await env.DB.prepare("UPDATE mail_accounts SET watch_expiration=?, history_id=COALESCE(history_id, ?) WHERE id=?")
     .bind(Number(res.expiration), res.historyId, accountId)
     .run();
   return res;

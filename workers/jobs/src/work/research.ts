@@ -15,7 +15,7 @@ const CONTACTS = { min: 2, max: 3 };
 
 /** The jobs that wait for this research. */
 const waiting = async (env: AppEnv, companyId: string): Promise<JobRow[]> =>
-	(await env.DB.prepare(`${SELECT_JOB} WHERE jobs.company_id = ? AND jobs.status = 'shortlisted' ORDER BY jobs.created_at, jobs.id`).bind(companyId).all<JobRow>()).results;
+	(await env.DB.prepare(`${SELECT_JOB} WHERE jobs_jobs.company_id = ? AND jobs_jobs.status = 'shortlisted' ORDER BY jobs_jobs.created_at, jobs_jobs.id`).bind(companyId).all<JobRow>()).results;
 
 function readContacts(v: unknown, note: string) {
 	const contacts = list(v, "contacts", CONTACTS.max, (item, what) => {
@@ -87,11 +87,11 @@ export const research: Kind = {
 			result: { company: { id: company, name: work.company }, jobs: moves.map((m) => ({ id: m.id, status: m.to.status })) },
 			statements: [
 				// A job shortlisted in between waits for this research too.
-				must(env, "(SELECT COUNT(*) FROM jobs WHERE company_id = ? AND status = 'shortlisted') = ?", company, moves.length),
-				env.DB.prepare("UPDATE companies SET research = ?, researched_at = ?, researched_by = ? WHERE id = ?").bind(JSON.stringify({ ...texts, contactsNote }), at, agent.name, company),
+				must(env, "(SELECT COUNT(*) FROM jobs_jobs WHERE company_id = ? AND status = 'shortlisted') = ?", company, moves.length),
+				env.DB.prepare("UPDATE jobs_companies SET research = ?, researched_at = ?, researched_by = ? WHERE id = ?").bind(JSON.stringify({ ...texts, contactsNote }), at, agent.name, company),
 				mustChange(env),
-				env.DB.prepare("UPDATE contacts SET current = 0 WHERE company_id = ?").bind(company),
-				...contacts.map((c) => insert(env, "contacts", { id: newId(), company_id: company, ...c })),
+				env.DB.prepare("UPDATE jobs_contacts SET current = 0 WHERE company_id = ?").bind(company),
+				...contacts.map((c) => insert(env, "jobs_contacts", { id: newId(), company_id: company, ...c })),
 				record(env, agent, { action: "company.research", targetType: "company", targetId: company, runId, summary: `Researched ${work.company}` }, at),
 				...(moves.length ? [...apply(env, agent, moves, at), recordMoves(env, agent, moves, runId, at)] : []),
 			],

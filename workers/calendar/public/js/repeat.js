@@ -1,5 +1,5 @@
 // The "repeats" choice of the editor: the usual rules (also in Shamsi months and years) and a dialog for any other.
-import { describeRule, formatRule, fromDayNumber, monthName, newRule, parseRule, rulePresets, weekday } from "/lib/calendar.js";
+import { describeRule, formatRule, fromDayNumber, monthName, newRule, parseRule, rulePresets, weekday } from "../lib/calendar.js";
 import { CALENDAR_NAMES, dateField, dayNumber, isoOf, WEEKDAYS } from "./dates.js";
 import { dialog, field, h } from "./util.js";
 

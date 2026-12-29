@@ -1,5 +1,6 @@
 package app.coco.core.cloud
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +67,6 @@ import app.coco.core.ui.PaddedCard
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
-import app.coco.core.ui.SwitchRow
 import app.coco.core.ui.Tone
 import app.coco.core.ui.Tones
 import app.coco.core.ui.colors
@@ -120,19 +120,15 @@ fun CloudScreen(
   val state by sync.state.collectAsStateWithLifecycle()
   val signedIn by account.state.collectAsStateWithLifecycle()
   var haveOne by rememberSaveable { mutableStateOf(false) }
-  val coco = rememberCoco { sync.connect(it, afterSignIn) }
+  val coco = rememberCoco(account.app) { sync.connect(it, afterSignIn) }
   BackHandler(haveOne) { haveOne = false }
   // Signed in, OnboardingGate may have asked something in place of this screen: there is nothing left to do here.
   val finished = remember { haveOne && account.isSignedIn }
   if (finished) return LaunchedEffect(Unit) { onDone() }
   if (haveOne) return CocoSignInScreen(account, appName, onSignedIn = { onDone() }, onBack = { haveOne = false }, afterSignIn = afterSignIn)
-  // Somebody signed in is here to let the app look after the server they have.
   LaunchedEffect(signedIn, state.busy, state.access) { if (signedIn is AccountState.SignedIn && !state.busy && state.access != null) onDone() }
 
-  val byHand = state.byHand
-  if (state.busy || byHand != null) return FormScaffold(CLOUD, onBack) {
-    if (byHand == null || state.busy) Working(state.step!!) else TakeOver(byHand, state.error, sync::takeOver, sync::dismiss)
-  }
+  state.step?.let { return FormScaffold(CLOUD, onBack) { Working(it) } }
   var getSheet by rememberSaveable { mutableStateOf(getCloud && !coco.isHere) }
   if (getSheet && !coco.isHere) GetCloudSheet { getSheet = false }
   FormScaffold(CLOUD, onBack, bottomBar = {
@@ -167,7 +163,7 @@ private fun GainRow(gain: Gain, tone: Tone) = Row(horizontalArrangement = Arrang
 }
 
 private val CLOUD_GAINS = listOf(
-  Gain(Icons.Outlined.CloudQueue, "Your cloud", "Sign in once, and it sets up every app"),
+  Gain(Icons.Outlined.CloudQueue, "Your cloud", "Sign in once, and every app is in"),
   Gain(Icons.Outlined.AutoAwesome, "AI", "Translation, search and voice"),
   Gain(Icons.Outlined.NotificationsActive, "Push", "Notifications arrive at once"),
   Gain(Icons.Outlined.Alarm, "Reminders", "They ring on time"),
@@ -216,33 +212,18 @@ fun Working(step: String, onStop: (() -> Unit)? = null) {
     }
   }
   if (onStop != null) TextButton(onStop) { Text("Cancel") }
-  else SettingsNote("This takes about half a minute. You can leave this page meanwhile.")
 }
 
-/** A Coco server that was set up by hand, found on [on]: nothing on it is replaced but the program. */
-@Composable
-fun TakeOver(on: CloudflareAccount, error: String?, onTakeOver: () -> Unit, onCancel: () -> Unit) {
-  Text("You have a Coco server", style = MaterialTheme.typography.titleMedium)
-  Text("There is one on your Cloudflare account ${on.name} that was set up by hand. The app can take it over and keep it up to date from now on.", style = MaterialTheme.typography.bodyLarge)
-  Text(
-    "Everything on it stays: your data, its address, your password and who is signed in. If the update fails, the database is put back as it was.",
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-  )
-  error?.let { SettingsNote(it, error = true) }
-  PrimaryButton(onTakeOver, Modifier.fillMaxWidth()) { Text("Take it over") }
-  TextButton(onCancel) { Text("Leave it as it is") }
-}
-
-/** Being let in to Cloudflare by Coco on this phone. [name]: whose account that is, once somebody is signed in there. */
+/** Being signed in by Coco Cloud on this phone. [name]: who that is, once somebody is signed in there. */
 class CocoLink internal constructor(val isHere: Boolean, val name: String?, val error: String?, val ask: () -> Unit)
 
-/** [onAccess] is called once Coco lets this app in: at once, or when the person comes back from there. */
+/** [onConnected] is called once Coco Cloud signs [app] in: at once, or when the person comes back from there. */
 @Composable
-fun rememberCoco(onAccess: (CloudAccess) -> Unit): CocoLink {
+fun rememberCoco(app: String, onConnected: (Connection) -> Unit): CocoLink {
   val context = LocalContext.current
   val cloudApp = remember { CocoCloud(context.applicationContext) }
   val scope = rememberCoroutineScope()
-  val now by rememberUpdatedState(onAccess)
+  val now by rememberUpdatedState(onConnected)
   var here by remember { mutableStateOf(cloudApp.isHere()) }
   var there by rememberSaveable { mutableStateOf(false) } // the person was sent to Coco
   var name by remember { mutableStateOf<String?>(null) }
@@ -252,9 +233,11 @@ fun rememberCoco(onAccess: (CloudAccess) -> Unit): CocoLink {
     scope.launch { name = cloudApp.name() }
     if (there) scope.launch {
       try {
-        cloudApp.access()?.let { there = false; now(it) }
+        cloudApp.connect(app)?.let { there = false; now(it) }
       } catch (_: IOException) {
         error = NO_ANSWER
+      } catch (e: CloudRefusedException) {
+        error = e.message
       }
     }
     onPauseOrDispose {}
@@ -263,12 +246,14 @@ fun rememberCoco(onAccess: (CloudAccess) -> Unit): CocoLink {
     error = null
     scope.launch {
       try {
-        val access = cloudApp.ask()
-        if (access != null) return@launch now(access)
+        val connection = cloudApp.ask(app)
+        if (connection != null) return@launch now(connection)
         there = true
         cloudApp.open(context)
       } catch (_: IOException) {
         error = NO_ANSWER
+      } catch (e: CloudRefusedException) {
+        error = e.message
       }
     }
   }
@@ -276,37 +261,17 @@ fun rememberCoco(onAccess: (CloudAccess) -> Unit): CocoLink {
 
 private const val NO_ANSWER = "Coco Cloud didn't answer. Open it once, then try again."
 
-/** [text] when Coco is here, else the way to get it. */
-@Composable
-fun CocoButton(coco: CocoLink, text: String) {
-  var getSheet by rememberSaveable { mutableStateOf(false) }
-  if (getSheet && !coco.isHere) GetCloudSheet { getSheet = false }
-  PrimaryButton(if (coco.isHere) coco.ask else ({ getSheet = true }), Modifier.fillMaxWidth()) { Text(if (coco.isHere) text else "Install Coco Cloud") }
-}
-
-/** For CocoAccountScreen's `ownServer`: null when the app didn't set up the server itself. */
+/** For CocoAccountScreen's `ownServer`: null when it wasn't Coco Cloud that signed the app in. */
 @Composable
 fun ownServer(sync: CloudSync?): (@Composable ColumnScope.() -> Unit)? {
-  if (sync == null) return null
-  val state by sync.state.collectAsStateWithLifecycle()
-  val access = state.access ?: return null
+  val access = sync?.state?.collectAsStateWithLifecycle()?.value?.access ?: return null
   return {
-    Text("On your Cloudflare account ${access.accountName}")
-    val coco = rememberCoco { sync.connect(it) }
-    when {
-      state.busy -> SettingsNote("${state.step}…")
-      state.locked -> {
-        SettingsNote("Coco Cloud doesn't let the app in to Cloudflare, so it can't bring your server up to date. Everything else goes on.")
-        coco.error?.let { SettingsNote(it, error = true) }
-        CocoButton(coco, "Open Coco Cloud")
-      }
-      state.outdated -> {
-        SettingsNote("Your server is older than this app.")
-        PrimaryButton(sync::update) { Text("Update your server") }
-      }
-      else -> SettingsNote("Up to date with this app.")
-    }
-    state.error?.let { SettingsNote(it, error = true) }
-    SwitchRow("Update by itself", access.updatesItself, { sync.setUpdatesItself(it) })
+    val context = LocalContext.current
+    access.accountName?.let { Text("On your Cloudflare account $it") }
+    SettingsNote("Coco Cloud keeps it up to date.")
+    TextButton({ openCloud(context, CocoCloud.SERVER) }) { Text("Open Coco Cloud") }
   }
 }
+
+/** Coco Cloud on [page], or the way to get it. */
+fun openCloud(context: Context, page: String) = CocoCloud(context.applicationContext).let { if (it.isHere()) it.open(context, page) else CocoApps.getCloud(context) }

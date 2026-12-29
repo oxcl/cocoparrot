@@ -5,7 +5,7 @@ import { env, SELF } from "cloudflare:test";
 import { FAKE_USERS, fakeAccessToken } from "@coco/auth-sdk/testing";
 import { encryptString } from "@coco/worker-kit";
 import { describe, expect, it, vi } from "vitest";
-import { ftsMigration } from "./fts-schema";
+import { ftsSchema } from "./fts-schema";
 
 const BASE = "https://mail.cocoparrot.com";
 const OWNER = { authorization: `Bearer ${fakeAccessToken(FAKE_USERS.owner)}` };
@@ -21,7 +21,7 @@ const ids = async (q: string, extra = "") => (await find(q, extra)).data.items.m
 
 async function account(email: string, extra: { provider?: string; tier?: string; refreshToken?: string } = {}) {
 	const token = extra.refreshToken ? await encryptString(env.TOKEN_ENC_KEY, extra.refreshToken) : "-";
-	const r = await env.DB.prepare("INSERT INTO accounts (email, refresh_token_enc, provider, tier) VALUES (?, ?, ?, ?) RETURNING id")
+	const r = await env.DB.prepare("INSERT INTO mail_accounts (email, refresh_token_enc, provider, tier) VALUES (?, ?, ?, ?) RETURNING id")
 		.bind(email, token, extra.provider ?? "google", extra.tier ?? "normal")
 		.first<{ id: number }>();
 	return r!.id;
@@ -29,32 +29,26 @@ async function account(email: string, extra: { provider?: string; tier?: string;
 type Msg = { subject?: string; from?: string; to?: string; snippet?: string; labels?: string[]; unread?: number; thread?: string };
 async function message(accountId: number, id: string, date: number, m: Msg = {}) {
 	await env.DB.prepare(
-		"INSERT INTO messages (account_id, id, thread_id, internal_date, subject, from_addr, to_addr, snippet, labels, unread) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"INSERT INTO mail_messages (account_id, id, thread_id, internal_date, subject, from_addr, to_addr, snippet, labels, unread) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 	)
 		.bind(accountId, id, m.thread ?? `t-${id}`, date, m.subject ?? "", m.from ?? "someone@example.com", m.to ?? "me@example.com", m.snippet ?? "", JSON.stringify(m.labels ?? ["INBOX"]), m.unread ?? 0)
 		.run();
 }
 
-describe("migration 0021", () => {
-	it("is exactly the FTS schema built from @coco/items' sqlFold", () => {
-		const migrations = (env as unknown as { TEST_MIGRATIONS: { name: string; queries: string[] }[] }).TEST_MIGRATIONS;
-		const m = migrations.find((x) => x.name.startsWith("0021_"));
-		const squash = (s: string) => s.replace(/^(--.*\n)+/, "").replace(/\s+/g, " ").replace(/;\s*$/, "").trim();
-		expect(m!.queries.map(squash)).toEqual(ftsMigration().map(squash));
+describe("the search index", () => {
+	it("folds text exactly like @coco/items' sqlFold", async () => {
+		const { results } = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name IN ('mail_msg_fts', 'mail_msg_fts_ai', 'mail_msg_fts_ad', 'mail_msg_fts_au') ORDER BY rowid").all<{ sql: string }>();
+		const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+		expect(results.map((r) => squash(r.sql))).toEqual(ftsSchema().map(squash));
 	});
 
-	it("rebuilds the index from the rows already there, folded, and keeps it folded on insert and update", async () => {
+	it("stays folded on insert and update", async () => {
 		const acc = await account(`${unique()}@fold.test`);
-		await message(acc, "pre1", 1000, { subject: "مدرسة كبيرة", snippet: "۴۲ نفر" });
-		await env.DB.prepare("DELETE FROM msg_fts").run(); // as if the row predated the index
-		const migration = (env as unknown as { TEST_MIGRATIONS: { name: string; queries: string[] }[] }).TEST_MIGRATIONS.find((x) => x.name.startsWith("0021_"))!;
-		for (const q of migration.queries) await env.DB.prepare(q).run();
 		const indexed = (id: string) =>
-			env.DB.prepare("SELECT subject, snippet FROM msg_fts WHERE rowid = (SELECT rowid FROM messages WHERE account_id = ? AND id = ?)").bind(acc, id).first<{ subject: string; snippet: string }>();
-		expect(await indexed("pre1")).toEqual({ subject: "مدرسه کبیره", snippet: "42 نفر" });
-		await message(acc, "new1", 1001, { subject: "رؤيا" });
-		expect((await indexed("new1"))!.subject).toBe("رویا");
-		await env.DB.prepare("UPDATE messages SET subject = 'إبراهيم' WHERE account_id = ? AND id = 'new1'").bind(acc).run();
+			env.DB.prepare("SELECT subject, snippet FROM mail_msg_fts WHERE rowid = (SELECT rowid FROM mail_messages WHERE account_id = ? AND id = ?)").bind(acc, id).first<{ subject: string; snippet: string }>();
+		await message(acc, "new1", 1001, { subject: "مدرسة كبيرة", snippet: "۴۲ نفر" });
+		expect(await indexed("new1")).toEqual({ subject: "مدرسه کبیره", snippet: "42 نفر" });
+		await env.DB.prepare("UPDATE mail_messages SET subject = 'إبراهيم' WHERE account_id = ? AND id = 'new1'").bind(acc).run();
 		expect((await indexed("new1"))!.subject).toBe("ابراهیم");
 	});
 });
@@ -167,7 +161,7 @@ describe("GET /api/search, index tier", () => {
 		const acc = await account(`${unique()}@proton.test`, { provider: "proton" });
 		const w = unique();
 		const enc = async (s: string) => `enc:${await encryptString(env.TOKEN_ENC_KEY, s)}`;
-		await env.DB.prepare("INSERT INTO messages (account_id, id, thread_id, internal_date, subject, from_addr, to_addr, snippet, labels, unread) VALUES (?, 'pm1', 'pt1', 10, ?, ?, ?, '', '[\"INBOX\"]', 0)")
+		await env.DB.prepare("INSERT INTO mail_messages (account_id, id, thread_id, internal_date, subject, from_addr, to_addr, snippet, labels, unread) VALUES (?, 'pm1', 'pt1', 10, ?, ?, ?, '', '[\"INBOX\"]', 0)")
 			.bind(acc, await enc(`Secret علي ${w}`), await enc("spy@proton.test"), await enc("me@proton.test"))
 			.run();
 		const { data } = await find(`علی ${w}`);

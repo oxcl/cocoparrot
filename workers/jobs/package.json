@@ -3,13 +3,10 @@
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
+	"exports": "./src/index.ts",
 	"scripts": {
-		"dev": "wrangler dev --ip 0.0.0.0",
-		"deploy": "wrangler deploy",
 		"typecheck": "tsc --noEmit && tsc --noEmit -p test",
 		"test": "vitest run",
-		"db:migrate:local": "wrangler d1 migrations apply coco-jobs --local",
-		"db:migrate:remote": "wrangler d1 migrations apply coco-jobs --remote",
 		"cf-typegen": "wrangler types"
 	},
 	"dependencies": {

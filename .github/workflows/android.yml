@@ -3,12 +3,12 @@ name: Android
 on:
   push:
     branches: [main]
-    # The workers too: the apps carry them (coco.server).
+    # The workers too: this also releases Coco's server, which Coco Cloud downloads.
     paths: ["android/**", "workers/**", "packages/**", "package-lock.json", "scripts/bundle-server.mjs", ".github/actions/npm-setup/**", ".github/workflows/android.yml", ".github/actions/android-setup/**", "!**/*.md"]
   workflow_dispatch:
     inputs:
       apps:
-        description: "Apps to release even if unchanged (space-separated); empty: those that changed"
+        description: "Apps to release even if unchanged (space-separated; \"server\" is Coco's server); empty: those that changed"
         required: false
 
 # One run at a time and none cut short: a release that stops halfway is made again by the next run, but two at once
@@ -71,6 +71,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/npm-setup
+      # Phones install it by themselves: never one whose tests fail.
+      - if: matrix.app == 'server'
+        run: npm run typecheck && npm test
       - working-directory: android
         env:
           VERSION_CODE: ${{ needs.plan.outputs.version }}

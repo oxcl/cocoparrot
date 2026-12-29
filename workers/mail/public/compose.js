@@ -93,7 +93,7 @@ export function compose(d = {}) {
 	const writing = editor({
 		text: d.text,
 		marks: d.marks,
-		src: (id) => files.find((f) => f.id === id)?.url ?? `/api/drafts/${saver.id}/files/${id}`,
+		src: (id) => files.find((f) => f.id === id)?.url ?? `api/drafts/${saver.id}/files/${id}`,
 		addImage: (blob, name) => {
 			const f = fileOf(blob, name);
 			pictures.add(f.id);

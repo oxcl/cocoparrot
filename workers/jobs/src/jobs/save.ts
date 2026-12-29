@@ -37,8 +37,8 @@ function readJob(caller: Caller, body: Fields): { facts: Fields; source: string 
  * SQL: another job added as text is the same one. What one of the two doesn't say yet (the owner pasted a bare posting)
  * makes no difference.
  */
-const SAME_TEXT = `SELECT jobs.id FROM jobs LEFT JOIN companies ON companies.id = jobs.company_id
-	WHERE jobs.deleted_at IS NULL AND jobs.url_key IS NULL AND jobs.posting_hash = ? AND ? IN ('', COALESCE(companies.name_key, ?)) AND ? IN ('', COALESCE(NULLIF(jobs.title, ''), ?))`;
+const SAME_TEXT = `SELECT jobs_jobs.id FROM jobs_jobs LEFT JOIN jobs_companies ON jobs_companies.id = jobs_jobs.company_id
+	WHERE jobs_jobs.deleted_at IS NULL AND jobs_jobs.url_key IS NULL AND jobs_jobs.posting_hash = ? AND ? IN ('', COALESCE(jobs_companies.name_key, ?)) AND ? IN ('', COALESCE(NULLIF(jobs_jobs.title, ''), ?))`;
 
 export async function saveJob(env: AppEnv, caller: Caller, body: Fields, runId: string | null): Promise<{ job: JobRow; created: boolean; duplicate: boolean }> {
 	const { id: sentId, ...rest } = body;
@@ -50,15 +50,15 @@ export async function saveJob(env: AppEnv, caller: Caller, body: Fields, runId: 
 
 	const find = async (): Promise<JobRow | null> => {
 		const same = key
-			? env.DB.prepare("SELECT id FROM jobs WHERE id = ? OR url_key = ? ORDER BY id = ? DESC").bind(id, key, id)
-			: env.DB.prepare(`SELECT id FROM (SELECT id, 0 AS n FROM jobs WHERE id = ? UNION ALL SELECT id, 1 FROM (${SAME_TEXT})) ORDER BY n`).bind(id, ...sameText);
+			? env.DB.prepare("SELECT id FROM jobs_jobs WHERE id = ? OR url_key = ? ORDER BY id = ? DESC").bind(id, key, id)
+			: env.DB.prepare(`SELECT id FROM (SELECT id, 0 AS n FROM jobs_jobs WHERE id = ? UNION ALL SELECT id, 1 FROM (${SAME_TEXT})) ORDER BY n`).bind(id, ...sameText);
 		const there = await same.first<string>("id");
 		return there ? jobRow(env, there) : null;
 	};
 	const { value, created } = await once(find, async () => {
 		const stored = await storeFacts(env, facts);
 		const at = now();
-		const companyId = stored.company ? await env.DB.prepare("SELECT id FROM companies WHERE name_key = ?").bind(company).first<string>("id") : null;
+		const companyId = stored.company ? await env.DB.prepare("SELECT id FROM jobs_companies WHERE name_key = ?").bind(company).first<string>("id") : null;
 		const row = {
 			id,
 			url: stored.url ?? null,
@@ -83,7 +83,7 @@ export async function saveJob(env: AppEnv, caller: Caller, body: Fields, runId: 
 		};
 		const name = jobName({ title: String(stored.title), company: String(stored.company), url: row.url as string | null });
 		await commitChange(env, caller, [
-			insert(env, "jobs", row, key ? "1" : `NOT EXISTS (${SAME_TEXT})`, ...(key ? [] : sameText)),
+			insert(env, "jobs_jobs", row, key ? "1" : `NOT EXISTS (${SAME_TEXT})`, ...(key ? [] : sameText)),
 			mustChange(env),
 			...startWork(env, JSON.stringify([id]), at),
 			record(env, caller, { action: "job.add", kind: "found", targetType: "job", targetId: id, jobId: id, runId, summary: `${isOwner(caller) ? "Added" : "Found"} ${name}`, ...(isOwner(caller) && { before: { deleted: true }, after: { deleted: false } }) }, at),

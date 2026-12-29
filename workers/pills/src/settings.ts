@@ -20,7 +20,7 @@ export function validTimeZone(tz: unknown): tz is string {
 /** The user's settings, created with the defaults on their first request. */
 export async function getSettings(env: AppEnv, userId: number): Promise<Settings> {
 	await ensureUser(env, userId);
-	const row = await env.DB.prepare("SELECT time_zone FROM settings WHERE user_id = ?").bind(userId).first<{ time_zone: string }>();
+	const row = await env.DB.prepare("SELECT time_zone FROM pills_settings WHERE user_id = ?").bind(userId).first<{ time_zone: string }>();
 	return { timeZone: row!.time_zone };
 }
 
@@ -33,6 +33,6 @@ export async function updateSettings(env: AppEnv, userId: number, raw: unknown):
 		if (!validTimeZone(b.timeZone)) throw new HttpError(400, "timeZone must be an IANA time zone such as Europe/Berlin");
 		next.timeZone = b.timeZone;
 	}
-	await env.DB.prepare("UPDATE settings SET time_zone = ? WHERE user_id = ?").bind(next.timeZone, userId).run();
+	await env.DB.prepare("UPDATE pills_settings SET time_zone = ? WHERE user_id = ?").bind(next.timeZone, userId).run();
 	return next;
 }

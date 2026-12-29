@@ -20,7 +20,7 @@ async function enrol(username: string) {
 	const secret: string = setup.json.secret;
 	expect(secret).toMatch(/^[A-Z2-7]{32}$/);
 	expect(setup.json.otpauthUri).toBe(`otpauth://totp/Coco%3A${username}?secret=${secret}&issuer=Coco&algorithm=SHA1&digits=6&period=30`);
-	const stored = await env.DB.prepare("SELECT secret_sealed FROM mfa_totp WHERE user_id = ?").bind(m.user.id).first<string>("secret_sealed");
+	const stored = await env.DB.prepare("SELECT secret_sealed FROM auth_mfa_totp WHERE user_id = ?").bind(m.user.id).first<string>("secret_sealed");
 	expect(stored).toMatch(/^v1\.p2\./);
 	expect(stored).not.toContain(secret);
 	const wrong = await call("POST", "/v1/mfa/totp/confirm", { token: s.accessToken, body: { code: "000000" === (await totpCode(secret, step())) ? "111111" : "000000" } });
@@ -68,7 +68,7 @@ describe("two-step verification", () => {
 		const again = await call("POST", "/v1/login/mfa", { body: { mfaToken: b.json.mfaToken, code: u.recoveryCodes[0] } });
 		expect(again.json.error).toBe("invalid_code");
 		expect((await call("POST", "/v1/login/mfa", { body: { mfaToken: b.json.mfaToken, code: u.recoveryCodes[1].replace(/-/g, "") } })).status).toBe(200);
-		const used = await env.DB.prepare("SELECT count(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NOT NULL").bind(u.user.id).first<number>("n");
+		const used = await env.DB.prepare("SELECT count(*) AS n FROM auth_recovery_codes WHERE user_id = ? AND used_at IS NOT NULL").bind(u.user.id).first<number>("n");
 		expect(used).toBe(2);
 	});
 
@@ -81,7 +81,7 @@ describe("two-step verification", () => {
 		expect((await call("POST", "/v1/login/mfa", { body: { mfaToken: a.json.mfaToken, code: right } })).json.error).toBe("mfa_expired");
 
 		const b = await login("limit-lou", u.password);
-		await env.DB.prepare("UPDATE mfa_challenges SET expires_at = ? WHERE user_id = ? AND used_at IS NULL").bind(Date.now() - 1, u.user.id).run();
+		await env.DB.prepare("UPDATE auth_mfa_challenges SET expires_at = ? WHERE user_id = ? AND used_at IS NULL").bind(Date.now() - 1, u.user.id).run();
 		const late = await call("POST", "/v1/login/mfa", { body: { mfaToken: b.json.mfaToken, code: right } });
 		expect(late.status).toBe(401);
 		expect(late.json.error).toBe("mfa_expired");

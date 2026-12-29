@@ -1,6 +1,6 @@
 // The filters of a search: the chips under the search field and what they open. Their rules, dates and calendars are the
 // suite's own (shared/, generated from the packages).
-import { convert, daysInMonth, formatDate, monthName, parseIso } from "/calendar.js";
+import { convert, daysInMonth, formatDate, monthName, parseIso } from "./calendar.js";
 import { DATE_PRESETS, dateLabel, filterParams, hasFilters, NO_FILTERS, readFilters, today, wireQuery } from "./shared/search-filters.js";
 import { senderEmail, senderName } from "./people.js";
 import { accountById, st } from "./state.js";

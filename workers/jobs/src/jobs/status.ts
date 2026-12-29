@@ -101,7 +101,7 @@ export async function plan(env: AppEnv, actor: Actor, jobs: readonly JobRow[], a
 		// What is sent now is the CV as it is now.
 		if (status === "submitted" && job.submitted_at === null && !sentBefore && !(await gapsOf(env, job.id)).length) await makeFile(env, job.id);
 		const before = submittedAt ?? sentAt ?? job.submitted_at;
-		const waits = async () => ((await env.DB.prepare("SELECT 1 FROM items WHERE job_id = ? AND type = 'followup' AND state = 'open'").bind(job.id).first()) ? at : null);
+		const waits = async () => ((await env.DB.prepare("SELECT 1 FROM jobs_items WHERE job_id = ? AND type = 'followup' AND state = 'open'").bind(job.id).first()) ? at : null);
 		const sent = status === "submitted" ? (before ?? at) : BEFORE_SENDING.includes(status) ? null : before;
 		moves.push({
 			id: job.id,
@@ -127,8 +127,8 @@ export function apply(env: AppEnv, actor: Actor, moves: readonly Move[], at: num
 	const idsOf = (some: readonly Move[]) => JSON.stringify(some.map((m) => m.id));
 	const ids = idsOf(changed);
 	const sent = changed.filter((m) => m.to.submittedAt !== null && m.from.submittedAt === null);
-	const inStatus = (status: Status) => `FROM jobs WHERE jobs.id IN (SELECT value FROM json_each(?)) AND jobs.status = '${status}'`;
-	const aboutJob = (status: Status) => ({ sql: `SELECT jobs.id AS about, jobs.id AS job_id, jobs.id AS ref_id, '{}' AS data ${inStatus(status)}`, binds: [ids] });
+	const inStatus = (status: Status) => `FROM jobs_jobs WHERE jobs_jobs.id IN (SELECT value FROM json_each(?)) AND jobs_jobs.status = '${status}'`;
+	const aboutJob = (status: Status) => ({ sql: `SELECT jobs_jobs.id AS about, jobs_jobs.id AS job_id, jobs_jobs.id AS ref_id, '{}' AS data ${inStatus(status)}`, binds: [ids] });
 	// The item names the job itself; its text is what was said about it.
 	const news = (status: "interview" | "rejected") =>
 		openItems(
@@ -141,14 +141,14 @@ export function apply(env: AppEnv, actor: Actor, moves: readonly Move[], at: num
 		);
 	return [
 		env.DB.prepare(
-			`UPDATE jobs SET status = ${id("to.status")}, status_reason = ${id("to.reason")}, submitted_at = ${id("to.submittedAt")}, follow_up_at = ${id("to.followUpAt")}, updated_at = ?
-			 FROM json_each(?) m WHERE jobs.id = ${id("id")} AND jobs.status = ${id("from.status")} AND jobs.status_reason = ${id("from.reason")}`,
+			`UPDATE jobs_jobs SET status = ${id("to.status")}, status_reason = ${id("to.reason")}, submitted_at = ${id("to.submittedAt")}, follow_up_at = ${id("to.followUpAt")}, updated_at = ?
+			 FROM json_each(?) m WHERE jobs_jobs.id = ${id("id")} AND jobs_jobs.status = ${id("from.status")} AND jobs_jobs.status_reason = ${id("from.reason")}`,
 		).bind(at, json),
 		must(env, "changes() = ?", moves.length),
 		// Research may have come in, or run out, since the plan decided on it.
 		must(
 			env,
-			`NOT EXISTS (SELECT 1 FROM json_each(?) m JOIN jobs ON jobs.id = ${id("id")} LEFT JOIN companies ON companies.id = jobs.company_id
+			`NOT EXISTS (SELECT 1 FROM json_each(?) m JOIN jobs_jobs ON jobs_jobs.id = ${id("id")} LEFT JOIN jobs_companies ON jobs_companies.id = jobs_jobs.company_id
 			 WHERE ${id("goal")} = 'shortlisted' AND ${researchedSince(at)} <> (${id("to.status")} = 'preparing'))`,
 			json,
 		),
@@ -157,8 +157,8 @@ export function apply(env: AppEnv, actor: Actor, moves: readonly Move[], at: num
 		...(sent.some((m) => m.sentBefore) ? [restoreFiles(env, idsOf(sent.filter((m) => m.sentBefore)))] : []),
 		// The file that was sent is known by that moment.
 		env.DB.prepare(
-			`UPDATE cvs SET sent = json_set(sent, '$.at', ${id("to.submittedAt")}) FROM json_each(?) m
-			 WHERE cvs.job_id = ${id("id")} AND cvs.sent ->> '$.at' = ${id("from.submittedAt")} AND ${id("to.submittedAt")} IS NOT NULL`,
+			`UPDATE jobs_cvs SET sent = json_set(sent, '$.at', ${id("to.submittedAt")}) FROM json_each(?) m
+			 WHERE jobs_cvs.job_id = ${id("id")} AND jobs_cvs.sent ->> '$.at' = ${id("from.submittedAt")} AND ${id("to.submittedAt")} IS NOT NULL`,
 		).bind(json),
 		...cancelWork(env, ids, at),
 		closeStale(env, ids, at),
@@ -171,7 +171,7 @@ export function apply(env: AppEnv, actor: Actor, moves: readonly Move[], at: num
 			env,
 			"message",
 			"todo",
-			{ sql: `SELECT jobs.id || ':' || contacts.id AS about, jobs.id AS job_id, contacts.id AS ref_id, '{}' AS data FROM contacts JOIN jobs ON jobs.company_id = contacts.company_id WHERE contacts.current = 1 AND jobs.id IN (SELECT value FROM json_each(?)) AND jobs.status = 'submitted'`, binds: [ids] },
+			{ sql: `SELECT jobs_jobs.id || ':' || jobs_contacts.id AS about, jobs_jobs.id AS job_id, jobs_contacts.id AS ref_id, '{}' AS data FROM jobs_contacts JOIN jobs_jobs ON jobs_jobs.company_id = jobs_contacts.company_id WHERE jobs_contacts.current = 1 AND jobs_jobs.id IN (SELECT value FROM json_each(?)) AND jobs_jobs.status = 'submitted'`, binds: [ids] },
 			at,
 		),
 		...syncMessages(env, "SELECT value FROM json_each(?)", [ids], at),
@@ -212,7 +212,7 @@ export const recordMoves = (env: AppEnv, actor: Actor, moves: readonly Move[], r
 
 /** These jobs, all of them. */
 export async function rowsOf(env: AppEnv, ids: readonly string[]): Promise<JobRow[]> {
-	const { results } = await env.DB.prepare(`${SELECT_JOB} WHERE jobs.id IN (SELECT value FROM json_each(?)) ORDER BY jobs.created_at, jobs.id`).bind(JSON.stringify(ids)).all<JobRow>();
+	const { results } = await env.DB.prepare(`${SELECT_JOB} WHERE jobs_jobs.id IN (SELECT value FROM json_each(?)) ORDER BY jobs_jobs.created_at, jobs_jobs.id`).bind(JSON.stringify(ids)).all<JobRow>();
 	const missing = ids.find((x) => !results.some((r) => r.id === x));
 	if (missing) throw new HttpError(404, `No such job: ${missing}`);
 	return results;

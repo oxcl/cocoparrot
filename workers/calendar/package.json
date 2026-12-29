@@ -3,14 +3,11 @@
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
+	"exports": "./src/index.ts",
 	"scripts": {
-		"dev": "wrangler dev --ip 0.0.0.0",
 		"build:client": "esbuild src/browser.ts --bundle --format=esm --target=es2022 --outfile=public/lib/calendar.js",
-		"deploy": "wrangler deploy",
 		"typecheck": "tsc --noEmit && tsc --noEmit -p test",
 		"test": "vitest run",
-		"db:migrate:local": "wrangler d1 migrations apply coco-calendar --local",
-		"db:migrate:remote": "wrangler d1 migrations apply coco-calendar --remote",
 		"cf-typegen": "wrangler types"
 	},
 	"dependencies": {

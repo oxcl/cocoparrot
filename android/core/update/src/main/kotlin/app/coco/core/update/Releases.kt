@@ -24,6 +24,8 @@ class Releases internal constructor(
   private val kv: KeyValueStore,
   private val engine: HttpClientEngine,
   private val now: () -> Long = System::currentTimeMillis,
+  /** Where the newest one is got: a store's page about the app when a store installed it. */
+  val download: String = "https://github.com/$REPO/releases/download/$release/coco-$release.apk",
 ) {
   @Serializable private data class Release(val name: String = "")
 
@@ -38,7 +40,7 @@ class Releases internal constructor(
   fun known(): NewVersion? {
     val newest = kv.getString(NEWEST)?.toLongOrNull() ?: return null
     if (installed == null || !looks || newest <= installed) return null
-    return NewVersion("0.1.$newest", "https://github.com/$REPO/releases/download/$release/coco-$release.apk")
+    return NewVersion("0.1.$newest", download)
   }
 
   suspend fun look(): NewVersion? {
@@ -86,12 +88,10 @@ class Releases internal constructor(
       val app = context.applicationContext
       val info = app.packageManager.getPackageInfo(app.packageName, 0)
       val test = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-      return Releases(
-        releaseOf(app.packageName),
-        info.longVersionCode.takeIf { !test && installer(app) !in STORES },
-        SharedPreferencesStore(app, "coco_update"),
-        CocoHttp.engine(),
-      )
+      val release = releaseOf(app.packageName)
+      val kv = SharedPreferencesStore(app, "coco_update")
+      if (installer(app) in STORES) return Releases(release, null, kv, CocoHttp.engine(), download = "market://details?id=${app.packageName}")
+      return Releases(release, info.longVersionCode.takeIf { !test }, kv, CocoHttp.engine())
     }
 
     @Suppress("DEPRECATION")

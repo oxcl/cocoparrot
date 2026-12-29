@@ -1,5 +1,5 @@
 // Dates in the reader's time zone, always in both calendars (DESIGN.md, docs/SHARED.md §7).
-import { fromDayNumber, monthName } from "/calendar.js";
+import { fromDayNumber, monthName } from "./calendar.js";
 
 const clock = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const dayNumber = (d) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);

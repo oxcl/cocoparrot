@@ -99,7 +99,7 @@ export class CalendarService extends WorkerEntrypoint<AppEnv> implements Calenda
 		// In the order the views choose from doubles; whole events before the ones that replace an occurrence.
 		const { results } = await this.env.DB.prepare(
 			`SELECT e.id, e.uid, e.response, e.sequence, e.end_at, e.calendar_id, e.all_day, e.starts, e.time_zone, e.rrule, e.exdates, e.original_start, e.remote_id, c.name, c.kind
-			 FROM events e JOIN calendars c ON c.user_id = e.user_id AND c.id = e.calendar_id
+			 FROM calendar_events e JOIN calendar_calendars c ON c.user_id = e.user_id AND c.id = e.calendar_id
 			 WHERE e.user_id = ?1 AND e.deleted = 0 AND c.deleted = 0 AND c.kind IN ('own', 'external') AND e.uid IN (SELECT value FROM json_each(?2))
 			 ORDER BY c.kind = 'own' DESC, c.position, e.original_start IS NOT NULL, e.start_at`,
 		)

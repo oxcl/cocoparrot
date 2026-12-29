@@ -83,7 +83,7 @@ async function fetchSources(env: Env, id: string, files: DraftFile[]) {
 
 type C = Context<{ Bindings: Env; Variables: AppVars }>;
 const userOf = (c: C) => c.get("identity").userId;
-const find = (env: Env, id: string, user: number) => env.DB.prepare("SELECT * FROM drafts WHERE id=? AND user_id=?").bind(id, user).first<DraftRow>();
+const find = (env: Env, id: string, user: number) => env.DB.prepare("SELECT * FROM mail_drafts WHERE id=? AND user_id=?").bind(id, user).first<DraftRow>();
 const refused = (error: string) => ({ error, code: "refused" });
 
 export const draftsApi = new Hono<{ Bindings: Env; Variables: AppVars }>();
@@ -92,7 +92,7 @@ draftsApi.use("/:id/*", async (c, next) => (ID.test(c.req.param("id")) ? next() 
 
 /** Everything the caller has written and not sent yet, newest first. */
 draftsApi.get("/", async (c) => {
-  const { results } = await c.env.DB.prepare("SELECT * FROM drafts WHERE user_id=? AND state IN ('draft','queued','sending') ORDER BY updated_at DESC LIMIT 200").bind(userOf(c)).all<DraftRow>();
+  const { results } = await c.env.DB.prepare("SELECT * FROM mail_drafts WHERE user_id=? AND state IN ('draft','queued','sending') ORDER BY updated_at DESC LIMIT 200").bind(userOf(c)).all<DraftRow>();
   return c.json({ items: await Promise.all(results.map((r) => shown(c.env, r))) });
 });
 
@@ -109,11 +109,11 @@ draftsApi.put("/:id", async (c) => {
   if (content.files.some((f) => f.source && !(p.scopes.has("read") && allowedAccount(p, f.source.account)))) return c.json({ error: "no access to a forwarded file" }, 403);
   const plain = JSON.stringify(content);
   if (new TextEncoder().encode(plain).length > MAX_CONTENT) return c.json(refused("This mail is too long to save."), 413);
-  if (rev === 0 && ID.test(body.copyOf ?? "") && !(await c.env.DB.prepare("SELECT 1 FROM drafts WHERE id=?").bind(id).first()) && (await find(c.env, body.copyOf, user))) await copyFiles(c.env, body.copyOf, id);
+  if (rev === 0 && ID.test(body.copyOf ?? "") && !(await c.env.DB.prepare("SELECT 1 FROM mail_drafts WHERE id=?").bind(id).first()) && (await find(c.env, body.copyOf, user))) await copyFiles(c.env, body.copyOf, id);
   const secret = await encryptString(c.env.TOKEN_ENC_KEY, plain), now = Date.now();
   const saved = rev === 0
-    ? await c.env.DB.prepare("INSERT INTO drafts (id,user_id,content,updated_at) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING rev").bind(id, user, secret, now).first<{ rev: number }>()
-    : await c.env.DB.prepare("UPDATE drafts SET content=?, rev=rev+1, error=NULL, updated_at=? WHERE id=? AND user_id=? AND rev=? AND state='draft' RETURNING rev").bind(secret, now, id, user, rev).first<{ rev: number }>();
+    ? await c.env.DB.prepare("INSERT INTO mail_drafts (id,user_id,content,updated_at) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING rev").bind(id, user, secret, now).first<{ rev: number }>()
+    : await c.env.DB.prepare("UPDATE mail_drafts SET content=?, rev=rev+1, error=NULL, updated_at=? WHERE id=? AND user_id=? AND rev=? AND state='draft' RETURNING rev").bind(secret, now, id, user, rev).first<{ rev: number }>();
   if (!saved) {
     const row = await find(c.env, id, user);
     // The answer to the same request was lost on its way.
@@ -152,7 +152,7 @@ draftsApi.get("/:id/files/:file", async (c) => {
 
 draftsApi.delete("/:id", async (c) => {
   const id = c.req.param("id");
-  const gone = await c.env.DB.prepare("UPDATE drafts SET state='discarded', content=NULL, updated_at=? WHERE id=? AND user_id=? AND state='draft'").bind(Date.now(), id, userOf(c)).run();
+  const gone = await c.env.DB.prepare("UPDATE mail_drafts SET state='discarded', content=NULL, updated_at=? WHERE id=? AND user_id=? AND state='draft'").bind(Date.now(), id, userOf(c)).run();
   if (gone.meta.changes) c.executionCtx.waitUntil(Promise.all([changed(c.env), removeFiles(c.env, id)]));
   return c.json({ ok: true });
 });
@@ -175,7 +175,7 @@ draftsApi.post("/:id/send", async (c) => {
   }
   if (size > MAX_FILES) return c.json(refused("The attachments are over 25 MB in total."), 413);
   const sendAt = Date.now() + UNDO_MS;
-  const queued = await c.env.DB.prepare("UPDATE drafts SET state='queued', send_at=?, error=NULL, updated_at=? WHERE id=? AND rev=? AND state='draft'").bind(sendAt, Date.now(), id, row.rev).run();
+  const queued = await c.env.DB.prepare("UPDATE mail_drafts SET state='queued', send_at=?, error=NULL, updated_at=? WHERE id=? AND rev=? AND state='draft'").bind(sendAt, Date.now(), id, row.rev).run();
   if (!queued.meta.changes) return c.json({ error: "This draft was changed on another device.", code: "conflict" }, 409);
   await wakeAt(c.env, sendAt);
   c.executionCtx.waitUntil(changed(c.env));
@@ -185,7 +185,7 @@ draftsApi.post("/:id/send", async (c) => {
 /** Undo: a draft again, unless it has gone. */
 draftsApi.post("/:id/cancel", async (c) => {
   const id = c.req.param("id"), user = userOf(c);
-  const back = await c.env.DB.prepare("UPDATE drafts SET state='draft', send_at=NULL, updated_at=? WHERE id=? AND user_id=? AND state='queued'").bind(Date.now(), id, user).run();
+  const back = await c.env.DB.prepare("UPDATE mail_drafts SET state='draft', send_at=NULL, updated_at=? WHERE id=? AND user_id=? AND state='queued'").bind(Date.now(), id, user).run();
   const row = await find(c.env, id, user);
   if (row?.state !== "draft") return c.json({ error: "Too late: it has been sent.", code: "conflict" }, 409);
   if (back.meta.changes) c.executionCtx.waitUntil(changed(c.env));
@@ -211,19 +211,19 @@ export class Outbox implements DurableObject {
   }
   async alarm() {
     await sendDue(this.env);
-    const next = await this.env.DB.prepare("SELECT MIN(send_at) AS at FROM drafts WHERE state='queued'").first<{ at: number | null }>();
+    const next = await this.env.DB.prepare("SELECT MIN(send_at) AS at FROM mail_drafts WHERE state='queued'").first<{ at: number | null }>();
     if (next?.at) await this.wake(next.at);
   }
 }
 
 /** Sends every mail whose time has come. A mail is claimed first, so it is never sent twice, whoever else is at it. */
 export async function sendDue(env: Env) {
-  const { results: stuck } = await env.DB.prepare("SELECT * FROM drafts WHERE state='sending' AND send_at<?").bind(Date.now() - STUCK_MS).all<DraftRow>();
+  const { results: stuck } = await env.DB.prepare("SELECT * FROM mail_drafts WHERE state='sending' AND send_at<?").bind(Date.now() - STUCK_MS).all<DraftRow>();
   for (const row of stuck) await failed(env, row, "Sending was interrupted, so it may have gone out. Look in Sent before you send it again.");
   for (;;) {
     const now = Date.now();
     const row = await env.DB.prepare(
-      "UPDATE drafts SET state='sending', send_at=? WHERE id=(SELECT id FROM drafts WHERE state='queued' AND send_at<=? ORDER BY send_at LIMIT 1) AND state='queued' RETURNING *").bind(now, now).first<DraftRow>();
+      "UPDATE mail_drafts SET state='sending', send_at=? WHERE id=(SELECT id FROM mail_drafts WHERE state='queued' AND send_at<=? ORDER BY send_at LIMIT 1) AND state='queued' RETURNING *").bind(now, now).first<DraftRow>();
     if (!row) return;
     let account: number;
     try { account = await sendOne(env, row); } catch (e) {
@@ -232,7 +232,7 @@ export async function sendDue(env: Env) {
       continue;
     }
     // It has gone: nothing that fails from here on may bring it back.
-    await env.DB.prepare("UPDATE drafts SET state='sent', content=NULL, send_at=NULL, updated_at=? WHERE id=?").bind(Date.now(), row.id).run();
+    await env.DB.prepare("UPDATE mail_drafts SET state='sent', content=NULL, send_at=NULL, updated_at=? WHERE id=?").bind(Date.now(), row.id).run();
     await changed(env);
     await removeFiles(env, row.id).catch((e) => console.error("draft files", String(e)));
     await P.sync(env, account).catch((e) => console.error("sync after sending", String(e))); // so that Sent and the conversation show it
@@ -245,7 +245,7 @@ async function sendOne(env: Env, row: DraftRow): Promise<number> {
   // Whoever wrote it may have lost the right to send meanwhile.
   const p = (await principals(env, [row.user_id])).get(row.user_id);
   if (!p || p === "skip" || !p.scopes.has("send") || d.account === null || !allowedAccount(p, d.account)) throw new Error("This login may no longer send from that account.");
-  const acc = await env.DB.prepare("SELECT email FROM accounts WHERE id=?").bind(d.account).first<{ email: string }>();
+  const acc = await env.DB.prepare("SELECT email FROM mail_accounts WHERE id=?").bind(d.account).first<{ email: string }>();
   if (!acc) throw new Error("That account is no longer connected.");
   const { text, html, inline } = outgoing(d.text, d.marks ?? [], d.files, d.quote);
   const attachments = [];
@@ -263,14 +263,14 @@ async function sendOne(env: Env, row: DraftRow): Promise<number> {
 
 /** Back to the drafts with the reason, and the phones say so: whoever wrote it believes it has gone. */
 async function failed(env: Env, row: DraftRow, error: string) {
-  const back = await env.DB.prepare("UPDATE drafts SET state='draft', send_at=NULL, error=?, updated_at=? WHERE id=? AND state='sending'").bind(error, Date.now(), row.id).run();
+  const back = await env.DB.prepare("UPDATE mail_drafts SET state='draft', send_at=NULL, error=?, updated_at=? WHERE id=? AND state='sending'").bind(error, Date.now(), row.id).run();
   if (!back.meta.changes) return;
   await changed(env);
   await notifyUser(env, row.user_id, noticePush("mail", `unsent-${row.id}`, "A mail couldn't be sent. It is in your drafts, with the reason.")).catch((e) => console.error("unsent notice", String(e)));
 }
 
-export const forgetOldDrafts = (env: Env) => env.DB.prepare("DELETE FROM drafts WHERE state IN ('sent','discarded') AND updated_at<?").bind(Date.now() - REMEMBER_MS).run();
+export const forgetOldDrafts = (env: Env) => env.DB.prepare("DELETE FROM mail_drafts WHERE state IN ('sent','discarded') AND updated_at<?").bind(Date.now() - REMEMBER_MS).run();
 
 /** How many the caller has, for the sidebar. */
 export const countDrafts = async (env: Env, user: number) =>
-  (await env.DB.prepare("SELECT COUNT(*) AS n FROM drafts WHERE user_id=? AND state IN ('draft','queued','sending')").bind(user).first<{ n: number }>())!.n;
+  (await env.DB.prepare("SELECT COUNT(*) AS n FROM mail_drafts WHERE user_id=? AND state IN ('draft','queued','sending')").bind(user).first<{ n: number }>())!.n;

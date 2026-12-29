@@ -44,7 +44,7 @@ export interface Basics {
 
 export const basicsTarget: Target = {
 	type: "basics",
-	table: "basics",
+	table: "jobs_basics",
 	fields: {
 		name: plain("name"),
 		email: plain("email"),
@@ -116,7 +116,7 @@ const READ: Record<string, (v: unknown) => unknown> = {
 export const BASICS_FIELDS = Object.keys(READ);
 
 export async function getBasics(env: AppEnv): Promise<Basics> {
-	const [row, languages] = await Promise.all([env.DB.prepare("SELECT * FROM basics WHERE id = 1").first<Record<string, string>>(), listLanguages(env)]);
+	const [row, languages] = await Promise.all([env.DB.prepare("SELECT * FROM jobs_basics WHERE id = 1").first<Record<string, string>>(), listLanguages(env)]);
 	const r = row!;
 	return {
 		name: r.name,

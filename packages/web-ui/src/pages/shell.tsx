@@ -78,8 +78,8 @@ export interface Place extends Way {
 export interface Frame {
 	sections: readonly Place[];
 	/** The one thing to do from anywhere: on top of the sidebar, and a round button on the phone's pages that say so (`main`). */
-	main: Way & { icon: IconName };
-	search: SearchProps;
+	main?: Way & { icon: IconName };
+	search?: SearchProps;
 	account: { name: string; links: readonly (Way & { icon: IconName })[]; logout: string };
 }
 
@@ -107,9 +107,11 @@ function Sidebar({ ui, frame, page }: { ui: WebUi; frame: Frame; page: Page }) {
 		<div class="sidebar">
 			<nav aria-label="Sections">
 				<Brand ui={ui} />
-				<Button kind="primary" href={frame.main.href} icon={frame.main.icon}>
-					{frame.main.label}
-				</Button>
+				{frame.main && (
+					<Button kind="primary" href={frame.main.href} icon={frame.main.icon}>
+						{frame.main.label}
+					</Button>
+				)}
 				{single.map((s) => (
 					<a class="place" href={s.href} aria-current={s.id === page.section ? "page" : undefined}>
 						<Icon name={s.icon} />
@@ -190,17 +192,21 @@ export async function show(c: AnyCtx, ui: WebUi, page: Page, content: Child, fra
 							<div class="stage">
 								<header class={page.search ? "top searching" : "top"}>
 									<Brand ui={ui} />
-									<SearchBox {...frame.search} {...page.search} />
-									<a class="find" href={frame.search.action} aria-label={frame.search.label}>
-										<Icon name="search" size={22} />
-									</a>
+									{frame.search && (
+										<>
+											<SearchBox {...frame.search} {...page.search} />
+											<a class="find" href={frame.search.action} aria-label={frame.search.label}>
+												<Icon name="search" size={22} />
+											</a>
+										</>
+									)}
 									<Account account={frame.account} />
 								</header>
 								{note && <Toast note={note} path={path} />}
 								{body}
 							</div>
 						</div>
-						{page.main && (
+						{page.main && frame.main && (
 							<a class="fab" href={frame.main.href} aria-label={frame.main.label}>
 								<Icon name={frame.main.icon} size={26} />
 							</a>

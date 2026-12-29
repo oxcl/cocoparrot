@@ -16,10 +16,10 @@ async function deleting(env: AppEnv, owner: Owner, jobs: readonly JobRow[], at: 
 	return {
 		statements: [
 			...(moves.length ? apply(env, owner, moves, at) : []),
-			env.DB.prepare("UPDATE items SET state = 'cancelled', closed_at = ? WHERE state = 'open' AND job_id IN (SELECT value FROM json_each(?))").bind(at, ids),
+			env.DB.prepare("UPDATE jobs_items SET state = 'cancelled', closed_at = ? WHERE state = 'open' AND job_id IN (SELECT value FROM json_each(?))").bind(at, ids),
 			// Nobody answers what was said about it.
-			env.DB.prepare("UPDATE notes SET heard_at = ? WHERE agent_id IS NULL AND heard_at IS NULL AND job_id IN (SELECT value FROM json_each(?))").bind(at, ids),
-			env.DB.prepare("UPDATE jobs SET deleted_at = ?, url_key = NULL, updated_at = ? WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))").bind(at, at, ids),
+			env.DB.prepare("UPDATE jobs_notes SET heard_at = ? WHERE agent_id IS NULL AND heard_at IS NULL AND job_id IN (SELECT value FROM json_each(?))").bind(at, ids),
+			env.DB.prepare("UPDATE jobs_jobs SET deleted_at = ?, url_key = NULL, updated_at = ? WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))").bind(at, at, ids),
 			must(env, "changes() = ?", jobs.length),
 		],
 		fields: new Map(
@@ -57,14 +57,14 @@ export async function restoreDeleted(env: AppEnv, owner: Owner, id: string, from
 		const { statements, fields } = await deleting(env, owner, [job], at);
 		return { statements, ...fields.get(id)! };
 	}
-	const job = await env.DB.prepare(`${SELECT_ANY_JOB} WHERE jobs.id = ? AND jobs.deleted_at IS NOT NULL`).bind(id).first<JobRow>();
+	const job = await env.DB.prepare(`${SELECT_ANY_JOB} WHERE jobs_jobs.id = ? AND jobs_jobs.deleted_at IS NOT NULL`).bind(id).first<JobRow>();
 	if (!job) throw new Conflict();
 	const key = job.url && urlKey(job.url);
-	const other = key && (await env.DB.prepare(`${SELECT_JOB} WHERE jobs.url_key = ?`).bind(key).first<JobRow>());
+	const other = key && (await env.DB.prepare(`${SELECT_JOB} WHERE jobs_jobs.url_key = ?`).bind(key).first<JobRow>());
 	if (other) throw new HttpError(409, `${jobName(other)} was added again since, with the same address. Delete that one first`);
 	const moves = await plan(env, owner, [job], to.status as Status, { reason: String(to.statusReason), followUpAt: to.followUpAt as number | null }, at);
 	return {
-		statements: [env.DB.prepare("UPDATE jobs SET deleted_at = NULL, url_key = ?, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL").bind(key, at, id), mustChange(env), ...(moves.length ? apply(env, owner, moves, at) : [])],
+		statements: [env.DB.prepare("UPDATE jobs_jobs SET deleted_at = NULL, url_key = ?, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL").bind(key, at, id), mustChange(env), ...(moves.length ? apply(env, owner, moves, at) : [])],
 		before: from,
 		after: to,
 	};

@@ -91,20 +91,20 @@ const toContact = (r: Row): Contact => ({
 
 /** Everyone, by what they are called. */
 export async function listContacts(env: AppEnv, userId: number): Promise<Contact[]> {
-	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM contacts WHERE user_id = ? AND deleted = 0`).bind(userId).all<Row>();
+	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM dialer_contacts WHERE user_id = ? AND deleted = 0`).bind(userId).all<Row>();
 	const order = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 	return results.map(toContact).sort((a, b) => order.compare(titleOf(a), titleOf(b)) || a.rev - b.rev);
 }
 
 export async function getContact(env: AppEnv, userId: number, id: string): Promise<Contact> {
-	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM contacts WHERE user_id = ? AND id = ? AND deleted = 0`).bind(userId, id).first<Row>();
+	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM dialer_contacts WHERE user_id = ? AND id = ? AND deleted = 0`).bind(userId, id).first<Row>();
 	if (!row) throw new HttpError(404, "There is no such contact");
 	return toContact(row);
 }
 
 /** What changed after `since`, oldest first, a page at a time: go on from the last `rev` while there is `more`. */
 export async function changesSince(env: AppEnv, userId: number, since: number): Promise<{ changes: Change[]; rev: number; more: boolean }> {
-	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM contacts WHERE user_id = ? AND rev > ? ORDER BY rev LIMIT ?`)
+	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM dialer_contacts WHERE user_id = ? AND rev > ? ORDER BY rev LIMIT ?`)
 		.bind(userId, since, PAGE + 1)
 		.all<Row>();
 	const page = results.slice(0, PAGE);
@@ -140,13 +140,13 @@ async function write(env: AppEnv, userId: number, writes: Write[]): Promise<Map<
 		deleted: c ? 0 : 1,
 	}));
 	const [, written] = await env.DB.batch<{ id: string; rev: number }>([
-		env.DB.prepare("INSERT INTO counters (user_id, rev) VALUES (?1, ?2) ON CONFLICT (user_id) DO UPDATE SET rev = rev + ?2").bind(userId, writes.length),
+		env.DB.prepare("INSERT INTO dialer_counters (user_id, rev) VALUES (?1, ?2) ON CONFLICT (user_id) DO UPDATE SET rev = rev + ?2").bind(userId, writes.length),
 		env.DB.prepare(
-			`INSERT INTO contacts (user_id, id, name, company, notes, starred, phones, emails, deleted, rev, updated_at)
+			`INSERT INTO dialer_contacts (user_id, id, name, company, notes, starred, phones, emails, deleted, rev, updated_at)
 			SELECT ?1, w.value ->> 'id', w.value ->> 'name', w.value ->> 'company', w.value ->> 'notes', w.value ->> 'starred', w.value ->> 'phones', w.value ->> 'emails',
-				w.value ->> 'deleted', (SELECT rev FROM counters WHERE user_id = ?1) - (w.value ->> 'back'), ?3
+				w.value ->> 'deleted', (SELECT rev FROM dialer_counters WHERE user_id = ?1) - (w.value ->> 'back'), ?3
 			FROM json_each(?2) AS w
-			LEFT JOIN contacts AS old ON old.user_id = ?1 AND old.id = w.value ->> 'id'
+			LEFT JOIN dialer_contacts AS old ON old.user_id = ?1 AND old.id = w.value ->> 'id'
 			WHERE coalesce(old.rev, 0) = w.value ->> 'base'
 			ON CONFLICT (user_id, id) DO UPDATE SET name = excluded.name, company = excluded.company, notes = excluded.notes, starred = excluded.starred,
 				phones = excluded.phones, emails = excluded.emails, deleted = excluded.deleted, rev = excluded.rev, updated_at = excluded.updated_at
@@ -206,7 +206,7 @@ export async function deleteContacts(env: AppEnv, userId: number, ids: string[])
 }
 
 async function these(env: AppEnv, userId: number, ids: string[]): Promise<Contact[]> {
-	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM contacts WHERE user_id = ? AND deleted = 0 AND id IN (SELECT value FROM json_each(?))`)
+	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM dialer_contacts WHERE user_id = ? AND deleted = 0 AND id IN (SELECT value FROM json_each(?))`)
 		.bind(userId, JSON.stringify(ids))
 		.all<Row>();
 	return results.map(toContact);

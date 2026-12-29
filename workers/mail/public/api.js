@@ -12,7 +12,7 @@ export class ApiError extends Error {
 export async function api(path, { method = "GET", json, blob } = {}) {
 	const r = await fetch(path, { method, headers: { "Content-Type": blob ? "application/octet-stream" : "application/json" }, body: blob ?? (json === undefined ? undefined : JSON.stringify(json)) });
 	if (r.status === 401) {
-		location.href = "/login.html";
+		location.href = "login.html";
 		throw new ApiError("Signed out", 401);
 	}
 	if (!r.ok) {
@@ -43,7 +43,7 @@ export async function attempt(fn) {
 /** `<account>/<message>` as a path; a provider's ids may hold any character. */
 export function messagePath(key) {
 	const slash = key.indexOf("/");
-	return `/api/messages/${key.slice(0, slash)}/${encodeURIComponent(key.slice(slash + 1))}`;
+	return `api/messages/${key.slice(0, slash)}/${encodeURIComponent(key.slice(slash + 1))}`;
 }
 
 export const postMessage = (key, action, json) => api(`${messagePath(key)}/${action}`, { method: "POST", json });

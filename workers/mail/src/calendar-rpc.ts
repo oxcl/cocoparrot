@@ -42,7 +42,7 @@ async function reader(env: Env, userId: number): Promise<Principal | null> {
   const [user] = await env.AUTH.getUsers([userId]);
   if (!user || user.disabled || !user.apps.includes(APP)) return null;
   if (user.kind === "owner") return OWNER(user.username);
-  const row = await env.DB.prepare(`SELECT ${PERSON_COLS} FROM people WHERE auth_user_id=?`).bind(user.id).first<PersonRow>();
+  const row = await env.DB.prepare(`SELECT ${PERSON_COLS} FROM mail_people WHERE auth_user_id=?`).bind(user.id).first<PersonRow>();
   const p = row && personPrincipal(row, "member", user.username);
   return p?.scopes.has("read") ? p : null;
 }
@@ -75,7 +75,7 @@ export class MailAccounts extends WorkerEntrypoint<Env> implements MailAccountsM
   async calendarAccounts(userId: number): Promise<CalendarAccount[]> {
     const p = await reader(this.env, userId);
     if (!p) return [];
-    const { results } = await this.env.DB.prepare("SELECT id,email,provider,scopes,status FROM accounts WHERE provider IN ('google','microsoft') ORDER BY id").all<AccountRow>();
+    const { results } = await this.env.DB.prepare("SELECT id,email,provider,scopes,status FROM mail_accounts WHERE provider IN ('google','microsoft') ORDER BY id").all<AccountRow>();
     return results.filter((a) => allowedAccount(p, a.id) && hasCalendar(a))
       .map((a) => ({ id: a.id, email: a.email, provider: a.provider, ok: a.status === "ok" }));
   }
@@ -84,7 +84,7 @@ export class MailAccounts extends WorkerEntrypoint<Env> implements MailAccountsM
     const p = await reader(this.env, userId);
     if (!p) return [];
     // A domain account's "email" is the domain; its addresses are the aliases.
-    const { results } = await this.env.DB.prepare("SELECT id,email AS address FROM accounts WHERE provider<>'domain' UNION ALL SELECT account_id,address FROM aliases")
+    const { results } = await this.env.DB.prepare("SELECT id,email AS address FROM mail_accounts WHERE provider<>'domain' UNION ALL SELECT account_id,address FROM mail_aliases")
       .all<{ id: number; address: string }>();
     return results.filter((a) => allowedAccount(p, a.id)).map((a) => a.address);
   }
@@ -95,7 +95,7 @@ export class MailAccounts extends WorkerEntrypoint<Env> implements MailAccountsM
     if (!p) return fail(403, "this user may not read mail accounts");
     // One answer for missing, foreign and mail-only accounts: nothing to learn about accounts one may not use.
     const account = allowedAccount(p, accountId)
-      ? await this.env.DB.prepare("SELECT id,email,provider,scopes,status FROM accounts WHERE id=? AND provider IN ('google','microsoft')").bind(accountId).first<AccountRow>()
+      ? await this.env.DB.prepare("SELECT id,email,provider,scopes,status FROM mail_accounts WHERE id=? AND provider IN ('google','microsoft')").bind(accountId).first<AccountRow>()
       : null;
     if (!account || !hasCalendar(account)) return fail(404, "no such account with calendar access");
     if (request.method !== "GET" && !p.scopes.has("organize")) return fail(403, "this user lacks the 'organize' permission");

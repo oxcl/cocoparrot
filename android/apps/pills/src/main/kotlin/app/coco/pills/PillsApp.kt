@@ -78,7 +78,7 @@ class PillsApp : Application() {
         debug = BuildConfig.DEBUG,
       ),
     )
-    CloudSync.init(this, account, APP_ID).check()
+    CloudSync.init(this, account).check()
     CloudReminders.install(this, PillReminders { repo })
     // Notices from the server (the test notification) use core:push's notifier.
     CocoNotifier.install(

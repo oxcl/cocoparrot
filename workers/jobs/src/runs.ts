@@ -35,7 +35,7 @@ interface RunRow {
 	closed_at: number | null;
 	summary: string | null;
 }
-const SELECT = "SELECT runs.id, agents.name AS agent, runs.key, runs.purpose, runs.opened_at, runs.closed_at, runs.summary FROM runs JOIN agents ON agents.id = runs.agent_id";
+const SELECT = "SELECT jobs_runs.id, jobs_agents.name AS agent, jobs_runs.key, jobs_runs.purpose, jobs_runs.opened_at, jobs_runs.closed_at, jobs_runs.summary FROM jobs_runs JOIN jobs_agents ON jobs_agents.id = jobs_runs.agent_id";
 
 const toRun = (r: RunRow): Run => ({
 	id: r.id,
@@ -52,13 +52,13 @@ export async function runOf(env: AppEnv, caller: Caller, runId: unknown): Promis
 	if (runId === undefined || runId === null) return null;
 	if (isOwner(caller)) throw new HttpError(400, "runId is only for agents");
 	const id = uuid(runId, "runId");
-	const open = await env.DB.prepare("SELECT 1 FROM runs WHERE id = ? AND agent_id = ? AND closed_at IS NULL").bind(id, caller.id).first();
+	const open = await env.DB.prepare("SELECT 1 FROM jobs_runs WHERE id = ? AND agent_id = ? AND closed_at IS NULL").bind(id, caller.id).first();
 	if (!open) throw new HttpError(400, "runId isn't an open run of yours. Open one with POST /runs, or leave runId out");
 	return id;
 }
 
 export async function getRun(env: AppEnv, id: string): Promise<Run> {
-	const row = await env.DB.prepare(`${SELECT} WHERE runs.id = ?`).bind(id).first<RunRow>();
+	const row = await env.DB.prepare(`${SELECT} WHERE jobs_runs.id = ?`).bind(id).first<RunRow>();
 	if (!row) throw new HttpError(404, "No such run");
 	return toRun(row);
 }
@@ -69,13 +69,13 @@ export function openRun(env: AppEnv, agent: Agent, body: Fields): Promise<{ valu
 	const purpose = oneLine(body.purpose, "purpose", 300);
 	return once(
 		async () => {
-			const row = await env.DB.prepare(`${SELECT} WHERE runs.agent_id = ? AND runs.key = ?`).bind(agent.id, key).first<RunRow>();
+			const row = await env.DB.prepare(`${SELECT} WHERE jobs_runs.agent_id = ? AND jobs_runs.key = ?`).bind(agent.id, key).first<RunRow>();
 			return row && toRun(row);
 		},
 		async () => {
 			const [id, at] = [newId(), now()];
 			await commitChange(env, agent, [
-				insert(env, "runs", { id, agent_id: agent.id, key, purpose, opened_at: at }),
+				insert(env, "jobs_runs", { id, agent_id: agent.id, key, purpose, opened_at: at }),
 				mustChange(env),
 				record(env, agent, { action: "run.open", kind: "run", targetType: "run", targetId: id, runId: id, summary: `Started: ${purpose}` }, at),
 			]);
@@ -100,7 +100,7 @@ function readSummary(body: Fields): Summary {
 /** Closes the agent's own run. The same request again answers it as it is; another summary for a closed run is refused. */
 export async function closeRun(env: AppEnv, agent: Agent, id: string, body: Fields): Promise<Run> {
 	const summary = JSON.stringify(readSummary(body));
-	const mine = () => env.DB.prepare(`${SELECT} WHERE runs.id = ? AND runs.agent_id = ?`).bind(id, agent.id).first<RunRow>();
+	const mine = () => env.DB.prepare(`${SELECT} WHERE jobs_runs.id = ? AND jobs_runs.agent_id = ?`).bind(id, agent.id).first<RunRow>();
 	const row = await mine();
 	if (!row) throw new HttpError(404, "No such run of yours");
 	const closed = async (): Promise<Run | null> => {
@@ -113,7 +113,7 @@ export async function closeRun(env: AppEnv, agent: Agent, id: string, body: Fiel
 	const { value } = await once(closed, async () => {
 		const at = now();
 		await commitChange(env, agent, [
-			env.DB.prepare("UPDATE runs SET closed_at = ?, summary = ? WHERE id = ? AND closed_at IS NULL").bind(at, summary, id),
+			env.DB.prepare("UPDATE jobs_runs SET closed_at = ?, summary = ? WHERE id = ? AND closed_at IS NULL").bind(at, summary, id),
 			mustChange(env),
 			record(
 				env,

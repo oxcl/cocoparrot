@@ -14,7 +14,7 @@ export const validTimeZone = (tz: unknown): tz is string => typeof tz === "strin
 
 /** The user's settings. Their first request creates them, with the first calendar. */
 export async function getSettings(env: AppEnv, userId: number): Promise<Settings> {
-	const read = () => env.DB.prepare("SELECT time_zone AS timeZone, week_start AS weekStart FROM settings WHERE user_id = ?").bind(userId).first<Settings>();
+	const read = () => env.DB.prepare("SELECT time_zone AS timeZone, week_start AS weekStart FROM calendar_settings WHERE user_id = ?").bind(userId).first<Settings>();
 	const known = await read();
 	if (known) return known;
 	await ensureUser(env, userId, now());
@@ -32,6 +32,6 @@ export async function updateSettings(env: AppEnv, userId: number, raw: Record<st
 		if (!(WEEK_STARTS as readonly unknown[]).includes(raw.weekStart)) throw new HttpError(400, `weekStart must be one of ${WEEK_STARTS.join(", ")}`);
 		next.weekStart = raw.weekStart as Settings["weekStart"];
 	}
-	await env.DB.prepare("UPDATE settings SET time_zone = ?, week_start = ? WHERE user_id = ?").bind(next.timeZone, next.weekStart, userId).run();
+	await env.DB.prepare("UPDATE calendar_settings SET time_zone = ?, week_start = ? WHERE user_id = ?").bind(next.timeZone, next.weekStart, userId).run();
 	return next;
 }

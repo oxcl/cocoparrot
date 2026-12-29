@@ -52,7 +52,7 @@ describe("a job from the phone", () => {
 		const sent = { id: uuid(), title: "", company: "", url: null, posting: "", status: "found", createdAt: 1 };
 		await ok(t, "POST", "/jobs/move", { ...sent, title: "Baker" });
 		expect(await get(sent.id)).toMatchObject({ title: "Baker", company: "", url: null, status: "found", needsDetails: true, submittedAt: null });
-		expect(await env.DB.prepare("SELECT kind FROM work WHERE job_id = ?").bind(sent.id).first("kind")).toBe("judge");
+		expect(await env.DB.prepare("SELECT kind FROM jobs_work WHERE job_id = ?").bind(sent.id).first("kind")).toBe("judge");
 	});
 
 	it("that the server has already leaves that one as it is and says what the phone knew", async () => {

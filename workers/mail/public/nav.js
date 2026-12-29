@@ -32,7 +32,7 @@ export function showAccount(account) {
 export async function loadFolders(account) {
 	if (st.folders[account]) return;
 	try {
-		st.folders[account] = (await api(`/api/accounts/${account}/folders`)).folders;
+		st.folders[account] = (await api(`api/accounts/${account}/folders`)).folders;
 		renderNav();
 	} catch {
 		// the usual six stay
@@ -41,7 +41,7 @@ export async function loadFolders(account) {
 
 export async function loadViews() {
 	try {
-		st.views = await api("/api/views");
+		st.views = await api("api/views");
 		st.tiers = st.views.tiers;
 	} catch {
 		return; // counts are cosmetic: the last ones stay
@@ -152,7 +152,7 @@ export function renderNav() {
 }
 
 export async function loadAccounts() {
-	st.accounts = await api("/api/accounts");
+	st.accounts = await api("api/accounts");
 	if (!accountById(st.account)) st.account = st.accounts[0]?.id ?? null;
 	await loadViews();
 	renderBanner(reconnect);

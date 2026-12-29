@@ -32,17 +32,17 @@ const COLUMNS = "id, name, auth_user_id, key_id, rights, created_at, last_seen_a
 const toAgent = (r: AgentRow): AgentInfo => ({ id: r.id, name: r.name, rights: JSON.parse(r.rights), createdAt: r.created_at, lastSeenAt: r.last_seen_at, revokedAt: r.revoked_at });
 
 export async function listAgents(env: AppEnv): Promise<AgentInfo[]> {
-	return (await env.DB.prepare(`SELECT ${COLUMNS} FROM agents ORDER BY revoked_at IS NOT NULL, created_at DESC, id`).all<AgentRow>()).results.map(toAgent);
+	return (await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_agents ORDER BY revoked_at IS NOT NULL, created_at DESC, id`).all<AgentRow>()).results.map(toAgent);
 }
 
-export const countAgents = async (env: AppEnv): Promise<number> => (await env.DB.prepare("SELECT COUNT(*) AS n FROM agents WHERE revoked_at IS NULL").first<number>("n"))!;
+export const countAgents = async (env: AppEnv): Promise<number> => (await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs_agents WHERE revoked_at IS NULL").first<number>("n"))!;
 
 /** Whether anybody works here for the owner: Coco itself or an assistant. Without, Coco Jobs is a job tracker, and says nothing of what only they do. */
 export const isAssisted = async (env: AppEnv): Promise<boolean> =>
-	!!(await env.DB.prepare("SELECT EXISTS (SELECT 1 FROM agents WHERE revoked_at IS NULL) OR (? AND EXISTS (SELECT 1 FROM settings WHERE coco_works = 1)) AS assisted").bind(env.AI ? 1 : 0).first<number>("assisted"));
+	!!(await env.DB.prepare("SELECT EXISTS (SELECT 1 FROM jobs_agents WHERE revoked_at IS NULL) OR (? AND EXISTS (SELECT 1 FROM jobs_settings WHERE coco_works = 1)) AS assisted").bind(env.AI ? 1 : 0).first<number>("assisted"));
 
 /** Who does the next thing on a job, as the owner is told: Coco by itself and soon, or the assistant when it works next. */
-export const whoWorks = async (env: AppEnv): Promise<"coco" | "assistant"> => (env.AI && (await env.DB.prepare("SELECT coco_works FROM settings WHERE id = 1").first<number>("coco_works")) ? "coco" : "assistant");
+export const whoWorks = async (env: AppEnv): Promise<"coco" | "assistant"> => (env.AI && (await env.DB.prepare("SELECT coco_works FROM jobs_settings WHERE id = 1").first<number>("coco_works")) ? "coco" : "assistant");
 
 /** The names history uses for who isn't an agent. */
 const TAKEN = ["owner", "system", "coco"];
@@ -61,7 +61,7 @@ function readRights(v: unknown): Right[] {
 }
 
 /** SQL: no other live agent has this name. */
-const NAME_FREE = "NOT EXISTS (SELECT 1 FROM agents a WHERE a.name = ? COLLATE NOCASE AND a.revoked_at IS NULL AND a.id <> ?)";
+const NAME_FREE = "NOT EXISTS (SELECT 1 FROM jobs_agents a WHERE a.name = ? COLLATE NOCASE AND a.revoked_at IS NULL AND a.id <> ?)";
 
 const nameTaken = (name: string) => new HttpError(409, `There already is an agent called ${name}`);
 
@@ -93,7 +93,7 @@ export async function createAgent(env: AppEnv, owner: Owner, body: Fields): Prom
 	}
 
 	const at = now();
-	const row = insert(env, "agents", { id, name, auth_user_id: made.user.id, key_id: key.id, rights: JSON.stringify(rights), created_at: at }, NAME_FREE, name, id);
+	const row = insert(env, "jobs_agents", { id, name, auth_user_id: made.user.id, key_id: key.id, rights: JSON.stringify(rights), created_at: at }, NAME_FREE, name, id);
 	try {
 		await commitChange(env, owner, [row, mustChange(env), record(env, owner, { action: "agent.add", targetType: "agent", targetId: id, summary: `Made the agent ${name}`, after: { name, rights } }, at)]);
 	} catch (err) {
@@ -110,7 +110,7 @@ export async function renewKey(env: AppEnv, owner: Owner, id: string): Promise<{
 	if (isAuthError(key)) throw refused("make the key", key);
 	try {
 		await commitChange(env, owner, [
-			env.DB.prepare("UPDATE agents SET key_id = ? WHERE id = ? AND key_id = ? AND revoked_at IS NULL").bind(key.id, id, row.key_id),
+			env.DB.prepare("UPDATE jobs_agents SET key_id = ? WHERE id = ? AND key_id = ? AND revoked_at IS NULL").bind(key.id, id, row.key_id),
 			mustChange(env),
 			record(env, owner, { action: "agent.key", targetType: "agent", targetId: id, summary: `Gave the agent ${row.name} a new key` }),
 		]);
@@ -125,7 +125,7 @@ export async function renewKey(env: AppEnv, owner: Owner, id: string): Promise<{
 }
 
 async function getLive(env: AppEnv, id: string): Promise<AgentRow> {
-	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM agents WHERE id = ?`).bind(id).first<AgentRow>();
+	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_agents WHERE id = ?`).bind(id).first<AgentRow>();
 	if (!row) throw new HttpError(404, "No such agent");
 	if (row.revoked_at !== null) throw new HttpError(409, "This agent is revoked. Make a new one");
 	return row;
@@ -140,7 +140,7 @@ export async function updateAgent(env: AppEnv, owner: Owner, id: string, body: F
 		await checkNameFree(env, to.name, id);
 		await commitChange(env, owner, [
 			must(env, NAME_FREE, to.name, id),
-			env.DB.prepare("UPDATE agents SET name = ?, rights = ? WHERE id = ? AND name = ? AND rights = ? AND revoked_at IS NULL").bind(to.name, JSON.stringify(to.rights), id, row.name, row.rights),
+			env.DB.prepare("UPDATE jobs_agents SET name = ?, rights = ? WHERE id = ? AND name = ? AND rights = ? AND revoked_at IS NULL").bind(to.name, JSON.stringify(to.rights), id, row.name, row.rights),
 			mustChange(env),
 			record(env, owner, { action: "agent.edit", targetType: "agent", targetId: id, summary: `Changed the agent ${to.name}`, before: from, after: to }),
 		]);
@@ -155,7 +155,7 @@ export async function revokeAgent(env: AppEnv, owner: Owner, id: string): Promis
 	if (isAuthError(r) && r.error !== "not_found") throw refused("revoke the key", r);
 	const at = now();
 	await commitChange(env, owner, [
-		env.DB.prepare("UPDATE agents SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").bind(at, id),
+		env.DB.prepare("UPDATE jobs_agents SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").bind(at, id),
 		mustChange(env),
 		record(env, owner, { action: "agent.revoke", targetType: "agent", targetId: id, summary: `Revoked the agent ${row.name}` }, at),
 	]);

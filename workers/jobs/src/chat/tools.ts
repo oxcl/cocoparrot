@@ -92,7 +92,7 @@ async function findJobs(env: AppEnv, query: { filter?: string; q?: string; curso
 	}
 	const more = await rowsFor<{ id: string; language: string; visa: string; text: string | null }>(
 		env,
-		`SELECT jobs.id, jobs.language, jobs.visa, ${saying.length ? "postings.text" : "NULL AS text"} FROM jobs LEFT JOIN postings ON postings.hash = jobs.posting_hash WHERE jobs.id IN (SELECT value FROM json_each(?))`,
+		`SELECT jobs_jobs.id, jobs_jobs.language, jobs_jobs.visa, ${saying.length ? "jobs_postings.text" : "NULL AS text"} FROM jobs_jobs LEFT JOIN jobs_postings ON jobs_postings.hash = jobs_jobs.posting_hash WHERE jobs_jobs.id IN (SELECT value FROM json_each(?))`,
 		found.map((j) => j.id),
 	);
 	const about = new Map(more.map((m) => [m.id, m]));
@@ -126,7 +126,7 @@ async function findJobs(env: AppEnv, query: { filter?: string; q?: string; curso
 
 async function writeAnew(env: AppEnv, me: Owner, id: string, what: string): Promise<string> {
 	const job = await jobRow(env, id);
-	const written = await env.DB.prepare("SELECT 1 FROM cvs WHERE job_id = ?").bind(id).first();
+	const written = await env.DB.prepare("SELECT 1 FROM jobs_cvs WHERE job_id = ?").bind(id).first();
 	if (!["found", "shortlisted", "preparing", "ready"].includes(job.status)) throw new HttpError(409, `${jobName(job)} is ${job.status}: nothing is written for it any more`);
 	const { value } = await addNote(env, me, id, { text: `You asked: ${what}` }, null);
 	await justKeep(env, value.id);

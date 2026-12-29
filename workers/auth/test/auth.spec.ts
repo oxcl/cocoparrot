@@ -103,12 +103,12 @@ describe("sign-in", () => {
 
 describe("stored password hashes", () => {
 	async function insertUser(username: string, pwHash: string) {
-		const r = await env.DB.prepare("INSERT INTO users (username, kind, pw_hash, created_at) VALUES (?, 'member', ?, ?)").bind(username, pwHash, Date.now()).run();
+		const r = await env.DB.prepare("INSERT INTO auth_users (username, kind, pw_hash, created_at) VALUES (?, 'member', ?, ?)").bind(username, pwHash, Date.now()).run();
 		const id = Number(r.meta.last_row_id);
-		await env.DB.prepare("INSERT INTO user_apps (user_id, app) VALUES (?, 'messenger')").bind(id).run();
+		await env.DB.prepare("INSERT INTO auth_user_apps (user_id, app) VALUES (?, 'messenger')").bind(id).run();
 		return id;
 	}
-	const storedHash = (id: number) => env.DB.prepare("SELECT pw_hash FROM users WHERE id = ?").bind(id).first<string>("pw_hash");
+	const storedHash = (id: number) => env.DB.prepare("SELECT pw_hash FROM auth_users WHERE id = ?").bind(id).first<string>("pw_hash");
 
 	it("rejects anything that is not an argon2id hash", async () => {
 		const id = await insertUser("other-format", "$pbkdf2-sha256$100000$c2FsdA$aGFzaA");
@@ -151,7 +151,7 @@ describe("refresh tokens", () => {
 	it("revoke the session when an old token is reused after the grace period", async () => {
 		const s = (await login(OWNER.username, OWNER.password)).json;
 		const r1 = await call("POST", "/v1/token", { body: { refreshToken: s.refreshToken } });
-		await env.DB.prepare("UPDATE sessions SET rotated_at = rotated_at - 31000 WHERE id = ?").bind(s.session.id).run();
+		await env.DB.prepare("UPDATE auth_sessions SET rotated_at = rotated_at - 31000 WHERE id = ?").bind(s.session.id).run();
 		const reuse = await call("POST", "/v1/token", { body: { refreshToken: s.refreshToken } });
 		expect(reuse.status).toBe(401);
 		expect(reuse.json.error).toBe("invalid_grant");
@@ -166,7 +166,7 @@ describe("refresh tokens", () => {
 		expect((await call("POST", "/v1/token", { body: { refreshToken: forged } })).json.error).toBe("invalid_grant");
 		expect((await call("POST", "/v1/token", { body: { refreshToken: s.refreshToken } })).status).toBe(200);
 		const t = (await login(OWNER.username, OWNER.password)).json;
-		await env.DB.prepare("UPDATE sessions SET last_used_at = last_used_at - ? WHERE id = ?").bind(31 * 86_400_000, t.session.id).run();
+		await env.DB.prepare("UPDATE auth_sessions SET last_used_at = last_used_at - ? WHERE id = ?").bind(31 * 86_400_000, t.session.id).run();
 		expect((await call("POST", "/v1/token", { body: { refreshToken: t.refreshToken } })).json.error).toBe("invalid_grant");
 		expect((await call("POST", "/v1/token", { body: { refreshToken: "garbage" } })).status).toBe(401);
 	});
@@ -318,7 +318,7 @@ describe("API keys", () => {
 		expect(created.status).toBe(201);
 		expect(created.json).toMatchObject({ userId: m.user.id, name: "laptop" });
 		expect(created.json.key).toMatch(/^ck_[A-Za-z0-9_-]{43}$/);
-		const stored = await env.DB.prepare("SELECT key_hash FROM api_keys WHERE id = ?").bind(created.json.id).first<string>("key_hash");
+		const stored = await env.DB.prepare("SELECT key_hash FROM auth_api_keys WHERE id = ?").bind(created.json.id).first<string>("key_hash");
 		const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(created.json.key)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 		expect(stored).toBe(digest);
 		const me = await call("GET", "/v1/me", { token: created.json.key });
@@ -455,7 +455,7 @@ describe("RPC AuthService", () => {
 		await call("PATCH", `/v1/users/${m.user.id}`, { token: owner.accessToken, body: { disabled: false } });
 		const c = (await login("rpc-live", m.password)).json;
 		expect((await rpc().liveCredentials({ sessionIds: [c.session.id] })).sessionIds).toEqual([c.session.id]);
-		await env.DB.prepare("UPDATE sessions SET last_used_at = ? WHERE id = ?").bind(Date.now() - 31 * 86_400_000, c.session.id).run();
+		await env.DB.prepare("UPDATE auth_sessions SET last_used_at = ? WHERE id = ?").bind(Date.now() - 31 * 86_400_000, c.session.id).run();
 		expect(await rpc().liveCredentials({ sessionIds: [c.session.id] })).toEqual({ sessionIds: [], keyIds: [] });
 		expect(await rpc().liveCredentials({})).toEqual({ sessionIds: [], keyIds: [] });
 	});

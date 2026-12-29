@@ -44,12 +44,12 @@ export async function pmRaw(path: string, o: { method?: string; json?: unknown; 
 }
 
 export async function loadState(env: Env, id: number): Promise<PState> {
-  const row = await env.DB.prepare("SELECT proton_state FROM accounts WHERE id=?").bind(id).first<{ proton_state: string | null }>();
+  const row = await env.DB.prepare("SELECT proton_state FROM mail_accounts WHERE id=?").bind(id).first<{ proton_state: string | null }>();
   if (!row?.proton_state) throw new Error("proton account has no session");
   return JSON.parse(await decryptString(env.TOKEN_ENC_KEY, row.proton_state));
 }
 export async function saveState(env: Env, id: number, st: PState) {
-  await env.DB.prepare("UPDATE accounts SET proton_state=?, status='ok', last_error=NULL WHERE id=?").bind(await encryptString(env.TOKEN_ENC_KEY, JSON.stringify(st)), id).run();
+  await env.DB.prepare("UPDATE mail_accounts SET proton_state=?, status='ok', last_error=NULL WHERE id=?").bind(await encryptString(env.TOKEN_ENC_KEY, JSON.stringify(st)), id).run();
 }
 
 const refreshing = new Map<number, Promise<PState>>();
@@ -73,7 +73,7 @@ export async function refresh(env: Env, id: number, stale: PState, variant = REF
     const cur = await loadState(env, id);
     if (cur.rt !== stale.rt) return cur; // somebody already rotated it
     const now = Date.now();
-    const claim = await env.DB.prepare("UPDATE accounts SET refresh_lock=? WHERE id=? AND (refresh_lock IS NULL OR refresh_lock<?)").bind(now, id, now - 20_000).run();
+    const claim = await env.DB.prepare("UPDATE mail_accounts SET refresh_lock=? WHERE id=? AND (refresh_lock IS NULL OR refresh_lock<?)").bind(now, id, now - 20_000).run();
     if (!claim.meta.changes) { await sleep(800); continue; } // another isolate is refreshing: wait for its result
     try {
       const fresh = await loadState(env, id); // re-read under the lock
@@ -95,7 +95,7 @@ export async function refresh(env: Env, id: number, stale: PState, variant = REF
       await saveState(env, id, next);
       return next;
     } finally {
-      await env.DB.prepare("UPDATE accounts SET refresh_lock=NULL WHERE id=?").bind(id).run().catch(() => {});
+      await env.DB.prepare("UPDATE mail_accounts SET refresh_lock=NULL WHERE id=?").bind(id).run().catch(() => {});
     }
   }
   throw new PmError(503, 0, "proton refresh busy, try again");

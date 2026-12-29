@@ -27,7 +27,7 @@ export async function undo(env: AppEnv, owner: Owner, id: number): Promise<Activ
 		after: to,
 	};
 	const written = await commitChange(env, owner, [
-		env.DB.prepare("UPDATE activity SET undone_at = ? WHERE id = ? AND undone_at IS NULL").bind(at, id),
+		env.DB.prepare("UPDATE jobs_activity SET undone_at = ? WHERE id = ? AND undone_at IS NULL").bind(at, id),
 		mustChange(env),
 		...statements,
 		record(

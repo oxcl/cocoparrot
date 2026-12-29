@@ -30,11 +30,11 @@ export async function registerDevice(env: AppEnv, owner: Owner, body: { installa
 	const push = parsePushRegistration(body.push);
 	const name = ((typeof body.name === "string" && body.name.trim()) || owner.clientName || "Android phone").slice(0, 100);
 	const [before, , , saved] = await env.DB.batch<PushTarget>([
-		env.DB.prepare(`SELECT ${PHONE} FROM devices WHERE installation_id = ? OR session_id = ?`).bind(body.installationId, owner.sessionId),
-		env.DB.prepare("DELETE FROM devices WHERE session_id = ? AND installation_id <> ?").bind(owner.sessionId, body.installationId),
-		env.DB.prepare("UPDATE devices SET push_transport = 'none', push_token = NULL WHERE push_transport = ? AND push_token = ? AND installation_id <> ?").bind(push.transport, push.token, body.installationId),
+		env.DB.prepare(`SELECT ${PHONE} FROM jobs_devices WHERE installation_id = ? OR session_id = ?`).bind(body.installationId, owner.sessionId),
+		env.DB.prepare("DELETE FROM jobs_devices WHERE session_id = ? AND installation_id <> ?").bind(owner.sessionId, body.installationId),
+		env.DB.prepare("UPDATE jobs_devices SET push_transport = 'none', push_token = NULL WHERE push_transport = ? AND push_token = ? AND installation_id <> ?").bind(push.transport, push.token, body.installationId),
 		env.DB.prepare(
-			`INSERT INTO devices (id, user_id, name, installation_id, session_id, push_transport, push_token, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
+			`INSERT INTO jobs_devices (id, user_id, name, installation_id, session_id, push_transport, push_token, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
 			 ON CONFLICT (installation_id) DO UPDATE SET user_id = ?2, name = ?3, session_id = ?5, push_transport = ?6, push_token = ?7, last_seen_at = ?8
 			 RETURNING ${PHONE}`,
 		).bind(crypto.randomUUID(), owner.userId, name, body.installationId, owner.sessionId, push.transport, push.token, now()),
@@ -45,12 +45,12 @@ export async function registerDevice(env: AppEnv, owner: Owner, body: { installa
 }
 
 export async function listDevices(env: AppEnv): Promise<Device[]> {
-	return (await env.DB.prepare("SELECT id, name, last_seen_at AS lastSeenAt, push_transport AS transport FROM devices ORDER BY last_seen_at DESC").all<Device>()).results;
+	return (await env.DB.prepare("SELECT id, name, last_seen_at AS lastSeenAt, push_transport AS transport FROM jobs_devices ORDER BY last_seen_at DESC").all<Device>()).results;
 }
 
 /** Removes a phone and signs it out: still signed in it would only register again. */
 export async function removeDevice(env: AppEnv, id: string): Promise<void> {
-	const phone = await env.DB.prepare(`DELETE FROM devices WHERE id = ? RETURNING ${PHONE}`).bind(id).first<PushTarget>();
+	const phone = await env.DB.prepare(`DELETE FROM jobs_devices WHERE id = ? RETURNING ${PHONE}`).bind(id).first<PushTarget>();
 	if (!phone) throw new HttpError(404, "No such phone");
 	await env.AUTH.logout(phone.sessionId);
 	await endPush(env, phone);
@@ -58,12 +58,12 @@ export async function removeDevice(env: AppEnv, id: string): Promise<void> {
 
 /** The phones that want to be told. */
 export async function phonesToTell(env: AppEnv): Promise<PushTarget[]> {
-	return (await env.DB.prepare(`SELECT ${PHONE} FROM devices WHERE push_transport <> 'none' AND last_seen_at > ?`).bind(now() - MAX_IDLE_MS).all<PushTarget>()).results;
+	return (await env.DB.prepare(`SELECT ${PHONE} FROM jobs_devices WHERE push_transport <> 'none' AND last_seen_at > ?`).bind(now() - MAX_IDLE_MS).all<PushTarget>()).results;
 }
 
 /** Nothing more is sent to this phone until it registers again, unless it just did with another session, transport or token. */
 export async function dropPhone(env: AppEnv, phone: PushTarget): Promise<void> {
-	const { meta } = await env.DB.prepare("UPDATE devices SET push_transport = 'none', push_token = NULL WHERE id = ? AND session_id = ? AND push_transport = ? AND push_token IS ?")
+	const { meta } = await env.DB.prepare("UPDATE jobs_devices SET push_transport = 'none', push_token = NULL WHERE id = ? AND session_id = ? AND push_transport = ? AND push_token IS ?")
 		.bind(phone.id, phone.sessionId, phone.transport, phone.token)
 		.run();
 	if (meta.changes) await endPush(env, phone);
@@ -74,7 +74,7 @@ export async function connectPhone(env: AppEnv, owner: Owner, request: Request):
 	if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") throw new HttpError(426, "This address only opens a WebSocket");
 	const origin = request.headers.get("origin");
 	if (origin !== null && origin !== new URL(request.url).origin) throw new HttpError(403, "Not from another site");
-	const phone = await env.DB.prepare(`UPDATE devices SET last_seen_at = ? WHERE session_id = ? AND user_id = ? AND push_transport = 'socket' RETURNING ${PHONE}`)
+	const phone = await env.DB.prepare(`UPDATE jobs_devices SET last_seen_at = ? WHERE session_id = ? AND user_id = ? AND push_transport = 'socket' RETURNING ${PHONE}`)
 		.bind(now(), owner.sessionId, owner.userId)
 		.first<PushTarget>();
 	// Nothing would ever arrive here: the phone has to say first that it uses the socket.

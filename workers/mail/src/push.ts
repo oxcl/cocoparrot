@@ -26,15 +26,15 @@ const COLS = "session_id,auth_user_id,transport,token,preview";
 const targetOf = (d: Device): PushTarget => ({ id: d.session_id, sessionId: d.session_id, transport: d.transport, token: d.token });
 
 async function devices(env: Env, where: string, ...binds: (string | number)[]): Promise<Device[]> {
-  return (await env.DB.prepare(`SELECT ${COLS} FROM devices WHERE ${where}`).bind(...binds).all<Device>()).results;
+  return (await env.DB.prepare(`SELECT ${COLS} FROM mail_devices WHERE ${where}`).bind(...binds).all<Device>()).results;
 }
 
 /** Diagnostics: every register / send / drop is recorded (last 300 rows) so "why no push?" can be answered from data. */
 const deviceTag = (session: string) => session.slice(0, 10) + "…" + session.slice(-4);
 export async function pushLog(env: Env, session: string | null, event: string, detail = "") {
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO push_log (ts,device,event,detail) VALUES (?,?,?,?)").bind(Date.now(), session ? deviceTag(session) : null, event, detail.slice(0, 300)),
-    env.DB.prepare("DELETE FROM push_log WHERE id < (SELECT MAX(id) FROM push_log) - 300"),
+    env.DB.prepare("INSERT INTO mail_push_log (ts,device,event,detail) VALUES (?,?,?,?)").bind(Date.now(), session ? deviceTag(session) : null, event, detail.slice(0, 300)),
+    env.DB.prepare("DELETE FROM mail_push_log WHERE id < (SELECT MAX(id) FROM mail_push_log) - 300"),
   ]).catch(() => {});
 }
 
@@ -46,11 +46,11 @@ export async function setPush(env: Env, who: { sessionId: string; userId: number
   const now = Date.now();
   await env.DB.batch([
     // One address is one phone: an earlier sign-in on it lets go.
-    env.DB.prepare("DELETE FROM devices WHERE token=? AND session_id<>?").bind(push.token, who.sessionId),
+    env.DB.prepare("DELETE FROM mail_devices WHERE token=? AND session_id<>?").bind(push.token, who.sessionId),
     // Phones that let go before signing out leave a row behind.
-    env.DB.prepare("DELETE FROM devices WHERE transport='none' AND last_seen<=?").bind(now - PUSH_MAX_IDLE_MS),
+    env.DB.prepare("DELETE FROM mail_devices WHERE transport='none' AND last_seen<=?").bind(now - PUSH_MAX_IDLE_MS),
     env.DB.prepare(
-      `INSERT INTO devices (session_id,auth_user_id,transport,token,preview,created_at,last_seen) VALUES (?,?,?,?,?,?,?)
+      `INSERT INTO mail_devices (session_id,auth_user_id,transport,token,preview,created_at,last_seen) VALUES (?,?,?,?,?,?,?)
        ON CONFLICT(session_id) DO UPDATE SET auth_user_id=excluded.auth_user_id, transport=excluded.transport,
          token=excluded.token, preview=excluded.preview, last_seen=excluded.last_seen`,
     ).bind(who.sessionId, who.userId, push.transport, push.token, preview ? 1 : 0, now, now),
@@ -63,7 +63,7 @@ export async function setPush(env: Env, who: { sessionId: string; userId: number
 async function dropPush(env: Env, phones: Device[]) {
   if (!phones.length) return;
   const dropped = await env.DB.batch(
-    phones.map((d) => env.DB.prepare("DELETE FROM devices WHERE session_id=? AND transport=? AND token IS ?").bind(d.session_id, d.transport, d.token)),
+    phones.map((d) => env.DB.prepare("DELETE FROM mail_devices WHERE session_id=? AND transport=? AND token IS ?").bind(d.session_id, d.transport, d.token)),
   );
   await Promise.all(phones.filter((_, i) => dropped[i].meta.changes > 0).map((d) => endPush(env, targetOf(d))));
 }
@@ -78,7 +78,7 @@ export async function principals(env: Env, ids: number[]): Promise<Map<number, P
   const out = new Map<number, Principal | null | "skip">();
   if (!ids.length) return out;
   const users = new Map((await env.AUTH.getUsers(ids)).map((u) => [u.id, u]));
-  const { results: people } = await env.DB.prepare(`SELECT ${PERSON_COLS} FROM people WHERE auth_user_id IN (SELECT value FROM json_each(?))`)
+  const { results: people } = await env.DB.prepare(`SELECT ${PERSON_COLS} FROM mail_people WHERE auth_user_id IN (SELECT value FROM json_each(?))`)
     .bind(JSON.stringify(ids)).all<PersonRow>();
   const byAuth = new Map(people.map((r) => [r.auth_user_id, r]));
   for (const id of ids) {
@@ -99,7 +99,7 @@ export async function trimPush(env: Env, authUserId?: number) {
   const phones = authUserId === undefined ? await devices(env, "transport<>'none'") : await devices(env, "transport<>'none' AND auth_user_id=?", authUserId);
   if (!phones.length) return;
   const who = await principals(env, [...new Set(phones.map((d) => d.auth_user_id))]);
-  const accounts = (await env.DB.prepare("SELECT id FROM accounts").all<{ id: number }>()).results.map((r) => r.id);
+  const accounts = (await env.DB.prepare("SELECT id FROM mail_accounts").all<{ id: number }>()).results.map((r) => r.id);
   await Promise.all(phones.map((d) => {
     const p = who.get(d.auth_user_id);
     const readable = p && p !== "skip" && p.scopes.has("read") ? accounts.filter((id) => allowedAccount(p, id)) : [];
@@ -149,7 +149,7 @@ type MailRow = Row & { account_email: string; account_tier: string; stored_at: n
 /** Inbox mail matching `where` that this principal may read and that is unread from its point of view, as things are now. */
 async function unreadInbox(env: Env, p: Principal, where: string, binds: (string | number)[], tail = "ORDER BY m.internal_date") {
   return env.DB.prepare(
-    `SELECT m.*, a.email AS account_email, a.tier AS account_tier FROM messages m JOIN accounts a ON a.id=m.account_id
+    `SELECT m.*, a.email AS account_email, a.tier AS account_tier FROM mail_messages m JOIN mail_accounts a ON a.id=m.account_id
      WHERE ${where} AND m.labels LIKE '%"INBOX"%' AND ${unreadExpr(p)}=1${accountClause(p, "m.account_id")} ${tail}`,
   ).bind(...binds);
 }
@@ -182,7 +182,7 @@ export async function notifyNewMail(env: Env, accountId: number, fresh: Row[]) {
   if (!fresh.length) return;
   const phones = await reachable(env);
   if (!phones.length) { await pushLog(env, null, "skip", `new mail in account ${accountId} but no phone to push to`); return; }
-  await env.DB.prepare("DELETE FROM pushed WHERE at<=?").bind(Date.now() - PUSH_ONCE_MS).run();
+  await env.DB.prepare("DELETE FROM mail_pushed WHERE at<=?").bind(Date.now() - PUSH_ONCE_MS).run();
   const ids = JSON.stringify(fresh.map((r) => r.id));
   await Promise.all(phones.map(async ({ d, p }) => {
     const k = `user:${d.auth_user_id}`;
@@ -197,14 +197,14 @@ export async function notifyNewMail(env: Env, accountId: number, fresh: Row[]) {
       // for a phone that has let go or chosen another way meanwhile.
       const key = [d.session_id, accountId, mine[i].id] as const;
       const claimed = await env.DB.prepare(
-        `INSERT INTO pushed (session_id,account_id,msg_id,at) SELECT session_id,?,?,? FROM devices WHERE session_id=? AND transport=? AND token IS ?
+        `INSERT INTO mail_pushed (session_id,account_id,msg_id,at) SELECT session_id,?,?,? FROM mail_devices WHERE session_id=? AND transport=? AND token IS ?
          ON CONFLICT(session_id,account_id,msg_id) DO NOTHING RETURNING at`,
       ).bind(accountId, mine[i].id, Date.now(), d.session_id, d.transport, d.token).first();
       if (!claimed) continue;
       tried++;
       const r = await send(env, d, data[i], `account ${accountId} msg ${mine[i].id}`);
       if (r.gone) return;
-      if (!r.ok) await env.DB.prepare("DELETE FROM pushed WHERE session_id=? AND account_id=? AND msg_id=?").bind(...key).run();
+      if (!r.ok) await env.DB.prepare("DELETE FROM mail_pushed WHERE session_id=? AND account_id=? AND msg_id=?").bind(...key).run();
     }
   }));
 }
@@ -249,7 +249,7 @@ export async function newSince(env: Env, p: Principal, preview: boolean, since: 
   // Whatever is stored after this has a later stored_at: the database's clock less one millisecond (mail may still be
   // stored within this very one), and never behind the last stored message.
   const clock = env.DB.prepare(
-    `SELECT MAX(CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) - 1, COALESCE((SELECT MAX(stored_at) FROM messages), 0)) AS now`,
+    `SELECT MAX(CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) - 1, COALESCE((SELECT MAX(stored_at) FROM mail_messages), 0)) AS now`,
   );
   if (since === null || !p.scopes.has("read")) return { now: (await clock.first<{ now: number }>())!.now, items: [] };
   // Only genuinely new mail, as for pushes: the first sync of an old mailbox stores thousands of old messages.

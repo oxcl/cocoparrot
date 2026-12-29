@@ -28,7 +28,7 @@ interface Invitation {
 }
 
 const INVITATION = `SELECT e.calendar_id, e.uid, e.response, e.remote_id, e.remote_series_id, s.account_id, s.provider, s.remote_id AS calendar, s.mine, c.account_email AS email
-	FROM events e JOIN sources s ON s.user_id = e.user_id AND s.calendar_id = e.calendar_id JOIN calendars c ON c.user_id = e.user_id AND c.id = e.calendar_id
+	FROM calendar_events e JOIN calendar_sources s ON s.user_id = e.user_id AND s.calendar_id = e.calendar_id JOIN calendar_calendars c ON c.user_id = e.user_id AND c.id = e.calendar_id
 	WHERE e.user_id = ?1 AND e.deleted = 0 AND c.deleted = 0`;
 
 /** The start of an occurrence in the form and zone of a series. */
@@ -97,7 +97,7 @@ export async function respondInAccount(env: AppEnv, userId: number, accountId: n
 	}
 	const changes = new Changes(env, userId);
 	await answerOwn(env, changes, userId, uid, occurrence, response);
-	changes.add("UPDATE sources SET due = 0 WHERE user_id = ?1 AND account_id = ?2 AND failures = 0", accountId);
+	changes.add("UPDATE calendar_sources SET due = 0 WHERE user_id = ?1 AND account_id = ?2 AND failures = 0", accountId);
 	await changes.commit();
 	return true;
 }
@@ -109,7 +109,7 @@ const answered = (e: Event, response: InviteResponse): Event => ({ ...e, respons
  * part of the series there gets its own row, like a change of "this event"; `instance` is that time at the provider.
  */
 async function answerOwn(env: AppEnv, changes: Changes, userId: number, uid: string, occurrence: Occurrence | null, response: InviteResponse, instance?: Event): Promise<void> {
-	const own = await eventRows(env, userId, "deleted = 0 AND uid = ?2 AND calendar_id IN (SELECT id FROM calendars WHERE user_id = ?1 AND kind = 'own')", uid);
+	const own = await eventRows(env, userId, "deleted = 0 AND uid = ?2 AND calendar_id IN (SELECT id FROM calendar_calendars WHERE user_id = ?1 AND kind = 'own')", uid);
 	const at = now();
 	const put = (events: Event[]) => changes.putEvents(events.map((e) => eventRow({ ...answered(e, response), updatedAt: Math.max(at, e.updatedAt + 1) })));
 	if (!occurrence) {
@@ -145,7 +145,7 @@ async function answer(env: AppEnv, userId: number, i: Invitation, target: string
 	const changes = new Changes(env, userId);
 	changes.putRemoteEvents(external.map((r) => eventRow({ ...answered(toEvent(r), response), updatedAt: at }, remotePart(r))));
 	await answerOwn(env, changes, userId, i.uid, occurrence, response, occurrence && external[0] ? toEvent(external[0]) : undefined);
-	changes.add("UPDATE sources SET due = 0 WHERE user_id = ?1 AND calendar_id = ?2 AND failures = 0", i.calendar_id);
+	changes.add("UPDATE calendar_sources SET due = 0 WHERE user_id = ?1 AND calendar_id = ?2 AND failures = 0", i.calendar_id);
 	await changes.commit();
 	return true;
 }

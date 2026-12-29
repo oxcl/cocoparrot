@@ -7,12 +7,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import app.coco.cloud.CloudApp
+import app.coco.cloud.server.CloudServer
+import app.coco.core.auth.AccountState
+import app.coco.core.auth.CocoAccount
 import app.coco.core.auth.CocoAuth
-import app.coco.core.cloud.CloudAccess
+import app.coco.core.cloud.Connection
 import app.coco.core.cloud.CocoCloud
 import app.coco.core.common.CocoApps
 import app.coco.core.network.CocoJson
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -27,7 +31,7 @@ class CloudProvider : ContentProvider() {
     return runBlocking {
       // A call can arrive before Application.onCreate is through; it runs on the main thread.
       withContext(Dispatchers.Main) {}
-      answer(context, caller, method, { CocoAuth.account.isSignedIn }) { CloudApp.of(context).cloudflare }
+      answer(context, caller, method, arg, CocoAuth.account) { CloudApp.of(context).run { cloudflare to server::connectionFor } }
     }
   }
 
@@ -39,22 +43,28 @@ class CloudProvider : ContentProvider() {
   override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
 
   internal companion object {
-    suspend fun answer(context: Context, caller: String?, method: String, receives: () -> Boolean, cloudflare: () -> Cloudflare): Bundle? {
+    /** [arg]: which app of the server's [caller] is. */
+    suspend fun answer(context: Context, caller: String?, method: String, arg: String?, account: CocoAccount, cloud: () -> Pair<Cloudflare, suspend (String) -> Connection?>): Bundle? {
       if (caller == null || !CocoApps.isOurs(context, caller)) {
         Log.w("CocoCloud", "$caller isn't a Coco app: nothing for it")
         return null
       }
-      fun access(a: CloudAccess?) = a?.let { Bundle().apply { putString(CocoCloud.ACCESS, CocoJson.encodeToString(CloudAccess.serializer(), it)) } }
       return when (method) {
-        CocoCloud.ASK -> access(cloudflare().ask(caller))
-        CocoCloud.ACCESS -> access(cloudflare().accessFor(caller))
-        CocoCloud.TOKEN -> try {
-          cloudflare().tokenFor(caller)?.let { Bundle().apply { putString(CocoCloud.TOKEN, it) } }
+        CocoCloud.ASK, CocoCloud.CONNECT -> try {
+          val (cloudflare, connectionFor) = cloud()
+          val connection = connectionFor(arg ?: return null)
+          if (connection == null && method == CocoCloud.ASK) cloudflare.ask(caller)
+          connection?.let { Bundle().apply { putString(CocoCloud.CONNECT, CocoJson.encodeToString(Connection.serializer(), it)) } }
         } catch (_: IOException) {
           Bundle().apply { putBoolean(CocoCloud.OFFLINE, true) }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Log.w("CocoCloud", "$caller isn't signed in", e)
+          Bundle().apply { putString(CocoCloud.ERROR, CloudServer.describe(e)) }
         }
-        CocoCloud.NAME -> cloudflare().state.value.account?.let { Bundle().apply { putString(CocoCloud.NAME, it.name) } }
-        CocoCloud.RECEIVES -> Bundle().apply { putBoolean(CocoCloud.RECEIVES, receives()) }
+        CocoCloud.NAME -> (cloud().first.account?.name ?: (account.state.value as? AccountState.SignedIn)?.user?.username)?.let { Bundle().apply { putString(CocoCloud.NAME, it) } }
+        CocoCloud.RECEIVES -> Bundle().apply { putBoolean(CocoCloud.RECEIVES, account.isSignedIn) }
         else -> null
       }
     }

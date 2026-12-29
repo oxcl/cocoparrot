@@ -210,7 +210,7 @@ describe("signing in to the MCP server", () => {
 		expect([back.searchParams.get("state"), back.searchParams.get("iss")]).toEqual(["s t&1", BASE]);
 		const code = back.searchParams.get("code")!;
 
-		const row = await env.DB.prepare("SELECT * FROM oauth_codes ORDER BY expires_at DESC LIMIT 1").first();
+		const row = await env.DB.prepare("SELECT * FROM jobs_oauth_codes ORDER BY expires_at DESC LIMIT 1").first();
 		expect(JSON.stringify(row)).not.toContain(code);
 		const got = await token({ code, client_id });
 		expect([got.status, got.headers.get("cache-control")]).toEqual([200, "no-store"]);
@@ -234,7 +234,7 @@ describe("signing in to the MCP server", () => {
 			expect((await token({ code: c, client_id })).status).toBe(400);
 		}
 		const old = await code();
-		await env.DB.prepare("UPDATE oauth_codes SET expires_at = 1").run();
+		await env.DB.prepare("UPDATE jobs_oauth_codes SET expires_at = 1").run();
 		expect((await token({ code: old, client_id })).status).toBe(400);
 		expect((await (await token({ code: "x", client_id, grant_type: "refresh_token" })).json<any>()).error).toBe("unsupported_grant_type");
 	});

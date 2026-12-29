@@ -12,7 +12,7 @@ let userId = 50_000;
 beforeEach(async () => {
 	userId++;
 	vi.spyOn(console, "error").mockImplementation(() => {});
-	await env.DB.prepare("DELETE FROM translations").run();
+	await env.DB.prepare("DELETE FROM ai_translations").run();
 });
 
 const doc = (body: Partial<TranslateDocumentRequest>) => translateDocument(env, { userId, target: "en", ...body });
@@ -178,7 +178,7 @@ describe("answers that are not usable", () => {
 		const tags = (s: string) => s.match(/<[^>]*>/g);
 		for (const attack of attacks) {
 			for (const answer of [() => attack, (t: string) => t.replace(/\p{L}+/gu, attack), (t: string) => t + attack]) {
-				await env.DB.prepare("DELETE FROM translations").run();
+				await env.DB.prepare("DELETE FROM ai_translations").run();
 				model.fetch.mockImplementation(answering(answer));
 				const r = await doc({ html });
 				if (isAiError(r)) continue;
@@ -189,7 +189,7 @@ describe("answers that are not usable", () => {
 
 	it("a poisoned cache entry cannot do it either", async () => {
 		await ok({ html: "<p>with <b>bold</b> words</p>" });
-		await env.DB.prepare("UPDATE translations SET text='<1><script>x</script></1><7/>'").run();
+		await env.DB.prepare("UPDATE ai_translations SET text='<1><script>x</script></1><7/>'").run();
 		expect((await ok({ html: "<p>with <b>bold</b> words</p>" })).html).toBe("<p>«with <b>bold</b> words»</p>");
 	});
 });

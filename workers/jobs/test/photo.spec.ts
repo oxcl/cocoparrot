@@ -44,7 +44,7 @@ describe("the owner's photo", () => {
 		await ok(signIn(), "PUT", "/profile/basics", { name: "Mika Beispiel" });
 		const [a, plain] = [await application(), await application()];
 		expect((await a.complete({ cv: { ...a.cv(), photo: "yes" } })).data.error).toBe("cv.photo must be true or false");
-		await env.DB.prepare("UPDATE work SET status = 'waiting', claim = NULL WHERE status = 'claimed'").run();
+		await env.DB.prepare("UPDATE jobs_work SET status = 'waiting', claim = NULL WHERE status = 'claimed'").run();
 		await a.complete({ cv: { ...a.cv(), photo: true } });
 		await plain.complete({ cv: plain.cv() });
 		const without = await a.get();

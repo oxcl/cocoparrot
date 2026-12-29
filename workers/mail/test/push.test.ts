@@ -44,7 +44,7 @@ const OWNER = bearer(fakeAccessToken(FAKE_USERS.owner));
 
 async function account() {
 	const email = `${unique()}@push.test`;
-	const r = await env.DB.prepare("INSERT INTO accounts (email, refresh_token_enc) VALUES (?, '-') RETURNING id").bind(email).first<{ id: number }>();
+	const r = await env.DB.prepare("INSERT INTO mail_accounts (email, refresh_token_enc) VALUES (?, '-') RETURNING id").bind(email).first<{ id: number }>();
 	return { id: r!.id, email };
 }
 const row = (acc: { id: number }, id: string, more: Partial<Row> = {}): Row => ({
@@ -53,7 +53,7 @@ const row = (acc: { id: number }, id: string, more: Partial<Row> = {}): Row => (
 });
 /** Stored but not yet announced. */
 const store = (r: Row) =>
-	env.DB.prepare("INSERT INTO messages (account_id,id,thread_id,internal_date,subject,from_addr,to_addr,snippet,labels,unread) VALUES (?,?,?,?,?,?,?,?,?,?)")
+	env.DB.prepare("INSERT INTO mail_messages (account_id,id,thread_id,internal_date,subject,from_addr,to_addr,snippet,labels,unread) VALUES (?,?,?,?,?,?,?,?,?,?)")
 		.bind(r.account_id, r.id, r.thread_id, r.internal_date, r.subject, r.from_addr, r.to_addr, r.snippet, r.labels, r.unread)
 		.run();
 /** Mail lands as every provider delivers it: stored, then announced. */
@@ -80,7 +80,7 @@ async function connect(p: Phone) {
 	return { got, settled, closed: () => closed, close: () => ws.close(1000), ids: () => got.map((m) => m.data.id), ack: (id: string) => ws.send(JSON.stringify({ ack: id })) };
 }
 
-const device = (p: Phone) => env.DB.prepare("SELECT session_id, auth_user_id, transport, token, preview FROM devices WHERE session_id = ?").bind(p.session).first<Record<string, unknown>>();
+const device = (p: Phone) => env.DB.prepare("SELECT session_id, auth_user_id, transport, token, preview FROM mail_devices WHERE session_id = ?").bind(p.session).first<Record<string, unknown>>();
 
 afterEach(async () => {
 	for (const ws of open.splice(0)) {
@@ -90,7 +90,7 @@ afterEach(async () => {
 			// closed by the server
 		}
 	}
-	await env.DB.prepare("DELETE FROM devices").run();
+	await env.DB.prepare("DELETE FROM mail_devices").run();
 });
 
 describe("registering", () => {
@@ -145,7 +145,7 @@ describe("new mail", () => {
 			expect(sent.find((s) => s.token === t1)!.data).toEqual({ ...base, title: "Lunch?", who: "Ann <ann@x.test>", snippet: "Snippet it1" });
 			expect(sent.find((s) => s.token === t2)!.data).toEqual(base);
 			expect(sent).toHaveLength(2);
-			const log = JSON.stringify((await env.DB.prepare("SELECT * FROM push_log").all()).results);
+			const log = JSON.stringify((await env.DB.prepare("SELECT * FROM mail_push_log").all()).results);
 			expect(log).not.toMatch(/Lunch|Snippet it1|ann@x/);
 			expect(log).not.toContain(t1);
 		});
@@ -172,8 +172,8 @@ describe("new mail", () => {
 			// Seen by the agent-like login before a repeated announcement, moved out of the inbox, or deleted: nothing.
 			const late = [row(acc, "seen"), row(acc, "moved"), row(acc, "gone")];
 			for (const r of late) await store(r.id === "moved" ? { ...r, labels: '["ARCHIVE"]' } : r);
-			await env.DB.prepare("INSERT INTO person_seen (person_id, account_id, msg_id) VALUES (?,?,'seen')").bind(agentLike.id, acc.id).run();
-			await env.DB.prepare("DELETE FROM messages WHERE account_id = ? AND id = 'gone'").bind(acc.id).run();
+			await env.DB.prepare("INSERT INTO mail_person_seen (person_id, account_id, msg_id) VALUES (?,?,'seen')").bind(agentLike.id, acc.id).run();
+			await env.DB.prepare("DELETE FROM mail_messages WHERE account_id = ? AND id = 'gone'").bind(acc.id).run();
 			await notifyNewMail(env, acc.id, late);
 			expect(got()).toEqual(["0 seen", "1 seen"]);
 		});
@@ -190,7 +190,7 @@ describe("new mail", () => {
 			await Promise.all([notifyNewMail(env, acc.id, [m, m]), notifyNewMail(env, acc.id, [m])]);
 			expect(sent).toHaveLength(1);
 			// The busy phone's push failed, so nothing says it has had it.
-			expect((await env.DB.prepare("SELECT session_id FROM pushed").all()).results).toEqual([{ session_id: good.session }]);
+			expect((await env.DB.prepare("SELECT session_id FROM mail_pushed").all()).results).toEqual([{ session_id: good.session }]);
 			await put(busy, { transport: "unified", token: pushToken() });
 			await notifyNewMail(env, acc.id, [m]);
 			expect(sent).toHaveLength(2);
@@ -215,13 +215,13 @@ describe("new mail", () => {
 			const silent = phone(), dead = phone();
 			await put(silent, { transport: "unified", token: pushToken() });
 			await put(dead, { transport: "unified", token: pushToken(`gone-${unique()}`) });
-			await env.DB.prepare("UPDATE devices SET last_seen = ? WHERE session_id = ?").bind(Date.now() - PUSH_MAX_IDLE_MS - 1, silent.session).run();
+			await env.DB.prepare("UPDATE mail_devices SET last_seen = ? WHERE session_id = ?").bind(Date.now() - PUSH_MAX_IDLE_MS - 1, silent.session).run();
 			await arrive(acc, "x");
 			expect(sent).toEqual([]);
 			expect([await device(dead), await device(silent)]).toEqual([null, expect.anything()]);
 			// Any call with the session counts as life again.
 			expect((await call("GET", "/api/me", silent.auth)).status).toBe(200);
-			await vi.waitFor(async () => expect((await env.DB.prepare("SELECT last_seen FROM devices WHERE session_id = ?").bind(silent.session).first<{ last_seen: number }>())!.last_seen).toBeGreaterThan(Date.now() - 60_000));
+			await vi.waitFor(async () => expect((await env.DB.prepare("SELECT last_seen FROM mail_devices WHERE session_id = ?").bind(silent.session).first<{ last_seen: number }>())!.last_seen).toBeGreaterThan(Date.now() - 60_000));
 			await arrive(acc, "y");
 			expect(sent).toHaveLength(1);
 		});
@@ -277,11 +277,11 @@ describe("the push socket", () => {
 		await arrive(acc, "read", "archived", "deleted", "still");
 		await arrive(lost, "lost");
 		await env.DB.batch([
-			env.DB.prepare("UPDATE messages SET unread = 0 WHERE account_id = ? AND id = 'read'").bind(acc.id),
-			env.DB.prepare("UPDATE messages SET labels = '[\"ARCHIVE\"]' WHERE account_id = ? AND id = 'archived'").bind(acc.id),
-			env.DB.prepare("DELETE FROM messages WHERE account_id = ? AND id = 'deleted'").bind(acc.id),
+			env.DB.prepare("UPDATE mail_messages SET unread = 0 WHERE account_id = ? AND id = 'read'").bind(acc.id),
+			env.DB.prepare("UPDATE mail_messages SET labels = '[\"ARCHIVE\"]' WHERE account_id = ? AND id = 'archived'").bind(acc.id),
+			env.DB.prepare("DELETE FROM mail_messages WHERE account_id = ? AND id = 'deleted'").bind(acc.id),
 			// Not through the API, so only the check at the connection can catch it.
-			env.DB.prepare("UPDATE people SET accounts = ? WHERE id = ?").bind(JSON.stringify([acc.id]), m.id),
+			env.DB.prepare("UPDATE mail_people SET accounts = ? WHERE id = ?").bind(JSON.stringify([acc.id]), m.id),
 		]);
 		const s = await connect(m.phone);
 		await s.settled();

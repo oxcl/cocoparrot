@@ -73,7 +73,7 @@ describe("live updates", () => {
 			"a renamed line": () => v1(owner, `/lines/${lineId}`, { method: "PATCH", body: { label: "Work" } }),
 			"another SIM": () => fromPhone("/lines", { lines: [{ subId: 1, slot: 0 }, { subId: 2, slot: 1 }] }),
 			"a phone back after a while": async () => {
-				await env.DB.prepare("UPDATE devices SET last_seen_at = 1").run();
+				await env.DB.prepare("UPDATE messenger_devices SET last_seen_at = 1").run();
 				await device(phone, "/me");
 			},
 			"a removed phone": async () => v1(owner, `/devices/${(await (await device(phone, "/me")).json<{ id: string }>()).id}`, { method: "DELETE" }),

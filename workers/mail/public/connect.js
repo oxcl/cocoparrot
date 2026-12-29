@@ -8,8 +8,8 @@ const { h } = coco;
 
 /** The ways to add a mailbox; an own domain is the owner's to add. */
 export const connectButtons = (withDomain = true) => [
-	h("a", { class: "btn", href: "/auth/google/connect" }, "Google"),
-	h("a", { class: "btn", href: "/auth/microsoft/connect" }, "Microsoft"),
+	h("a", { class: "btn", href: "auth/google/connect" }, "Google"),
+	h("a", { class: "btn", href: "auth/microsoft/connect" }, "Microsoft"),
 	h("button", { type: "button", class: "btn", onclick: () => connectProton() }, "Proton"),
 	h("button", { type: "button", class: "btn", onclick: () => connectImap() }, "Other (IMAP)"),
 	withDomain ? h("button", { type: "button", class: "btn", onclick: addDomain }, "Your domain") : null,
@@ -18,7 +18,7 @@ export const connectButtons = (withDomain = true) => [
 export function reconnect(a) {
 	if (a.provider === "proton") connectProton(a.email);
 	else if (a.provider === "imap") connectImap(a.email);
-	else location.href = `/auth/${a.provider === "microsoft" ? "microsoft" : "google"}/connect?hint=${encodeURIComponent(a.email)}`;
+	else location.href = `auth/${a.provider === "microsoft" ? "microsoft" : "google"}/connect?hint=${encodeURIComponent(a.email)}`;
 }
 
 async function connected(dialog, account) {
@@ -72,7 +72,7 @@ function connectProton(email = "") {
 		show(spinner("Talking to Proton…"));
 		let r;
 		try {
-			r = await api("/api/proton/login", { method: "POST", json });
+			r = await api("api/proton/login", { method: "POST", json });
 		} catch (e) {
 			return form(e.message);
 		}
@@ -136,7 +136,7 @@ function connectImap(email = "") {
 		if (json.smtpPort === 587) json.smtpSecurity = "starttls";
 		body.replaceChildren(spinner("Connecting…"));
 		try {
-			const r = await api("/api/imap/connect", { method: "POST", json });
+			const r = await api("api/imap/connect", { method: "POST", json });
 			if (r.status === "ok") return connected(dialog, r.accountId);
 			form(r.message, json);
 		} catch (e) {
@@ -154,7 +154,7 @@ async function addDomain() {
 	});
 	if (!data) return;
 	await attempt(async () => {
-		await api("/api/domains", { method: "POST", json: { domain: data.get("domain") } });
+		await api("api/domains", { method: "POST", json: { domain: data.get("domain") } });
 		await loadAccounts();
 		openSettings();
 	});

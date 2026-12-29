@@ -109,7 +109,10 @@ internal fun Onboarding.stepsAfter(step: String?, open: (String) -> Boolean): St
  * required one the app waits behind the page of the first start. For what is declined and needed after all: [rememberAccess].
  */
 @Composable
-fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) {
+fun OnboardingGate(onboarding: Onboarding, content: @Composable () -> Unit) = ServerRefusalGate(onboarding.appName) { Gate(onboarding, content) }
+
+@Composable
+private fun Gate(onboarding: Onboarding, content: @Composable () -> Unit) {
   val context = LocalContext.current
   val store = remember { OnboardingStore(context) }
   var done by remember { mutableStateOf(store.done) }
@@ -212,7 +215,7 @@ internal fun NotificationsStep(text: String, onDone: () -> Unit, receives: suspe
   if (ask) NotificationSetupScreen(text, onDone) else Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
 }
 
-/** Having let this app in to Cloudflare, Coco Cloud gets a server of its own, if it hasn't one yet. */
+/** Having signed this app in, Coco Cloud is on the server itself. */
 private suspend fun cloudReceives(context: Context) = CloudSync.sharedOrNull?.state?.value?.access != null || CocoCloud(context).receives()
 
 /** [CloudScreen] in the words of this app. */

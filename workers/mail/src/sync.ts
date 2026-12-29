@@ -20,7 +20,7 @@ const header = (m: GMessage, name: string) =>
 export function upsert(env: Env, accountId: number, m: GMessage) {
   const labels = m.labelIds ?? [];
   return env.DB.prepare(
-    `INSERT INTO messages (account_id,id,thread_id,internal_date,subject,from_addr,to_addr,snippet,labels,unread)
+    `INSERT INTO mail_messages (account_id,id,thread_id,internal_date,subject,from_addr,to_addr,snippet,labels,unread)
      VALUES (?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(account_id,id) DO UPDATE SET labels=excluded.labels, unread=excluded.unread, snippet=excluded.snippet`,
   ).bind(
@@ -35,7 +35,7 @@ async function knownLabels(env: Env, accountId: number, ids: string[]): Promise<
   const known = new Map<string, string>();
   for (let i = 0; i < ids.length; i += 80) {
     const part = ids.slice(i, i + 80);
-    const q = await env.DB.prepare(`SELECT id, labels FROM messages WHERE account_id=? AND id IN (${part.map(() => "?").join(",")})`).bind(accountId, ...part).all<{ id: string; labels: string }>();
+    const q = await env.DB.prepare(`SELECT id, labels FROM mail_messages WHERE account_id=? AND id IN (${part.map(() => "?").join(",")})`).bind(accountId, ...part).all<{ id: string; labels: string }>();
     q.results.forEach((r) => known.set(r.id, r.labels));
   }
   return known;
@@ -70,7 +70,7 @@ async function fullSync(env: Env, accountId: number, limit = 30) {
   const list = await gmail<{ messages?: { id: string }[] }>(env, accountId, `messages?maxResults=${limit}`);
   const msgs = (await inChunks(list.messages ?? [], 10, (m) => fetchMeta(env, accountId, m.id))).filter(Boolean) as GMessage[];
   if (msgs.length) await env.DB.batch(msgs.map((m) => upsert(env, accountId, m)));
-  await env.DB.prepare("UPDATE accounts SET history_id=? WHERE id=?").bind(profile.historyId, accountId).run();
+  await env.DB.prepare("UPDATE mail_accounts SET history_id=? WHERE id=?").bind(profile.historyId, accountId).run();
   return { changed: msgs.length, deleted: 0 };
 }
 
@@ -78,7 +78,7 @@ const sameLabels = (a: string[], b: string[]) => a.length === b.length && a.ever
 
 /** Pull everything that changed since the stored historyId. Returns counts so callers can decide whether to notify. */
 export async function syncAccount(env: Env, accountId: number): Promise<{ changed: number; deleted: number }> {
-  const acc = await env.DB.prepare("SELECT history_id FROM accounts WHERE id=?").bind(accountId).first<{ history_id: string | null }>();
+  const acc = await env.DB.prepare("SELECT history_id FROM mail_accounts WHERE id=?").bind(accountId).first<{ history_id: string | null }>();
   if (!acc?.history_id) return fullSync(env, accountId);
 
   const changed = new Set<string>();
@@ -110,8 +110,8 @@ export async function syncAccount(env: Env, accountId: number): Promise<{ change
   // What was changed from here comes back in the history: it is stored already.
   const news = msgs.filter((m) => !known.has(m.id) || !sameLabels(labelsOf(known.get(m.id)!), m.labelIds ?? []));
   const stmts = news.map((m) => upsert(env, accountId, m));
-  for (const id of deleted) stmts.push(env.DB.prepare("DELETE FROM messages WHERE account_id=? AND id=?").bind(accountId, id));
-  stmts.push(env.DB.prepare("UPDATE accounts SET history_id=? WHERE id=?").bind(latest, accountId));
+  for (const id of deleted) stmts.push(env.DB.prepare("DELETE FROM mail_messages WHERE account_id=? AND id=?").bind(accountId, id));
+  stmts.push(env.DB.prepare("UPDATE mail_accounts SET history_id=? WHERE id=?").bind(latest, accountId));
   await env.DB.batch(stmts);
   // genuinely new mail (not stored before): image prefetch + push, same as every other provider
   await announceFresh(env, accountId, msgs.filter((m) => !known.has(m.id)).map((m) => toRow(accountId, m))).catch((e) => console.error("announce failed", e));

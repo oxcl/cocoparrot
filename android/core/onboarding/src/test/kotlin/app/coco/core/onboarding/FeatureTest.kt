@@ -14,11 +14,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
-import app.coco.core.cloud.AiChoice
 import app.coco.core.cloud.AiPart
-import app.coco.core.cloud.AiSetting
-import app.coco.core.cloud.CloudAccess
+import app.coco.core.cloud.AiWorks
 import app.coco.core.cloud.CloudState
+import app.coco.core.cloud.ServerInfo
 import app.coco.core.ui.Accents
 import app.coco.core.ui.CocoBrand
 import app.coco.core.ui.CocoTheme
@@ -35,7 +34,6 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp")
 class FeatureTest {
   @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-  private val access = CloudAccess("1", "Me")
   private var setUps = 0
   private var runs = 0
 
@@ -56,15 +54,14 @@ class FeatureTest {
 
   @Test fun theServerComesFirst_thenAi() {
     assertEquals(Missing.Server, missing(AiPart.Text, signedIn = false, cloud = null))
-    assertEquals(Missing.Ai, missing(AiPart.Text, signedIn = true, CloudState(access, ai = AiSetting())))
-    assertEquals(Missing.Ai, missing(AiPart.Text, signedIn = true, CloudState(access, ai = AiSetting(AiChoice.Off))))
-    assertNull(missing(AiPart.Text, signedIn = true, CloudState(access, ai = AiSetting(AiChoice.Cloudflare))))
-    assertNull(missing(null, signedIn = true, CloudState(access, ai = AiSetting())))
+    fun works(text: Boolean) = CloudState(info = ServerInfo(ai = AiWorks(text = text)))
+    assertEquals(Missing.Ai, missing(AiPart.Text, signedIn = true, works(false)))
+    assertNull(missing(AiPart.Text, signedIn = true, works(true)))
+    assertNull(missing(null, signedIn = true, works(false)))
   }
 
-  @Test fun whatTheAppCantSee_isLeftToTheServer() {
-    assertNull(missing(AiPart.Text, signedIn = true, CloudState())) // set up by hand
-    assertNull(missing(AiPart.Text, signedIn = true, CloudState(access))) // not looked at yet
+  @Test fun whatTheServerHasntSaidYet_isLeftToIt() {
+    assertNull(missing(AiPart.Text, signedIn = true, CloudState()))
   }
 
   @Test fun itIsIntroduced_andLeadsToTheSetUp() {

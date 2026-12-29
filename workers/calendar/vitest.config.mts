@@ -16,7 +16,7 @@ const fakeService = (name: string) => ({
 });
 
 export default defineConfig(async () => {
-	const migrations = await readD1Migrations("./migrations");
+	const migrations = await readD1Migrations("../coco/migrations");
 	return {
 		plugins: [
 			cloudflareTest({

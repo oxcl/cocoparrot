@@ -18,7 +18,7 @@ export const ui = webUi({ name: "Coco Jobs", accent: ACCENTS.blue, mark: "briefc
 export const Assisted = createContext(true);
 
 async function frameOf(c: Ctx, owner: Owner): Promise<Frame> {
-	const waiting = await c.env.DB.prepare("SELECT COUNT(*) FROM items WHERE state = 'open' AND section = 'todo' AND type NOT IN (SELECT value FROM json_each(?))")
+	const waiting = await c.env.DB.prepare("SELECT COUNT(*) FROM jobs_items WHERE state = 'open' AND section = 'todo' AND type NOT IN (SELECT value FROM json_each(?))")
 		.bind(JSON.stringify(c.var.assisted ? [] : OF_ASSISTANTS))
 		.first<number>("COUNT(*)");
 	const activity = { id: "activity", label: "Activity", href: "/control/activity", icon: "clock" } as const;

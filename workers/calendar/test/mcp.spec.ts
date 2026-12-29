@@ -150,9 +150,9 @@ describe("events", () => {
 		const { use, userId } = await someone();
 		const at = Date.now();
 		await appEnv.DB.batch([
-			appEnv.DB.prepare("INSERT INTO calendars (user_id, id, name, color, kind, visible, is_default, alerts, all_day_alerts, position, updated_at, deleted, rev) VALUES (?, 'google-calendar', 'Google', '#0b8043', 'external', 1, 0, '[]', '[]', 1, ?, 0, 1)").bind(userId, at),
+			appEnv.DB.prepare("INSERT INTO calendar_calendars (user_id, id, name, color, kind, visible, is_default, alerts, all_day_alerts, position, updated_at, deleted, rev) VALUES (?, 'google-calendar', 'Google', '#0b8043', 'external', 1, 0, '[]', '[]', 1, ?, 0, 1)").bind(userId, at),
 			appEnv.DB.prepare(
-				`INSERT INTO events (user_id, id, calendar_id, uid, title, location, notes, url, all_day, starts, ends, time_zone, exdates, status, busy, attendees, sequence, start_at, end_at, created_at, updated_at, deleted, rev)
+				`INSERT INTO calendar_events (user_id, id, calendar_id, uid, title, location, notes, url, all_day, starts, ends, time_zone, exdates, status, busy, attendees, sequence, start_at, end_at, created_at, updated_at, deleted, rev)
 				 VALUES (?1, 'google-event-1', 'google-calendar', 'u1', 'Standup', '', '', '', 0, '2030-01-07T10:00', '2030-01-07T10:15', 'Europe/Berlin', '[]', 'confirmed', 1, '[]', 0, ?2, ?2, ?3, ?3, 0, 1)`,
 			).bind(userId, Date.parse("2030-01-07T09:00Z"), at),
 		]);

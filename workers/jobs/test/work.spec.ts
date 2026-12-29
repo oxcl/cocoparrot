@@ -14,7 +14,7 @@ const ids = (answer: { work: { id: string }[] }) => answer.work.map((w) => w.id)
 const complete = (key: string, id: string, body: object) => call(key, "POST", `/work/${id}/complete`, body);
 const release = (key: string, id: string, body: object) => call(key, "POST", `/work/${id}/release`, body);
 /** The claim runs out: two hours pass. */
-const runOut = (id: string) => env.DB.prepare("UPDATE work SET expires_at = 1 WHERE id = ? AND status = 'claimed'").bind(id).run();
+const runOut = (id: string) => env.DB.prepare("UPDATE jobs_work SET expires_at = 1 WHERE id = ? AND status = 'claimed'").bind(id).run();
 const APPLY = { verdict: "apply", line: "Fits", priority: 4, reasons: ["TypeScript"] };
 const RESEARCH = KINDS.research.example;
 
@@ -29,7 +29,7 @@ async function taken(kind: WorkKind, jobId: string, key?: string) {
 describe("next work", () => {
 	/** Nothing else waits, and no application is with the owner. */
 	beforeEach(async () => {
-		await env.DB.batch([env.DB.prepare("UPDATE work SET status = 'cancelled' WHERE status IN ('waiting', 'claimed')"), env.DB.prepare("UPDATE jobs SET status = 'closed' WHERE status IN ('preparing', 'ready')"), env.DB.prepare("DELETE FROM items")]);
+		await env.DB.batch([env.DB.prepare("UPDATE jobs_work SET status = 'cancelled' WHERE status IN ('waiting', 'claimed')"), env.DB.prepare("UPDATE jobs_jobs SET status = 'closed' WHERE status IN ('preparing', 'ready')"), env.DB.prepare("DELETE FROM jobs_items")]);
 	});
 	const shortlist = async (priority: number) => {
 		const j = await job();
@@ -81,10 +81,10 @@ describe("next work", () => {
 		const others = [];
 		for (let i = 0; i < 10; i++) others.push((await job()).id);
 		await ok(t, "POST", "/jobs/status", { ids: others, status: "skipped" });
-		await env.DB.batch(others.map((id) => env.DB.prepare("INSERT INTO items (id, key, type, section, job_id, data, state, created_at) VALUES (?1, ?1, 'submit', 'todo', ?1, '{}', 'open', 1)").bind(id)));
+		await env.DB.batch(others.map((id) => env.DB.prepare("INSERT INTO jobs_items (id, key, type, section, job_id, data, state, created_at) VALUES (?1, ?1, 'submit', 'todo', ?1, '{}', 'open', 1)").bind(id)));
 		expect((await next(key)).kind).toBeNull();
 		expect(await get(low.id)).toMatchObject({ status: "preparing", nextStep: expect.stringContaining("fewer than 10") });
-		await env.DB.prepare("UPDATE items SET state = 'done' WHERE id = (SELECT id FROM items WHERE type = 'submit' AND state = 'open' LIMIT 1)").run();
+		await env.DB.prepare("UPDATE jobs_items SET state = 'done' WHERE id = (SELECT id FROM jobs_items WHERE type = 'submit' AND state = 'open' LIMIT 1)").run();
 		expect(await next(key)).toMatchObject({ kind: "write", work: [{ job: { id: low.id } }] });
 	});
 
@@ -230,9 +230,9 @@ describe("Judge", () => {
 		await ok(t, "DELETE", `/profile/entries/${gone.id}`);
 		const j = await job();
 		await env.DB.batch([
-			env.DB.prepare("INSERT INTO answers (id, job_id, position, question, text, author, sources, updated_at) VALUES (?, ?, 0, 'Why?', ?, 'owner', ?, 1)").bind(uuid(), j.id, secret, JSON.stringify([lost.id])),
-			env.DB.prepare("INSERT INTO answers (id, job_id, position, question, text, author, sources, updated_at) VALUES (?, ?, 1, 'When?', 'In May', 'owner', ?, 1)").bind(uuid(), j.id, JSON.stringify([source.id])),
-			env.DB.prepare("INSERT INTO cvs (job_id, entries, updated_at) VALUES (?, ?, 1)").bind(j.id, JSON.stringify([{ id: off.id, bullets: [] }, { id: shown.id, bullets: [] }])),
+			env.DB.prepare("INSERT INTO jobs_answers (id, job_id, position, question, text, author, sources, updated_at) VALUES (?, ?, 0, 'Why?', ?, 'owner', ?, 1)").bind(uuid(), j.id, secret, JSON.stringify([lost.id])),
+			env.DB.prepare("INSERT INTO jobs_answers (id, job_id, position, question, text, author, sources, updated_at) VALUES (?, ?, 1, 'When?', 'In May', 'owner', ?, 1)").bind(uuid(), j.id, JSON.stringify([source.id])),
+			env.DB.prepare("INSERT INTO jobs_cvs (job_id, entries, updated_at) VALUES (?, ?, 1)").bind(j.id, JSON.stringify([{ id: off.id, bullets: [] }, { id: shown.id, bullets: [] }])),
 		]);
 		await ok(t, "POST", `/jobs/${j.id}/notes`, { text: "Know someone there" });
 		const { key } = await agent();
@@ -394,7 +394,7 @@ describe("Judge", () => {
 
 	it("goes straight on when the company it filled in is researched", async () => {
 		const known = await job();
-		await env.DB.prepare("UPDATE companies SET research = '{}', researched_at = ? WHERE name = ?").bind(Date.now(), known.company).run();
+		await env.DB.prepare("UPDATE jobs_companies SET research = '{}', researched_at = ? WHERE name = ?").bind(Date.now(), known.company).run();
 		const { job: j } = await ok(t, "POST", "/jobs", { posting: `Bare ${unique()}` });
 		const w = await taken("judge", j.id);
 		const r = await complete(w.key, w.id, { claim: w.claim, ...APPLY, details: { company: known.company, title: "Dev" } });
@@ -427,13 +427,13 @@ describe("Research", () => {
 			expect(await get(j.id)).toMatchObject({ status: "preparing", research: { product: RESEARCH.product, funding: "unknown", contactsNote: "" }, contacts: [{ name: "A. Example" }, { name: "B. Example" }] });
 			expect((await workFor("write", j.id)).status).toBe("waiting");
 		}
-		const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM work WHERE kind = 'research' AND company_id = (SELECT company_id FROM jobs WHERE id = ?)").bind(a.id).first<number>("n");
+		const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM jobs_work WHERE kind = 'research' AND company_id = (SELECT company_id FROM jobs_jobs WHERE id = ?)").bind(a.id).first<number>("n");
 		const c = await job({ company: a.company });
 		await approve(c.id);
 		expect((await get(c.id)).status).toBe("preparing");
 		expect(await count()).toBe(1);
 
-		await env.DB.prepare("UPDATE companies SET researched_at = ? WHERE id = (SELECT company_id FROM jobs WHERE id = ?)").bind(Date.now() - 31 * 86_400_000, a.id).run();
+		await env.DB.prepare("UPDATE jobs_companies SET researched_at = ? WHERE id = (SELECT company_id FROM jobs_jobs WHERE id = ?)").bind(Date.now() - 31 * 86_400_000, a.id).run();
 		const d = await job({ company: a.company });
 		await approve(d.id);
 		expect((await get(d.id)).status).toBe("shortlisted");
@@ -461,7 +461,7 @@ describe("Research", () => {
 		await approve(a.id);
 		const { id } = await workFor("research", a.id);
 		const e = env as unknown as AppEnv;
-		const row = (await e.DB.prepare(`${SELECT_WORK} WHERE work.id = ?`).bind(id).first<WorkRow>())!;
+		const row = (await e.DB.prepare(`${SELECT_WORK} WHERE jobs_work.id = ?`).bind(id).first<WorkRow>())!;
 		const by = await agent(["work"]);
 		const planned = await KINDS.research.complete(e, { kind: "agent", id: by.id, name: by.name, rights: new Set(["work"]) }, row, RESEARCH, null, Date.now());
 		await approve(b.id);

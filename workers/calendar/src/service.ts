@@ -100,7 +100,7 @@ const withoutServerFields = (input: Input): Input => Object.fromEntries(Object.e
 /** A new event in an own calendar (the default one unless `calendarId` says otherwise). `start` and, but for a reminder, `end` are needed, the rest is optional. */
 export async function createEvent(env: AppEnv, userId: number, input: Input): Promise<Event> {
 	const calendar = targetCalendar(await listCalendars(env, userId), input.calendarId);
-	const { timeZone } = (await env.DB.prepare("SELECT time_zone AS timeZone FROM settings WHERE user_id = ?").bind(userId).first<{ timeZone: string }>())!;
+	const { timeZone } = (await env.DB.prepare("SELECT time_zone AS timeZone FROM calendar_settings WHERE user_id = ?").bind(userId).first<{ timeZone: string }>())!;
 	const id = crypto.randomUUID();
 	const at = now();
 	const event = parseEvent({ timeZone, ...withoutServerFields(input), calendarId: calendar.id, id, uid: `${id}@coco`, createdAt: at, updatedAt: at }) as Event;
@@ -356,13 +356,13 @@ export async function eventsInRange(env: AppEnv, userId: number, timeZone: strin
 	const from = zonedToEpoch(range.from, timeZone);
 	const to = zonedToEpoch(wallText((dayOf(range.to) + 1) * 1440).slice(0, 10), timeZone);
 
-	const visible = "deleted = 0 AND calendar_id IN (SELECT id FROM calendars WHERE user_id = ?1 AND visible = 1 AND deleted = 0)";
+	const visible = "deleted = 0 AND calendar_id IN (SELECT id FROM calendar_calendars WHERE user_id = ?1 AND visible = 1 AND deleted = 0)";
 	// All-day events are stored by the UTC day: a day more on both sides covers every zone.
 	const [calendars, single, series, replacing] = await Promise.all([
 		listCalendars(env, userId),
 		eventRows(env, userId, `${visible} AND rrule IS NULL AND (series_id IS NULL OR original_start IS NULL) AND start_at < ?2 AND end_at >= ?3`, to + DAY, from - DAY),
 		// Also a series that begins later but has one time moved to before that.
-		eventRows(env, userId, `${visible} AND rrule IS NOT NULL AND (start_at < ?2 OR id IN (SELECT series_id FROM events WHERE user_id = ?1 AND deleted = 0 AND original_start IS NOT NULL AND start_at < ?2))`, to + DAY),
+		eventRows(env, userId, `${visible} AND rrule IS NOT NULL AND (start_at < ?2 OR id IN (SELECT series_id FROM calendar_events WHERE user_id = ?1 AND deleted = 0 AND original_start IS NOT NULL AND start_at < ?2))`, to + DAY),
 		eventRows(env, userId, `${visible} AND series_id IS NOT NULL AND original_start IS NOT NULL`),
 	]);
 

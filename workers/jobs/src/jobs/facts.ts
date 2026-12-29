@@ -91,23 +91,23 @@ export interface JobRow {
 }
 
 /** SQL: this job is, or was before its status went on, in interviews. A step that was undone doesn't count (`jobs.interviewed`, docs/jobs/DATA.md). */
-export const INTERVIEWED = "(jobs.submitted_at IS NOT NULL AND (jobs.status IN ('interview', 'offer') OR jobs.interviewed = 1))";
+export const INTERVIEWED = "(jobs_jobs.submitted_at IS NOT NULL AND (jobs_jobs.status IN ('interview', 'offer') OR jobs_jobs.interviewed = 1))";
 
 const select = (jobs: string) => `
-	SELECT jobs.id, jobs.url, jobs.company_id, COALESCE(companies.name, '') AS company, companies.researched_at, jobs.title, jobs.location, jobs.source, jobs.posting_hash, jobs.form, jobs.posted_on,
-	       jobs.salary, jobs.language, jobs.visa, jobs.deadline, ${NEEDS_DETAILS} AS needs_details, jobs.status, jobs.status_reason, jobs.verdict, jobs.verdict_line, jobs.reasons, jobs.priority,
-	       jobs.found_by, jobs.run_id, jobs.created_at, jobs.submitted_at, jobs.follow_up_at, jobs.begun, ${INTERVIEWED} AS interviewed
-	FROM ${jobs} LEFT JOIN companies ON companies.id = jobs.company_id`;
+	SELECT jobs_jobs.id, jobs_jobs.url, jobs_jobs.company_id, COALESCE(jobs_companies.name, '') AS company, jobs_companies.researched_at, jobs_jobs.title, jobs_jobs.location, jobs_jobs.source, jobs_jobs.posting_hash, jobs_jobs.form, jobs_jobs.posted_on,
+	       jobs_jobs.salary, jobs_jobs.language, jobs_jobs.visa, jobs_jobs.deadline, ${NEEDS_DETAILS} AS needs_details, jobs_jobs.status, jobs_jobs.status_reason, jobs_jobs.verdict, jobs_jobs.verdict_line, jobs_jobs.reasons, jobs_jobs.priority,
+	       jobs_jobs.found_by, jobs_jobs.run_id, jobs_jobs.created_at, jobs_jobs.submitted_at, jobs_jobs.follow_up_at, jobs_jobs.begun, ${INTERVIEWED} AS interviewed
+	FROM ${jobs} LEFT JOIN jobs_companies ON jobs_companies.id = jobs_jobs.company_id`;
 
 /** Every reader of jobs starts from this: deleted ones aren't there. */
-export const SELECT_JOB = select("(SELECT * FROM jobs WHERE deleted_at IS NULL) AS jobs");
-/** The same by this index of `jobs`, which SQLite would pass over for one that finds the rows but not their order. */
-export const selectJobBy = (index: string): string => select(`(SELECT * FROM jobs INDEXED BY ${index} WHERE deleted_at IS NULL) AS jobs`);
+export const SELECT_JOB = select("(SELECT * FROM jobs_jobs WHERE deleted_at IS NULL) AS jobs_jobs");
+/** The same by this index of `jobs_jobs`, which SQLite would pass over for one that finds the rows but not their order. */
+export const selectJobBy = (index: string): string => select(`(SELECT * FROM jobs_jobs INDEXED BY ${index} WHERE deleted_at IS NULL) AS jobs_jobs`);
 /** For bringing one back. */
-export const SELECT_ANY_JOB = select("jobs");
+export const SELECT_ANY_JOB = select("jobs_jobs");
 
 export async function jobRow(env: AppEnv, id: string): Promise<JobRow> {
-	const row = await env.DB.prepare(`${SELECT_JOB} WHERE jobs.id = ?`).bind(id).first<JobRow>();
+	const row = await env.DB.prepare(`${SELECT_JOB} WHERE jobs_jobs.id = ?`).bind(id).first<JobRow>();
 	if (!row) throw new HttpError(404, "No such job");
 	return row;
 }
@@ -130,14 +130,14 @@ export const factsOf = (r: JobRow): Record<Fact, string | null> => ({
 /** The company of a job by its name; the row of the company is there before. */
 const companyField: Field = {
 	column: "company_id",
-	holds: (v) => ({ sql: "company_id IS (SELECT id FROM companies WHERE name_key = ?)", binds: [companyKey(String(v ?? ""))] }),
-	put: (_, v) => ({ sql: "(SELECT id FROM companies WHERE name_key = ?)", binds: [companyKey(String(v ?? ""))] }),
+	holds: (v) => ({ sql: "company_id IS (SELECT id FROM jobs_companies WHERE name_key = ?)", binds: [companyKey(String(v ?? ""))] }),
+	put: (_, v) => ({ sql: "(SELECT id FROM jobs_companies WHERE name_key = ?)", binds: [companyKey(String(v ?? ""))] }),
 };
 
 /** History keeps the posting by its fingerprint, not its text. */
 export const jobTarget: Target = {
 	type: "job",
-	table: "jobs",
+	table: "jobs_jobs",
 	fields: {
 		title: plain("title"),
 		company: companyField,
@@ -158,21 +158,21 @@ export const jobTarget: Target = {
 	mayRestore: async (env, id, to) => ("deleted" in to ? undefined : checkFacts(env, id, to)),
 	restore: (env, owner, id, from, to, at) => ("deleted" in to ? restoreDeleted : restoreStatus)(env, owner, id, from, to, at),
 	effects: (env, id, changed) => [
-		...("url" in changed ? [env.DB.prepare("UPDATE jobs SET url_key = ? WHERE id = ?").bind(changed.url ? urlKey(String(changed.url)) : null, id), mustChange(env)] : []),
+		...("url" in changed ? [env.DB.prepare("UPDATE jobs_jobs SET url_key = ? WHERE id = ?").bind(changed.url ? urlKey(String(changed.url)) : null, id), mustChange(env)] : []),
 		// The file that was sent is known by that moment (application.ts freezeFiles).
-		...(changed.submittedAt ? [env.DB.prepare("UPDATE cvs SET sent = json_set(sent, '$.at', ?) WHERE job_id = ? AND sent IS NOT NULL").bind(changed.submittedAt, id)] : []),
+		...(changed.submittedAt ? [env.DB.prepare("UPDATE jobs_cvs SET sent = json_set(sent, '$.at', ?) WHERE job_id = ? AND sent IS NOT NULL").bind(changed.submittedAt, id)] : []),
 		// An application that is there already doesn't answer it.
 		...(questionsIn(formOf((changed.form ?? null) as string | null) ?? []).length ? rewriteApplications(env, JSON.stringify([id]), now()) : []),
 		// Another day to follow up: what Today asks now is over.
 		...("followUpAt" in changed ? [closeFollowUps(env, JSON.stringify([id]), now())] : []),
-		...("company" in changed ? [must(env, "(SELECT status FROM jobs WHERE id = ?) <> 'shortlisted'", id)] : []),
+		...("company" in changed ? [must(env, "(SELECT status FROM jobs_jobs WHERE id = ?) <> 'shortlisted'", id)] : []),
 	],
 };
 
 /** Refuses facts a job can't take now: another job's address, another company in the middle of its research, nothing where an application rests on it. */
 export async function checkFacts(env: AppEnv, id: string, to: Fields): Promise<void> {
 	if (to.url) {
-		const other = await env.DB.prepare(`${SELECT_JOB} WHERE jobs.url_key = ? AND jobs.id <> ?`).bind(urlKey(String(to.url)), id).first<JobRow>();
+		const other = await env.DB.prepare(`${SELECT_JOB} WHERE jobs_jobs.url_key = ? AND jobs_jobs.id <> ?`).bind(urlKey(String(to.url)), id).first<JobRow>();
 		if (other) throw new HttpError(409, `Another job has this address already: ${jobName(other)} (${other.id})`);
 	}
 	const { status } = await jobRow(env, id);

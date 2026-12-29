@@ -36,14 +36,14 @@ export interface Material {
 
 export const materialTarget: Target = {
 	type: "material",
-	table: "material",
+	table: "jobs_material",
 	fields: { text: plain("text"), entryId: plain("entry_id"), deleted },
 	stamped: true,
-	mayRestore: parentIsThere("material"),
+	mayRestore: parentIsThere("jobs_material"),
 	// It may be what a question of an application was answered with.
 	effects: (env, id, changed, at) =>
 		"deleted" in changed
-			? [syncAnswered(env, id, !changed.deleted, at), ...(changed.deleted ? [] : [startNextRound(env, "SELECT job_id FROM items WHERE type = 'answer' AND ref_id = ?", [id], at)])]
+			? [syncAnswered(env, id, !changed.deleted, at), ...(changed.deleted ? [] : [startNextRound(env, "SELECT job_id FROM jobs_items WHERE type = 'answer' AND ref_id = ?", [id], at)])]
 			: [],
 };
 
@@ -71,7 +71,7 @@ const toMaterial = (r: MaterialRow): Material => ({
 /** All the caller may see; of one entry, or the general material (null). */
 export async function listMaterial(env: AppEnv, entryId?: string | null): Promise<Material[]> {
 	const { results } = await env.DB.prepare(
-		`SELECT ${COLUMNS} FROM material WHERE ${partExists("material")}${entryId === undefined ? "" : " AND entry_id IS ?"} ORDER BY created_at, id`,
+		`SELECT ${COLUMNS} FROM jobs_material WHERE ${partExists("jobs_material")}${entryId === undefined ? "" : " AND entry_id IS ?"} ORDER BY created_at, id`,
 	)
 		.bind(...(entryId === undefined ? [] : [entryId]))
 		.all<MaterialRow>();
@@ -80,14 +80,14 @@ export async function listMaterial(env: AppEnv, entryId?: string | null): Promis
 
 /** Those of these ids that the caller may see. */
 export async function materialOf(env: AppEnv, ids: readonly string[]): Promise<Material[]> {
-	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("material")} ORDER BY created_at, id`)
+	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_material WHERE id IN (SELECT value FROM json_each(?)) AND ${partExists("jobs_material")} ORDER BY created_at, id`)
 		.bind(JSON.stringify(ids))
 		.all<MaterialRow>();
 	return results.map(toMaterial);
 }
 
 async function find(env: AppEnv, id: string): Promise<Material | null> {
-	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM material WHERE id = ? AND ${partExists("material")}`).bind(id).first<MaterialRow>();
+	const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_material WHERE id = ? AND ${partExists("jobs_material")}`).bind(id).first<MaterialRow>();
 	return row && toMaterial(row);
 }
 
@@ -136,16 +136,16 @@ export async function addMaterial(env: AppEnv, caller: Caller, body: Fields, run
 	});
 	/** The first answer again, from the request and not from the row, which may say more by now than the agent may know. */
 	const repeated = async (): Promise<Material | null> => {
-		const row = await env.DB.prepare("SELECT id, created_at, source FROM material WHERE agent_id = ? AND hash = ?")
+		const row = await env.DB.prepare("SELECT id, created_at, source FROM jobs_material WHERE agent_id = ? AND hash = ?")
 			.bind(agentId(caller), hash)
 			.first<{ id: string; created_at: number; source: string | null }>();
 		return row && as({ id: row.id, at: row.created_at, source: row.source ? JSON.parse(row.source) : null });
 	};
-	return once(owner ? () => usedId(env, "material", id, () => find(env, id)) : repeated, async () => {
+	return once(owner ? () => usedId(env, "jobs_material", id, () => find(env, id)) : repeated, async () => {
 		const at = now();
 		const row = insert(
 			env,
-			"material",
+			"jobs_material",
 			{
 				id,
 				entry_id: entryId,
@@ -173,7 +173,7 @@ export async function answering(env: AppEnv, owner: Owner, asked: { question: st
 	const { entryId, where } = await readEntryId(env, owner, await whereItBelongs(env, owner, asked, answer));
 	const row = insert(
 		env,
-		"material",
+		"jobs_material",
 		{ id, entry_id: entryId, text: words, added_by: owner.name, hash: await sha256Hex(JSON.stringify([entryId, words])), created_at: at, updated_at: at },
 		entryId === null ? "1" : entryExists(),
 		...(entryId === null ? [] : [entryId]),
@@ -185,9 +185,9 @@ export async function answering(env: AppEnv, owner: Owner, asked: { question: st
 export async function keeping(env: AppEnv, agent: Agent, entryId: string | null, words: string, jobId: string, at: number): Promise<D1PreparedStatement[]> {
 	const { where } = await readEntryId(env, agent, entryId);
 	const hash = await sha256Hex(JSON.stringify([entryId, words]));
-	if (await env.DB.prepare("SELECT 1 FROM material WHERE agent_id = ? AND hash = ?").bind(agent.id, hash).first()) return [];
+	if (await env.DB.prepare("SELECT 1 FROM jobs_material WHERE agent_id = ? AND hash = ?").bind(agent.id, hash).first()) return [];
 	const id = newId();
-	const row = insert(env, "material", { id, entry_id: entryId, text: words, added_by: agent.name, agent_id: agent.id, hash, created_at: at, updated_at: at }, entryId === null ? "1" : entryExists(), ...(entryId === null ? [] : [entryId]));
+	const row = insert(env, "jobs_material", { id, entry_id: entryId, text: words, added_by: agent.name, agent_id: agent.id, hash, created_at: at, updated_at: at }, entryId === null ? "1" : entryExists(), ...(entryId === null ? [] : [entryId]));
 	return adding(env, agent, materialTarget, id, row, { text: words, entryId }, { summary: `Added material to ${where}`, jobId }, at);
 }
 

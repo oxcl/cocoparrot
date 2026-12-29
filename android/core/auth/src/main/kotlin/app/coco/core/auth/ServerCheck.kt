@@ -8,8 +8,6 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -20,12 +18,12 @@ import java.nio.channels.UnresolvedAddressException
 import javax.net.ssl.SSLException
 
 /**
- * Looks at the server addresses someone typed in before the app uses them: well formed ([ServerUrlRule]), reachable, and
- * a Coco server (every one answers `GET /health` without signing in). Says what is wrong with each in plain words.
+ * Looks at the server's address someone typed in before the app uses it: well formed ([ServerUrlRule]), reachable, and Coco's
+ * server, which has everything below its one address (workers/coco). Says what is wrong with it in plain words.
  */
 class ServerCheck(private val allowLocalHttp: Boolean, engine: HttpClientEngine = OkHttp.create()) : AutoCloseable {
-  /** [servers] is null when something is wrong; the errors say what. */
-  data class Result(val servers: ServerUrls? = null, val authError: String? = null, val serverError: String? = null)
+  /** [servers] is null when something is wrong; [error] says what. */
+  data class Result(val servers: ServerUrls? = null, val error: String? = null)
 
   private val http = HttpClient(engine) {
     expectSuccess = false
@@ -36,23 +34,19 @@ class ServerCheck(private val allowLocalHttp: Boolean, engine: HttpClientEngine 
     }
   }
 
-  suspend fun check(authUrl: String, serverUrl: String): Result = coroutineScope {
-    val auth = async { problem(authUrl) }
-    val server = async { problem(serverUrl) }
-    val authError = auth.await()
-    val serverError = server.await()
-    if (authError != null || serverError != null) Result(authError = authError, serverError = serverError)
-    else Result(ServerUrls(normalized(authUrl).getOrThrow(), normalized(serverUrl).getOrThrow()))
+  /** [place]: where the app is on it. */
+  suspend fun check(address: String, place: String): Result {
+    if (address.isBlank()) return Result(error = "Enter an address.")
+    val url = normalized(address).getOrElse { return Result(error = "${it.message}.") }
+    return problem(url)?.let { Result(error = it) } ?: Result(ServerUrls("$url/auth", "$url/$place"))
   }
 
   private fun normalized(input: String) = ServerUrlRule.check(ServerUrlRule.withScheme(input), allowLocalHttp)
 
-  private suspend fun problem(input: String): String? {
-    if (input.isBlank()) return "Enter an address."
-    val url = normalized(input).getOrElse { return "${it.message}." }
+  private suspend fun problem(url: String): String? {
     val host = URI(url).authority
     return try {
-      val res = http.get("$url/health")
+      val res = http.get("$url/auth/health")
       if (res.status.value == 200 && isCoco(res.bodyAsText())) null
       else if (res.status.value >= 500) "$host has a problem right now (${res.status.value}). Try again in a moment."
       else "$host answers, but it isn't a Coco server. Check the address."

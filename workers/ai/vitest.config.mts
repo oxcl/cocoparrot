@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 // Tests run inside workerd with the real wrangler.jsonc bindings (D1 with every migration applied). The LLM provider is
 // never called: tests replace global fetch, and a local .dev.vars must not send them to the fake one.
 export default defineConfig(async () => {
-	const migrations = await readD1Migrations("./migrations");
+	const migrations = await readD1Migrations("../coco/migrations");
 	return {
 		plugins: [
 			cloudflareTest({

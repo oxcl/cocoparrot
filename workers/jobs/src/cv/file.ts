@@ -10,20 +10,20 @@ import { publicSource } from "./resumes";
 import { selectionOf, SELECTION_COLUMNS, type SelectionRow } from "./stored";
 
 /** SQL: nothing on this row of `cvs` changed since its file (or the reason why there is none) was made. `printed` counts those changes (docs/jobs/DATA.md). */
-export const FILE_FRESH = "(COALESCE(cvs.pdf_as_of, -1) = cvs.printed)";
+export const FILE_FRESH = "(COALESCE(jobs_cvs.pdf_as_of, -1) = jobs_cvs.printed)";
 
 /** Stands there while a file is made. It stays when Cloudflare ends the worker in the middle, which nothing here can catch. */
 export const UNFINISHED = "Making a PDF takes more computing time than Cloudflare's Free plan gives a server. It needs Workers Paid, which you turn on in your Cloudflare dashboard; then it is made within 10 minutes";
 
 /** Makes the file of a CV that isn't sent, unless there is one that is up to date. Answers what keeps it from being made, or "". */
 export async function makeFile(env: AppEnv, jobId: string): Promise<string> {
-	const cv = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, pdf_key, pdf_problem, updated_at, printed, ${FILE_FRESH} AS fresh FROM cvs WHERE job_id = ?`)
+	const cv = await env.DB.prepare(`SELECT ${SELECTION_COLUMNS}, pdf_key, pdf_problem, updated_at, printed, ${FILE_FRESH} AS fresh FROM jobs_cvs WHERE job_id = ?`)
 		.bind(jobId)
 		.first<SelectionRow & { pdf_key: string | null; pdf_problem: string; updated_at: number; printed: number; fresh: number }>();
 	if (!cv) return "There is no CV";
 	if (cv.fresh) return cv.pdf_problem;
 	// Without `pdf_as_of`: it is tried again, and works once the reason is gone.
-	const say = (problem: string) => env.DB.prepare("UPDATE cvs SET pdf_problem = ? WHERE job_id = ? AND pdf_problem <> ?").bind(problem, jobId, problem).run();
+	const say = (problem: string) => env.DB.prepare("UPDATE jobs_cvs SET pdf_problem = ? WHERE job_id = ? AND pdf_problem <> ?").bind(problem, jobId, problem).run();
 	if (!env.FILES) {
 		await say(NO_FILES);
 		return NO_FILES;
@@ -31,13 +31,13 @@ export async function makeFile(env: AppEnv, jobId: string): Promise<string> {
 
 	// Read after `printed`: what changes meanwhile makes the file old again, never wrong.
 	const [source, name, site] = await Promise.all([publicSource(env), nameFor(env, "job_id", jobId), website(env)]);
-	const email = (await env.DB.prepare(`SELECT ${emailOf("names.job_id = ?")} AS email`).bind(jobId).first<string>("email"))!;
+	const email = (await env.DB.prepare(`SELECT ${emailOf("jobs_names.job_id = ?")} AS email`).bind(jobId).first<string>("email"))!;
 	const content = cvContent(selectionOf(cv), source, { email, website: site(`/${name}`) }, cv.updated_at);
 	const key = `cvs/${await sha256Hex(JSON.stringify([LAYOUT, content]))}.pdf`;
 	const save = async (set: Record<string, unknown>) => {
 		await env.DB.prepare(
-			`UPDATE cvs SET ${Object.keys(set).map((name) => `${name} = ?`).join(", ")}, pdf_as_of = ?
-			 WHERE job_id = ? AND updated_at = ? AND entries = ? AND (SELECT submitted_at FROM jobs WHERE id = cvs.job_id) IS NULL`,
+			`UPDATE jobs_cvs SET ${Object.keys(set).map((name) => `${name} = ?`).join(", ")}, pdf_as_of = ?
+			 WHERE job_id = ? AND updated_at = ? AND entries = ? AND (SELECT submitted_at FROM jobs_jobs WHERE id = jobs_cvs.job_id) IS NULL`,
 		)
 			.bind(...Object.values(set), cv.printed, jobId, cv.updated_at, cv.entries)
 			.run();

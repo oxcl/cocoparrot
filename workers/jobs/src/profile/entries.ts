@@ -31,11 +31,11 @@ export interface EntryDetails extends Entry {
 
 export const entryTarget: Target = {
 	type: "entry",
-	table: "entries",
+	table: "jobs_entries",
 	fields: { onCv: plain("on_cv"), ...Object.fromEntries(ALL_DATA_FIELDS.map((name) => [name, member("data", name)])), deleted },
 	stamped: true,
 	// What isn't on CVs needs no rewriting.
-	effects: (env, id, changed, at) => ("onCv" in changed || "deleted" in changed ? [syncRewrites(env, "bullets", "bullets.entry_id = ?", [id], at)] : []),
+	effects: (env, id, changed, at) => ("onCv" in changed || "deleted" in changed ? [syncRewrites(env, "jobs_bullets", "jobs_bullets.entry_id = ?", [id], at)] : []),
 };
 
 interface EntryRow {
@@ -57,12 +57,12 @@ function toEntry(caller: Caller, r: EntryRow): Entry {
 }
 
 export async function listEntries(env: AppEnv, caller: Caller): Promise<Entry[]> {
-	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM entries WHERE deleted_at IS NULL ORDER BY created_at, id`).all<EntryRow>();
+	const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_entries WHERE deleted_at IS NULL ORDER BY created_at, id`).all<EntryRow>();
 	return results.map((r) => toEntry(caller, r));
 }
 
 const rowOf = (env: AppEnv, id: string) =>
-	env.DB.prepare(`SELECT ${COLUMNS} FROM entries WHERE id = ? AND deleted_at IS NULL`).bind(id).first<EntryRow>();
+	env.DB.prepare(`SELECT ${COLUMNS} FROM jobs_entries WHERE id = ? AND deleted_at IS NULL`).bind(id).first<EntryRow>();
 
 export async function getEntry(env: AppEnv, caller: Caller, id: string): Promise<Entry> {
 	const row = await rowOf(env, id);
@@ -95,10 +95,10 @@ export async function addEntry(env: AppEnv, caller: Caller, body: Fields, runId:
 		return row && withDetails(env, caller, toEntry(caller, row));
 	};
 	return once(
-		() => usedId(env, "entries", id, find),
+		() => usedId(env, "jobs_entries", id, find),
 		async () => {
 			const at = now();
-			const row = insert(env, "entries", { id, type, on_cv: Number(onCv), data: JSON.stringify(data), created_at: at, updated_at: at });
+			const row = insert(env, "jobs_entries", { id, type, on_cv: Number(onCv), data: JSON.stringify(data), created_at: at, updated_at: at });
 			await add(env, caller, entryTarget, id, row, { onCv, ...data }, { summary: `Added ${entryTitle(type, data)} to the profile`, runId });
 			return withDetails(env, caller, await getEntry(env, caller, id));
 		},
@@ -124,9 +124,9 @@ export async function updateEntry(env: AppEnv, caller: Caller, id: string, body:
 
 /** SQL: the entry holds nothing that only the owner may delete. */
 const NOTHING_OF_THE_OWNERS = `
-	NOT EXISTS (SELECT 1 FROM material m WHERE m.entry_id = entries.id AND m.deleted_at IS NULL)
-	AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.entry_id = entries.id AND d.deleted_at IS NULL)
-	AND NOT EXISTS (SELECT 1 FROM bullets b WHERE b.entry_id = entries.id AND b.deleted_at IS NULL AND b.author = 'owner')`;
+	NOT EXISTS (SELECT 1 FROM jobs_material m WHERE m.entry_id = jobs_entries.id AND m.deleted_at IS NULL)
+	AND NOT EXISTS (SELECT 1 FROM jobs_documents d WHERE d.entry_id = jobs_entries.id AND d.deleted_at IS NULL)
+	AND NOT EXISTS (SELECT 1 FROM jobs_bullets b WHERE b.entry_id = jobs_entries.id AND b.deleted_at IS NULL AND b.author = 'owner')`;
 
 /** Only the entry is marked; what is in it goes and comes back with it. */
 export async function deleteEntry(env: AppEnv, caller: Caller, id: string, runId: string | null): Promise<void> {

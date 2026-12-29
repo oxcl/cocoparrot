@@ -247,11 +247,11 @@ describe("a rewritten bullet", () => {
 		const b = await ok(a.key, "POST", "/profile/bullets", { entryId: e.id, text: "Draft", sources: [m.id] });
 		const job = uuid();
 		await env.DB.batch([
-			env.DB.prepare("INSERT INTO jobs (id, title, source, status, found_by, created_at, updated_at) VALUES (?, 'J', 'x', ?, 'owner', 1, 1)").bind(job, status),
-			env.DB.prepare("INSERT INTO cvs (job_id, entries, updated_at) VALUES (?, ?, 1)").bind(job, JSON.stringify([{ id: e.id, bullets: [b.id] }])),
-			env.DB.prepare("INSERT INTO items (id, key, type, section, job_id, ref_id, state, created_at) VALUES (?, ?, 'rewrite', 'todo', ?, ?, 'open', 1)").bind(uuid(), `rewrite:${b.id}`, job, b.id),
+			env.DB.prepare("INSERT INTO jobs_jobs (id, title, source, status, found_by, created_at, updated_at) VALUES (?, 'J', 'x', ?, 'owner', 1, 1)").bind(job, status),
+			env.DB.prepare("INSERT INTO jobs_cvs (job_id, entries, updated_at) VALUES (?, ?, 1)").bind(job, JSON.stringify([{ id: e.id, bullets: [b.id] }])),
+			env.DB.prepare("INSERT INTO jobs_items (id, key, type, section, job_id, ref_id, state, created_at) VALUES (?, ?, 'rewrite', 'todo', ?, ?, 'open', 1)").bind(uuid(), `rewrite:${b.id}`, job, b.id),
 		]);
-		const item = () => env.DB.prepare("SELECT state, closed_at IS NOT NULL AS closed FROM items WHERE key = ?").bind(`rewrite:${b.id}`).first();
+		const item = () => env.DB.prepare("SELECT state, closed_at IS NOT NULL AS closed FROM jobs_items WHERE key = ?").bind(`rewrite:${b.id}`).first();
 		const bullet = async () => (await ok(t, "GET", `/profile/entries/${e.id}`)).bullets[0];
 		return { b, item, bullet };
 	}

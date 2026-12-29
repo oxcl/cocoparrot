@@ -246,7 +246,7 @@ describe("several people at once", () => {
 		expect((await chosen("delete", a)).headers.get("location")).toBe("/");
 		expect((await page(c, a)).status).toBe(404);
 		expect((await page(c, other)).status).toBe(200);
-		expect(await env.DB.prepare("SELECT COUNT(*) FROM events WHERE person_id = ?").bind(b.split("/")[2]).first("COUNT(*)")).toBe(0);
+		expect(await env.DB.prepare("SELECT COUNT(*) FROM birthday_events WHERE person_id = ?").bind(b.split("/")[2]).first("COUNT(*)")).toBe(0);
 		expect((await background(c, "/people/chosen", { do: "star" })).status).toBe(400);
 	});
 });
