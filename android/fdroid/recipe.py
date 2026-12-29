@@ -15,6 +15,7 @@ ANDROID = Path(__file__).parent.parent
 REPO = "https://github.com/oxcl/cocoparrot"
 KEY = re.search(r"^KEY=(\w+)", (ANDROID / "release.sh").read_text(), re.M)[1]
 CATEGORIES = {
+    "assistant": ["AI Chat"],
     "birthday": ["Calendar & Agenda", "Contact"],
     "calendar": ["Calendar & Agenda"],
     "cloud": ["Notification", "Push"],

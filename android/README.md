@@ -31,6 +31,7 @@ android/
     ├── messenger/   Coco Messenger  namespace app.coco.messenger, applicationId com.cocoparrot.messenger, minSdk 29 (SMS role APIs)
     ├── dialer/      Coco Dialer     namespace app.coco.dialer, applicationId com.cocoparrot.dialer, minSdk 29
     ├── dictation/   Coco Dictation  namespace app.coco.dictation, applicationId com.cocoparrot.dictation (no server; TinyASR in rust/)
+    ├── assistant/   Coco Assistant  namespace app.coco.assistant, applicationId com.cocoparrot.assistant, minSdk 29 (no server)
     ├── birthday/    Coco Birthday   namespace app.coco.birthday, applicationId com.cocoparrot.birthday, minSdk 28
     ├── pills/       Coco Pills      namespace app.coco.pills, applicationId com.cocoparrot.pills, minSdk 28
     ├── calendar/    Coco Calendar   namespace app.coco.calendar, applicationId com.cocoparrot.calendar, minSdk 28

@@ -1,7 +1,7 @@
 # Coco Lab
 
-A page to find out how the next Coco Assistant should work, one part at a time: https://assistant.cocoparrot.com, for accounts with the app
-`assistant` in Coco Auth. The old phone app is gone; its code is in the git history before 26 December 2026. Deciding, answering and speaking
+The page where it was found out how Coco Assistant should work, one part at a time: https://assistant.cocoparrot.com, for accounts with the app
+`assistant` in Coco Auth. **The owner decided on GPT Live, and that is now the phone app ([`APP.md`](APP.md)), which needs nothing from here.** Deciding, answering and speaking
 were tried here too and are in the history (`3bf6be7e`).
 
 ## Now: hearing, knowing when it is spoken to, and answering
