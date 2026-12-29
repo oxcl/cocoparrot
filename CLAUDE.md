@@ -39,10 +39,11 @@ Read these before changing anything in this repository. They apply to the whole 
   own data over: it may be the only copy (`docs/OPEN.md`).
 - Dead code, unused columns and commented-out code get removed, not kept "just in case". Git history is the archive.
 
-## Coco Assistant is a lab for now
+## Coco Assistant is GPT Live
 
-- The phone app was deleted to be rewritten (the owner's decision, 26 December 2026). First comes finding out what works, on the web:
-  `workers/assistant` is a page to try models on, `docs/assistant/LAB.md`. Don't start a new phone app until the owner says so.
+- The phone app talks through GPT Live on the user's own ChatGPT plan (the owner's decision, 29 December 2026), with our own handling of
+  interruptions and voices around it: [`docs/assistant/APP.md`](docs/assistant/APP.md). It has no server and no account.
+- `workers/assistant` is the page where all this was tried out (`docs/assistant/LAB.md`). The app doesn't use it.
 
 ## Design
 
