@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.push.CocoNotifier
 import app.coco.core.push.CocoPush
+import app.coco.core.settings.SavedSettings
 import app.coco.core.store.CocoStore
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Mail
@@ -25,6 +26,9 @@ import app.coco.core.ui.SidebarController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -69,6 +73,9 @@ object Mail {
   /** How translation behaves (core:ai): the language to translate into and the always / never rules. */
   lateinit var translation: TranslationPrefs
     private set
+  /** What the person set, kept on their server too. */
+  lateinit var saved: SavedSettings
+    private set
   lateinit var notifications: MailNotifications
     private set
   /** The server's drawer (GET /api/views), the selected smart view, kept for offline starts (core:ui). */
@@ -87,6 +94,7 @@ object Mail {
     senders = Senders(File(context.filesDir, "senders.json")) { api }
     settings = MailSettings(context)
     translation = TranslationPrefs(SharedPreferencesStore(context, "translation"))
+    saved = SavedSettings(SharedPreferencesStore(context, "saved-settings"), MailSettingsHere(settings, translation))
     notifications = MailNotifications(context.applicationContext, api.translate, translation)
     sidebar = SidebarController(settings.kv, defaultView = DEFAULT_VIEW.key, fallback = FALLBACK_SIDEBAR) { api.views() }
   }
@@ -99,15 +107,24 @@ object Mail {
     val app = context.applicationContext
     // A mail that wasn't sent after all is said where it is seen: in the app when it is open, else in a notification.
     scope.launch { drafts.unsent.collect { if (!AppForeground.on) CocoNotifier.notice(app, MAIL_APP, "unsent-${it.id}", it.message) } }
+    // Whatever changes a setting, the server hears of it a moment later.
+    scope.launch {
+      merge(settings.calendar, translation.settings).collectLatest {
+        delay(1_000)
+        if (saved.changed().isNotEmpty()) SettingsWorker.start(app)
+      }
+    }
     scope.launch {
       CocoAuth.account.state.collect {
         if (it is AccountState.SignedIn) {
           drafts.belongsTo(it.user.id.toString())
           OutboxWorker.start(app)
+          SettingsWorker.start(app)
         }
         if (it is AccountState.SignedOut) {
           addresses.clear()
           senders.clear()
+          saved.forgetWhen()
           MailDelivery.signedOut(app)
           sidebar.clear()
           cache.clear()

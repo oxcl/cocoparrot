@@ -2,7 +2,7 @@
 // authenticated and permitted by the app's middleware. The same contract as messenger's /api/device.
 import type { Identity } from "@coco/auth-sdk";
 import { connectSocket, parsePushRegistration, TRANSPORTS } from "@coco/push";
-import { readJsonObject } from "@coco/worker-kit";
+import { readJsonObject, saveSettings } from "@coco/worker-kit";
 import { Hono } from "hono";
 import type { AppVars } from "./keys";
 import { discardStale, newSince, previewOf, setPush, transportOf } from "./push";
@@ -41,6 +41,12 @@ deviceApi.get("/push/socket", async (c) => {
   }
   await discardStale(c.env, sessionId, c.var.p);
   return connectSocket(c.env, { id: sessionId, sessionId });
+});
+
+/** What the person changed on this phone: { settings: [{ name, value, at }] } (none is fine) → all of theirs, from every phone. */
+deviceApi.put("/settings", async (c) => {
+  const { settings } = await readJsonObject<{ settings?: unknown }>(c);
+  return c.json({ settings: (await saveSettings(c.env.DB, "mail_settings", c.var.session.userId, settings)).settings });
 });
 
 /** New mail for a phone that checks by itself (transport "none"). */

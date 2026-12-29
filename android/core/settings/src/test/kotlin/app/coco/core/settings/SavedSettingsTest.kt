@@ -1,4 +1,4 @@
-package app.coco.messenger.cloud
+package app.coco.core.settings
 
 import app.coco.core.common.MemoryKeyValueStore
 import org.junit.Assert.assertEquals
@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SavedSettingsTest {
-  /** The server's rule: the latest change counts (workers/messenger/src/settings.ts). */
+  /** The server's rule: the latest change counts (packages/worker-kit/src/settings.ts). */
   private class Server {
     val all = sortedMapOf<String, SavedSetting>()
     fun save(changed: List<SavedSetting>): List<SavedSetting> {

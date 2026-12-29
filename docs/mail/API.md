@@ -245,6 +245,10 @@ Call it after signing in, at every start and when the address changes. `none` me
 One address is one device: registering it from a new sign-in removes the old one. Choosing another transport ends the
 previous one (the socket closes with `4001` and what waited in it is forgotten).
 
+### The person's settings
+`PUT /api/device/settings { "settings": [{ "name", "value": string | null, "at": MS }] }` tells what was changed on this phone (an empty list is fine) and answers
+all of the person's settings in the same form. The latest change of each counts ([`docs/SHARED.md`](../SHARED.md) §14).
+
 ### The phone's own connection (`socket`)
 `GET /api/device/push/socket` (WebSocket upgrade, else `426`; `409 push_not_registered` unless this session chose
 `socket`). The server sends `{"id","data"}`, the phone answers `{"ack":"id"}` once it has handled it; `ping` → `pong`;

@@ -16,6 +16,7 @@ drawn, what an action does on its server). An improvement to an engine improves 
 | Search filters (date, contact, sent/received, unread, line or account) | the query syntax of `@coco/items` (§2) | `core:items` + `core:ui` `SearchFilterBar` (`CocoStore.search` takes the line or account) | its contacts and containers |
 | Translation (LLM, cached server-side) | `@coco/ai-sdk` route over the `coco-ai` worker (`docs/ai/API.md`); web pages: `@coco/ai-sdk`'s `web/translate.js` | `core:ai` | which texts or documents to translate, and the key of a contact |
 | Calendars: Gregorian and Shamsi (Jalali), conversion, yearly dates | `@coco/calendar` | `core:calendar` + `core:ui` CalendarDateField + CalendarPickerDialog | which of its dates are in a calendar |
+| Settings of the person, the same on all their phones (§14) | `@coco/worker-kit` `saveSettings` | `core:settings` | its settings as names and texts, a table and a route |
 | Alarms: notification, nag, full-screen alarm, snooze (§11) | – | `core:alarm` | what is due, and what its buttons do |
 
 `packages/items/fixtures/*.json` are the executable contract for folding and query parsing: the TypeScript and the
@@ -347,3 +348,15 @@ that is lost or comes twice does no harm.
 
 Messenger uses it everywhere. Mail has a hub of its own until it moves here; Pills, Calendar, Jobs and Birthday come after.
 On a phone, a screen that couldn't load tries again when the socket is back (`ShownScreens`).
+
+## 14. Settings
+
+What a person sets in an app is saved on their server and is the same on all their phones; a new phone gets it by signing in. What the server works
+with itself (time zone, reminder hours, when the week starts) is in the app's own settings table and API: Birthday, Calendar, Pills, Jobs. What only the
+phone uses (the look, translation, which calendar dates are shown in) goes through `core:settings`: Messenger, Mail.
+
+- The app lists its settings in one `SettingsHere`: a name and a text for each, only those that aren't as usual. `TranslationSettingsHere` is the part of translation.
+- `SavedSettings` finds what changed by comparing, so nothing that changes a setting has to know of it. The latest change of each counts, by its time.
+- Sync a moment after a change, when the app opens and after signing in. `forgetWhen` at signing out: the next account's own settings count more.
+- On the server a table `<app>_settings` (`user_id`, `name`, `value`, `at`) and `PUT /api/device/settings`, for signed-in phones only.
+- **Not saved**: what belongs to one phone (SIM cards, the app lock, sounds, how it is notified).

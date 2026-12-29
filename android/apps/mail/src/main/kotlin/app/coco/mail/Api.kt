@@ -8,6 +8,8 @@ import app.coco.core.network.pathSegment
 import app.coco.core.push.PushRegistration
 import app.coco.core.search.AgentSearchClient
 import app.coco.core.search.SearchClient
+import app.coco.core.settings.SavedSetting
+import app.coco.core.settings.SettingsBody
 import app.coco.core.voice.VoiceClient
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -148,6 +150,10 @@ class MailApi(
   /** Ask the server for a one-time browser link that connects a Google/Microsoft account for this login. */
   suspend fun connectStart(provider: String, lite: Boolean = false, hint: String? = null): String =
     http.post("api/connect/start") { setBody(ConnectStartRequest(provider, lite, hint)) }.body<ConnectStartResponse>().url
+
+  /** Tells the server what was set here; answers all of the person's settings. */
+  suspend fun saveSettings(changed: List<SavedSetting>): List<SavedSetting> =
+    http.put("api/device/settings") { setBody(SettingsBody(changed)) }.body<SettingsBody>().settings
 
   /**
    * How the server reaches this phone (this sign-in of the app) from now on; "409 push_unsupported" if it can't deliver

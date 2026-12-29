@@ -95,7 +95,7 @@ export function needs(method: string, path: string): { scope: Scope | null; acct
   if (/^\/api\/drafts(\/|$)/.test(path)) return { scope: "send", login: true };
   if (method === "POST" && (path === "/api/connect/start" || path === "/api/proton/login" || path === "/api/imap/connect")) return { scope: "connect" };
   // A phone may always register and let go; what it is told is checked at every push and check.
-  if ((method === "PUT" && path === "/api/device/push") || (get && (path === "/api/device/push/socket" || path === "/api/device/new"))) return { scope: null, login: true };
+  if ((method === "PUT" && (path === "/api/device/push" || path === "/api/device/settings")) || (get && (path === "/api/device/push/socket" || path === "/api/device/new"))) return { scope: null, login: true };
   return null;
 }
 

@@ -1,7 +1,7 @@
 import { cocoAuth, type Identity } from "@coco/auth-sdk";
 import { endLive } from "@coco/live";
 import { connectSocket, parsePushRegistration, TRANSPORTS } from "@coco/push";
-import { readJsonObject } from "@coco/worker-kit";
+import { readJsonObject, saveSettings } from "@coco/worker-kit";
 import { Hono } from "hono";
 import { attachmentsOf, bring, downloadToSend, forgetSent, keepAttachments, readFile, sentAs, wanted } from "./attachments";
 import { APP, principalFor, type Principal } from "./auth";
@@ -9,7 +9,7 @@ import { emptyTrash, markReadUpTo, notifyIncoming } from "./core";
 import { addressKey, now, type AppEnv } from "./lib";
 import { endPushOf, pushRows, setPush } from "./push";
 import { searchText } from "./search";
-import { background, saveBackground, saveSettings } from "./settings";
+import { background, saveBackground } from "./backgrounds";
 import { showLines, showLinesOf, tellUser } from "./tell";
 
 type Vars = { identity: Identity; p: Principal; deviceId: string };
@@ -445,7 +445,7 @@ deviceApi.post("/outbox/:id", async (c) => {
 /** What the person changed on this phone: { settings: [{ name, value, at }] } (none is fine) → all of theirs, from every phone. */
 deviceApi.put("/settings", async (c) => {
 	const { settings } = await readJsonObject<{ settings?: unknown }>(c);
-	const r = await saveSettings(c.env, c.var.p.user.id, settings);
+	const r = await saveSettings(c.env.DB, "messenger_settings", c.var.p.user.id, settings);
 	if (r.changed) c.executionCtx.waitUntil(tellUser(c.env, c.var.p.user.id, c.var.deviceId));
 	return c.json({ settings: r.settings });
 });

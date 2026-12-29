@@ -24,6 +24,7 @@ dependencies {
   implementation(project(":core:update"))
   implementation(project(":core:voice"))
   implementation(project(":core:ai"))
+  implementation(project(":core:settings"))
   implementation(project(":core:onboarding"))
   implementation(project(":core:push"))
   implementation(project(":core:push-socket"))

@@ -59,7 +59,7 @@ A minimal default-SMS app: conversation list, chat view, new message, and cloud 
 - **Coco Cloud** (Settings): a server of your own, or your **Coco account** (Coco Auth, shared with mail). The phone registers itself as a
   device (by its installation id, so signing in again keeps the same device), uploads its full SMS history and then
   what was done with it, then every incoming/outgoing SMS (WorkManager, retries offline).
-- **Settings are the same on all phones of a person** (`cloud/SavedSettings.kt`, `workers/messenger/src/settings.ts`): with a server, the look, colours, backgrounds
+- **Settings are the same on all phones of a person** ([`docs/SHARED.md`](../SHARED.md) §14): with a server, the look, colours, backgrounds
   (pictures too), how chats look, muting, what is blocked, translation and the switches are saved there, and a new phone gets them when it signs in.
   The latest change of each counts. SIM cards, the app lock and notification sounds are of one phone and stay on it. A new setting goes into `MessengerSettings`.
 - **What is done is written to the phone first** and shown at once, with an account too: `PhoneState.changes` holds what the
