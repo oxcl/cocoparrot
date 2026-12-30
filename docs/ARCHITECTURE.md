@@ -26,6 +26,7 @@ Read it before changing anything that crosses a folder boundary.
 │   │   ├── push-fcm/        transport: Google push, the only module with Google code
 │   │   ├── onboarding/      the first start of every app: slides, permissions, sync, notifications
 │   │   ├── voice/           voice to text for every shared field: the server's, or Coco Dictation's
+│   │   ├── speech/          voice to text on the phone itself: TinyASR (rust/) and its languages
 │   │   ├── push-unified/    transport: another app on the phone receives (UnifiedPush)
 │   │   └── push-socket/     transport: the app's own, always open WebSocket
 │   └── apps/

@@ -1,7 +1,6 @@
 plugins {
   alias(libs.plugins.coco.android.application)
   alias(libs.plugins.coco.android.compose)
-  alias(libs.plugins.coco.rust)
 }
 
 android {
@@ -9,7 +8,7 @@ android {
   defaultConfig {
     applicationId = "com.cocoparrot.dictation"
     minSdk = 28
-    // Phones, and the simulators the screens are looked at in. TinyASR has no 32-bit version.
+    // Phones, and the simulators the screens are looked at in: core:speech has no 32-bit version.
     ndk.abiFilters += listOf("arm64-v8a", "x86_64")
   }
 }
@@ -18,6 +17,7 @@ dependencies {
   implementation(project(":core:auth"))
   implementation(project(":core:common"))
   implementation(project(":core:onboarding"))
+  implementation(project(":core:speech"))
   implementation(project(":core:ui"))
   implementation(project(":core:update"))
   implementation(project(":core:voice"))

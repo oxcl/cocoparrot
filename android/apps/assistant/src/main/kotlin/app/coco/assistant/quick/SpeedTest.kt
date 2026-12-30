@@ -13,6 +13,7 @@ import app.coco.assistant.call.VoiceLink
 import app.coco.assistant.voice.Levels
 import app.coco.assistant.voice.Speech
 import app.coco.assistant.voice.Talk
+import app.coco.core.speech.Recognizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,13 +42,13 @@ data class Side(val text: String = "", val ready: Long? = null, val first: Long?
   }
 }
 
-/** [began], [ended]: when the user spoke. [flashlight]: when it was switched, after Kirinki's words. */
+/** [began], [ended]: when the user spoke. [flashlight]: when it was switched, after the phone's words. */
 data class SpeedState(
-  val running: Boolean = false, val warm: Boolean = false, val began: Long? = null, val ended: Long? = null,
+  val running: Boolean = false, val warm: Boolean = true, val began: Long? = null, val ended: Long? = null,
   val phone: Side = Side(), val live: Side = Side(), val flashlight: Long? = null, val problem: String? = null,
 )
 
-/** An experiment: how soon [Kirinki] on the phone writes down what is said, next to GPT Live, from the same press and the same sound. */
+/** An experiment: how soon Telegram's TinyASR on the phone writes down what is said, next to GPT Live, from the same press and the same sound. */
 class SpeedTest(private val app: AssistantApp) {
   private val scope = MainScope()
   private val oneAtATime = Mutex()
@@ -55,17 +56,20 @@ class SpeedTest(private val app: AssistantApp) {
   val state: StateFlow<SpeedState> = _state
   val levels = Levels()
   private var test: Job? = null
-  private var kept: Reader? = null
+  private var kept: Recognizer? = null
 
-  /** Whether the model stays in memory between two tests. */
+  /** The page is open, with the model on the phone: it is loaded before the button is pressed. */
+  fun enter() = keep(_state.value.warm)
+
+  /** Whether the model is in memory while the page is open. */
   fun keep(on: Boolean) {
     _state.update { it.copy(warm = on) }
     scope.launch(Dispatchers.Default) {
       oneAtATime.withLock {
         if (_state.value.warm) try {
-          kept = kept ?: Kirinki(app.kirinki.folder)
+          kept = kept ?: load()
         } catch (e: Exception) {
-          Log.w("Coco", "Kirinki doesn't load", e)
+          Log.w("Coco", "The speech model doesn't load", e)
         } else forget()
       }
     }
@@ -93,8 +97,10 @@ class SpeedTest(private val app: AssistantApp) {
   /** The page is left. */
   fun leave() {
     stop()
-    keep(false)
+    scope.launch(Dispatchers.Default) { oneAtATime.withLock { forget() } }
   }
+
+  private fun load() = app.languages.ready()?.let { Recognizer(it.asr, it.finder) } ?: throw IOException("The model isn't on this phone.")
 
   private fun forget() {
     kept?.close()
@@ -145,19 +151,19 @@ class SpeedTest(private val app: AssistantApp) {
   }
 
   private suspend fun onPhone(ear: QuickEar, clock: () -> Long) {
-    var reader: Reader? = null
+    var model: Recognizer? = null
     try {
-      reader = kept ?: Kirinki(app.kirinki.folder)
+      model = kept ?: load()
       _state.update { it.copy(phone = it.phone.copy(ready = clock())) }
-      runInterruptible { ear.run(reader) }
+      model.start(ENGLISH, quick = true).use { speech -> runInterruptible { ear.run(speech::hear) } }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      Log.w("Coco", "Kirinki failed", e)
+      Log.w("Coco", "The speech model failed", e)
       _state.update { it.copy(phone = it.phone.copy(problem = e.message ?: "It didn't work.")) }
     } finally {
-      if (_state.value.warm) kept = reader else {
-        reader?.close()
+      if (_state.value.warm) kept = model else {
+        model?.close()
         kept = null
       }
     }
@@ -232,6 +238,8 @@ class SpeedTest(private val app: AssistantApp) {
   }
 
   private companion object {
+    /** The model knows more languages, and would have to find out each time which one it is. */
+    val ENGLISH = listOf("en")
     const val SILENT = "You only write down what you hear, in English. Never say anything, never answer, and never hand anything over."
     const val LOST = "No connection to GPT Live."
     const val PATIENCE_MS = 20_000L

@@ -39,7 +39,7 @@ Say so when it comes up; tests or the simulator are all there is.
 - Dialer: being the phone app, calls on the lock screen, two SIMs. No test covers the emergency shortcut (`isEmergency`).
 - Mail: formatted mails and quotes through real Gmail, Outlook, Proton and IMAP; scrolling sideways in the phone's WebView.
 - Messenger: one's own picture behind a chat. Jobs: handing an application over to a mail app.
-- Assistant: a real call, ChatGPT lent by Coco Cloud, the speed test with Kirinki, echo on a loudspeaker.
+- Assistant: a real call, ChatGPT lent by Coco Cloud, the speed test with TinyASR, echo on a loudspeaker.
 - An installed app updated over the change of the first start.
 
 ## Good to know

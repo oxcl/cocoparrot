@@ -1,10 +1,10 @@
-//! What app.coco.dictation.engine.TinyAsr calls. A handle is a pointer that Kotlin gives back once, to `free` or `finish`.
+//! What app.coco.core.speech.TinyAsr calls. A handle is a pointer that Kotlin gives back once, to `free` or `finish`.
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JShortArray, JString};
-use jni::sys::{jint, jlong, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 use tinyasr::{Event, Files, Models, Options, Session, Word};
 
 /// Somebody speaking. The session borrows from the models, which it keeps alive.
@@ -72,7 +72,7 @@ fn said<E: std::fmt::Display>(e: E) -> String {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_coco_dictation_engine_TinyAsr_load(mut env: JNIEnv, _: JClass, asr: JString, vad: JString, threads: jint) -> jlong {
+pub extern "system" fn Java_app_coco_core_speech_TinyAsr_load(mut env: JNIEnv, _: JClass, asr: JString, vad: JString, threads: jint) -> jlong {
     guard(&mut env, 0, |env| {
         let mut read = |path: &JString| -> Result<Vec<u8>, String> {
             let path: String = env.get_string(path).map_err(said)?.into();
@@ -86,13 +86,13 @@ pub extern "system" fn Java_app_coco_dictation_engine_TinyAsr_load(mut env: JNIE
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_coco_dictation_engine_TinyAsr_free(_: JNIEnv, _: JClass, models: jlong) {
+pub extern "system" fn Java_app_coco_core_speech_TinyAsr_free(_: JNIEnv, _: JClass, models: jlong) {
     drop(unsafe { Box::from_raw(models as *mut Arc<Models>) });
 }
 
-/// `languages`: comma-separated codes of the model.
+/// `languages`: comma-separated codes of the model. `quick`: sooner, with less searching for the likeliest words.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_coco_dictation_engine_TinyAsr_start(mut env: JNIEnv, _: JClass, models: jlong, languages: JString) -> jlong {
+pub extern "system" fn Java_app_coco_core_speech_TinyAsr_start(mut env: JNIEnv, _: JClass, models: jlong, languages: JString, quick: jboolean) -> jlong {
     guard(&mut env, 0, |env| {
         let languages: String = env.get_string(&languages).map_err(said)?.into();
         let models = unsafe { &*(models as *const Arc<Models>) }.clone();
@@ -103,7 +103,10 @@ pub extern "system" fn Java_app_coco_dictation_engine_TinyAsr_start(mut env: JNI
         }
         // The Arc in the same Speech outlives the session, and the models don't move inside it.
         let borrowed: &'static Models = unsafe { &*Arc::as_ptr(&models) };
-        let options = Options { start_lang: wanted[0].into(), ..Options::default() };
+        let mut options = Options { start_lang: wanted[0].into(), ..Options::default() };
+        if quick != 0 {
+            options.beam = 1;
+        }
         let session = Session::new(borrowed, &wanted, options);
         Ok(Box::into_raw(Box::new(Mutex::new(Speech { session, _models: models, sure: String::new(), open: String::new() }))) as jlong)
     })
@@ -111,7 +114,7 @@ pub extern "system" fn Java_app_coco_dictation_engine_TinyAsr_start(mut env: JNI
 
 /// 16 kHz mono. Returns all that was understood so far; the end of it may still change.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_coco_dictation_engine_TinyAsr_hear(mut env: JNIEnv, _: JClass, speech: jlong, pcm: JShortArray, count: jint) -> jstring {
+pub extern "system" fn Java_app_coco_core_speech_TinyAsr_hear(mut env: JNIEnv, _: JClass, speech: jlong, pcm: JShortArray, count: jint) -> jstring {
     guard(&mut env, std::ptr::null_mut(), |env| {
         let mut samples = vec![0i16; count.max(0) as usize];
         env.get_short_array_region(&pcm, 0, &mut samples).map_err(said)?;
@@ -125,7 +128,7 @@ pub extern "system" fn Java_app_coco_dictation_engine_TinyAsr_hear(mut env: JNIE
 
 /// The end: all that was said. The handle is gone.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_coco_dictation_engine_TinyAsr_finish(mut env: JNIEnv, _: JClass, speech: jlong) -> jstring {
+pub extern "system" fn Java_app_coco_core_speech_TinyAsr_finish(mut env: JNIEnv, _: JClass, speech: jlong) -> jstring {
     let speech = unsafe { Box::from_raw(speech as *mut Mutex<Speech>) };
     guard(&mut env, std::ptr::null_mut(), |env| {
         let mut speech = speech.into_inner().map_err(said)?;

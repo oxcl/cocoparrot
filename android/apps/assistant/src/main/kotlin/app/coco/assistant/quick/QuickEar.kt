@@ -1,87 +1,30 @@
 package app.coco.assistant.quick
 
-import app.coco.assistant.voice.PIECE
-import app.coco.assistant.voice.RATE
-import app.coco.assistant.voice.Speech
 import java.util.concurrent.LinkedBlockingQueue
 
 /**
- * Writes down what the microphone hears while it is said. The model only knows whole sounds, but is quick: it reads the sentence again
- * and again as it grows. What came while it wasn't loaded yet is made up for. [onText] gets all that was said so far.
+ * Has what the microphone hears written down while it is said. What came while the model wasn't loaded yet is made up for. [onText] gets
+ * all that was said so far; the end of it may still change.
  */
 class QuickEar(private val onText: (String) -> Unit) {
   private val coming = LinkedBlockingQueue<ShortArray>()
-  private var at = 0L
-  private val speech = Speech { at }
-
-  /** The pieces just before the first loud one: a word often begins softly. */
-  private val lead = ArrayDeque<ShortArray>()
-  private var sentence: Mel? = null
-  private var length = 0
-  private var louds = 0
-  private var said = ""
 
   fun hear(piece: ShortArray) = coming.put(piece)
 
-  /** Until the thread is interrupted. */
-  fun run(reader: Reader) {
+  /** Until the thread is interrupted. [write]: takes the next sound, and answers all so far. */
+  fun run(write: (ShortArray) -> String) {
     while (true) {
+      // At once what came while it was busy.
       val pieces = arrayListOf(coming.take())
-      // Not for every piece: some come while it reads anyway.
-      while (pieces.size < EVERY) pieces += coming.take()
       coming.drainTo(pieces)
-      for (piece in pieces) if (take(piece, reader)) finish(reader)
-      sentence?.let { if (louds >= WORD) onText(join(said, reader.read(it))) }
+      val sound = ShortArray(pieces.sumOf { it.size })
+      var at = 0
+      for (piece in pieces) {
+        piece.copyInto(sound, at)
+        at += piece.size
+      }
+      onText(write(sound))
     }
-  }
-
-  /** Whether the sentence is over with it. */
-  private fun take(piece: ShortArray, reader: Reader): Boolean {
-    at += PIECE_MS
-    speech.hear(piece)
-    val loud = speech.quiet == 0L
-    var now = sentence
-    if (now == null) {
-      lead += piece
-      if (lead.size > LEAD) lead.removeFirst()
-      if (!loud) return false
-      now = reader.sound().also { sentence = it }
-      lead.forEach(now::add)
-      length = lead.size
-      louds = 1
-      lead.clear()
-      return false
-    }
-    now.add(piece)
-    length++
-    if (loud) louds++
-    return length >= LONGEST || speech.quiet >= if (length < LONG) PAUSE_MS else BREATH_MS
-  }
-
-  private fun finish(reader: Reader) {
-    val now = sentence ?: return
-    if (louds >= WORD) {
-      said = join(said, reader.read(now))
-      onText(said)
-    }
-    sentence = null
-  }
-
-  private fun join(a: String, b: String) = "$a $b".trim()
-
-  private companion object {
-    const val PIECE_MS = 1000L * PIECE / RATE
-    const val EVERY = 6
-    const val LEAD = 30
-
-    /** Shorter sounds are no word. */
-    const val WORD = 8
-    const val PAUSE_MS = 600L
-
-    // The model takes 15 seconds at most.
-    const val LONG = 900
-    const val BREATH_MS = 120L
-    const val LONGEST = 1_450
   }
 }
 

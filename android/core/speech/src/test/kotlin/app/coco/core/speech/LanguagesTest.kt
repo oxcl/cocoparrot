@@ -1,11 +1,6 @@
-package app.coco.dictation
+package app.coco.core.speech
 
 import app.coco.core.common.KeyValueStore
-import app.coco.dictation.engine.Languages
-import app.coco.dictation.engine.PACKS
-import app.coco.dictation.engine.Pack
-import app.coco.dictation.engine.RemoteFile
-import app.coco.dictation.engine.codeName
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException

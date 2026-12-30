@@ -6,9 +6,9 @@ import android.os.Binder
 import app.coco.core.common.CocoApps
 import app.coco.core.voice.IDictation
 import app.coco.core.voice.ISpeech
-import app.coco.dictation.engine.Languages
-import app.coco.dictation.engine.Recognizer
-import app.coco.dictation.engine.SpeechText
+import app.coco.core.speech.Languages
+import app.coco.core.speech.Recognizer
+import app.coco.core.speech.SpeechText
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 

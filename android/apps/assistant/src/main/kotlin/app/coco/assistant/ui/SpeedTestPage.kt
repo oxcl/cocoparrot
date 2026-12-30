@@ -16,12 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.coco.assistant.quick.KirinkiStore
-import app.coco.assistant.quick.ModelState
 import app.coco.assistant.quick.Side
 import app.coco.assistant.quick.SpeedState
 import app.coco.assistant.quick.SpeedTest
 import app.coco.core.onboarding.rememberAccess
+import app.coco.core.speech.Languages
+import app.coco.core.speech.LanguagesState
+import app.coco.core.speech.Pack
 import app.coco.core.ui.PrimaryButton
 import app.coco.core.ui.SecondaryButton
 import app.coco.core.ui.SettingsNote
@@ -30,17 +31,21 @@ import app.coco.core.ui.SettingsSection
 import app.coco.core.ui.SwitchRow
 import java.util.Locale
 
-/** Says one sentence to Kirinki on the phone and to GPT Live at once, and shows how long each took. */
+/** Says one sentence to TinyASR on the phone and to GPT Live at once, and shows how long each took. */
 @Composable
-fun SpeedTestPage(test: SpeedTest, model: KirinkiStore, onBack: () -> Unit) = SettingsScaffold(onBack, "Speed test") {
+fun SpeedTestPage(test: SpeedTest, languages: Languages, onBack: () -> Unit) = SettingsScaffold(onBack, "Speed test") {
   val state by test.state.collectAsStateWithLifecycle()
-  val here by model.state.collectAsStateWithLifecycle()
-  if (here != ModelState.Here) {
-    GetModel(here, model::load)
+  val pack = languages.packs.single()
+  val here by languages.state.collectAsStateWithLifecycle()
+  if (pack.id !in here.installed) {
+    GetModel(here, pack) { languages.get(pack) }
     return@SettingsScaffold
   }
   LifecycleResumeEffect(Unit) { onPauseOrDispose { test.stop() } }
-  DisposableEffect(Unit) { onDispose { test.leave() } }
+  DisposableEffect(Unit) {
+    test.enter()
+    onDispose { test.leave() }
+  }
   var pressed by remember { mutableLongStateOf(0L) }
   // If the microphone had to be allowed first, that doesn't count.
   val start = rememberAccess(ForMicrophone) { SystemClock.elapsedRealtime().let { now -> test.start(if (now - pressed < 200) pressed else now) } }
@@ -50,26 +55,23 @@ fun SpeedTestPage(test: SpeedTest, model: KirinkiStore, onBack: () -> Unit) = Se
   SettingsNote(state.problem ?: "Press, and say one sentence in English right away. It stops by itself. \"Turn on the flashlight\" really does it.", error = state.problem != null)
   SideSection("On the phone", state.phone, state)
   SideSection("GPT Live", state.live, state)
-  SwitchRow("Keep the phone's model loaded", state.warm, test::keep, note = "Off: it is loaded anew at every press, as when the app was closed.")
+  SwitchRow("Keep the phone's model loaded", state.warm, test::keep, note = "It is loaded when this page opens. Off: anew at every press, as when the app was closed.")
   SettingsSection("The phone's model") {
-    SettingsNote("Kirinki-110M by Feanor Labs, after NVIDIA's Parakeet (CC BY 4.0). English only.")
-    SecondaryButton({ test.leave(); model.remove() }, danger = true, enabled = !state.running) { Text("Remove it") }
+    SettingsNote("TinyASR by Telegram, set to English.")
+    SecondaryButton({ test.leave(); languages.delete(pack) }, danger = true, enabled = !state.running) { Text("Remove it") }
   }
 }
 
 @Composable
-private fun GetModel(state: ModelState, onLoad: () -> Unit) = SettingsSection("The phone's model") {
-  SettingsNote("Kirinki-110M writes down English on the phone itself, without internet. Here you can feel how fast it is next to GPT Live.")
-  when (state) {
-    is ModelState.Loading -> {
-      SettingsNote("Downloading, only once: ${state.percent}%")
-      LinearProgressIndicator({ state.percent / 100f }, Modifier.fillMaxWidth())
-    }
-    ModelState.Preparing -> SettingsNote("Getting it ready for this phone…")
-    else -> {
-      if (state == ModelState.Failed) SettingsNote("That didn't work. Is there internet, and 400 MB of room?", error = true)
-      PrimaryButton(onLoad, Modifier.fillMaxWidth()) { Text("Download it, 193 MB") }
-    }
+private fun GetModel(state: LanguagesState, pack: Pack, onLoad: () -> Unit) = SettingsSection("The phone's model") {
+  SettingsNote("Telegram's TinyASR writes down English on the phone itself, without internet. Here you can feel how fast it is next to GPT Live.")
+  val loading = state.loading[pack.id]
+  if (loading != null) {
+    SettingsNote("Downloading, only once: ${(loading * 100).toInt()}%")
+    LinearProgressIndicator({ loading }, Modifier.fillMaxWidth())
+  } else {
+    state.failed[pack.id]?.let { SettingsNote(it, error = true) }
+    PrimaryButton(onLoad, Modifier.fillMaxWidth()) { Text("Download it, 35 MB") }
   }
 }
 

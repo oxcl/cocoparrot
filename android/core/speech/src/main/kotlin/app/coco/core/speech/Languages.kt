@@ -1,4 +1,4 @@
-package app.coco.dictation.engine
+package app.coco.core.speech
 
 import android.system.ErrnoException
 import android.system.OsConstants
@@ -34,7 +34,7 @@ class Languages(
   private val store: KeyValueStore,
   private val scope: CoroutineScope,
   private val open: (url: String) -> InputStream,
-  private val packs: List<Pack> = PACKS,
+  val packs: List<Pack> = PACKS,
   private val finder: RemoteFile = VOICE_FINDER,
   private val locales: () -> List<Locale>,
 ) {

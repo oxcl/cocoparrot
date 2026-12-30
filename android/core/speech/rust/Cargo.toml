@@ -1,9 +1,9 @@
 [package]
-name = "dictation"
+name = "speech"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-description = "TinyASR, Telegram's speech recognition for phones, for the JVM (app.coco.dictation.engine.TinyAsr)"
+description = "TinyASR, Telegram's speech recognition for phones, for the JVM (app.coco.core.speech.TinyAsr)"
 publish = false
 
 [lib]

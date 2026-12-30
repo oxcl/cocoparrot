@@ -41,11 +41,11 @@ import app.coco.core.ui.SettingsSection
 import app.coco.core.update.AboutSection
 import app.coco.dictation.BuildConfig
 import app.coco.dictation.DictationBrand
-import app.coco.dictation.engine.Languages
-import app.coco.dictation.engine.LanguagesState
-import app.coco.dictation.engine.PACKS
-import app.coco.dictation.engine.Pack
-import app.coco.dictation.engine.codeName
+import app.coco.core.speech.Languages
+import app.coco.core.speech.LanguagesState
+import app.coco.core.speech.PACKS
+import app.coco.core.speech.Pack
+import app.coco.core.speech.codeName
 
 /** The whole app: try it, the languages that are here, and all there are. */
 @Composable

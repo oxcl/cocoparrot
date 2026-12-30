@@ -7,7 +7,6 @@ import app.coco.assistant.account.openAiClient
 import app.coco.assistant.call.CallModel
 import app.coco.assistant.data.AssistantSettings
 import app.coco.assistant.data.History
-import app.coco.assistant.quick.KirinkiStore
 import app.coco.assistant.quick.SpeedTest
 import app.coco.assistant.voice.VoiceStore
 import app.coco.core.auth.CocoAuth
@@ -17,14 +16,18 @@ import app.coco.core.cloud.CocoCloud
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.SharedPreferencesStore
 import app.coco.core.network.CocoHttp
+import app.coco.core.speech.Languages
+import app.coco.core.speech.PACKS
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 class AssistantApp : Application() {
   /** What goes on while the app is left. A failure in it is recorded instead of taking the app down. */
@@ -37,7 +40,11 @@ class AssistantApp : Application() {
   val history by lazy { History(History.open(this), scope) }
   val phone by lazy { Phone(this) }
   val call by lazy { CallModel(this) }
-  val kirinki by lazy { KirinkiStore(File(noBackupFilesDir, "kirinki"), scope, ::download) }
+
+  /** The speech model of the speed test: of the packs with English, the one that understood the owner best. */
+  val languages by lazy {
+    Languages(File(noBackupFilesDir, "speech"), SharedPreferencesStore(this, "speech"), scope, ::download, PACKS.filter { it.id == "en-ru-uk" }) { listOf(Locale.ENGLISH) }
+  }
   val speedTest by lazy { SpeedTest(this) }
 
   override fun attachBaseContext(base: Context) {
@@ -51,6 +58,8 @@ class AssistantApp : Application() {
     // Nobody signs in here; the shared first start asks who did.
     CocoAuth.init(this, CocoAuthConfig(app = "assistant", appName = AssistantBrand.appName, debug = BuildConfig.DEBUG))
     voice.load() // if that was interrupted
+    // 190 MB of a model that is no longer used.
+    scope.launch(Dispatchers.IO) { File(noBackupFilesDir, "kirinki").deleteRecursively() }
   }
 
   private fun download(url: String) = (URL(url).openConnection() as HttpURLConnection).run {

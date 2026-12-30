@@ -36,13 +36,16 @@ The numbers were found on the owner's recordings in the lab ([`LAB.md`](LAB.md))
 
 ## The speed test (an experiment)
 
-Settings → **Speed test** (`quick/`): one press, one sentence in English, written down by Kirinki-110M on the phone and by GPT Live from the same
-sound. The question is whether a model on the phone is quick enough to bridge the time until GPT Live is connected, to work offline, and
+Settings → **Speed test** (`quick/`): one press, one sentence in English, written down by Telegram's TinyASR on the phone and by GPT Live from
+the same sound. The question is whether a model on the phone is quick enough to bridge the time until GPT Live is connected, to work offline, and
 for commands that need no thinking ("turn on the flashlight" already works there). It isn't part of a conversation yet.
 
-- `KirinkiStore` downloads the ONNX version (193 MB) when asked, and `Kirinki.prepare` has ONNX Runtime optimise it once on the phone: that halves
-  the time to load it. The makers' own 76 MB version needs their Android library, which isn't on Maven.
-- The model only knows whole sounds. `QuickEar` reads the sentence again every 60 ms while it grows, and begins anew after a pause.
+- The model comes from `core:speech`, which Coco Dictation has too, but runs in this app: no other app has to start first. Not on 32-bit phones.
+- There is no pack of only English. On the owner's recordings `en-ru-uk` got the most words right of the four with it, and is told to
+  listen for English only. Speed counts most: its quick way (`quick`, no search for the likeliest words) showed the words soonest, with no more
+  of them wrong. More than two threads made it hardly quicker. Loading takes longest, so it is loaded when the page opens.
+- It listens while one talks (`QuickEar`): words come every 0.32 s, and are corrected until the sentence is over.
+- Kirinki-110M was tried before it (until 30 December 2026). The owner found it useless.
 - GPT Live gets the sound as in a real conversation (`Talk`, `VoiceLink`), but is told to be silent, and isn't played.
 
 ## Not there yet

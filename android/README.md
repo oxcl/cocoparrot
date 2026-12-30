@@ -25,12 +25,13 @@ android/
 │   ├── push-unified/ app.coco.core.push.unified transport: another app receives (Coco Cloud, ntfy…)
 │   ├── onboarding/  app.coco.core.onboarding   the first start of every app (docs/OPEN.md §5)
 │   ├── voice/       app.coco.core.voice        the microphone of every shared field, and the way to Coco Dictation
+│   ├── speech/      app.coco.core.speech       voice to text on the phone: TinyASR (in rust/) and its languages
 │   └── push-socket/ app.coco.core.push.socket  transport: the app's own, always open connection
 └── apps/
     ├── mail/        Coco Mail       namespace app.coco.mail, applicationId com.cocoparrot.cocomail, minSdk 28
     ├── messenger/   Coco Messenger  namespace app.coco.messenger, applicationId com.cocoparrot.messenger, minSdk 29 (SMS role APIs)
     ├── dialer/      Coco Dialer     namespace app.coco.dialer, applicationId com.cocoparrot.dialer, minSdk 29
-    ├── dictation/   Coco Dictation  namespace app.coco.dictation, applicationId com.cocoparrot.dictation (no server; TinyASR in rust/)
+    ├── dictation/   Coco Dictation  namespace app.coco.dictation, applicationId com.cocoparrot.dictation (no server)
     ├── assistant/   Coco Assistant  namespace app.coco.assistant, applicationId com.cocoparrot.assistant, minSdk 29 (no server)
     ├── birthday/    Coco Birthday   namespace app.coco.birthday, applicationId com.cocoparrot.birthday, minSdk 28
     ├── pills/       Coco Pills      namespace app.coco.pills, applicationId com.cocoparrot.pills, minSdk 28
@@ -52,6 +53,7 @@ Toolchain: AGP 9.5 (built-in Kotlin), Kotlin 2.5, Gradle 9.9, compile/target SDK
 | `core:cloud` | Being signed in to the person's server by Coco Cloud (`CocoCloud`, `CloudSync`), what works on it (`ServerInfo`), and `CloudRow` and `CloudScreen` for the settings. Setting up and updating the server is in `apps/cloud` (`app.coco.cloud.server`, docs/OPEN.md) | Screens of one app, anything of Cloudflare's |
 | `core:update` | Looking on GitHub once a day for a newer build (`NewVersionDialog`, `AboutSection`); not when a store installed the app | Screens |
 | `core:alarm` | `CocoAlarms` (what rings, the one exact alarm, channels, receivers, snooze and dismiss), `AlarmPlanner`, `AlarmSource` (what an app provides), `SqlAlarmStates`, `CocoAlarmActivity`, `AskAlarmPermissions`, `AlarmBanner`, `AlarmSetupActivity`, `AlarmSettingsSection`; its manifest brings the permissions, receivers and activities. Only Calendar has it | What is due, how it is shown and what its buttons do: that is the app's `AlarmSource` |
+| `core:speech` | Voice to text on the phone itself: `Recognizer` and `SpeechText` (TinyASR in `rust/`), `Languages` and `PACKS` (what is downloaded) | Microphone, screens |
 | `core:ai` | Translation: `TranslateClient` (the product's `/translate` route), `LanguageDetector`, `TranslationPrefs` (target language, always/never rules per language and per contact), `ConversationTranslation` + `TranslateBar` (the Chrome-style bar), `TranslationSettingsSection`, `PushTranslation` (notifications are translated wherever an "always" rule matches) | network, items, ui |
 | `core:settings` | What a person set, the same on all their phones through their server (`SavedSettings`, `TranslationSettingsHere`; `docs/SHARED.md` §14) | network, ai |
 | `core:store` | `CocoStore` (items with full bodies, list orders, small JSON values; FTS4 search; eviction by size), `SqlDb` (`AndroidSqlDb`; JVM tests use `src/testShared` `JdbcSqlDb`) | What an app's lists mean |
@@ -87,12 +89,12 @@ Live test against real servers (skipped unless set): `COCO_AUTH_URL`, `COCOMAIL_
 
 ## Rust
 
-Coco Dictation understands speech with TinyASR, a Rust crate by Telegram (GPL 3, as its languages are); `coco.rust` builds
-`apps/dictation/rust` for it. That takes cargo, `rustup target add aarch64-linux-android x86_64-linux-android` and
+`core:speech` understands speech with TinyASR, a Rust crate by Telegram (GPL 3, as its languages are), for Coco Dictation and the
+assistant's speed test; `coco.rust` builds `core/speech/rust` for it. That takes cargo, `rustup target add aarch64-linux-android x86_64-linux-android` and
 `sdkmanager --install "ndk;28.2.13676358"`. The languages aren't in the APK: the app downloads those one wants from Hugging Face, each
-pinned by its checksum in `engine/Packs.kt`. For a new version of them, change the commit there and all checksums.
+pinned by its checksum in `Packs.kt`. For a new version of them, change the commit there and all checksums.
 
-The other apps reach it through `core:voice` (`IDictation`): they record and send the sound, it answers the text so far. It only
+The other apps reach Coco Dictation through `core:voice` (`IDictation`): they record and send the sound, it answers the text so far. It only
 listens to apps with Coco's signature.
 
 ## Adding an app

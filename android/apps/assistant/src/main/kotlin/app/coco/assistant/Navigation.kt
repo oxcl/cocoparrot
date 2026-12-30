@@ -35,7 +35,7 @@ fun MainNavigation(app: AssistantApp) {
         else if (all != null) LaunchedEffect(Unit) { pages.close(page) }
       }
       entry<RecordVoice> { page -> RecordVoicePage(app.voice, "Back", onDone = { pages.close(page) }) }
-      entry<TestSpeed> { page -> SpeedTestPage(app.speedTest, app.kirinki, onBack = { pages.close(page) }) }
+      entry<TestSpeed> { page -> SpeedTestPage(app.speedTest, app.languages, onBack = { pages.close(page) }) }
     },
   )
 }

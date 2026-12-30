@@ -24,6 +24,7 @@ dependencies {
   implementation(project(":core:common"))
   implementation(project(":core:network"))
   implementation(project(":core:onboarding"))
+  implementation(project(":core:speech"))
   implementation(project(":core:store"))
   implementation(project(":core:ui"))
   implementation(project(":core:update"))

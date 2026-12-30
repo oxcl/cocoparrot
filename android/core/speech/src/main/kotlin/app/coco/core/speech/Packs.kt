@@ -1,4 +1,4 @@
-package app.coco.dictation.engine
+package app.coco.core.speech
 
 import java.util.Locale
 

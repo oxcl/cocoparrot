@@ -7,7 +7,7 @@ import app.coco.core.auth.CocoAuth
 import app.coco.core.auth.CocoAuthConfig
 import app.coco.core.common.CrashReporter
 import app.coco.core.common.SharedPreferencesStore
-import app.coco.dictation.engine.Languages
+import app.coco.core.speech.Languages
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection

@@ -20,7 +20,7 @@ runs:
       shell: bash
       # `shell: bash` means pipefail, and `yes` ends cut off when the licenses are accepted.
       run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" "ndk;28.2.13676358" > /dev/null
-    # Coco Dictation has a part in Rust (coco.rust). The runner brings rustup.
+    # core:speech has a part in Rust (coco.rust). The runner brings rustup.
     - shell: bash
       run: rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android && rustup default 1.100.1
     # Gradle's dependencies, wrapper and build cache: modules that didn't change come out of the cache, tests included.

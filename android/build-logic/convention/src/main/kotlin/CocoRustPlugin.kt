@@ -1,4 +1,4 @@
-import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
 import org.gradle.api.DefaultTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -20,12 +20,12 @@ import java.io.File
 import javax.inject.Inject
 
 /**
- * `coco.rust`: builds the crate in the app's rust/ folder into its native libraries, for arm64 phones and x86_64 simulators. Needs
+ * `coco.rust`: builds the crate in the module's rust/ folder into its native libraries, for arm64 phones and x86_64 simulators. Needs
  * cargo with the targets aarch64-linux-android and x86_64-linux-android, and the NDK [NDK] in the Android SDK (README, "Rust").
  */
 class CocoRustPlugin : Plugin<Project> {
   override fun apply(target: Project): Unit = with(target) {
-    val android = extensions.getByType<ApplicationAndroidComponentsExtension>()
+    val android = extensions.getByType<LibraryAndroidComponentsExtension>()
     val build = tasks.register<CargoTask>("cargoBuild") {
       crate.set(layout.projectDirectory.dir("rust"))
       sources.from(layout.projectDirectory.dir("rust").asFileTree.matching { exclude("target/**") })

@@ -1,14 +1,16 @@
-package app.coco.dictation.engine
+package app.coco.core.speech
 
+import android.os.Build
 import java.io.File
 
 /** What was loaded of a pack, for one speech after another. */
 class Recognizer(asr: File, finder: File) : AutoCloseable {
   private var models = TinyAsr.load(asr.path, finder.path, THREADS)
 
-  @Synchronized fun start(codes: List<String>): SpeechText {
+  /** [quick]: the words come sooner, and are a little more often wrong. */
+  @Synchronized fun start(codes: List<String>, quick: Boolean = false): SpeechText {
     check(models != 0L)
-    return SpeechText(TinyAsr.start(models, codes.joinToString(",")))
+    return SpeechText(TinyAsr.start(models, codes.joinToString(","), quick))
   }
 
   /** A speech that is still going on goes on. */
@@ -17,7 +19,12 @@ class Recognizer(asr: File, finder: File) : AutoCloseable {
     models = 0
   }
 
-  private companion object { const val THREADS = 2 }
+  companion object {
+    private const val THREADS = 2
+
+    /** Not on a phone with only 32 bits. */
+    val runsHere get() = Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()
+  }
 }
 
 /** The text of one speech while it is spoken. */

@@ -56,7 +56,7 @@ def main(app):
             "tar xzf node.tar.gz --strip-components=1 -C /usr/local/",
         ]
         build["build"] += ["npm --prefix ../../.. ci --no-audit --no-fund"]
-    if "plugins.coco.rust" in gradle:
+    if ':core:speech"' in gradle:
         rust = re.search(r"rustup toolchain install (\S+)", (ANDROID / "../.github/actions/android-setup/action.yml").read_text())[1]
         plugin = (ANDROID / "build-logic/convention/src/main/kotlin/CocoRustPlugin.kt").read_text()
         build["sudo"] += ["apt-get update", "apt-get install -y rustup"]

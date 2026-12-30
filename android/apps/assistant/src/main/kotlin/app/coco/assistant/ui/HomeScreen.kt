@@ -35,6 +35,7 @@ import app.coco.assistant.AssistantBrand
 import app.coco.assistant.BuildConfig
 import app.coco.assistant.data.Conversation
 import app.coco.core.common.CocoTime
+import app.coco.core.speech.Recognizer
 import app.coco.core.ui.BottomTab
 import app.coco.core.ui.CenteredProgress
 import app.coco.core.ui.CocoListRow
@@ -107,7 +108,7 @@ private fun SettingsTab(app: AssistantApp, onRecordVoice: () -> Unit, onTestSpee
     SettingsNote("Make it the phone's assistant, and holding the power button or swiping from a corner starts a conversation, also over the lock screen.")
     SecondaryButton({ openAssistantSettings(context) }) { Text("Choose the phone's assistant") }
   }
-  SettingsLink("Speed test", onTestSpeed) { SettingsNote("An experiment: how fast the phone itself writes down what you say, next to GPT Live.") }
+  if (Recognizer.runsHere) SettingsLink("Speed test", onTestSpeed) { SettingsNote("An experiment: how fast the phone itself writes down what you say, next to GPT Live.") }
   AboutSection(AssistantBrand.appName, BuildConfig.VERSION_NAME)
 }
 
